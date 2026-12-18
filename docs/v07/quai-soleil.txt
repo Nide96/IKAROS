@@ -1,0 +1,26 @@
+Renderer = llvmpipe (LLVM 23.1.7, 256 bits)
+OpenGL = 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+Window = 849 x 530
+Internal = 849 x 530
+Profile = 2
+Restarts = 0
+Frames = 81
+Mean FPS = 2.686
+1% low FPS = 0.810
+p50 ms = 351.928
+p95 ms = 868.524
+p99 ms = 932.072
+Worst ms = 1235.302
+Frames >16.67 ms (%) = 100.000
+Materials = Perth 0.5.0 (IKR1)
+Lighting = 1
+MSAA = 4
+Reflection = 849 x 530
+Swap interval = 0
+Mean GL ms = 371.513
+Worst GL ms = 1234.726
+Map = Perth / Elizabeth Quay (IKP1)
+Path = 22 s river + 8 s skyline, scripted rendering, fixed scale
+Frames >40 ms = 81 (100.000 %)
+Minimum instantaneous FPS = 0.810
+All measured frames <=40 ms = NO

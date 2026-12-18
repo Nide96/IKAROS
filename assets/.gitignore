@@ -1,0 +1,21 @@
+# Cartes assemblées par CMake depuis les fragments versionnés.
+/paris/facades.ikf
+/paris/facades.ikf.*.tmp
+/paris/metro.iks
+/paris/metro.iks.*.tmp
+/paris/metro.iks.1
+/paris/metro.iks.1.*.tmp
+/paris/metro.iks.2
+/paris/metro.iks.2.*.tmp
+/paris/ortho.ikt
+/paris/ortho.ikt.*.tmp
+/paris/seine.ikp
+/paris/seine.ikp.*.tmp
+/paris/streets.iks
+/paris/streets.iks.*.tmp
+/perth/metro.iks
+/perth/metro.iks.*.tmp
+/perth/quay.ikp
+/perth/quay.ikp.*.tmp
+/perth/streets.iks
+/perth/streets.iks.*.tmp

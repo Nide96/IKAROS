@@ -1,0 +1,136 @@
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /data/drone/build
+[1/18] Building CXX object CMakeFiles/physics_test.dir/tests/physics.cpp.o
+[2/18] Building CXX object CMakeFiles/school_test.dir/tests/school.cpp.o
+[3/18] Building CXX object CMakeFiles/input_test.dir/tests/input.cpp.o
+[4/18] Building CXX object CMakeFiles/perth_test.dir/tests/perth.cpp.o
+[5/18] Building CXX object CMakeFiles/wind_test.dir/tests/second_wind.cpp.o
+[6/18] Building CXX object CMakeFiles/alpine_test.dir/tests/alpine.cpp.o
+[7/18] Linking CXX executable physics_test
+[8/18] Linking CXX executable input_test
+[9/18] Linking CXX executable school_test
+[10/18] Building CXX object CMakeFiles/immersion_test.dir/tests/immersion.cpp.o
+[11/18] Linking CXX executable wind_test
+[12/18] Linking CXX executable alpine_test
+[13/18] Building CXX object CMakeFiles/metro_test.dir/tests/metro.cpp.o
+[14/18] Linking CXX executable immersion_test
+[15/18] Linking CXX executable metro_test
+[16/18] Linking CXX executable perth_test
+[17/18] Building CXX object CMakeFiles/landing_test.dir/tests/landing.cpp.o
+[18/18] Linking CXX executable landing_test
+Test project /data/drone/build
+      Start  1: flight
+ 1/10 Test  #1: flight ...........................   Passed    0.09 sec
+      Start  2: input_audio
+ 2/10 Test  #2: input_audio ......................   Passed    0.02 sec
+      Start  3: school
+ 3/10 Test  #3: school ...........................   Passed    0.03 sec
+      Start  4: second_wind
+ 4/10 Test  #4: second_wind ......................   Passed    0.39 sec
+      Start  5: alpine
+ 5/10 Test  #5: alpine ...........................   Passed    0.26 sec
+      Start  6: immersion
+ 6/10 Test  #6: immersion ........................   Passed    0.10 sec
+      Start  7: perth
+ 7/10 Test  #7: perth ............................   Passed    0.93 sec
+      Start  8: landing
+ 8/10 Test  #8: landing ..........................   Passed    0.98 sec
+      Start  9: metro
+ 9/10 Test  #9: metro ............................   Passed    1.29 sec
+      Start 10: perth_surfaces
+10/10 Test #10: perth_surfaces ...................   Passed    0.19 sec
+
+100% tests passed out of 10
+
+Total Test time (real) =   4.30 sec
+MESA-EGL: warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 0.00 s
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, état SDL | clavier  | neutre validé | t 0.00 s
+IKAROS  BENCHMARK | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 0.00 s
+SDL window, event handling, free flight and FPS toggle (F9/F3/I/R3/menu) OK
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Capture 01-menu | terrain 117306 + miroir 38472 triangles
+Capture 13-ecole | terrain 150234 + miroir 50820 triangles
+Capture 14-huit | terrain 150234 + miroir 50820 triangles
+Capture 02-guide | terrain 150234 + miroir 50820 triangles
+Capture 03-reglages | terrain 150234 + miroir 50820 triangles
+Capture 04-depart | terrain 150234 + miroir 50820 triangles
+Capture 05-pause | terrain 150234 + miroir 50820 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 06-poursuite | terrain 146706 + miroir 50820 triangles
+Capture 15-telemetrie | terrain 146706 + miroir 50820 triangles
+Capture 07-fpv | terrain 157584 + miroir 51366 triangles
+Capture 08-cinema | terrain 9702 + miroir 33348 triangles
+Capture 09-approche | terrain 126420 + miroir 43764 triangles
+Capture 16-atterrissage | terrain 123774 + miroir 42882 triangles
+Capture 10-bilan | terrain 120246 + miroir 41118 triangles
+Capture 11-relecture | terrain 39984 + miroir 34608 triangles
+Capture 17-blackbox | terrain 120246 + miroir 41118 triangles
+Capture 18-trajectoire | terrain 47040 + miroir 34944 triangles
+Capture 19-atelier | terrain 150234 + miroir 50820 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 20-jour | terrain 144060 + miroir 49056 triangles
+Capture 12-collision | terrain 145824 + miroir 49938 triangles
+Capture 21-photo | terrain 109662 + miroir 39900 triangles
+Capture 22-chalet | terrain 109662 + miroir 39900 triangles
+Capture 23-rive | terrain 88494 + miroir 30744 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 24-equilibre | terrain 146706 + miroir 50820 triangles
+Capture 25-eco | terrain 49056 + miroir 50820 triangles
+Capture 26-portrait | terrain 119952 + miroir 43092 triangles
+Capture 27-valdor | terrain 133182 + miroir 43764 triangles
+Capture 28-contact | terrain 130830 + miroir 49938 triangles
+Capture 29-lentille | terrain 150528 + miroir 51366 triangles
+Capture 30-immersion | terrain 159054 + miroir 49056 triangles
+Capture 31-gerbe | terrain 136122 + miroir 49056 triangles
+Capture 32-ondes | terrain 46410 + miroir 49056 triangles
+Capture 33-signal | terrain 46410 + miroir 49056 triangles
+Capture 34-bilan-lac | terrain 40572 + miroir 49056 triangles
+Capture 35-relecture-lac | terrain 9702 + miroir 30494 triangles
+Galerie et tests de parcours OK
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Perth • 8564 blocs à la demande, 542 voitures animées
+Perth • 2327776 triangles résidents, 22593 cellules
+Perth • 3153735 sommets GPU pour 6983328 indices
+Perth • 7045 instances, 12 modèles de végétation
+menu • 382605 + 212486 triangles
+depart • 377305 + 187681 triangles
+site-1 • 1767033 + 386360 triangles
+site-2 • 291524 + 132881 triangles
+site-3 • 326311 + 160267 triangles
+site-4 • 91472 + 57016 triangles
+site-5 • 55234 + 33070 triangles
+fpv • 441419 + 219529 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 8.00 s
+pont • 502456 + 223831 triangles
+ville • 487217 + 308416 triangles
+ville-125 • 543351 + 350569 triangles
+pont-125 • 602440 + 262220 triangles
+eco • 246472 + 49538 triangles
+swan • 33755 + 3478 triangles
+approche • 268684 + 149221 triangles
+verticale • 174745 + 95283 triangles
+toit • 265950 + 147801 triangles
+parc • 482270 + 170043 triangles
+quai • 260553 + 135961 triangles
+est • 71515 + 46050 triangles
+plafond • 196824 + 136025 triangles
+trafic • 6404 + 13015 triangles
+trafic-suite • 6500 + 13015 triangles
+rue-simple • 326772 + 160859 triangles
+rue • 328470 + 160859 triangles
+feuillage-simple • 489037 + 208499 triangles
+feuillage • 585875 + 208499 triangles
+quartier-simple • 66645 + 41746 triangles
+quartier • 66645 + 41746 triangles
+quartier-equilibre • 49738 + 34336 triangles
+Journal de vol cohérent, 848 échantillons.

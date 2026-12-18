@@ -1,0 +1,28 @@
+geo 373605 [373605]
+landmarks 965979 [ 83688 140367 145983 595941]
+life 304441 [  9522  85482 204741   4696]
+ground 166375 [166375]
+trees 60654 [    0 60654]
+trees 54186 [    0 54186]
+trees 17292 [    0 17292]
+trees 39468 [    0 39468]
+trees 23112 [    0 23112]
+trees 83820 [    0 83820]
+trees 86130 [    0 86130]
+trees 80388 [    0 80388]
+trees 54054 [    0 54054]
+trees 25520 [    0 25520]
+trees 858 [  0 858]
+trees 726 [  0 726]
+Trees 4932075 6510699 488581
+22595 cells 2336608 triangles
+./assets/perth/quay.ikp 56428321
+./assets/perth/central.ikt 11440672
+assets/perth/groves.ikg: OK
+assets/perth/quay.ikp: OK
+assets/perth/central.ikt: OK
+
+Empreintes avant la seconde conversion
+32497a3f476ad765a38f8e9c51cde39ebe3840f5db52b6878d7f9f0afa4bd7aa  assets/perth/groves.ikg
+69b77f8bf4f7d357710ccc410089b5ff2698bf3ae552f8f4986b946e3cbf0bc6  assets/perth/quay.ikp
+1f348afa53b8607a549ac6b793ee3125de28586e2eb1febe6e08b6e2bd2209d9  assets/perth/central.ikt

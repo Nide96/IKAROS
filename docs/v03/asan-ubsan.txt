@@ -1,0 +1,32 @@
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: ./.work/asan
+[1/2] Building CXX object CMakeFiles/perth_test.dir/tests/perth.cpp.o
+[2/2] Linking CXX executable perth_test
+UpdateCTestConfiguration  from :./.work/asan/DartConfiguration.tcl
+Test project ./.work/asan
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 7
+    Start 7: perth
+
+7: Test command: ./.work/asan/perth_test "./.work/asan/perth-qa"
+7: Working Directory: .
+7: Test timeout computed to be: 10000000
+7: Perth HD • 2336608 triangles • 22595 secteurs • 1648488 triangles de collision
+7: vent 0 m/s, 67.0979 s, 37 balises, 234.022 m, posé à 0.521854 m/s,
+7: vent 1.25 m/s, 67.1146 s, 37 balises, 234.007 m, posé à 0.515439 m/s,
+7: vent 4 m/s, 68.2854 s, 37 balises, 233.989 m, posé à 0.544718 m/s,
+7: Perth • décollage, posé, huit, pilier, eau, retour aux Alpes OK
+1/1 Test #7: perth ............................   Passed    6.25 sec
+
+The following tests passed:
+	perth
+
+100% tests passed out of 1
+
+Total Test time (real) =   6.25 sec

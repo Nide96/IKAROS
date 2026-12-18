@@ -1,0 +1,57 @@
+IKAROS 0.5.0 • Perth
+Derived from Perth Synthetic Reality, portable scene release v1.0.0.
+https://github.com/elcronos/perth-synthetic-reality/releases/tag/v1.0.0
+IKAROS packs a central region and independently compressed outer blocks,
+derives short moving lanes from vehicle placements, keeps other vehicles
+stationary, substitutes simpler trees and resamples the ground atlas and sky.
+The adapted database in quay.ikp, metro.iks, groves.ikg, central.ikt and streets.iks
+is offered under ODbL 1.0. Original credits and terms apply.
+streets.iks stores estimated kerb distances, local road axes and proximity
+to tree roots and building walls, derived from the same geographic inputs.
+Rebuild with tools/perth_fetch.py, tools/perth_pack.py and tools/perth_streets.py.
+The upstream manifest also lists inputs outside this subset. No upstream films,
+music, voice models or executable files are included.
+
+IKAROS surface materials • 0.5.0
+
+materials/ground.png and materials/structures.png were generated specifically
+for IKAROS with OpenAI image generation. They contain synthetic asphalt,
+concrete, grass, foliage, clay tiles, brick, zinc and bark. The shader and
+the runtime texture packer derive relief from these sheets. The sheets
+are separate from the geographic database. No external material pack was used.
+
+Perth • Synthetic Reality
+
+Driving mode and mapz adaptation by agileandy, MIT.
+https://github.com/elcronos/perth-synthetic-reality/pull/1
+
+Map data © OpenStreetMap contributors.
+https://www.openstreetmap.org/copyright
+The adapted geographic database, including the portable city mesh, the
+road graph, the drive data, the map image and the ground atlas, is offered
+under the Open Database License (ODbL) 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Kerb Lines © City of Perth, CC BY 4.0. Kerb geometry adapted to estimate
+mid-block widths for the drive mesh and map.
+https://www.arcgis.com/home/item.html?id=a5412ab1df0045df87b748f644831ed2
+https://creativecommons.org/licenses/by/4.0/
+
+Additional outlines and heights from Microsoft Global ML Building Footprints.
+https://github.com/microsoft/GlobalMLBuildingFootprints
+The CDLA-Permissive-2.0.txt agreement accompanies the data.
+
+Modified terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014
+and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by
+the European Union and ESA. All rights reserved.
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+Sky adapted from Industrial Sunset (Pure Sky) by Sergej Majboroda and
+Jarod Guest, Poly Haven, CC0.
+https://polyhaven.com/a/industrial_sunset_puresky
+
+See the adjacent CREDITS.md for the upstream source manifest.
+
+GitHub distribution • The road surface cache only addresses rows 0 to 29.
+Rows 30 and 31 (z >= 6825 m) are empty padding in this build. The 6 km
+flight radius around Elizabeth Quay and the 4 x 4 streaming window are unchanged.

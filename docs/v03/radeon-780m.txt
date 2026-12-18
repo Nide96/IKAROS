@@ -1,0 +1,19 @@
+Renderer = AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 7.3.9-2-cachyos)
+OpenGL = 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+Window = 1920 x 1200
+Internal = 1632 x 1020
+Profile = 1
+Restarts = 3
+Frames = 18736
+Mean FPS = 624.504
+1% low FPS = 326.010
+p50 ms = 1.561
+p95 ms = 2.424
+p99 ms = 2.804
+Worst ms = 4.274
+Frames >16.67 ms (%) = 0.000
+Map = Perth / Elizabeth Quay (IKP1)
+Path = 22 s river + 8 s skyline, scripted rendering, fixed scale
+Frames >40 ms = 0 (0.000 %)
+Minimum instantaneous FPS = 233.947
+All measured frames <=40 ms = YES

@@ -1,0 +1,33 @@
+PASS lake / trees / calm weather
+PASS config rollback
+PASS free fall with linear drag
+hover 6.23959 m, vy=-1.11271e-06 m/s, F=6.52142 N
+PASS stationary flight
+PASS battery draw
+PASS motor symmetry
+PASS GPS
+PASS ALTITUDE
+PASS ANGLE
+PASS ACRO
+PASS rim strike
+PASS reset
+PASS gate order
+PASS hard touchdown
+wind=0 hz=480 t=27.9208 gates=3 x=2.00017 y=2.479 z=-101.818 touchdown=0.547197 score=938
+PASS camera points down course
+PASS takeoff / 3 gates / touchdown
+wind=0 hz=960 t=27.9219 gates=3 x=2.00018 y=2.479 z=-101.818 touchdown=0.546746 score=938
+PASS camera points down course
+PASS takeoff / 3 gates / touchdown
+wind=1.25 hz=480 t=28.2167 gates=3 x=2.06105 y=2.479 z=-101.781 touchdown=0.545008 score=937
+PASS camera points down course
+PASS takeoff / 3 gates / touchdown
+wind=1.25 hz=960 t=28.2167 gates=3 x=2.06105 y=2.479 z=-101.781 touchdown=0.544566 score=937
+PASS camera points down course
+PASS takeoff / 3 gates / touchdown
+wind=3.8 hz=480 t=28.8583 gates=3 x=2.40428 y=2.479 z=-101.622 touchdown=0.538677 score=924
+PASS camera points down course
+PASS takeoff / 3 gates / touchdown
+wind=3.8 hz=960 t=28.8583 gates=3 x=2.40432 y=2.479 z=-101.621 touchdown=0.539433 score=924
+PASS camera points down course
+PASS takeoff / 3 gates / touchdown

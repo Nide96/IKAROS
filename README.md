@@ -1,0 +1,331 @@
+# IKAROS · The First Flight
+
+**Simulateur de drone FPV pour Linux** · Version 0.12.0 · C++20 · OpenGL · SDL3
+
+Survole la Seine au ras de l’eau, passe sous les ponts de Perth ou apprends à poser un quadricoptère sur un ponton du Val d’Or. Le moteur simule le vol à **480 Hz** et propose cinq modes de pilotage, une école de vol et une Blackbox pour revoir tes trajectoires. Les trois cartes fonctionnent hors ligne.
+
+[Installation](#lancer-le-jeu) · [Commandes](#commandes) · [Xbox expérimental](#xbox-expérimental) · [Vidéo des collisions](docs/v13/collisions.mp4) · [Journal](docs/JOURNAL.md) · [Crédits et licences](CREDITS.md)
+
+![IKAROS 0.12.0, menu principal au-dessus du Val d’Or](docs/v14/menu.png)
+
+## Démarrage rapide
+
+Sur Linux x86-64, installer les [dépendances de compilation](#lancer-le-jeu), puis lancer depuis un terminal.
+
+```bash
+git clone --depth 1 https://github.com/Nide96/IKAROS.git
+cd IKAROS
+./jouer.sh
+```
+
+Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Prévoir environ 2 Go d’espace libre pour le dépôt, les données assemblées et la compilation. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer. Accès direct aux villes avec `./jouer.sh --paris` ou `./jouer.sh --perth`.
+
+## Xbox expérimental
+
+Les manettes identifiées par SDL3 comme Xbox 360 ou Xbox One, y compris les modèles Series reconnus dans cette famille, activent automatiquement les indications Xbox. Le jeu utilise la première manette compatible. En cas de déconnexion pendant le pilotage, il se met en pause. Après connexion, relâcher les sticks et les deux gâchettes avant de reprendre.
+
+Dans **Manette et réglages**, vérifier les sticks, LT et RT. **X** lance la calibration, **A** valide et **Y** teste les vibrations si SDL les propose. **RB** remplace le clic du pavé tactile pour la photo, y compris pendant une collision. En pause, **RB** ouvre les réglages. En relecture, **A** suspend ou reprend la lecture et **B** la ferme.
+
+Les essais automatisés utilisent trois périphériques virtuels SDL et un témoin générique. Les liaisons USB et Bluetooth, le ressenti des vibrations et les variantes de pilotes restent à confirmer sur de vraies manettes. Les gâchettes adaptatives restent réservées à la DualSense.
+
+[Voir les réglages Xbox](docs/v14/xbox.png)
+
+## Crédits et licences
+
+IKAROS est le quatrième challenge de [Nide96](https://github.com/Nide96) avec Astra 6.3, développé avec l’aide de Codex. Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, textures et bases géographiques gardent leurs conditions propres. Consulter les [crédits complets](CREDITS.md) avant de les redistribuer.
+
+- **Paris** · © IGN, © Immergis pour la Ville de Paris via Panoramax IGN, Licence Ouverte 2.0. Données de la Ville de Paris et © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Modèles © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Notice de Paris](assets/paris/NOTICE.txt).
+- **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) par elcronos et ses contributeurs. Base adaptée © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Sources complémentaires de la City of Perth, de Microsoft, de Copernicus et de Poly Haven. [Notice de Perth](assets/perth/NOTICE.txt).
+
+## Vol libre
+
+À Paris, à Perth et dans le Val d’Or, le drone garde sa puissance quelle que soit la durée du vol. Le chrono et la distance parcourue remplacent la jauge de batterie. La Blackbox conserve la consommation théorique et les 36 000 derniers échantillons, soit environ 20 minutes de relecture. Le premier parcours et les exercices conservent la décharge, la température et la chute de tension sous charge.
+
+Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la limite et faire demi-tour. Le disque de Paris fait 4 km de rayon autour du centre de la carte, décalé à l’est du pont d’Iéna. La distance parcourue peut donc largement dépasser 4 km. Il n’y a pas de coupure radio liée à la distance. Les collisions, les immersions et la pause en cas de perte de focus restent actives.
+
+## Voler à Paris
+
+Lancer `./jouer.sh --paris` ou sélectionner **04 · Paris / La Seine**. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 19 départs donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+
+Pour rejoindre **Beaugrenelle**, lancer `./jouer.sh --paris 2 100 5` depuis l’île aux Cygnes et se tourner vers la rive bordée de tours. [Comparer les façades du Front de Seine](docs/v12/comparatif.html) et [consulter les mesures du mode Sport](docs/v12/README.md).
+
+Pour survoler **la fontaine de Varsovie**, lancer `./jouer.sh --paris 2 100 2` et décoller avec **Espace**. Depuis le Trocadéro, viser la tour Eiffel. Les jets sont traversables, l’eau des bassins et les margelles arrêtent le vol. Le départ **8** donne accès aux deux fontaines de la Concorde.
+
+Pour voler devant les arcades des Tuileries, lancer `./jouer.sh --paris 2 100 17`. Les étages de 58 immeubles rue de Rivoli et rue du Louvre reprennent les photos d’Immergis pour la Ville de Paris diffusées par Panoramax IGN. Ailleurs, le jeu adapte les façades aux informations disponibles dans la BD TOPO. Les galeries de Rivoli sont ouvertes au vol. Attention aux piliers.
+
+- **C** puis **Entrée** lance la démonstration en FPV. Sur DualSense, utiliser **Triangle** puis **Croix**. Une nouvelle pression sur **Entrée** ou **Croix** rend les commandes au pilote.
+- **Espace** permet de décoller manuellement pour le contre-la-montre. Passer les 37 balises sous les deux arches d’Iéna et revenir se poser sur le H. **G** masque le guidage.
+- **N** ou **L1 + droite** avant le décollage fait défiler les sites. Choisir **10** pour la pyramide du Louvre, **17** pour Rivoli face aux Tuileries, **18** pour la rue du Louvre ou **19** pour Rivoli côté Châtelet. **B** active le mode Sport. **L** change l’éclairage en qualité Élevé.
+- **F9** affiche les FPS. `./jouer.sh --benchmark-rivoli 2 100 1` mesure 30 secondes au ras des immeubles. `./jouer.sh --benchmark-paris 2 100 1` conserve le parcours d’Iéna.
+
+[Avant et après au Trocadéro et à la Concorde](docs/v11/comparatif.html) · [Vérifications du rendu et du scintillement](docs/v11/README.md) · [Comparer les façades](docs/v10/comparatif.html) · [Préparation des façades](docs/v10/README.md) · [Monuments et circuit de la Seine](docs/v09/README.md) · [Crédits](assets/paris/NOTICE.txt)
+
+## Voler à Perth
+
+Par défaut, Perth utilise le profil **Élevé à 100 %** et la lumière **Soleil**. Passer en plein écran avec **F11** pour exploiter les 1 920 × 1 200 de la dalle. À cette échelle, le jeu calcule le reflet de la ville à la même définition que l’image. Le profil inclut le MSAA jusqu’à 4×, les ombres de contact, les vitrages et les arbres détaillés. Le choix explicite d’un profil au lancement ou dans les réglages a priorité.
+
+Sélectionner **03 · Perth / Elizabeth Quay**. Le pont blanc est devant le ponton. Le décollage est manuel par défaut. Le simulateur charge le secteur local au premier affichage de Perth. Il n’a besoin d’aucun téléchargement au lancement.
+
+```bash
+./jouer.sh --perth
+```
+
+- **L** ou **L1 + flèche gauche** fait défiler Soleil → Heure bleue → Classique en profil Élevé. Pour voir le pont illuminé dès le départ, appuie une fois. Sur la manette, maintiens L1, appuie à gauche sur la croix directionnelle, puis relâche les deux. [Comparer les ambiances](docs/v07/comparatif.html).
+- **N** ou **L1 + flèche droite** avant de décoller fait défiler six départs. Essaie **03 · Terrasse Est** pour voir les tours du centre ou **06 · Horizon Est** pour démarrer à 5,24 km du pont. La démonstration et la réinitialisation reviennent à Elizabeth Quay.
+- **Espace** ou stick gauche vers le haut pour décoller en GPS. Viser 2 m au-dessus de la Swan. Le cercle or marque la prochaine balise, les points turquoise indiquent la sortie du virage. La route suit un huit de 37 balises sous le pont. Après la dernière, revenir sur le H. Le barème réserve 900 points au huit et 100 au posé.
+- **B** ou **L1 + flèche haut** active le [mode Sport](#mode-sport) en pilotage manuel. Répéter pour revenir en GPS. Relâcher L1 après la bascule pour sortir du mode précision.
+- **Entrée** ou **Croix** au départ lance la démonstration. Appuyer à nouveau pour piloter immédiatement. Le pilote automatique utilise les quatre axes de commande. Les vols assistés sont marqués dans la Blackbox.
+- **G** masque ou réaffiche le guidage. On peut explorer librement dans un rayon de 6 km autour du pont, jusqu’à 1 500 m au-dessus de la Swan. Les escales sur les toits, les pelouses et les quais conservent les balises déjà franchies.
+- **C** ou **Triangle** alterne poursuite, FPV et cinéma. **R** ou **Carré** ramène au départ. **X** ou **L3** termine le vol. **J** ouvre la Blackbox au bilan. **P** lance la relecture.
+- **F9**, **Fn + F9**, **I** ou **R3** affiche les FPS. **Maj + I** affiche la courbe sur 240 images avec le repère à 40 ms. **F7** active ou coupe l’échelle adaptative de Perth, activée au lancement. Le réglage de la vallée reste indépendant.
+
+Le [guide de Perth 0.4.0](docs/v04/README.md) présente la zone de 113 km², les six sites, les voitures animées et les limites des données. Le relief et les bâtiments des quartiers extérieurs se chargent localement pendant le vol. Une courte pause peut survenir lors du passage à un site éloigné. Les alertes s’affichent à moins de 180 m de la limite horizontale ou à moins de 80 m du plafond en poursuite, FPV et vue verticale.
+
+### Faire escale sur un toit ou une pelouse
+
+En GPS, essaie la pelouse près du pont, à environ 75 m sur la droite du ponton et légèrement en avant. Monte d’abord à une trentaine de mètres pour passer au-dessus des obstacles. Relâche le stick droit pour freiner, puis centre le stick gauche.
+
+1. **V** ou **L1 + Triangle** ouvre la vue verticale. Le nez du drone pointe vers le haut de l’écran. **V**, **C** ou **Triangle** rétablit la caméra précédente.
+2. Surveille la distance sous les patins, au centre en bas. **ALT. SWAN** à droite reste l’altitude du drone au-dessus de la rivière. Vise **APPUI STABLE** en turquoise et garde de la marge autour des hélices.
+3. En GPS, Sport ou Altitude, maintiens **L2** avec le stick gauche centré, ou **Maj gauche + Ctrl** au clavier, jusqu’à **POSÉ**. Les moteurs se coupent.
+4. Relâche la commande de descente. Pousse le stick gauche vers le haut ou appuie sur **Espace** pour redécoller sur place. **Carré** ou **R** ramène au ponton et réinitialise le vol.
+
+Le sol doit soutenir les quatre patins sur une pente de 10° au maximum. Une arrivée trop rapide, un rebord ou une façade peuvent toujours provoquer un choc. En Élevé, le souffle couche les brins d’herbe à proximité. Consulte les [captures, limites et essais de la version 0.3.1](docs/v031/README.md).
+
+### Choisir le niveau de détail
+
+En **Soleil** et à l’**Heure bleue**, la Swan reflète les tours, les lumières du quai et le drone visible. Les vitrages, le métal et les zones humides de la chaussée peuvent refléter ce que la caméra voit. Le choix de lumière reste actif pendant la session, y compris en photo et en relecture. **Classique** retrouve le rendu précédent, avec un reflet à 1 440 × 900 pour un écran de 1 920 × 1 200 à 100 %. Éco et Équilibré gardent leur rendu habituel. Voir les [captures et les limites techniques](docs/v07/README.md).
+
+**Y** permet de comparer les textures simples et détaillées pendant le vol à Perth. Les profils Équilibré et Élevé démarrent avec les nouveaux matériaux. Le profil Éco conserve le rendu simple. Le choix reste valable pendant la session. Pour voir le détail des toitures et des vitrages, essaie **05 · Toit Nord** ou **06 · Horizon Est**. Ouvre le [comparatif local](docs/v05/comparatif.html) ou consulte les [captures et les limites de la version 0.5.0](docs/v05/README.md).
+
+En Élevé, **U** passe de 100 % à 125 % et inversement. Essaie la touche depuis le ponton. La première activation charge une texture de sol supplémentaire et compile le programme de rendu. Pour l’activer dès le départ, utilise `./jouer.sh --perth 2 125`.
+
+En plein écran à 1 920 × 1 200, le réglage à 125 % calcule l’image et les reflets à 2 400 × 1 500. Il améliore le détail du sol, la végétation au loin et la diffusion de la lumière entre les tours. La vue finale conserve la définition de l’écran. Si la résolution adaptative descend à 100 % ou moins, le moteur repasse au rendu natif ou réduit. **Maj + I** affiche le pourcentage effectif.
+
+### Mesurer le chargement des quartiers
+
+```bash
+./jouer.sh --benchmark-metro 2 100
+python3 -B tools/analyse_perth.py
+```
+
+La caméra parcourt 4,5 km vers l’est en 30 secondes. Le profil de rendu est fixe. Le trajet accéléré met à l’épreuve les transferts de géométrie et les mises à jour des ombres. Les rapports portent la mention IKS1. Les deux parties Est 1 et Est 2 couvrent respectivement les 22 premières et les 8 dernières secondes.
+
+### Vérifier les 25 FPS sur la machine de jeu
+
+```bash
+./jouer.sh --benchmark-perth 2 100
+./jouer.sh --benchmark-perth 2 125
+```
+
+Le dernier argument facultatif après le pourcentage règle la lumière pour les deux parcours de Perth. Utiliser `0` pour Classique, `1` pour Soleil par défaut ou `2` pour Heure bleue. Par exemple, `./jouer.sh --benchmark-perth 2 100 2` mesure le passage sous le pont à l’heure bleue. Le rapport indique la variante réellement utilisée dans le champ `Lighting`.
+
+Ce test graphique de 30 secondes utilise une caméra pilotée par le programme, en plein écran sur le bureau local. Il mesure un passage bas et un survol de la ville à échelle fixe, après préchauffage. La mesure recommence après une perte de focus ou un changement de taille. Échap annule. Le terminal et les fichiers `runs/benchmark-perth-*.txt` et `.csv` donnent le GPU, la résolution réelle, la moyenne, le 1 % bas, la pire image et le nombre d’images dépassant 40 ms. Pour valider le seuil strict sur le parcours, ce dernier nombre doit être nul. Le test ne mesure ni la latence manette-écran ni tous les trajets possibles.
+
+Une vue du jeu est sauvegardée dans `captures/perth-test-*.png` pendant le préchauffage. Si le pilote fournit un chronomètre OpenGL, la colonne `gl_ms` isole le temps des commandes de rendu. Lancer `python3 -B tools/analyse_perth.py` pour contrôler les données de la dernière mesure et séparer les deux passages. La colonne `ms` reste la référence pour comparer au seuil de 40 ms.
+
+Si les temps dépassent régulièrement 40 ms, essayer `./jouer.sh --perth 1 85` pour le profil Équilibré, puis `./jouer.sh --perth 0 67` pour le profil Éco. En vol, toutes les 15 images, trois durées supérieures à 35 ms font baisser l’échelle de 5 points, dix de 10 points. Six groupes rapides permettent de récupérer 2,5 points. Le HUD reste natif. La définition interne ne descend pas sous 50 %.
+
+Données © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Base adaptée de [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality), sous ODbL 1.0. Voir les [attributions](assets/perth/NOTICE.txt) et la [fiche technique et les résultats](docs/v03/README.md).
+
+## Quand le drone heurte un obstacle
+
+Sur les trois cartes, un choc solide déclenche une séquence de **1,45 s** avant le bilan. L’angle du contact, la vitesse, le régime des hélices et la masse influencent le rebond, la rotation et les projections. En vue extérieure, la caméra suit le châssis. En FPV, les impacts les plus violents fissurent la protection de l’objectif pour la durée de la séquence. Si le drone retombe dans l’eau pendant ce délai, l’immersion prend le relais.
+
+**R** ou **Carré** relance le vol tout de suite. **Entrée** ou **Croix** passe au bilan. **C** ou **Triangle** change la caméra. **O** ou le pavé tactile fige la scène pour la photographier. **P** ou **Create** ouvre la relecture. **J** ou **L1** ouvre la Blackbox.
+
+La Blackbox des nouveaux vols mémorise la normale de la surface et le régime juste avant la coupure. La relecture reconstruit le mouvement après le choc. Le temps de vol, la consommation et les dégâts s’arrêtent au premier contact. Les anciens journaux sans ces informations s’arrêtent au choc solide comme auparavant.
+
+[Voir le choc à Beaugrenelle en FPV et au ralenti, puis le rebond sur un anneau au-dessus du lac](docs/v13/collisions.mp4) · [Crédits des images et de la carte de Paris](CREDITS.md)
+
+## Quand le drone touche le lac
+
+Le premier contact coupe la poussée et fige le temps de vol. Pendant les 2,2 secondes qui suivent, le châssis freine et s’enfonce. Les hélices ralentissent. La vue extérieure suit les gerbes et les ondes. En FPV, la ligne d’eau traverse la lentille, le son s’étouffe et le jeu affiche « IMMERSION ». Le bilan distingue la descente de la vitesse horizontale.
+
+Utiliser **C** ou **Triangle** pour changer de caméra, **O** ou le pavé tactile pour figer l’action, **Entrée** ou **Croix** pour passer au bilan et **R** ou **Carré** pour repartir. **Retour arrière** reprend en pause jusqu’à cinq secondes avant l’impact si le vol le permet. La reprise est assistée.
+
+Les anciens vols terminés par « Amerrissage » sont compatibles. Dans la Blackbox (**J** depuis le menu), sélectionner le vol avec Haut ou Bas, puis **P**. Le jeu reconstitue la séquence à partir du dernier état enregistré. Les 2,2 secondes supplémentaires appartiennent à la relecture. Le CSV, le temps de vol et les scores s’arrêtent au contact.
+
+## Photographier le Val d’Or, Perth et Paris
+
+En vol, en démonstration ou pendant une relecture, appuyer sur **O** ou **F8**. La simulation et le soleil s’arrêtent. Le cadrage se fait à la résolution de la fenêtre. La capture PNG exclut la grille, les instruments, le fantôme et la trajectoire. Le profil de vol retrouve son échelle précédente à la sortie. Le mode Photo est désactivé pendant une mesure de performances.
+
+| Commande photo | Clavier et souris | DualSense | Xbox expérimental |
+|---|---|---|---|
+| Ouvrir ou fermer | O ou F8 | Clic du pavé tactile | RB |
+| Tourner autour du drone | Glisser avec le bouton gauche ou utiliser les flèches | Stick droit | Stick droit |
+| Se rapprocher et s’éloigner | Molette ou Page haut et Page bas | Stick gauche vertical | Stick gauche vertical |
+| Parcours entier, drone seul, paysage | V | Carré | X |
+| Val d’Or, heure du vol, 05 h 47, 06 h 20, 07 h 00 | T | Triangle | Y |
+| Perth en Élevé, Soleil, Heure bleue, Classique | T ou L | Triangle ou L1 + flèche gauche | Y ou LB + flèche gauche |
+| Grille et indications | H | Gauche | Gauche |
+| Mise au point sur le drone, hors profil Éco | C | Droite | Droite |
+| Enregistrer dans `captures/` | Entrée ou F12 | Croix | A |
+| Revenir au même instant du vol | Échap | Rond | B |
+
+Les deux chalets sur pilotis sont des obstacles. La plateforme turquoise reste le point d’arrivée. La lumière des fenêtres, les reflets des crêtes et les sillages au pied des anneaux aident à lire les distances. Le profil Équilibré conserve la brume volumétrique. Élevé ajoute la diffusion des hautes lumières, les rayons de soleil calculés au quart de la résolution par axe et les ombres filtrées des anneaux, pontons, sapins et chalets sur le lac. Le feuillage et les matériaux en bois sont plus détaillés dans ce profil. Le mode Paysage de la caméra photo cache le drone et les éléments du parcours uniquement pendant le cadrage.
+
+## Second Wind
+
+La **Blackbox** relit les vols antérieurs. Depuis le menu, appuyer sur J, choisir un vol avec Haut et Bas ou la molette, puis cliquer sur un instant de la courbe. Les trois grandeurs sont chacune rapportées à leur propre maximum, avec les valeurs physiques sous le graphe. Les repères verticaux correspondent aux anneaux. La ligne or dessine un itinéraire de référence et le tracé vert indique la trajectoire effectivement parcourue. Les écarts aux anneaux sont interpolés entre les échantillons, à distinguer du score calculé à chaque pas de simulation.
+
+**P** lance le replay trois secondes avant le point sélectionné. Les commandes apparaissent en bas au format Mode 2. Essayer Haut et Bas pour la vitesse de 0,25× à 2×, Espace pour arrêter ou repartir à 1× et C pour la caméra. En vol, le meilleur parcours réussi sans assistance apparaît en turquoise. Le fantôme suit le temps écoulé depuis le décollage. Un record n’est enregistré qu’après un atterrissage réussi.
+
+**N** lance la leçon proposée. Un passage trop excentré déclenche une répétition 13 m avant l’anneau en reprenant le décalage constaté. L’objectif est de ramener l’écart à 65 % du précédent, entre 0,55 et 1,70 m. Un contact brutal déclenche un exercice de posé sous 1 m/s. La touche R permet de réessayer cet exercice. Les répétitions assistées ne modifient aucun record.
+
+**Tab** ouvre l’atelier depuis l’accueil ou la pause. Utiliser Haut et Bas pour parcourir les paramètres, puis Gauche et Droite pour les modifier. Le profil, les neuf gains PID, la masse de la batterie et la température prennent effet au prochain départ manuel. Les réglages sont conservés dans `local/atelier.cfg` à la sortie de l’atelier. R restaure le châssis sélectionné et répare les hélices. La conservation des dégâts au prochain départ en vol libre est facultative. Le soleil progresse de 05 h 47 à 07 h 00 en 7 min 18 s de vol à partir du réglage initial.
+
+Après un choc à l’école, la reprise automatique remonte jusqu’à cinq secondes dans le passé et attend une validation en pause. L’instantané contient les régulateurs, le vent, la batterie, les moteurs et la progression. Le vol original reste dans `runs/`. Une reprise est marquée assistée. Au bilan, J permet de garder le choc à l’écran pour l’analyser avant la reprise. La touche Retour arrière restaure un instantané disponible hors école également.
+
+## Lancer le jeu
+
+Depuis le dossier du jeu, lancer `./jouer.sh`. Le script se place dans son propre dossier. La première exécution compile les sources dans `build/`. Dans l’archive binaire, il utilise directement `bin/ikaros`. Pour recompiler une archive après édition, lancer `IKAROS_REBUILD=1 ./jouer.sh`.
+
+Le jeu fonctionne hors ligne. Il ne demande ni compte ni accès administrateur. Les bibliothèques liées dynamiquement sont SDL3 (3.2 ou ultérieure), libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl et json-c. Il faut OpenGL 3.3 et les polices Open Sans, Fira Code ou DejaVu. La compilation utilise aussi GCC ou Clang avec C++20, GLM, pkg-config, CMake et Ninja. Ces dépendances étaient présentes sur le ThinkPad de développement. FFmpeg ne sert qu’à l’export vidéo.
+
+## Le premier quart d’heure
+
+1. Lance **Vol de démonstration**. Change de caméra avec C ou Triangle. Appuie sur Entrée ou Croix en plein vol pour prendre les commandes. Sur Xbox, utilise Y pour la caméra et A pour prendre les commandes. Le bandeau passe à **PILOTAGE MANUEL** et deux cadrans montrent les commandes. Si « Relâche les sticks » apparaît, les laisser revenir au neutre. Il est aussi possible de cliquer sur la consigne. Les commandes de la démonstration entrent dans le même contrôleur de vol que les tiennes.
+2. Ouvre **École de pilotage**. Commence par le décollage et le stationnaire. La cible se trouve à 7 m au-dessus du lac. Le ponton culmine déjà à 3 m.
+3. En **Premier vol**, franchis les trois cercles du côté du départ vers l’arrivée. Essaie de faire passer le drone par le losange. Après le troisième anneau, aligne le H du petit radar avec la flèche. Ralentis avant de descendre.
+4. Appuie sur P en pause ou au bilan pour revoir la trajectoire. Les flèches gauche et droite déplacent la lecture de trois secondes. R recommence le vol.
+
+Le contact doit se faire à 1,65 m/s de descente maximum, avec une vitesse horizontale sous 2,25 m/s et une inclinaison inférieure à environ 29°. Le parcours vaut 1 000 points. Chaque anneau peut en rapporter 230 selon le centrage, la douceur du contact 210 et la précision sur le ponton 100.
+
+## Commandes
+
+| Action | AZERTY | Mode 2 DualSense | Xbox expérimental |
+|---|---|---|---|
+| Menu | Flèches, Entrée, Échap | Croix directionnelle, Croix, Rond | Croix directionnelle, A, B |
+| Gaz ou montée et descente | Espace, Ctrl | Stick gauche vertical | Stick gauche vertical |
+| Lacet | A, E | Stick gauche horizontal | Stick gauche horizontal |
+| Tangage | Z, S ou flèches verticales | Stick droit vertical | Stick droit vertical |
+| Roulis | Q, D ou flèches horizontales | Stick droit horizontal | Stick droit horizontal |
+| Précision | Maj gauche | L1 | LB |
+| Sport / retour GPS en vol manuel | B | L1 + flèche haut | LB + flèche haut |
+| Freiner en GPS ou Sport | Relâcher la direction | Centrer le stick droit ou maintenir R2 à fond | Centrer le stick droit ou maintenir RT à fond |
+| Descente douce en GPS, Sport ou Altitude | Maj gauche et Ctrl | L2 avec les gaz au neutre | LT avec les gaz au neutre |
+| Poursuite, FPV, cinéma | C | Triangle | Y |
+| Départ suivant en ville, avant le décollage | N | L1 + flèche droite | LB + flèche droite |
+| Vue verticale en ville | V | L1 + Triangle | LB + Y |
+| Textures en ville en Équilibré ou Élevé | Y | Clavier | Clavier |
+| Éclairage en Élevé, en vol ou en relecture | L | L1 + flèche gauche | LB + flèche gauche |
+| Orientation de la vue FPV |  | Pavé tactile ou R1 et gyroscope | Non disponible |
+| Mode de vol | F | Droite | Droite |
+| Vent | T | Bas | Bas |
+| Afficher le HUD | H | Gauche | Gauche |
+| Télémétrie | F2 | Haut | Haut |
+| Pause | Échap | Options | Menu |
+| Recommencer | R | Carré en vol | X en vol |
+| Terminer le vol libre | X | L3 | LS |
+| Relecture en pause, pendant la collision ou au bilan | P | Create | Affichage |
+| Retour au menu en pause | B | Carré | X |
+| Guide | F1 | Create en vol | Affichage en vol |
+| Réglages | K dans le menu ou la pause | R1 en pause | RB en pause |
+| Afficher ou masquer les FPS et le temps moyen par image | F9, I ou F3 | R3 | RS |
+| Graphique de temps de trame | Maj + F9 ou Maj + I | | Clavier |
+| Mesure automatique depuis le menu | F10 | | Clavier |
+| Atelier depuis le menu | Tab | L1 | LB |
+| Blackbox au bilan, pendant la collision ou en pause | J | L1 | LB |
+| Relecture depuis la Blackbox | P ou Entrée | Croix | A |
+| Exercice conseillé depuis la Blackbox | N | Carré | X |
+| Demander un conseil à Qwen4 | Q dans la Blackbox | Triangle | Y |
+| Photo en vol ou en relecture | O ou F8 | Clic du pavé tactile | RB |
+| Plein écran, capture PNG | F11, F12 | | Clavier |
+| Couper le son | M | | Clavier |
+
+Les touches de direction utilisent leur position physique. Les légendes correspondent à un clavier AZERTY français. La version clavier des gaz est filtrée pour éviter des impulsions brutales.
+
+Le compteur apparaît en haut à droite, sous le chrono. Si le clavier utilise les touches multimédias, essaie **Fn + F9**, la lettre **I** ou clique sur **FPS** en bas du menu principal. Le compteur reste visible quand tu masques le HUD.
+
+## Calibration et essais DualSense
+
+Les commandes de la manette sont implémentées. Seule une manette virtuelle a servi aux tests automatisés. Pour contrôler le matériel, commencer en USB avec un câble de données, puis répéter en Bluetooth.
+
+1. Aller dans **Manette et réglages**. Vérifier le nom, le type de liaison et le mouvement des deux points. Choisir **Calibrer les sticks** ou presser K ou Carré.
+2. Lâcher les deux sticks jusqu’à 24 échantillons, puis valider. Faire deux tours complets en butée avec chaque stick, puis valider. Le profil de chaque identifiant SDL est conservé dans `local/`.
+3. Tester le neutre, les directions et l’amplitude, puis modifier la zone morte et l’exponentielle. La commande de vol attend le retour au neutre après connexion ou calibration.
+4. Appuyer sur V ou Triangle dans les réglages pour demander une vibration. Vérifier physiquement l’effet. Sur une DualSense reconnue, essayer la résistance des gâchettes, désactivée par défaut. La désactiver pour revenir au fonctionnement standard.
+5. Contrôler les valeurs du gyroscope et le contact du pavé dans les réglages. Essayer leur action en FPV. Contrôler les changements de couleur avec les modes de vol, puis tester une déconnexion et une reconnexion en vol. Le jeu doit passer en pause lors du retrait.
+6. Si un périphérique manque, consulter les lignes SDL3 du terminal. Vérifier la détection depuis la session de bureau avec `lsusb -d 054c:` en USB et `grep -iE 'sony|054c|dualsense' /proc/bus/input/devices`. Une capacité annoncée par le pilote ne suffit pas à valider un effet physique.
+
+## Modes
+
+- **GPS** gère la vitesse horizontale et verticale, puis freine et essaie de conserver la position au neutre.
+- **Altitude** conserve la hauteur. Le vent peut déporter le drone.
+- **Angle** stabilise l’inclinaison. La poussée est à ta charge.
+- **Acro** commande directement les vitesses de rotation. Remettre le stick au centre arrête la consigne de rotation et laisse le drone incliné.
+- **Sport** accélère la translation, la montée, la descente et le lacet. Au neutre, il freine puis stabilise la position et l’altitude.
+
+Le fichier `flight.cfg` contient les paramètres mécaniques et les gains du PID. Le réglage par défaut compense le ressort des gaz en Angle et en Acro. Le mode brut est expérimental. Les radios USB dépourvues de mappage de manette SDL nécessitent une adaptation ultérieure.
+
+### Mode Sport
+
+Pour un premier essai à Perth, décolle en GPS et tourne le dos au pont pour avoir la rivière devant toi. Passe en FPV avec **C** ou **Triangle**, puis active Sport avec **B** ou **L1 + flèche haut**. Relâche L1 et pousse le stick droit vers l’avant ou maintiens **Z**. La vue s’élargit avec la vitesse et la caméra compense une partie du tangage. La barre dorée sous le compteur indique la vitesse horizontale par rapport à la consigne maximale du châssis.
+
+En air calme, le profil École atteint **75,6 km/h** et parcourt encore **23 m** après le retour au neutre. Garde de la marge avant le pont. **R2** freine tant que tu le maintiens. Si le stick reste poussé quand tu relâches R2, le drone réaccélère. Pour repasser en GPS, utilise le même raccourci qu’à l’aller.
+
+En Sport, le stick gauche à fond ou **Espace** et **Ctrl** visent **+12 m/s** et **−8 m/s**. La réponse est progressive autour du neutre. Pour poser le drone, relâche le stick vertical et maintiens **L2** (environ **−0,86 m/s** en air calme) ou **Maj gauche + Ctrl**. Laisse plusieurs mètres pour freiner avant le sol.
+
+Sport fonctionne aussi dans le Val d’Or. Le profil Racing reste un choix de châssis dans l’atelier. L’école et les démonstrations conservent leurs modes imposés. Voir la [capture FPV sur la Swan](docs/v06/perth-sport-fpv.png) et les [mesures par châssis](docs/JOURNAL.md#sport).
+
+## Enregistrer le challenge 04 d’Astra 6.3
+
+Sur le ThinkPad, choisis la durée dans ton terminal.
+
+```bash
+./challenge.sh --long   # Visite du Val d’Or et de Perth, 1 min 48 s
+./challenge.sh          # Bande-annonce de Perth, 26 s
+```
+
+Le script vérifie que le moteur OpenGL actif indique bien **Radeon 780M**. Il filme le jeu en profil Élevé à 100 %, en 1 920 × 1 080 à 60 images/s, sans ouvrir de fenêtre. Chaque prise conserve les fichiers précédents. Le rapport du même nom en `.txt` indique le périphérique et le format.
+
+**Visite de 1 min 48 s** · `captures/IKAROS-Astra63-04-long-Radeon780M.mp4`. Les 14 chapitres permettent de retrouver les séquences dans les lecteurs compatibles. Le slalom s’achève sur le ponton du Val d’Or. La Blackbox montre la trajectoire de ce vol. L’atelier et le mode photo précèdent un tonneau en Acro, son ralenti et une immersion. À partir de 1 min 04 s, le drone parcourt Perth, fait escale sur un toit et passe sous le pont en Sport à l’heure bleue.
+
+**Bande-annonce de 26 s** · `captures/IKAROS-Astra63-04-Radeon780M.mp4`. Le drone survole la Swan au soleil, suit un virage du parcours GPS, accélère en Sport puis passe sous le pont en FPV. Le dernier plan survole Elizabeth Quay.
+
+Les deux films utilisent les commandes scriptées du simulateur à 480 Hz. Les incrustations affichent la vitesse horizontale et l’altitude simulées. Le son vient du jeu. L’export utilise un dossier temporaire isolé et ne lit ni le bureau, ni le microphone, ni les journaux de vol personnels.
+
+Le rendu avance image par image. Les 60 images/s correspondent à la cadence de lecture du MP4. Pour mesurer la vitesse réelle du jeu, utilise `--benchmark-perth`. FFmpeg encode l’image en H.264 sur le processeur et le son en AAC stéréo à 48 kHz. Les [crédits de Perth](assets/perth/NOTICE.txt) accompagnent la vidéo dans ses métadonnées.
+
+Si la Radeon est inaccessible, le script interrompt l’export avant de publier le MP4. Pour produire une version de contrôle à 1 280 × 720 et 30 images/s avec le moteur OpenGL disponible, lance `./challenge.sh --long --apercu` ou `./challenge.sh --apercu`. Le film et son rapport portent alors le suffixe `apercu`.
+
+## Essais et mesures
+
+```bash
+./verifier.sh
+./jouer.sh --benchmark 1
+./jouer.sh --benchmark 2 85
+./jouer.sh --profile 2 85
+./jouer.sh --profile 0
+./jouer.sh --gallery 1920
+./jouer.sh --film
+```
+
+Le premier script compile, exécute les quinze suites CTest, simule une navigation SDL, dessine les galeries hors écran et relit le journal du vol témoin. Les captures d’essai restent dans `.work/qa/`. Pour reproduire les mesures de vitesse et de freinage, lancer `ctest --test-dir build -V -R '^sport$'` après compilation.
+
+Les options `--profile` et `--benchmark` acceptent un second nombre facultatif de 50 à 125 pour définir le pourcentage de rendu par axe. Sur un écran 1 920 × 1 200, `--profile 2 85` active les effets Élevé à 1 632 × 1 020 en plein écran, avec un HUD à la résolution de l’écran. Sans argument, le Val d’Or conserve le profil Équilibré à 85 % et Perth ouvre en Élevé à 100 %. En passant par le menu, choisir K puis modifier les deux premières lignes. Pour comparer à résolution identique, mesurer les profils 1 et 2 à 85 %, avec la même alimentation et les mêmes applications ouvertes.
+
+Pour le benchmark, garder la fenêtre au premier plan pendant tout le vol de démonstration. Le programme demande le plein écran et la désactivation de la synchronisation verticale, ignore les deux premières secondes, puis sauvegarde un rapport `runs/benchmark-<date>.txt` et une série `runs/benchmark-<date>.csv`. Chaque campagne conserve ses fichiers. F10 déclenche le même parcours depuis le menu et revient au jeu. Le test neutralise la résolution dynamique et les aides visuelles du parcours. Le bandeau BENCHMARK identifie le test automatique. Toute prise de contrôle par × ou Entrée pendant la mesure annule le relevé et rend la main au pilote. La perte de focus suspend la mesure. La reprise relance le parcours depuis le début. Vérifier le nom du pilote et la résolution avant d’interpréter les résultats. Les durées reflètent la boucle de l’application, y compris les attentes du pilote. Le compositeur peut toujours imposer une cadence. Le profil 0 utilise 67 % de la résolution par axe, le 1 utilise 85 % et le 2 utilise 100 %. Le curseur permet de modifier cette échelle séparément. La cible de 60 images/s donne 16,67 ms par image. Regarder aussi le 95e et le 99e centiles.
+
+La galerie enregistre les vues PNG dans `captures/`. Pour forcer le rendu sur CPU, utiliser `LIBGL_ALWAYS_SOFTWARE=true ./jouer.sh --gallery 1920`. La commande de film échantillonne la simulation à 30 images/s pendant 34 secondes, synthétise le vent et les moteurs à 48 kHz, puis écrit `captures/IKAROS-Premier-vol.mp4`. Elle remplace le film précédent. Aucune musique ni ressource distante.
+
+Le graphique Maj + F9 suit jusqu’à 240 images. Le « 1 % bas » est le nombre de FPS associé à la moyenne des durées du centième le plus lent, arrondi au nombre d’images supérieur. Les temps de trame incluent les attentes de présentation. Dans l’atelier, l’échelle adaptative est facultative. Deux groupes consécutifs de 45 images comportant au moins six durées supérieures à 18,3 ms réduisent l’échelle de 5 points. Cinq groupes stables la remontent de 2,5 points jusqu’au plafond choisi. La limite basse est de 50 %. L’interface conserve la résolution de la fenêtre.
+
+## Instructeur local
+
+Le débriefing par règles fonctionne sans service. Pour l’option IA, charger le modèle principal Qwen4 dans EXL3 Studio avec TabbyAPI sur `127.0.0.1:5000`. La touche Q dans la Blackbox demande un avis. L’atelier propose aussi le bilan automatique, désactivé au départ. Si TabbyAPI exige une authentification, fournir uniquement la clé API utilisateur dans la variable d’environnement `IKAROS_TABBY_KEY` du processus. Éviter la clé d’administration. Pour saisir la clé au lancement sous zsh sans la placer dans l’historique, exécuter dans le répertoire du jeu
+
+```zsh
+(read -rs 'IKAROS_TABBY_KEY?Clé API locale de Studio : ' && export IKAROS_TABBY_KEY && ./jouer.sh)
+```
+
+IKAROS vérifie le nom dans `/v1/models` et ne charge ni ne décharge aucun modèle. Seules les mesures agrégées du vol sélectionné partent vers `/v1/chat/completions`, sans fichier, proxy ni redirection. Une réponse valide contient un conseil et un numéro de leçon compris entre 1 et 10. Les consignes ne pilotent jamais les moteurs. Si la connexion échoue, si le modèle est absent ou si le format est invalide, les conseils par règles restent affichés. L’intégration réelle avec le service et la validation physique des retours DualSense restent à faire.
+
+## Données
+
+Le fichier local `local/commandes.txt` indique le départ des démonstrations et le passage au pilotage manuel, avec la méthode de détection et l’état du neutre. Le journal d’un vol contient un CSV à 30 Hz et un résumé JSON de schéma `ikaros.flight.v1` dans `runs/`. Pour un très long vol, le CSV et la relecture conservent les 20 dernières minutes. Le résumé porte sur la session entière. Conserver les paires CSV et JSON pour relire les sessions. Le terme Blackbox désigne ici le lecteur interne IKAROS. Les enregistrements Betaflight ne sont pas encore importés.
+
+Le modèle de vol est empirique. La logique de simulation tourne sur un fil indépendant à pas fixe de 1/480 s, les entrées SDL restant lues par trame. Les scénarios hors écran utilisent le même intégrateur de façon déterministe. Pour régénérer le modèle 3D avec Blender, lancer `./tools/blender.sh`. Le jeu charge directement `assets/IK04.mesh`. La scène source se trouve dans `assets/IK04.blend`.
+
+L’état de validation et les limites du modèle sont détaillés dans [le journal de développement](docs/JOURNAL.md).

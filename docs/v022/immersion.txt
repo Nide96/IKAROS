@@ -1,0 +1,31 @@
+6: PASS Contact interpolé, vitesse mémorisée et coupure électrique
+6: PASS Premier point immergé avec inclinaison
+6: PASS Le disque d'hélice devance le patin en forte inclinaison
+6: PASS La berge reste un obstacle solide
+6: PASS La gerbe et le passage de la lentille dépendent des vitesses
+6: PASS Inertie des hélices, freinage, dérive et immersion
+6: PASS 324 combinaisons de masse, bras, vitesse et orientation restent bornées
+6: PASS Rejet du régime non fini
+6: PASS Gouttes bornées sur les trois profils puis extinction
+6: PASS Amplitude et amortissement de la consigne haptique
+6: Audio RMS faible / fort / fin / perte FPV  0.0897176 / 0.202115 / 0.0195596 / 0
+6: PASS Audio stéréo sans écrêtage, filtrage et perte du signal
+6: PASS Pas de bilan prématuré, choc enregistré
+6: PASS Arrêt sur la gerbe en mode photo
+6: PASS Bilan différé, temps de vol, charge et télémétrie inchangés
+6: PASS Relecture persistante de l'impact à 480 Hz
+6: PASS Reconstitution des journaux antérieurs
+6: PASS Même position en relecture à 0,25×
+6: PASS Pause de relecture et du son d'eau
+6: PASS Revenir avant le choc retire la gerbe
+6: PASS Reprise avant le choc
+6: PASS Croix ouvre le bilan immédiatement
+6: PASS Carré redémarre directement
+1/1 Test #6: immersion ........................   Passed    0.10 sec
+
+The following tests passed:
+	immersion
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.10 sec

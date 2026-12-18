@@ -1,0 +1,98 @@
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: ./build
+ninja: no work to do.
+Test project ./build
+    Start 1: flight
+1/8 Test #1: flight ...........................   Passed    0.09 sec
+    Start 2: input_audio
+2/8 Test #2: input_audio ......................   Passed    0.02 sec
+    Start 3: school
+3/8 Test #3: school ...........................   Passed    0.03 sec
+    Start 4: second_wind
+4/8 Test #4: second_wind ......................   Passed    0.39 sec
+    Start 5: alpine
+5/8 Test #5: alpine ...........................   Passed    0.25 sec
+    Start 6: immersion
+6/8 Test #6: immersion ........................   Passed    0.10 sec
+    Start 7: perth
+7/8 Test #7: perth ............................   Passed    0.68 sec
+    Start 8: landing
+8/8 Test #8: landing ..........................   Passed    0.70 sec
+
+100% tests passed out of 8
+
+Total Test time (real) =   2.28 sec
+MESA-EGL: warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 0.00 s
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, état SDL | clavier  | neutre validé | t 0.00 s
+IKAROS  BENCHMARK | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 0.00 s
+SDL window, event handling, free flight and FPS toggle (F9/F3/I/R3/menu) OK
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Capture 01-menu | terrain 117306 + miroir 38472 triangles
+Capture 13-ecole | terrain 150234 + miroir 50820 triangles
+Capture 14-huit | terrain 150234 + miroir 50820 triangles
+Capture 02-guide | terrain 150234 + miroir 50820 triangles
+Capture 03-reglages | terrain 150234 + miroir 50820 triangles
+Capture 04-depart | terrain 150234 + miroir 50820 triangles
+Capture 05-pause | terrain 150234 + miroir 50820 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 06-poursuite | terrain 146706 + miroir 50820 triangles
+Capture 15-telemetrie | terrain 146706 + miroir 50820 triangles
+Capture 07-fpv | terrain 157584 + miroir 51366 triangles
+Capture 08-cinema | terrain 9702 + miroir 33348 triangles
+Capture 09-approche | terrain 126420 + miroir 43764 triangles
+Capture 16-atterrissage | terrain 123774 + miroir 42882 triangles
+Capture 10-bilan | terrain 120246 + miroir 41118 triangles
+Capture 11-relecture | terrain 39984 + miroir 34608 triangles
+Capture 17-blackbox | terrain 120246 + miroir 41118 triangles
+Capture 18-trajectoire | terrain 47040 + miroir 34944 triangles
+Capture 19-atelier | terrain 150234 + miroir 50820 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 20-jour | terrain 144060 + miroir 49056 triangles
+Capture 12-collision | terrain 145824 + miroir 49938 triangles
+Capture 21-photo | terrain 109662 + miroir 39900 triangles
+Capture 22-chalet | terrain 109662 + miroir 39900 triangles
+Capture 23-rive | terrain 88494 + miroir 30744 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 24-equilibre | terrain 146706 + miroir 50820 triangles
+Capture 25-eco | terrain 49056 + miroir 50820 triangles
+Capture 26-portrait | terrain 119952 + miroir 43092 triangles
+Capture 27-valdor | terrain 133182 + miroir 43764 triangles
+Capture 28-contact | terrain 130830 + miroir 49938 triangles
+Capture 29-lentille | terrain 150528 + miroir 51366 triangles
+Capture 30-immersion | terrain 159054 + miroir 49056 triangles
+Capture 31-gerbe | terrain 136122 + miroir 49056 triangles
+Capture 32-ondes | terrain 46410 + miroir 49056 triangles
+Capture 33-signal | terrain 46410 + miroir 49056 triangles
+Capture 34-bilan-lac | terrain 40572 + miroir 49056 triangles
+Capture 35-relecture-lac | terrain 9702 + miroir 30494 triangles
+Galerie et tests de parcours OK
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Perth HD • 2336608 triangles • 22595 secteurs • 1648488 triangles de collision
+Perth • 3171450 sommets GPU pour 7009824 indices
+Perth • 7045 instances, 12 modèles de végétation
+menu • 373903 + 207540 triangles
+depart • 330297 + 182540 triangles
+fpv • 392922 + 213040 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 8.00 s
+pont • 440652 + 217251 triangles
+ville • 477054 + 298606 triangles
+ville-125 • 533753 + 341004 triangles
+pont-125 • 540795 + 255766 triangles
+eco • 209051 + 49538 triangles
+swan • 15351 + 3478 triangles
+approche • 259628 + 141064 triangles
+verticale • 174553 + 95106 triangles
+toit • 256861 + 139691 triangles
+parc • 436683 + 164321 triangles
+quai • 231706 + 132040 triangles
+Journal de vol cohérent, 848 échantillons.

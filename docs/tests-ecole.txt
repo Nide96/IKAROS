@@ -1,0 +1,10 @@
+lesson=1 t=6.31875 gates=0 acc=1  PASS
+lesson=2 t=6.54583 gates=0 acc=1  PASS
+lesson=3 t=1.81042 gates=0 acc=1  PASS
+lesson=4 t=11.1292 gates=0 acc=1  PASS
+lesson=5 t=32.0188 gates=0 acc=1  PASS
+lesson=6 t=28.2167 gates=3 acc=1  PASS
+lesson=7 t=5.64375 gates=0 acc=1  PASS
+lesson=8 t=28.2167 gates=3 acc=1  PASS
+lesson=9 t=6.12708 gates=0 acc=1  PASS
+lesson=10 t=8.95417 gates=0 acc=1  PASS

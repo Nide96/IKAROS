@@ -1,0 +1,13 @@
+Renderer = llvmpipe (LLVM 23.1.7, 256 bits)
+OpenGL = 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+Window = 1024 x 768
+Internal = 870 x 652
+Profile = 1
+Frames = 357
+Mean FPS = 13.610
+1% low FPS = 10.995
+p50 ms = 73.306
+p95 ms = 78.098
+p99 ms = 81.233
+Worst ms = 102.267
+Frames >16.67 ms (%) = 100.000

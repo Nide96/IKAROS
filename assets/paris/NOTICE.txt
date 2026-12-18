@@ -1,0 +1,137 @@
+IKAROS 0.11.1 • Paris / La Seine
+Données extraites et adaptées le 18 décembre 2026.
+
+Territoire
+© IGN, Géoplateforme. Licence Ouverte / Open Licence 2.0, Etalab.
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+https://www.data.gouv.fr/datasets/bd-topo-r
+https://www.data.gouv.fr/datasets/bd-ortho-r
+https://www.data.gouv.fr/datasets/mnt-lidar-hd
+https://data.geopf.fr/wms-r/wms
+https://data.geopf.fr/wfs/ows
+
+BD TOPO® V3, bâtiments, surfaces hydrographiques, tronçons de route. LiDAR HD, modèles numériques de terrain et de hauteur
+en Lambert-93. Orthophotographies IGN, couche ORTHOIMAGERY.ORTHOPHOTOS.
+Découpage, rééchantillonnage, triangulation, simplification, ajustement des
+quais et extrusion des emprises par IKAROS. Les végétaux, le mobilier, les
+véhicules, leurs trajets et les façades hors relevé sont des interprétations
+graphiques. Lorsqu’ils sont renseignés, les matériaux des murs et du toit,
+la date d’apparition et le nombre d’étages de la BD TOPO orientent le rendu.
+La date d'extraction ne correspond pas nécessairement à celle des prises de vue.
+
+Photographies des étages, rue de Rivoli et rue du Louvre
+© Immergis pour la Ville de Paris, Panoramax, instance IGN.
+Prises de vue du 8 mai 2025, extraction le 18 décembre 2026.
+Licence Ouverte / Open Licence 2.0, Etalab.
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+https://panoramax.ign.fr/api/collections/9fe7f3ab-14e3-4174-8731-b06e31d9577b
+https://panoramax.ign.fr/api/collections/600d5cee-5328-4dd4-8838-5f27ef85aa59
+Les 70 panoramas ont fourni 72 vues redressées, recadrées et recompressées
+dans facades.ikf. Le jeu adapte leur luminosité et simule le vitrage.
+Identifiants des clichés, paramètres de projection, empreintes SHA-256 et
+correspondances avec les murs IGN dans facades.json. Les arcades, toitures,
+réverbères et devantures sont reconstitués. Leurs dimensions sont estimées.
+
+Mobilier et végétation
+© Ville de Paris / Paris Data, ODbL 1.0, extraction le 18 décembre 2026.
+Les arbres, Direction des espaces verts et de l’environnement.
+https://opendata.paris.fr/explore/assets/les-arbres/
+Éclairage public, Direction de la voirie et des déplacements.
+https://opendata.paris.fr/explore/assets/eclairage-public/
+Reprojection, filtrage, dédoublonnage et sélection des supports. Hauteurs,
+essences et teintes manquantes estimées. Les plantations complémentaires
+viennent du LiDAR et des orthophotographies. Le mobilier complémentaire des
+quais, la photométrie et les modèles de végétation sont créés pour le jeu.
+
+Commerces
+© Ville de Paris / Direction de l’Urbanisme, Paris Data, ODbL 1.0.
+Terrasses et étalages, autorisations, extraction le 18 décembre 2026.
+https://opendata.paris.fr/explore/assets/terrasses-autorisations/
+Rapprochement des coordonnées avec les façades sur rue. Les vitrines,
+les stores, leurs couleurs et leur présence à l’écran sont estimés.
+
+Architecture
+© 2026 Codriver / 9570-6198 Québec inc. Modèles distribués sous CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+https://3d-assets.codriver.io/
+https://github.com/codriver-io/codriver-3d-assets/tree/e9619339dd3d74d81cb87302e4692082e0c3dbff/public/models
+
+Tour Eiffel, palais de Chaillot, dôme des Invalides, Arc de triomphe,
+Notre-Dame de Paris, Sacré-Cœur, Louvre et sa pyramide centrale, Opéra
+Garnier, Grand Palais, Petit Palais, musée d’Orsay, Panthéon, Hôtel de Ville,
+Madeleine, Conciergerie, Institut de France, centre Pompidou, tour
+Montparnasse, obélisque de la Concorde, palais Bourbon, palais du Luxembourg,
+église Saint-Augustin, Institut du monde arabe, Opéra Bastille, palais
+des Congrès, ponts d’Iéna, de Bir-Hakeim, de l’Alma, Mirabeau, Alexandre III,
+de la Concorde, Pont Neuf et pont Royal.
+Chaque variante proche et lointaine a été décodée, reprojetée, ajustée au
+relief, convertie en triangles IKAROS et dotée de matériaux adaptés.
+Les ponts sont des approximations architecturales. Les raccords et la hauteur
+des arches dans le jeu n'ont pas valeur de mesure réelle.
+
+Implantation des modèles et axes des ponts © OpenStreetMap contributors.
+https://www.openstreetmap.org/copyright
+Les bases géographiques adaptées pour seine.ikp, metro.iks et ses parties,
+lamps.ikl et streets.iks sont mises à disposition sous ODbL 1.0. Les droits sur les œuvres 3D restent ceux indiqués ci-dessus.
+https://opendatacommons.org/licenses/odbl/1-0/
+Les outils tools/paris_fetch.py, tools/paris_models.py, tools/paris_pack.py,
+tools/paris_fronts.py et tools/paris_project.cpp ainsi que tools/paris.sha256
+documentent les sources et les transformations.
+
+Reconstitutions IKAROS
+Les trois portes, les trois petites pyramides et les autres franchissements
+de la Seine sont modélisés dans tools/paris_pack.py. Dimensions et décor
+simplifiés à partir des emprises IGN et de descriptions publiques.
+https://www.louvre.fr/soutenir-le-louvre/tous-mecenes/les-campagnes/arc-du-carrousel
+https://www.louvre.fr/decouvrir/le-palais/une-pyramide-pour-symbole
+https://www.parismuseescollections.paris.fr/de/node/151117
+https://parisjetaime.com/culture/porte-saint-martin-p1799
+
+Fontaine de Varsovie et corrections du bâti
+Le bassin et les terrasses de Chaillot sont adaptés aux données IGN par
+tools/paris_trocadero.py. Maçonnerie, cascades, pelouses et jets recréés
+par IKAROS. Les volumes, la distribution et l’animation sont approximatifs.
+tools/paris_repairs.py corrige les emprises de la Concorde, les normales des
+quais et le traitement du mémorial des Martyrs de la Déportation.
+Références documentaires de la Ville de Paris, de MEGE et du ministère
+des Armées. Aucune photographie de ces documents n’est intégrée.
+https://cdn.paris.fr/paris/2023/02/09/carnet-balade-urbaine-climat_ma16_031222_compressed-fWgJ.pdf#page=7
+https://mege-paris.org/2021/02/18/les-fontaines-de-varsovie/
+https://www.cheminsdememoire.gouv.fr/sites/default/files/2024-03/DMCA_2024_HLMN_06_IDC.pdf#page=2
+
+Beaugrenelle et Front de Seine
+Emprises BD TOPO et hauteurs LiDAR HD de l’IGN. Les trames des tours,
+le vitrage du centre commercial, les toitures et la structure de la
+passerelle sont des reconstitutions procédurales. La hauteur du passage
+au-dessus de la rue Linois est estimée. Aucune photo de référence n’est
+intégrée à ces façades. Voir tools/paris_grenelle.py et tools/paris_linois.py.
+Références de la Ville de Paris (PLU, annexe X, p. 339), de l’agence
+Valode & Pistre et du constructeur GIG.
+https://regles-urbanisme.paris.fr/plu-bioclimatique/servlet/plugins/document/resource?id=190&id_attribute=93&working_content=true#page=340
+https://v-p.com/projet/centre-commercial-beaugrenelle/
+https://www.gig.at/en/project/beaugrenelle/
+https://www.paris.fr/pages/beaugrenelle-front-de-seine-15e-2375
+
+Guérites de la Concorde, nef de Saint-Louis des Invalides, Pont Neuf
+Emprises et hauteurs IGN, complétées par les documents de la Ville de Paris
+et du musée de l’Armée. Les baies, les détails des huit pavillons et les
+silhouettes assises sont des restitutions simplifiées, sans copie des images.
+Les raccords du Pont Neuf s’appuient sur les deux modèles de Codriver.
+Voir tools/paris_guerites.py, tools/paris_invalides.py et tools/paris_pont.py.
+https://cdn.paris.fr/paris/2024/04/29/presentation-reunion-publique-concorde-_-202404-3-_compressed_compressed-ZTBU.pdf#page=70
+https://cdn.paris.fr/paris/2024/10/01/annexes-concorde-5-BBVZ.pdf#page=31
+https://www.musee-armee.fr/fileadmin/user_upload/Documents/Support-Visite-Fiches-Presentation/MA_fp-eglise-royale.pdf
+
+Ciel et textures
+Industrial Sunset (Pure Sky) par Sergej Majboroda et Jarod Guest, Poly Haven,
+CC0. Ciel rééchantillonné repris du jeu. Les textures synthétiques de surface
+sont partagées avec Perth. Voir aussi assets/perth/NOTICE.txt.
+La pierre de taille, les joints de zinc, les fenêtres, les vitrines, les
+garde-corps, le pavage et le vitrage des pyramides sont calculés dans les
+shaders du jeu. ortho.ikt contient les orthophotographies IGN redécoupées
+et recompressées. Les modifications restent soumises aux crédits ci-dessus.
+
+Outil de préparation uniquement
+meshoptimizer v0.22, Arseny Kapoulkine, MIT.
+https://github.com/zeux/meshoptimizer/tree/v0.22
+Aucun code de ce décodeur dans les archives de la scène.

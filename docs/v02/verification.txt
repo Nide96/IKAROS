@@ -1,0 +1,54 @@
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /data/tmp/IKAROS/build
+[1/10] Building CXX object CMakeFiles/school_test.dir/tests/school.cpp.o
+[2/10] Building CXX object CMakeFiles/physics_test.dir/tests/physics.cpp.o
+[3/10] Linking CXX executable physics_test
+[4/10] Linking CXX executable school_test
+[5/10] Building CXX object CMakeFiles/input_test.dir/tests/input.cpp.o
+[6/10] Linking CXX executable input_test
+[7/10] Building CXX object CMakeFiles/wind_test.dir/tests/second_wind.cpp.o
+[8/10] Linking CXX executable wind_test
+[9/10] Building CXX object CMakeFiles/ikaros.dir/src/main.cpp.o
+[10/10] Linking CXX executable ikaros
+Test project /data/tmp/IKAROS/build
+    Start 1: flight
+1/4 Test #1: flight ...........................   Passed    0.08 sec
+    Start 2: input_audio
+2/4 Test #2: input_audio ......................   Passed    0.02 sec
+    Start 3: school
+3/4 Test #3: school ...........................   Passed    0.03 sec
+    Start 4: second_wind
+4/4 Test #4: second_wind ......................   Passed    0.39 sec
+
+100% tests passed out of 4
+
+Total Test time (real) =   0.52 sec
+MESA-EGL: warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+SDL window, event handling, free flight and FPS toggle (F9/F3/I/R3/menu) OK
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Capture 01-menu
+Capture 13-ecole
+Capture 14-huit
+Capture 02-guide
+Capture 03-reglages
+Capture 04-depart
+Capture 05-pause
+Capture 06-poursuite
+Capture 15-telemetrie
+Capture 07-fpv
+Capture 08-cinema
+Capture 09-approche
+Capture 16-atterrissage
+Capture 10-bilan
+Capture 11-relecture
+Capture 17-blackbox
+Capture 18-trajectoire
+Capture 19-atelier
+Capture 20-jour
+Capture 12-collision
+Galerie et tests de parcours OK
+Journal de vol cohérent, 848 échantillons.

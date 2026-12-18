@@ -1,0 +1,21 @@
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Perth HD • 2336608 triangles • 22595 secteurs • 1648488 triangles de collision
+Perth • 3171450 sommets GPU pour 7009824 indices
+Perth • 7045 instances, 12 modèles de végétation
+menu • 373903 + 207540 triangles
+depart • 330297 + 182540 triangles
+fpv • 392922 + 213040 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 8.00 s
+pont • 440652 + 217251 triangles
+ville • 477054 + 298606 triangles
+ville-125 • 533753 + 341004 triangles
+pont-125 • 540795 + 255766 triangles
+eco • 209051 + 49538 triangles
+swan • 15351 + 3478 triangles
+approche • 259628 + 141064 triangles
+verticale • 174553 + 95106 triangles
+toit • 256861 + 139691 triangles
+parc • 436683 + 164321 triangles
+quai • 231706 + 132040 triangles

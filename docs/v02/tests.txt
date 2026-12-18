@@ -1,0 +1,41 @@
+PASS scale reduces on slow frames
+PASS scale recovers, never exceeds ceiling
+PASS 1% low = reciprocal of slowest 1% mean
+PASS simulation advances during renderer stall
+PASS 30 Hz checkpoints at 480 Hz
+PASS pause freezes physical state
+PASS battery thermal sag
+PASS pack changes flying mass
+École • 937 • 0.546163 m/s
+PASS profile completes guided flight
+Freestyle • 937 • 0.546616 m/s
+PASS profile completes guided flight
+Racing • 936 • 0.547317 m/s
+PASS profile completes guided flight
+Cinéma • 937 • 0.541969 m/s
+PASS profile completes guided flight
+PASS asymmetric blade damage
+PASS haptics include descent and left-right imbalance
+PASS mute and impact
+PASS battery LED
+PASS Qwen4 selection
+PASS no other or draft model
+PASS advice schema
+PASS reject arbitrary lessons
+PASS assisted flight excluded from personal record
+PASS saved flight round trip
+PASS timeline matches crossings
+PASS slow motion
+PASS playback pause
+PASS training collision
+PASS rewind restores battery, rotors and 5 s
+PASS pilot may resume
+PASS generated drill near third ring
+PASS drill checks centering without personal record
+PASS restart keeps generated challenge
+PASS off-centre passage is not credited
+PASS generate landing challenge
+PASS practice touchdown tolerance
+PASS precision touchdown
+PASS workshop persists
+PASS skip malformed CSV

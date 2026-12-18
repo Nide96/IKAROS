@@ -1,0 +1,12 @@
+PASS dead band and asymmetry
+PASS exponential curve
+PASS reject short excursion
+PASS centre
+PASS save and neutral interlock
+PASS four Mode 2 axes via SDL virtual device
+PASS profile round trip
+PASS detach
+SDL3 IKAROS Test Pad / SDL3 • gyro=0 touch=0 rumble=0 RGB=0
+PASS discover after reconnect
+motor signal rms=0.106721 peak=0.402439
+PASS finite stereo signal

@@ -1,0 +1,24 @@
+Renderer = llvmpipe (LLVM 23.1.7, 256 bits)
+OpenGL = 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+Window = 849 x 530
+Internal = 424 x 265
+Profile = 0
+Restarts = 0
+Frames = 2374
+Mean FPS = 79.129
+1% low FPS = 49.466
+p50 ms = 12.645
+p95 ms = 16.918
+p99 ms = 19.386
+Worst ms = 21.800
+Frames >16.67 ms (%) = 5.897
+MSAA = 0
+Reflection = 141 x 88
+Swap interval = 0
+Mean GL ms = 12.009
+Worst GL ms = 21.211
+Map = Perth / Metro (IKS1)
+Path = 30 s eastbound, 900 m to 5400 m, fixed scale
+Frames >40 ms = 0 (0.000 %)
+Minimum instantaneous FPS = 45.872
+All measured frames <=40 ms = YES

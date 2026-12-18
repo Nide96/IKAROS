@@ -1,0 +1,9 @@
+SDL pressed 0
+IKAROS  DÉMONSTRATION | départ | SDL  | neutre validé | t 0.00 s
+Demo 1 flying 0.25 m/s 2.09829
+SDL pressed 0
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | SDL  | neutre validé | t 0.25 s
+Demo 0 roll 0.68122 x 0.0968126
+IKAROS  DÉMONSTRATION | départ | SDL  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, état SDL | SDL  | neutre validé | t 0.10 s
+SDL polling fallback OK

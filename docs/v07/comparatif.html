@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS 0.7.0 · De jour et à l’heure bleue</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--cyan:#83efd7;--gold:#ffbf7e;--muted:#a9bdcd;--line:#284050}
+body{margin:0;color:#f1f6fc;background:radial-gradient(ellipse at 86% 0,#172d42,transparent 58%),#070f18;font:15px/1.45 system-ui,sans-serif}
+main{width:min(95%,1280px,calc(155vh - 375px));min-width:min(95%,760px);margin:auto;padding:20px 0}
+header,section,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:12px;color:var(--cyan)}
+header,button,select,kbd,figure span{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.04em}
+header b{font-size:15px;letter-spacing:.23em;color:white}
+h1{font-size:clamp(22px,3vw,34px);line-height:1.15;letter-spacing:-.03em;margin:19px 0}
+nav{gap:6px;justify-content:flex-start}
+button,select,kbd{background:#102332;color:#dae9f4;border:1px solid #335164;border-radius:5px;padding:.65em .87em}
+button,select{cursor:pointer}
+button:hover,select:hover{border-color:var(--cyan)}
+button[aria-pressed=true]{color:#102431;background:var(--cyan);border-color:var(--cyan)}
+select{color:var(--gold);max-width:100%}
+figure{--cut:41%;position:relative;aspect-ratio:8/5;margin:13px 0 0;background:#112030;overflow:hidden;border-radius:7px;box-shadow:0 12px 38px #0005}
+img,input{position:absolute;inset:0;width:100%;height:100%;margin:0;display:block}
+#left{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+input{cursor:ew-resize;opacity:0;touch-action:pan-y}
+figure:focus-within,button:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+figure span{position:absolute;top:12px;left:12px;background:#071018de;color:white;border:1px solid #fff3;border-radius:4px;padding:6px 11px;pointer-events:none}
+#rightLabel{left:auto;right:12px}
+[hidden]{display:none}
+#divider{position:absolute;left:var(--cut);top:0;bottom:0;width:2px;transform:translateX(-1px);background:#fff;box-shadow:0 0 3px #0007;pointer-events:none}
+#divider::after{content:'‹  ›';display:grid;place-items:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:pre;font:bold 20px/1 monospace;color:#07141a;background:white;border-radius:50%;width:41px;height:41px;box-shadow:0 3px 14px #0006}
+footer,aside{color:var(--muted);font-size:13px}
+aside{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+kbd{padding:2px 6px;color:var(--cyan)}
+p{margin:0}
+#caption{margin:13px 0 10px}
+a{color:inherit;text-underline-offset:3px}
+@media(max-width:680px){
+  main{padding-top:13px}header{gap:6px}header b,header span{font-size:11px}
+  section{gap:8px}button,select,figure span{font-size:11px;padding:6px 7px}
+  figure span{top:5px;left:5px}#rightLabel{right:5px}#divider::after{font-size:15px;height:30px;width:30px}
+  footer{gap:8px;line-height:1.8}
+}
+</style>
+<main>
+  <header><b>IKAROS</b><span>PERTH &nbsp; / &nbsp; 0.7.0</span></header>
+  <h1>Perth, du soleil à l’heure bleue</h1>
+  <section aria-label="Choisir la vue et les lumières">
+    <nav aria-label="Point de vue">
+      <button data-view="arche" aria-pressed="true">La Swan</button>
+      <button data-view="pont" aria-pressed="false">Sous le pont</button>
+      <button data-view="ville" aria-pressed="false">Les tours</button>
+      <button data-view="rue" aria-pressed="false">La rue</button>
+    </nav>
+    <select aria-label="Éclairages à comparer">
+      <option value="soleil bleu">Soleil / Heure bleue</option>
+      <option value="classique soleil">Classique / Soleil</option>
+      <option value="classique bleu">Classique / Heure bleue</option>
+    </select>
+  </section>
+  <figure>
+    <img id="right" src="perth-arche-bleu.png" alt="La Swan à l’heure bleue">
+    <img id="left" src="perth-arche-soleil.png" alt="La Swan au soleil">
+    <span id="leftLabel">Soleil</span><span id="rightLabel">Heure bleue</span>
+    <div id="divider"></div>
+    <input type="range" min="0" max="100" value="41" aria-label="Part de la vue de gauche" aria-describedby="hint">
+  </figure>
+  <p id="caption" aria-live="polite"></p>
+  <footer>
+    <p id="hint">Fais glisser la séparation. En vol, utilise <kbd>L</kbd> ou <kbd>L1 + gauche</kbd>.</p>
+    <p>Captures du jeu · 1 280 × 800 · Élevé · 100 %</p>
+  </footer>
+  <aside>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·
+    <a href="https://github.com/elcronos/perth-synthetic-reality">Perth Synthetic Reality</a> ·
+    <a href="../../assets/perth/NOTICE.txt">Sources et licences</a></aside>
+</main>
+<script>
+const captions = {
+  arche: "À 2,7 m au-dessus de la Swan, suis les reflets des tours et des deux arches dans les rides de l’eau.",
+  pont: "La rampe lumineuse éclaire le tablier du pont. Sous les arbres, les lampadaires dessinent de petites taches de lumière sur le quai.",
+  ville: "Le survol révèle les étages éclairés, leur reflet dans le bassin et la courbe du pont.",
+  rue: "À gauche, observe les stores et le reflet des bâtiments dans les vitres. Sur le bitume humide, les reflets suivent les zones les plus lisses."
+};
+const names = {soleil:"Soleil", bleu:"Heure bleue", classique:"Classique"};
+const get = id => document.getElementById(id);
+const scene = document.querySelector("figure");
+const slider = document.querySelector("input");
+const pair = document.querySelector("select");
+const views = document.querySelectorAll("button");
+function divide() {
+  const cut = Number(slider.value);
+  scene.style.setProperty("--cut", cut + "%");
+  get("leftLabel").hidden = scene.clientWidth * cut / 100 < 124;
+  get("rightLabel").hidden = scene.clientWidth * (100-cut) / 100 < 124;
+  slider.setAttribute("aria-valuetext", cut + " % " + get("leftLabel").textContent + ", " + (100-cut) + " % " + get("rightLabel").textContent);
+}
+function show(button) {
+  const key = button.dataset.view;
+  for (const other of views) other.setAttribute("aria-pressed", String(button === other));
+  pair.value.split(" ").forEach((mode, index) => {
+    const side = index ? "right" : "left";
+    get(side).src = "perth-" + key + "-" + mode + ".png";
+    get(side).alt = button.textContent + " · " + names[mode];
+    get(side + "Label").textContent = names[mode];
+  });
+  get("caption").textContent = captions[key];
+  divide();
+}
+for (const button of views) button.addEventListener("click", () => show(button));
+pair.addEventListener("change", () => show(document.querySelector('button[aria-pressed="true"]')));
+slider.addEventListener("input", divide);
+window.addEventListener("resize", divide);
+show(views[0]);
+</script>
+</html>

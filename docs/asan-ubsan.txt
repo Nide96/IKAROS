@@ -1,0 +1,32 @@
+Test project /data/tmp/IKAROS/.work/asan
+    Start 1: flight
+1/3 Test #1: flight ...........................   Passed    0.52 sec
+    Start 2: input_audio
+2/3 Test #2: input_audio ......................   Passed    0.03 sec
+    Start 3: school
+3/3 Test #3: school ...........................   Passed    0.25 sec
+
+100% tests passed out of 3
+
+Total Test time (real) =   0.81 sec
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+Capture 01-menu
+Capture 13-ecole
+Capture 14-huit
+Capture 02-guide
+Capture 03-reglages
+Capture 04-depart
+Capture 05-pause
+Capture 06-poursuite
+Capture 15-telemetrie
+Capture 07-fpv
+Capture 08-cinema
+Capture 09-approche
+Capture 16-atterrissage
+Capture 10-bilan
+Capture 11-relecture
+Capture 12-collision
+Galerie et tests de parcours OK
+MESA-EGL: warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+SDL window, event handling and free flight OK

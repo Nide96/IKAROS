@@ -1,0 +1,71 @@
+;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=5000
+title=IKAROS · Du Val d’Or à Perth
+[CHAPTER]
+TIMEBASE=1/1000
+START=5000
+END=9000
+title=École de pilotage
+[CHAPTER]
+TIMEBASE=1/1000
+START=9000
+END=29000
+title=Slalom · Trois anneaux en GPS et FPV
+[CHAPTER]
+TIMEBASE=1/1000
+START=29000
+END=35000
+title=Atterrissage sur le ponton
+[CHAPTER]
+TIMEBASE=1/1000
+START=35000
+END=43000
+title=Blackbox · Trajectoire et relecture
+[CHAPTER]
+TIMEBASE=1/1000
+START=43000
+END=47000
+title=Atelier · Châssis et réglages
+[CHAPTER]
+TIMEBASE=1/1000
+START=47000
+END=53000
+title=Mode photo
+[CHAPTER]
+TIMEBASE=1/1000
+START=53000
+END=59000
+title=Acro · Tonneau et ralenti
+[CHAPTER]
+TIMEBASE=1/1000
+START=59000
+END=64000
+title=Immersion · Deux vues du plongeon
+[CHAPTER]
+TIMEBASE=1/1000
+START=64000
+END=76000
+title=Perth · Survol et vol libre
+[CHAPTER]
+TIMEBASE=1/1000
+START=76000
+END=84000
+title=Escale sur un toit
+[CHAPTER]
+TIMEBASE=1/1000
+START=84000
+END=90000
+title=Elizabeth Quay · Du soleil à l’heure bleue
+[CHAPTER]
+TIMEBASE=1/1000
+START=90000
+END=102000
+title=Sport · Sous le pont en FPV
+[CHAPTER]
+TIMEBASE=1/1000
+START=102000
+END=108000
+title=IKAROS 0.7.0 · Crédits

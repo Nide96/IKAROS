@@ -1,0 +1,92 @@
+-- The CXX compiler identification is GNU 16.2.1
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for modules 'sdl3>=3.2;epoxy;egl;freetype2;libpng'
+--   Found sdl3, version 3.4.22
+--   Found epoxy, version 1.5.10
+--   Found egl, version 1.5
+--   Found freetype2, version 26.7.20
+--   Found libpng, version 1.6.59
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Checking for modules 'libcurl;json-c'
+--   Found libcurl, version 8.24.0
+--   Found json-c, version 0.19
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /data/tmp/IKAROS/.work/alpine/san
+[1/12] Building CXX object CMakeFiles/physics_test.dir/tests/physics.cpp.o
+[2/12] Building CXX object CMakeFiles/input_test.dir/tests/input.cpp.o
+[3/12] Building CXX object CMakeFiles/school_test.dir/tests/school.cpp.o
+[4/12] Building CXX object CMakeFiles/wind_test.dir/tests/second_wind.cpp.o
+[5/12] Linking CXX executable physics_test
+[6/12] Linking CXX executable input_test
+[7/12] Linking CXX executable school_test
+[8/12] Linking CXX executable wind_test
+[9/12] Building CXX object CMakeFiles/alpine_test.dir/tests/alpine.cpp.o
+[10/12] Building CXX object CMakeFiles/ikaros.dir/src/main.cpp.o
+[11/12] Linking CXX executable alpine_test
+[12/12] Linking CXX executable ikaros
+Test project /data/tmp/IKAROS/.work/alpine/san
+    Start 1: flight
+1/5 Test #1: flight ...........................   Passed    2.13 sec
+    Start 2: input_audio
+2/5 Test #2: input_audio ......................   Passed    0.05 sec
+    Start 3: school
+3/5 Test #3: school ...........................   Passed    0.89 sec
+    Start 4: second_wind
+4/5 Test #4: second_wind ......................   Passed    1.41 sec
+    Start 5: alpine
+5/5 Test #5: alpine ...........................   Passed   13.12 sec
+
+100% tests passed out of 5
+
+Total Test time (real) =  17.61 sec
+MESA-EGL: warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 0.00 s
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, état SDL | clavier  | neutre validé | t 0.00 s
+IKAROS  BENCHMARK | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 0.00 s
+SDL window, event handling, free flight and FPS toggle (F9/F3/I/R3/menu) OK
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Capture 01-menu | terrain 117306 + miroir 38472 triangles
+Capture 13-ecole | terrain 150234 + miroir 50820 triangles
+Capture 14-huit | terrain 150234 + miroir 50820 triangles
+Capture 02-guide | terrain 150234 + miroir 50820 triangles
+Capture 03-reglages | terrain 150234 + miroir 50820 triangles
+Capture 04-depart | terrain 150234 + miroir 50820 triangles
+Capture 05-pause | terrain 150234 + miroir 50820 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 06-poursuite | terrain 146706 + miroir 50820 triangles
+Capture 15-telemetrie | terrain 146706 + miroir 50820 triangles
+Capture 07-fpv | terrain 157584 + miroir 51366 triangles
+Capture 08-cinema | terrain 9702 + miroir 33348 triangles
+Capture 09-approche | terrain 126420 + miroir 43764 triangles
+Capture 16-atterrissage | terrain 123774 + miroir 42882 triangles
+Capture 10-bilan | terrain 120246 + miroir 41118 triangles
+Capture 11-relecture | terrain 39984 + miroir 34608 triangles
+Capture 17-blackbox | terrain 120246 + miroir 41118 triangles
+Capture 18-trajectoire | terrain 47040 + miroir 34944 triangles
+Capture 19-atelier | terrain 150234 + miroir 50820 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 20-jour | terrain 144060 + miroir 49056 triangles
+Capture 12-collision | terrain 145824 + miroir 49938 triangles
+Capture 21-photo | terrain 109662 + miroir 39900 triangles
+Capture 22-chalet | terrain 109662 + miroir 39900 triangles
+Capture 23-rive | terrain 88494 + miroir 30744 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+Capture 24-equilibre | terrain 146706 + miroir 50820 triangles
+Capture 25-eco | terrain 49056 + miroir 50820 triangles
+Capture 26-portrait | terrain 119952 + miroir 43092 triangles
+Capture 27-valdor | terrain 133182 + miroir 43764 triangles
+Galerie et tests de parcours OK

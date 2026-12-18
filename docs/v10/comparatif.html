@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS 0.10.0 · Façades de Paris</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--teal:#9df2dd;--paper:#eef3f8;--dim:#a4b8c5;--line:#29404c;--orange:#ffc487}
+body{margin:0;color:var(--paper);font:15px/1.55 system-ui,sans-serif;background:radial-gradient(ellipse at 70% -30%,#22384b,transparent 65%),#080f17}
+main{width:min(94%,1280px);margin:0 auto;padding:24px 0}
+header,nav,footer,.group,.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,footer{font:600 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+header{padding-bottom:15px;border-bottom:1px solid var(--line)}
+header strong{letter-spacing:.21em;color:var(--paper);font-size:15px}
+header span{color:var(--teal)}
+h1{margin:0;font-size:clamp(23px,3vw,39px);line-height:1.13;letter-spacing:-.043em;font-weight:650}
+nav{margin:20px 0}
+button,select{cursor:pointer;border:1px solid #3c5261;color:inherit;background:#16232e;border-radius:6px;padding:.66em .83em;font:600 14px/1.2 system-ui,sans-serif}
+button:hover,select:hover{border-color:var(--teal)}
+:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+.group{gap:7px}
+figure{margin:0;position:relative;overflow:hidden;border-radius:10px;aspect-ratio:16/9;background:#152735;isolation:isolate;--x:41%}
+figure>img{display:block;position:absolute;width:100%;height:100%;object-fit:contain;inset:0;user-select:none;pointer-events:none}
+#earlier{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+figure span,.handle:after{font:650 12px/1 ui-monospace,monospace;letter-spacing:.05em}
+figure span{position:absolute;background:#03101adb;color:var(--teal);top:15px;right:15px;padding:10px 12px;border-radius:4px}
+#was{left:15px;right:auto;color:var(--orange)}
+.handle{position:absolute;height:100%;width:2px;background:#fff;top:0;left:var(--x);transform:translateX(-1px);box-shadow:0 0 10px #0007}
+.handle:after{content:"◀  ▶";display:flex;align-items:center;justify-content:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;width:46px;height:46px;background:#101b25ee;border:2px solid white;box-shadow:0 1px 12px #0007;color:white}
+input{display:block;opacity:0;cursor:ew-resize;margin:0;position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+figure:has(input:focus-visible){outline:3px solid var(--orange);outline-offset:3px}
+.single .split{display:none}
+.foot{margin:13px 0 21px;color:var(--dim)}
+.foot p{margin:0;max-width:84ch;color:#d9e3ea}
+a{color:var(--teal);text-decoration:underline;text-underline-offset:4px}
+footer{padding-top:16px;border-top:1px solid var(--line);font-size:11px;letter-spacing:.025em;text-transform:none;font-weight:400}
+@media(max-width:700px){main{padding-top:12px}nav{gap:13px;margin:15px 0}.group{width:100%}select{flex:1;min-width:0}figure span{top:7px;right:7px;padding:6px;font-size:10px}#was{left:7px}.handle:after{width:32px;height:32px}footer{display:grid}}
+</style>
+<main>
+<header><strong>IKAROS <span> / 0.10.0</span></strong><div>Paris  ·  58 immeubles photographiés  /  19 départs</div></header>
+<nav aria-label="Choisir la vue">
+<h1 id="place" aria-live="polite">Rue de Rivoli</h1>
+<div class="group">
+<button type="button" aria-label="Vue précédente" id="prev">←</button>
+<select aria-label="Lieu" id="scene"></select>
+<button type="button" aria-label="Vue suivante" id="next">→</button>
+</div>
+</nav>
+<figure id="frame">
+<img id="latest" src="paris-rivoli.png" alt="Rue de Rivoli dans IKAROS 0.10.0">
+<img class="split" id="earlier" src="avant-rivoli.png" alt="Le même point de vue dans IKAROS 0.9.0">
+<span class="split" id="was">0.9.0</span><span>0.10.0</span>
+<div class="handle split"></div>
+<input class="split" type="range" min="0" max="100" value="41" id="cut" aria-label="Part de la capture 0.9.0 affichée à gauche">
+</figure>
+<div class="foot">
+<p id="caption" aria-live="polite">Fais glisser la séparation pour comparer les deux versions à caméra identique.</p>
+<div class="group"><a id="original" href="avant-rivoli.png">Avant ↗</a><a id="full" href="paris-rivoli.png">Après ↗</a></div>
+</div>
+<footer><div>OpenGL · Élevé à 100 % · 1 440 × 810 · 18 décembre 2026</div>
+<div>© Immergis pour la Ville de Paris · Panoramax IGN · Licence Ouverte 2.0 &nbsp; <a href="../../assets/paris/NOTICE.txt">Crédits</a></div></footer>
+</main>
+<script>
+const pairs=[
+ ['rivoli','Rue de Rivoli','Départ 17, face aux Tuileries. Les persiennes, les balcons et les corniches proviennent de photos prises depuis la rue.'],
+ ['arcades','Les arcades à hauteur de vol','Chaque pilier fait obstacle au drone. Les 181 arches modélisées se répartissent sur huit galeries.'],
+ ['meurice','Rivoli à l’heure bleue','Le jeu estime les zones vitrées à partir des photos pour éclairer certaines fenêtres. Les lanternes et les boutiques sont reconstituées.'],
+ ['tuileries','Face au jardin des Tuileries','Les étages photographiés suivent les emprises des bâtiments de l’IGN. Les toits et les lucarnes sont reconstruits.'],
+ ['colonnade','Rue du Louvre','Départ 18. Des clichés pris des deux côtés de la rue côtoient des façades générées. Le store rayé au premier plan est une estimation.'],
+ ['chatelet','Rivoli côté Châtelet','Départ 19. Les pans de mur photographiés alternent avec des fenêtres et des ferronneries calculées par le moteur.'],
+ ['rue','Avenue de Suffren','Ici, aucune photo de rue. Les matériaux, l’époque et le nombre d’étages connus de l’IGN guident le rendu des immeubles.']
+];
+const shots=pairs.concat([
+ ['galerie','Sous les arcades','Vue intérieure en 0.10.0. Les ombres des piliers traversent la galerie et les vitrines reflètent les ouvertures. Cette galerie était fermée dans la version précédente.']
+]);
+const $=id=>document.getElementById(id);
+const menu=$('scene'), frame=$('frame'), cut=$('cut');
+const groups=['Comparer à caméra identique','Explorer en 0.10.0'].map(label=>{
+ const group=document.createElement('optgroup');
+ group.label=label;
+ menu.add(group);
+ return group;
+});
+shots.forEach(([,title],index)=>groups[+(index>=pairs.length)].append(new Option(title,index)));
+function change(index){
+ index=(index+shots.length)%shots.length;
+ menu.value=index;
+ const [slug,title,caption]=shots[index], compare=index<pairs.length;
+ frame.classList.toggle('single',!compare);
+ $('place').textContent=title;
+ $('latest').alt=title+' dans IKAROS 0.10.0';
+ $('latest').src=$('full').href='paris-'+slug+'.png';
+ $('full').textContent=compare?'Après ↗':'Ouvrir la capture ↗';
+ $('original').hidden=!compare;
+ if(compare){
+  $('earlier').src=$('original').href='avant-'+slug+'.png';
+  $('earlier').alt=title+' dans IKAROS 0.9.0';
+ }
+ $('caption').textContent=(compare?'Fais glisser la séparation. ':'')+caption;
+}
+$('next').onclick=()=>change(menu.selectedIndex+1);
+$('prev').onclick=()=>change(menu.selectedIndex-1);
+menu.onchange=()=>change(menu.selectedIndex);
+cut.oninput=()=>frame.style.setProperty('--x',cut.value+'%');
+change(0);
+</script>
+</html>

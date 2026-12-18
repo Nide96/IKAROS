@@ -1,0 +1,34 @@
+[1/2] Building CXX object CMakeFiles/ikaros.dir/src/main.cpp.o
+[2/2] Linking CXX executable ikaros
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+Perth HD • 2336608 triangles • 22595 secteurs • 1648488 triangles de collision
+Perth • 3171450 sommets GPU pour 7009824 indices
+Perth • 7045 instances, 12 modèles de végétation
+menu • 373903 + 207540 triangles
+depart • 330297 + 182540 triangles
+fpv • 392922 + 213040 triangles
+IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | clavier  | neutre validé | t 8.00 s
+pont • 440652 + 217251 triangles
+ville • 477054 + 298606 triangles
+ville-125 • 533753 + 341004 triangles
+pont-125 • 540795 + 255766 triangles
+eco • 209051 + 49538 triangles
+swan • 15351 + 3478 triangles
+captures/perth-depart.png: OK
+captures/perth-ville.png: OK
+captures/perth-pont.png: OK
+captures/perth-eco.png: OK
+captures/perth-swan.png: OK
+captures/perth-fpv.png: OK
+captures/perth-menu.png: OK
+
+Empreintes des sept vues avant le réglage 125 %
+0c1452dd37d9244e59653208d1078451a29fceccea294ed08c9049304981680a  captures/perth-depart.png
+78ad8e94ccab4906a9cf41086f21d270656fdaa4b07fbe928b2cc1eeb22b88a4  captures/perth-ville.png
+dbecd684a7b0d04642569e015d7e20254384136d80306734eaeae54ff65beb0a  captures/perth-pont.png
+7114bb9a9c935de94cf1f211b775a7b2d34752caee2268a532c01bdb87312d5f  captures/perth-eco.png
+5c7f678daf6f291a1286812d7a275a724b8c24a61c1eb84b22342820a9cee18a  captures/perth-swan.png
+d03272923957778d29801b21937dcda3736a4a69a8e47463aab627d215982e7e  captures/perth-fpv.png
+e82f98b61e2e74ebbadca45f9a607a055b758de3ed1c0eedb3a90ddc6515f562  captures/perth-menu.png

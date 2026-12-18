@@ -1,0 +1,40 @@
+UpdateCTestConfiguration  from :/data/tmp/IKAROS/build/DartConfiguration.tcl
+Test project /data/tmp/IKAROS/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 5
+    Start 5: alpine
+
+5: Test command: /data/tmp/IKAROS/build/alpine_test
+5: Working Directory: /data/tmp/IKAROS/build/alpine
+5: Test timeout computed to be: 10000000
+5: PASS Terrain conservé y compris les tuiles de bord
+5: PASS Champ direct et miroir, cinq orientations, aucun sommet visible écarté
+5: PASS Terrain conservé y compris les tuiles de bord
+5: PASS Champ direct et miroir, cinq orientations, aucun sommet visible écarté
+5: PASS Contact de la façade du chalet
+5: PASS Ponton, cheminée et dégagements
+5: PASS Contact de la façade du chalet
+5: PASS Ponton, cheminée et dégagements
+5: IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+5: PASS Cliché sans modifier la batterie, le vol, le pilote ou la télémétrie
+5: PASS Heure et scène indépendantes du jeu
+5: PASS Retour à la vue initiale sans rattraper le temps de pose
+5: PASS Mode photo désactivé pendant une mesure
+5: PASS Photo en relecture sans modifier le curseur ni la vitesse
+5: IKAROS  DÉMONSTRATION | départ | clavier  | neutre validé | t 0.00 s
+5: PASS Simulation dédiée active
+5: PASS Gel effectif du fil de physique
+5: PASS Reprise du fil de physique
+1/1 Test #5: alpine ...........................   Passed    0.24 sec
+
+The following tests passed:
+	alpine
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.24 sec

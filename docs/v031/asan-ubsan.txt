@@ -1,0 +1,50 @@
+[1/2] Building CXX object CMakeFiles/landing_test.dir/tests/landing.cpp.o
+[2/2] Linking CXX executable landing_test
+UpdateCTestConfiguration  from :./.work/asan/DartConfiguration.tcl
+Test project ./.work/asan
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 7
+    Start 7: perth
+
+7: Test command: ./.work/asan/perth_test "./.work/asan/perth-qa"
+7: Working Directory: .
+7: Test timeout computed to be: 10000000
+7: Perth HD • 2336608 triangles • 22595 secteurs • 1648488 triangles de collision
+7: vent 0 m/s, 67.0979 s, 37 balises, 234.022 m, posé à 0.521854 m/s,
+7: vent 1.25 m/s, 67.1146 s, 37 balises, 234.007 m, posé à 0.515439 m/s,
+7: vent 4 m/s, 68.2854 s, 37 balises, 233.989 m, posé à 0.544718 m/s,
+7: Perth • décollage, posé, huit, pilier, eau, retour aux Alpes OK
+1/2 Test #7: perth ............................   Passed    6.95 sec
+test 8
+    Start 8: landing
+
+8: Test command: ./.work/asan/landing_test "./.work/asan/landing-qa"
+8: Working Directory: .
+8: Test timeout computed to be: 10000000
+8: Perth HD • 2336608 triangles • 22595 secteurs • 1648488 triangles de collision
+8: Manette SDL virtuelle • L1 + Triangle, retour FPV, L2 et redécollage OK
+8: Escale SOL à 43.8833 s, distance 135.151 m, contact 0.528223 m/s, batterie 94.8827 %
+8: Escale TOIT à 143.006 s, distance 474.416 m, contact 0.531116 m/s, batterie 81.5928 %
+8: Escale PONTON à 262.481 s, distance 792.85 m, contact 0.533704 m/s, batterie 67.9819 %
+8: TOIT • hauteur 188 m, pente 0°, contact 0.540516 m/s, reprise +1.72065 m en 1 s
+8: TOIT • hauteur 221.262 m, pente 0°, contact 0.684325 m/s, reprise +1.72065 m en 1 s
+8: TOIT • hauteur 93.694 m, pente 0°, contact 0.540516 m/s, reprise +1.72065 m en 1 s
+8: SOL • hauteur 2.4 m, pente 0°, contact 1.57143 m/s, reprise +1.72065 m en 1 s
+8: DALLE • hauteur 1.05 m, pente 0°, contact 0.540516 m/s, reprise +1.72065 m en 1 s
+8: SOL • hauteur 18.0503 m, pente 6.68413°, contact 0.691133 m/s, reprise +1.7207 m en 1 s
+8: Bord -72.81 20.3403 -582 v 0.545959 g 0 Appui insuffisant
+8: Rebords, pente, chocs, plafond, eau, redécollages, alerte SDL simulée et journal OK
+2/2 Test #8: landing ..........................   Passed    6.60 sec
+
+The following tests passed:
+	perth
+	landing
+
+100% tests passed out of 2
+
+Total Test time (real) =  13.55 sec

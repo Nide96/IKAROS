@@ -1,0 +1,13 @@
+GL llvmpipe (LLVM 23.1.7, 256 bits) / 4.6 (Core Profile) Mesa 26.3.2-arch3.2
+IK04 Blender • 19700 triangles
+SDL pressed 0
+IKAROS  DÉMONSTRATION | départ | SDL  | neutre validé | t 0.00 s
+Demo 1 flying 0.25 m/s 2.09829
+SDL pressed 0
+IKAROS  PILOTAGE MANUEL | Croix, événement SDL | SDL  | neutre validé | t 0.25 s
+Demo 0 roll 0.68122 x 0.0968126
+IKAROS  DÉMONSTRATION | départ | SDL  | neutre validé | t 0.00 s
+IKAROS  PILOTAGE MANUEL | Croix, état SDL | SDL  | neutre validé | t 0.10 s
+SDL polling fallback OK
+IKAROS  DÉMONSTRATION | départ | SDL  | neutre validé | t 0.00 s
+SDL virtual pad photo, orbit, light, composition, capture, resume and recenter OK

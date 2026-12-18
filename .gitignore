@@ -1,0 +1,20 @@
+.work/
+build/
+runs/
+captures/
+local/
+.ruff_cache/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.blend1
+*.tar.gz
+*.zip
+*.sha256
+*.bundle
+!tools/perth.sha256
+
+# Intermediate texture sheets are copied into assets/perth/materials/.
+/generated_images/
+!tools/paris.sha256

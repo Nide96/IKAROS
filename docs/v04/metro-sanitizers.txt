@@ -1,0 +1,10 @@
+Perth • 8564 blocs à la demande, 542 voitures animées
+Perth • 2327776 triangles résidents, 22593 cellules
+ELIZABETH QUAY à 41.0122 m, altitude 1.279
+PARC OUEST à 2083.7 m, altitude 50.773
+TERRASSE EST à 1952.1 m, altitude 48.8334
+RIVE SUD à 3401.28 m, altitude 17.7972
+TOIT NORD à 4812.97 m, altitude 40.6423
+HORIZON EST à 5240.01 m, altitude 24.8837
+8564 blocs vérifiés, 9560284 triangles après expansion
+Rayon 6 km, plafond 1500 m, escales, périphérie et trafic OK
