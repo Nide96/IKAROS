@@ -212,3 +212,9 @@ Le profil Xbox expérimental adapte les menus, les indications de vol et la rele
 Les 15 suites CTest passent. Le test Xbox utilise des périphériques virtuels SDL correspondant aux Xbox 360, One et Series, puis une manette générique. Il vérifie les commandes, la vibration demandée au pilote, les changements de vue, la relecture et la déconnexion. Les captures utilisent Mesa llvmpipe. Les essais sur manette Xbox physique restent à faire.
 
 [Menu](v14/menu.png) · [Réglages Xbox](v14/xbox.png) · [Crédits et licences](../CREDITS.md)
+
+### Film des trois cartes
+
+[`tour.sh`](../tour.sh) enregistre 18 séquences de jeu en deux minutes, avec cinq modes, une caméra embarquée et des reprises extérieures. Le journal de simulation pilote les ralentis et les bruitages. La façade, la reprise du choc, l’anneau et la Seine coïncident avec les accents de [Grieg](../CREDITS.md#musique-du-film-des-trois-cartes) à 104,25 s, 108,25 s, 112,25 s et 118,25 s.
+
+La commande `./tour.sh --verifier` contrôle les trajectoires, le passage des portes, l’inversion en Acro, le posé et le redécollage, les contraintes de tête FPV à Paris et les contacts avec les obstacles et l’eau. La commande `./tour.sh --controle` vérifie la chaîne d’export à cadence réduite sur le moteur OpenGL disponible.

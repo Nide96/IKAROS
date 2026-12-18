@@ -45,6 +45,12 @@ Pour partager une capture ou un film de ces villes, joindre les crédits de la c
 - Les planches de textures [sols](assets/perth/materials/ground.png) et [structures](assets/perth/materials/structures.png) ont été créées pour IKAROS avec la génération d’images d’OpenAI. Les shaders ajoutent du relief et des détails de surface.
 - Le relief du Val d’Or et les [bruitages du simulateur](src/sound.hpp) sont procéduraux. Le moteur synthétise notamment les rotors, le vent, les chocs et l’eau.
 
+## Musique du film des trois cartes
+
+**Edvard Grieg, *Dans l’antre du roi de la montagne*, Peer Gynt, suite n° 1, op. 46, IV.** La [partition pour piano](https://imslp.org/wiki/Peer_Gynt_Suite_No.1,_Op.46_(Grieg,_Edvard)#IMSLP66080) de Grieg est celle de l’édition Peters de Leipzig, cotage 9563, vers 1910, pages 16 à 20, IMSLP 66080, domaine public.
+
+Le [script de rendu](tools/grieg.py) adapte les 88 mesures aux deux minutes du film. Il réduit certaines voix intérieures, répartit les parties entre instruments synthétisés et cale le tempo sur les vols. Il ne contient aucun enregistrement tiers. Le jeu reste indépendant de cet export.
+
 ## Logiciels utilisés
 
 La [compilation](CMakeLists.txt) utilise [SDL 3](https://www.libsdl.org/), [GLM](https://github.com/g-truc/glm), [libepoxy](https://github.com/anholt/libepoxy), OpenGL, EGL, [FreeType](https://freetype.org/), [libpng](https://www.libpng.org/pub/png/libpng.html), [libjpeg-turbo](https://libjpeg-turbo.org/), [zlib](https://zlib.net/), [libcurl](https://curl.se/libcurl/) et [json-c](https://github.com/json-c/json-c). Le système fournit les bibliothèques et les polices Open Sans, Fira Code ou DejaVu. Les noms Xbox, PlayStation et DualSense identifient les manettes concernées. Ils n’impliquent aucune affiliation avec Microsoft ou Sony.

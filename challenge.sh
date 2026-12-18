@@ -3,7 +3,8 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 root=$PWD
-usage() { printf 'Usage  ./challenge.sh [--long] [--apercu]\n' >&2; exit 2; }
+if [[ ${1:-} == --tour ]]; then shift; exec "$root/tour.sh" "$@"; fi
+usage() { printf 'Usage  ./challenge.sh [--long] [--apercu] ou ./challenge.sh --tour [--apercu | --verifier | --controle]\n' >&2; exit 2; }
 duration=26
 prefix=
 quality=(-crf 16)

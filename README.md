@@ -4,7 +4,7 @@
 
 Survole la Seine au ras de l’eau, passe sous les ponts de Perth ou apprends à poser un quadricoptère sur un ponton du Val d’Or. Le moteur simule le vol à **480 Hz** et propose cinq modes de pilotage, une école de vol et une Blackbox pour revoir tes trajectoires. Les trois cartes fonctionnent hors ligne.
 
-[Installation](#lancer-le-jeu) · [Commandes](#commandes) · [Xbox expérimental](#xbox-expérimental) · [Vidéo des collisions](docs/v13/collisions.mp4) · [Journal](docs/JOURNAL.md) · [Crédits et licences](CREDITS.md)
+[Installation](#lancer-le-jeu) · [Commandes](#commandes) · [Xbox expérimental](#xbox-expérimental) · [Film des trois cartes](#filmer-les-trois-cartes) · [Vidéo des collisions](docs/v13/collisions.mp4) · [Journal](docs/JOURNAL.md) · [Crédits et licences](CREDITS.md)
 
 ![IKAROS 0.12.0, menu principal au-dessus du Val d’Or](docs/v14/menu.png)
 
@@ -268,6 +268,31 @@ En air calme, le profil École atteint **75,6 km/h** et parcourt encore **23 m**
 En Sport, le stick gauche à fond ou **Espace** et **Ctrl** visent **+12 m/s** et **−8 m/s**. La réponse est progressive autour du neutre. Pour poser le drone, relâche le stick vertical et maintiens **L2** (environ **−0,86 m/s** en air calme) ou **Maj gauche + Ctrl**. Laisse plusieurs mètres pour freiner avant le sol.
 
 Sport fonctionne aussi dans le Val d’Or. Le profil Racing reste un choix de châssis dans l’atelier. L’école et les démonstrations conservent leurs modes imposés. Voir la [capture FPV sur la Swan](docs/v06/perth-sport-fpv.png) et les [mesures par châssis](docs/JOURNAL.md#sport).
+
+## Filmer les trois cartes
+
+[Le lanceur](tour.sh) produit **2 minutes de jeu** en plein cadre, sans menu, titre, HUD ni prise de vue du bureau. Les 18 chapitres du MP4 permettent de retrouver les vols dans un lecteur compatible. Les commandes du drone sont scriptées à 480 Hz. La vue FPV correspond à la caméra embarquée et peut se combiner avec les cinq modes.
+
+En plus des dépendances du jeu, prévoir FFmpeg avec libx264 et AAC, Python 3, NumPy et SciPy. Sur CachyOS, les paquets correspondants sont `ffmpeg`, `python`, `python-numpy` et `python-scipy`.
+
+```bash
+./tour.sh              # Radeon 780M, 1 920 × 1 080, 60 images/s
+./tour.sh --apercu     # Moteur OpenGL actif, 1 280 × 720, 30 images/s
+./tour.sh --verifier   # Contrôle des vols et des contacts, sans rendu ni encodage
+```
+
+La commande `./challenge.sh --tour` lance le même film. Le rendu par défaut vérifie la présence de la 780M dans le nom du moteur OpenGL. Il calcule les 7 200 images une par une en qualité élevée à 100 %. L’encodage H.264 utilise le processeur. La cadence de lecture du MP4 ne mesure donc pas le débit en jeu. Le mode de diagnostic `--controle` réduit la qualité et conserve seulement deux images par seconde en 480 × 270 avec tout le son pour vérifier le montage.
+
+| Repère | Séquence |
+|---|---|
+| 0 min 00 | Val d’Or en mode Angle, slalom GPS, tonneau Acro en FPV et reprise au ralenti |
+| 0 min 22 | Perth depuis la Swan, vol urbain, posé sur un toit, maintien d’altitude et passage en Sport sous la passerelle d’Elizabeth Quay |
+| 0 min 54 | Trocadéro, Louvre, Notre-Dame, pont d’Iéna, Arc de triomphe et tour Eiffel à l’heure bleue |
+| 1 min 42 | Impact en FPV puis en vue extérieure, collision avec un anneau, chute dans le lac et plongeon dans la Seine |
+
+Le [rendu musical de Grieg](tools/grieg.py) se fait hors ligne. Le mixage stéréo à 48 kHz conserve le vent, les rotors, les chocs et les immersions du jeu. Les [crédits des cartes et de la musique](CREDITS.md) accompagnent le MP4 dans ses métadonnées et dans le rapport. Conserve les attributions dans la description si une plateforme retire les métadonnées.
+
+Le film aboutit dans `captures/IKAROS-Tour-Radeon780M.mp4`, avec son rapport `.txt`. Le script contrôle la durée, la définition, les pistes, les chapitres et le nombre d’images avant de déposer ces fichiers. Un suffixe protège les prises précédentes.
 
 ## Enregistrer le challenge 04 d’Astra 6.3
 
