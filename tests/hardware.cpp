@@ -17,6 +17,9 @@ int main() {
     require(displayPlan("", 2560, 1600, true).percent == 50, "Steam Deck sur écran externe");
     auto amd = displayPlan("AMD Radeon 780M Graphics (radeonsi)", 1920, 1200, false);
     require(!amd.deck && amd.quality == 1 && amd.percent == 85 && amd.highCityPercent == 100, "Radeon 780M");
+    require(softwareRenderer("LLVMpipe (LLVM 15.0.6)") && softwareRenderer("Google SwiftShader") &&
+                !softwareRenderer("AMD Radeon 780M Graphics (radeonsi, LLVM 15.0.6)"),
+            "Filtrage anisotrope réservé au GPU");
     auto soft = displayPlan("llvmpipe (LLVM)", 1920, 1080, false);
     require(soft.quality == 0 && soft.percent == 52 && !soft.highCityPercent, "Mesa logiciel");
     auto other = displayPlan("", 3840, 2160, false);

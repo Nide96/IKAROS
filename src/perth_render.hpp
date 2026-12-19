@@ -644,8 +644,7 @@ struct PerthRenderer {
             !gzeof(f.get()))
             throw std::runtime_error("Perth • atlas de sol haute définition invalide");
         central = upload(3072, 3072, data.data());
-        if (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
-            epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic")) {
+        if (cityAnisotropy()) {
             GLfloat limit = 1.f;
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limit);
             glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(limit, 8.f));
@@ -755,8 +754,7 @@ struct PerthRenderer {
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
-        if (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
-            epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic")) {
+        if (cityAnisotropy()) {
             GLfloat limit = 1;
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limit);
             glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(limit, 8.f));

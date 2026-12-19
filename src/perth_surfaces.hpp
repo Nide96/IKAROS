@@ -1,7 +1,16 @@
 #pragma once
 #include "perth_materials.hpp"
+#include "hardware.hpp"
 
 namespace ik {
+// Mesa 22 llvmpipe can stall for minutes when filtering the city texture arrays.
+// Keep mipmaps and trilinear filtering on CPU renderers, including the map check.
+inline bool cityAnisotropy() {
+    const auto *gpu = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+    return gpu && !softwareRenderer(gpu) && (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
+                                             epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic"));
+}
+
 struct CitySurfaces {
     StreetMap streets;
     AerialMap air;
@@ -18,8 +27,7 @@ struct CitySurfaces {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 4 * air.side, 4 * air.side, 0, GL_RGB, GL_UNSIGNED_BYTE,
                          nullptr);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            if (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
-                epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic")) {
+            if (cityAnisotropy()) {
                 GLfloat limit = 1.f;
                 glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limit);
                 glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(limit, 4.f));
@@ -33,8 +41,7 @@ struct CitySurfaces {
                      GL_UNSIGNED_BYTE, maps.data.data());
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
-        if (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
-            epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic")) {
+        if (cityAnisotropy()) {
             GLfloat limit = 1.f;
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limit);
             glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(limit, 2.f));

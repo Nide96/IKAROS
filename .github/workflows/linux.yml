@@ -70,6 +70,35 @@ jobs:
           squashfs-root/AppRun --smoke
           squashfs-root/AppRun --deck --check-maps
 
+  desktop:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: appimage
+      - name: Test real SDL window creation on X11 and Wayland
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth weston libegl1 libegl-mesa0 libgl1-mesa-dri
+          chmod +x ./*.AppImage
+          ./*.AppImage --appimage-extract >/dev/null
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/desktop" XDG_DATA_HOME="$RUNNER_TEMP/saves"
+          install -d -m700 "$XDG_RUNTIME_DIR"
+          export LIBGL_ALWAYS_SOFTWARE=true SDL_AUDIO_DRIVER=dummy
+          xvfb-run -a -s '-screen 0 1280x800x24' env SDL_VIDEO_DRIVER=x11 squashfs-root/AppRun --diagnostic
+          export WAYLAND_DISPLAY=ikaros-ci
+          weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" --idle-time=0 --width=1280 --height=800 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for i in {1..100}; do
+            if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then break; fi
+            sleep 0.1
+          done
+          SDL_VIDEO_DRIVER=wayland squashfs-root/AppRun --deck --diagnostic
+
   flatpak:
     needs: build
     runs-on: ubuntu-latest
@@ -105,7 +134,7 @@ jobs:
           retention-days: 3
 
   release:
-    needs: [build, play, flatpak]
+    needs: [build, play, desktop, flatpak]
     if: >-
       github.repository == 'Nide96/IKAROS' &&
       github.ref == 'refs/heads/main' &&

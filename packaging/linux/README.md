@@ -31,4 +31,4 @@ The test suite checks the preset policy and SDL virtual controller events. The m
 
 ## Releases
 
-The Linux workflow builds and tests the AppImage on Debian 12, runs it on Debian 13, Ubuntu 24.04 and Fedora 43, then tests the Flatpak separately. A manual workflow run on the upstream main branch or a main commit with `[linux-rc]` in its message can publish a pre-release after all jobs pass. The release step leaves existing releases untouched.
+The Linux workflow builds and tests the AppImage on Debian 12, runs it on Debian 13, Ubuntu 24.04 and Fedora 43, checks SDL window creation with Xvfb and headless Weston, and tests the Flatpak separately. A manual workflow run on the upstream main branch or a main commit with `[linux-rc]` in its message can publish a pre-release after all jobs pass. The release step leaves existing releases untouched.

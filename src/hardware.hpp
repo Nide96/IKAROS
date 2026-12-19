@@ -29,6 +29,14 @@ inline bool onSteamDeck() {
     return deckIdentity(steam ? steam : "", read("sys_vendor"), read("product_name"));
 }
 
+inline bool softwareRenderer(std::string_view gpu) {
+    for (std::string_view id : {"llvmpipe", "softpipe", "swrast", "software rasterizer", "swiftshader"})
+        if (std::search(gpu.begin(), gpu.end(), id.begin(), id.end(),
+                        [](unsigned char ch, char lower) { return std::tolower(ch) == lower; }) != gpu.end())
+            return true;
+    return false;
+}
+
 // Keep the UI native. Bound the initial 3D pixel count on high-DPI displays.
 // Explicit profile switches always take precedence over this starting point.
 inline DisplayPlan displayPlan(std::string gpu, int w, int h, bool deck, int quality = -1, int scale = 0) {
@@ -40,7 +48,7 @@ inline DisplayPlan displayPlan(std::string gpu, int w, int h, bool deck, int qua
     auto capped = [pixels = double(std::max(1, w)) * std::max(1, h)](int base, int budget) {
         return std::clamp(int(100. * std::sqrt(budget / pixels)), 50, base);
     };
-    if (has("llvmpipe") || has("softpipe") || has("swrast") || has("software rasterizer") || has("swiftshader"))
+    if (softwareRenderer(gpu))
         return {deck, 0, capped(67, 960 * 600), 0, "rendu logiciel"};
     if (deck)
         return {true, 1, capped(100, 1280 * 800), 0, "Steam Deck"};
