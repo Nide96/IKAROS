@@ -1,8 +1,8 @@
 # IKAROS · The First Flight
 
-[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
+[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
-**FPV drone simulator for Linux** · 0.13.0-rc.1 · C++20 · OpenGL · SDL3
+**FPV drone simulator for Linux** · [0.13.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.13.0-rc.1) · C++20 · OpenGL · SDL3
 
 Fly the gates over Val d’Or, skim the water under Elizabeth Quay Bridge in Perth or follow the Seine to the Louvre. All three maps run offline with a keyboard or controller. The simulator is experimental, especially the Paris map.
 
@@ -31,9 +31,20 @@ Select a screenshot to open it at 1920 × 1080. The video follows 18 in-game seq
 
 ### Play without compiling
 
-The [Linux x86-64 pre-releases](https://github.com/Nide96/IKAROS/releases) offer two packages after release tests pass. Both include all three maps and the fonts. Your graphics driver must provide OpenGL 3.3 and EGL.
+Choose **one package** from the 0.13.0-rc.1 pre-release for Linux x86-64. Both include Val d’Or, Perth, Paris and the fonts. Your graphics driver must provide OpenGL 3.3 and EGL.
 
-**AppImage** · Use Debian 12 or a recent system with glibc 2.36 and GCC 12’s libstdc++ or newer. Check the digest in `SHA256SUMS`, then run these commands in the download directory.
+| Download | Requirements |
+|---|---|
+| [AppImage · 471 MiB](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/IKAROS-0.13.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak · 455 MiB](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/IKAROS-0.13.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+
+```bash
+LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
+```
+
+**AppImage** · Make the file executable and start a flight in Paris.
 
 ```bash
 chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
@@ -42,16 +53,48 @@ chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
 
 Without FUSE, insert `--appimage-extract-and-run` before `--paris`. Omit `--paris` to open the main menu.
 
-**Flatpak** · Use Flatpak 1.16 or later with Flathub configured. First installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
+**Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
 flatpak install --user --bundle IKAROS-0.13.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
-**Experimental Steam Deck support** · Add the AppImage as a non-Steam game, select the standard gamepad layout in Steam Input and leave Proton off. Put `--deck` first in the launch options if detection fails. The game starts fullscreen on Balanced with ABXY prompts. Virtual controller tests cover the controls. Performance on a physical Deck has yet to be measured.
-
 Run with `--diagnostic` to print the SDL driver, GPU and preset, or `--check-maps` to render four test frames. User data lives under `$XDG_DATA_HOME/ikaros` (default `~/.local/share/ikaros`) for AppImage and `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` for Flatpak. Source builds keep saves in the project directory. [Build and verify packages](packaging/linux/README.md)
+
+### Steam Deck
+
+**IKAROS is designed for both built-in sticks without an external controller.** Support is experimental. The [SDL tests](tests/xbox.cpp) simulate an Xbox controller with the Deck profile active. Steam Input, performance and resume from sleep still need testing on a physical Deck.
+
+1. In Desktop Mode, save the [AppImage](#play-without-compiling) in a permanent folder. Verify the checksum and make it executable with the `chmod` command above.
+2. In Steam, open [Games → Add a Non-Steam Game to My Library](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC). Select **Browse**, choose the AppImage and add it. IKAROS runs natively on Linux. Leave Proton disabled.
+3. Return to Gaming Mode. Choose the **Gamepad** template for IKAROS in Steam Input. Launch the game and open **Manette et réglages** (controller settings). Check that both sticks and triggers respond, then release them before takeoff.
+
+| Flying in GPS or Sport | Steam Deck control | In-game prompt |
+|---|---|---|
+| Climb or descend | Left stick up/down | Stick gauche vertical |
+| Turn in place | Left stick left/right | Stick gauche horizontal |
+| Fly forward or backward | Right stick up/down | Stick droit vertical |
+| Fly sideways | Right stick left/right | Stick droit horizontal |
+| Switch to Sport or back to GPS | Hold L1 and press D-pad Up | LB + Haut |
+| Brake | Hold R2 all the way down | RT |
+| Descend gently | Hold L2 with the left stick centered | LT |
+| Cycle cameras, including FPV | Y | Y |
+| Open photo mode in flight | R1 | RB |
+
+On first launch, the Deck profile targets 1280 × 800 in fullscreen with the **Balanced** preset and adaptive resolution. If the profile does not activate, put `--deck` first in Steam’s launch options, for example `--deck --paris`. If the sticks do not respond, check your Steam Input layout. The `--deck` option alone cannot create a controller.
+
+### Linux compatibility
+
+The [0.13.0-rc.1 release tests](https://github.com/Nide96/IKAROS/actions/runs/50508494392) use Mesa software rendering. The map check renders the menu, Val d’Or, Perth and Paris. These checks do not measure GPU frame rates.
+
+| x86-64 environment | Passing checks |
+|---|---|
+| Debian 12 | Build, 16 CTest tests, AppImage launch without FUSE and rendering of all three maps |
+| Debian 13, Ubuntu 24.04, Fedora 43 | Launch and rendering of all three maps from the extracted AppImage in a separate container for each distribution |
+| Ubuntu 24.04 | SDL window creation on X11 (Xvfb) and Wayland (headless Weston) |
+| CachyOS | Local test of the published AppImage without FUSE, including launch and rendering of all three maps |
+| Flatpak, Freedesktop 25.08 | Installation, launch and rendering of all three maps inside the sandbox |
 
 ### Build from source
 
@@ -203,18 +246,18 @@ Older flights ending in **Amerrissage** (water landing) still work. Open the Bla
 
 During a flight, demo, or replay, press **O** or **F8**. The simulation and the sun freeze while you frame the shot at window resolution. PNG captures omit the grid, instruments, ghost drone, and flight path. Closing photo mode restores the previous render scale. Photo mode is unavailable during benchmarks.
 
-| Action | Keyboard and mouse | DualSense | Xbox (experimental) |
-|---|---|---|---|
-| Open or close photo mode | O or F8 | Click touchpad | RB |
-| Orbit the drone | Left-drag or use arrow keys | Right stick | Right stick |
-| Zoom | Mouse wheel or Page Up and Page Down | Left stick up/down | Left stick up/down |
-| Cycle through full course, drone only, and landscape | V | Square | X |
-| Val d’Or lighting, flight time, 05:47, 06:20, or 07:00 | T | Triangle | Y |
-| Perth lighting on High, Sunlight, Blue hour, or Classic | T or L | Triangle or L1 + D-pad left | Y or LB + D-pad left |
-| Toggle grid and guides | H | D-pad left | D-pad left |
-| Focus on the drone (except on Economy) | C | D-pad right | D-pad right |
-| Save to `captures/` | Enter or F12 | Cross | A |
-| Resume at the same instant | Esc | Circle | B |
+| Action | Keyboard and mouse | DualSense | Xbox (experimental) | [Steam Deck](#steam-deck) (experimental) |
+|---|---|---|---|---|
+| Open or close photo mode | O or F8 | Click touchpad | RB | R1 |
+| Orbit the drone | Left-drag or use arrow keys | Right stick | Right stick | Right stick |
+| Zoom | Mouse wheel or Page Up and Page Down | Left stick up/down | Left stick up/down | Left stick up/down |
+| Cycle through full course, drone only, and landscape | V | Square | X | X |
+| Val d’Or lighting, flight time, 05:47, 06:20, or 07:00 | T | Triangle | Y | Y |
+| Perth lighting on High, Sunlight, Blue hour, or Classic | T or L | Triangle or L1 + D-pad left | Y or LB + D-pad left | Y or L1 + D-pad left |
+| Toggle grid and guides | H | D-pad left | D-pad left | D-pad left |
+| Focus on the drone (except on Economy) | C | D-pad right | D-pad right | D-pad right |
+| Save to `captures/` | Enter or F12 | Cross | A | A |
+| Resume at the same instant | Esc | Circle | B | B |
 
 In Val d’Or, both lakeside cabins on stilts are obstacles. The turquoise platform is the finish. Light from the windows, reflections of the ridgelines, and ripples beneath the rings help you judge distances. Balanced keeps volumetric fog. High adds bloom, sun rays computed at one-quarter resolution on each axis, and filtered shadows from the rings, pontoons, fir trees, and cabins on the lake. It also adds detail to foliage and wood. The **Paysage** (Landscape) setting hides the drone and course elements while you compose a photo.
 
@@ -232,7 +275,7 @@ In Val d’Or, both lakeside cabins on stilts are obstacles. The turquoise platf
 
 ## Running the game
 
-Run `./jouer.sh` from the project directory. The script switches to its own directory and builds the game in `build/` on first launch. A binary distribution runs `bin/ikaros` directly. To rebuild after editing its sources, run `IKAROS_REBUILD=1 ./jouer.sh`.
+For AppImage or Flatpak, follow the [package instructions](#play-without-compiling). For a source checkout, run `./jouer.sh` from the repository root. The script builds the game in `build/` on first launch. To force a rebuild after editing the sources, run `IKAROS_REBUILD=1 ./jouer.sh`.
 
 IKAROS runs offline without an account or administrator privileges. The development ThinkPad already had these dependencies installed.
 
@@ -254,45 +297,47 @@ At touchdown, keep your descent rate at or below **1.65 m/s**, horizontal speed 
 
 Flight controls follow physical key positions. The keyboard column uses a US QWERTY layout. On a French AZERTY keyboard, use **Z/S** for pitch, **Q/D** for roll and **A/E** for yaw. Keyboard throttle inputs are smoothed to avoid sudden jumps.
 
-| Action | QWERTY | DualSense (Mode 2) | Xbox (experimental) |
-|---|---|---|---|
-| Navigate, select, go back | Arrow keys, Enter, Esc | D-pad, Cross, Circle | D-pad, A, B |
-| Throttle or climb and descend | Space, Ctrl | Left stick up/down | Left stick up/down |
-| Yaw | Q, E | Left stick left/right | Left stick left/right |
-| Pitch | W, S or Up, Down | Right stick up/down | Right stick up/down |
-| Roll | A, D or Left, Right | Right stick left/right | Right stick left/right |
-| Precision control | Left Shift | L1 | LB |
-| Toggle Sport/GPS in manual flight | B | L1 + D-pad Up | LB + D-pad Up |
-| Brake in GPS or Sport | Release direction keys | Center right stick or hold R2 fully | Center right stick or hold RT fully |
-| Gentle descent in GPS, Sport or Altitude | Left Shift + Ctrl | L2 with throttle centered | LT with throttle centered |
-| Cycle chase, FPV and cinematic cameras | C | Triangle | Y |
-| Next city launch site before takeoff | N | L1 + D-pad Right | LB + D-pad Right |
-| Top-down view in a city | V | L1 + Triangle | LB + Y |
-| Toggle city textures on Balanced or High | Y | Keyboard | Keyboard |
-| Change lighting on High during flight or replay | L | L1 + D-pad Left | LB + D-pad Left |
-| Look around in FPV | Unavailable | Touchpad or hold R1 and use the gyro | Unavailable |
-| Cycle flight modes | F | D-pad Right | D-pad Right |
-| Toggle wind | T | D-pad Down | D-pad Down |
-| Toggle HUD | H | D-pad Left | D-pad Left |
-| Telemetry | F2 | D-pad Up | D-pad Up |
-| Pause | Esc | Options | Menu |
-| Restart in flight | R | Square | X |
-| End free flight | X | L3 | Press left stick |
-| Replay while paused, during a crash or on the results screen | P | Create | View |
-| Return to the main menu while paused | B | Square | X |
-| Help in flight | F1 | Create | View |
-| Settings | K on main menu or while paused | R1 while paused | RB while paused |
-| Toggle FPS and average frame time | F9, I or F3 | R3 | Press right stick |
-| Frame time graph | Shift + F9 or Shift + I | Keyboard | Keyboard |
-| Run benchmark from main menu | F10 | Keyboard | Keyboard |
-| Open workshop from main menu | Tab | L1 | LB |
-| Open Blackbox while paused, during a crash or on the results screen | J | L1 | LB |
-| Replay from Blackbox | P or Enter | Cross | A |
-| Suggested drill from Blackbox | N | Square | X |
-| Ask Qwen4 for advice in Blackbox | Q | Triangle | Y |
-| Photo mode in flight, during a crash or in replay | O or F8 | Click touchpad | RB |
-| Toggle fullscreen, save PNG | F11, F12 | Keyboard | Keyboard |
-| Mute | M | Keyboard | Keyboard |
+On Steam Deck, the game uses Xbox button prompts. The last column gives the physical controls. **LB/RB** mean **L1/R1**, **LT/RT** mean **L2/R2** and **LS/RS** mean pressing the sticks **L3/R3**.
+
+| Action | QWERTY | DualSense (Mode 2) | Xbox (experimental) | [Steam Deck](#steam-deck) (experimental) |
+|---|---|---|---|---|
+| Navigate, select, go back | Arrow keys, Enter, Esc | D-pad, Cross, Circle | D-pad, A, B | D-pad, A, B |
+| Throttle or climb and descend | Space, Ctrl | Left stick up/down | Left stick up/down | Left stick up/down |
+| Yaw | Q, E | Left stick left/right | Left stick left/right | Left stick left/right |
+| Pitch | W, S or Up, Down | Right stick up/down | Right stick up/down | Right stick up/down |
+| Roll | A, D or Left, Right | Right stick left/right | Right stick left/right | Right stick left/right |
+| Precision control | Left Shift | L1 | LB | L1 |
+| Toggle Sport/GPS in manual flight | B | L1 + D-pad Up | LB + D-pad Up | L1 + D-pad Up |
+| Brake in GPS or Sport | Release direction keys | Center right stick or hold R2 fully | Center right stick or hold RT fully | Center right stick or hold R2 fully |
+| Gentle descent in GPS, Sport or Altitude | Left Shift + Ctrl | L2 with throttle centered | LT with throttle centered | L2 with throttle centered |
+| Cycle chase, FPV and cinematic cameras | C | Triangle | Y | Y |
+| Next city launch site before takeoff | N | L1 + D-pad Right | LB + D-pad Right | L1 + D-pad Right |
+| Top-down view in a city | V | L1 + Triangle | LB + Y | L1 + Y |
+| Toggle city textures on Balanced or High | Y | Keyboard | Keyboard | Keyboard |
+| Change lighting on High during flight or replay | L | L1 + D-pad Left | LB + D-pad Left | L1 + D-pad Left |
+| Look around in FPV | Unavailable | Touchpad or hold R1 and use the gyro | Unavailable | Unavailable |
+| Cycle flight modes | F | D-pad Right | D-pad Right | D-pad Right |
+| Toggle wind | T | D-pad Down | D-pad Down | D-pad Down |
+| Toggle HUD | H | D-pad Left | D-pad Left | D-pad Left |
+| Telemetry | F2 | D-pad Up | D-pad Up | D-pad Up |
+| Pause | Esc | Options | Menu | Menu |
+| Restart in flight | R | Square | X | X |
+| End free flight | X | L3 | Press left stick | L3 |
+| Replay while paused, during a crash or on the results screen | P | Create | View | View |
+| Return to the main menu while paused | B | Square | X | X |
+| Help in flight | F1 | Create | View | View |
+| Settings | K on main menu or while paused | R1 while paused | RB while paused | R1 while paused |
+| Toggle FPS and average frame time | F9, I or F3 | R3 | Press right stick | R3 |
+| Frame time graph | Shift + F9 or Shift + I | Keyboard | Keyboard | Keyboard |
+| Run benchmark from main menu | F10 | Keyboard | Keyboard | Keyboard |
+| Open workshop from main menu | Tab | L1 | LB | L1 |
+| Open Blackbox while paused, during a crash or on the results screen | J | L1 | LB | L1 |
+| Replay from Blackbox | P or Enter | Cross | A | A |
+| Suggested drill from Blackbox | N | Square | X | X |
+| Ask Qwen4 for advice in Blackbox | Q | Triangle | Y | Y |
+| Photo mode in flight, during a crash or in replay | O or F8 | Click touchpad | RB | R1 |
+| Toggle fullscreen, save PNG | F11, F12 | Keyboard | Keyboard | Keyboard |
+| Mute | M | Keyboard | Keyboard | Keyboard |
 
 The FPS counter appears in the upper right below the timer. If the function keys control media playback, try **Fn + F9**, press **I** or click **FPS** at the bottom of the main menu. The counter stays visible when you hide the HUD.
 

@@ -1,8 +1,8 @@
 # IKAROS · The First Flight
 
-**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
+**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
-**Simulateur de drone FPV pour Linux** · 0.13.0-rc.1 · C++20 · OpenGL · SDL3
+**Simulateur de drone FPV pour Linux** · [0.13.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.13.0-rc.1) · C++20 · OpenGL · SDL3
 
 Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
 
@@ -31,9 +31,20 @@ Clique sur une capture pour l’ouvrir en 1920 × 1080. Le film suit 18 séquenc
 
 ### Jouer sans compiler
 
-Les [préversions Linux x86-64](https://github.com/Nide96/IKAROS/releases) proposent deux formats une fois les tests de publication réussis. Les deux incluent les trois cartes et les polices. Le pilote doit fournir OpenGL 3.3 et EGL.
+Choisis **un seul paquet** de la préversion 0.13.0-rc.1 pour Linux x86-64. Les deux incluent le Val d’Or, Perth, Paris et les polices. Le pilote graphique doit fournir OpenGL 3.3 et EGL.
 
-**AppImage** · Pour Debian 12 ou un système récent avec glibc 2.36 et libstdc++ de GCC 12 ou ultérieures. Vérifie l’empreinte dans `SHA256SUMS` puis lance ces commandes depuis le dossier de téléchargement.
+| Téléchargement | Prérequis |
+|---|---|
+| [AppImage · 471 Mio](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/IKAROS-0.13.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak · 455 Mio](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/IKAROS-0.13.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+
+```bash
+LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
+```
+
+**AppImage** · Rends le fichier exécutable et lance un vol à Paris.
 
 ```bash
 chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
@@ -42,16 +53,48 @@ chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
 
 Sans FUSE, ajoute `--appimage-extract-and-run` avant `--paris`. Retire `--paris` pour ouvrir le menu.
 
-**Flatpak** · Avec Flatpak 1.16 ou plus récent et Flathub configuré, la première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
+**Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
 flatpak install --user --bundle IKAROS-0.13.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
-**Steam Deck expérimental** · Ajoute l’AppImage comme jeu non Steam, choisis le modèle de manette standard dans Steam Input et laisse Proton désactivé. Si la détection automatique échoue, ajoute `--deck` en premier dans les options de lancement. Le jeu démarre en plein écran avec le profil Équilibré et les touches ABXY. Les commandes ont été vérifiées par simulation. Les performances sur le matériel restent à mesurer.
-
 L’option `--diagnostic` affiche le pilote SDL, le GPU et la qualité retenue. `--check-maps` enregistre quatre captures de contrôle. Les données utilisateur sont sous `$XDG_DATA_HOME/ikaros` (par défaut `~/.local/share/ikaros`) pour l’AppImage et `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` pour le Flatpak. Les sauvegardes du projet source restent dans son dossier. [Fabrication et vérification des paquets](packaging/linux/README.md)
+
+### Steam Deck
+
+**Le pilotage est prévu avec les deux sticks intégrés, sans manette externe.** Le support reste expérimental. Les [tests SDL](tests/xbox.cpp) simulent une manette Xbox avec le profil Deck. Il reste à vérifier Steam Input, les performances et la sortie de veille sur une vraie console.
+
+1. En mode Bureau, enregistre l’[AppImage](#jouer-sans-compiler) dans un dossier permanent. Vérifie son empreinte et rends-la exécutable avec la commande `chmod` ci-dessus.
+2. Dans Steam, ouvre [Jeux → Ajouter un jeu non Steam à ma bibliothèque](https://help.steampowered.com/fr/faqs/view/4B8B-9697-2338-40EC). Clique sur **Parcourir**, sélectionne l’AppImage et ajoute-la. Le jeu est natif Linux. Laisse la compatibilité Proton désactivée.
+3. Reviens en mode Jeu. Pour IKAROS, choisis le modèle **Manette** dans Steam Input. Lance le jeu et ouvre **Manette et réglages**. Vérifie que chaque stick et chaque gâchette réagissent, puis relâche-les avant de décoller.
+
+| Pilotage en GPS ou Sport | Commande sur le Deck | Indication en jeu |
+|---|---|---|
+| Monter ou descendre | Stick gauche, haut / bas | Stick gauche vertical |
+| Pivoter sur place | Stick gauche, gauche / droite | Stick gauche horizontal |
+| Avancer ou reculer | Stick droit, haut / bas | Stick droit vertical |
+| Se déplacer latéralement | Stick droit, gauche / droite | Stick droit horizontal |
+| Passer en Sport ou revenir en GPS | Maintenir L1 et appuyer sur le haut de la croix directionnelle | LB + Haut |
+| Freiner | Maintenir R2 à fond | RT |
+| Descendre en douceur | Maintenir L2 avec le stick gauche au neutre | LT |
+| Changer de caméra, dont la vue FPV | Y | Y |
+| Ouvrir le mode Photo en vol | R1 | RB |
+
+Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le profil **Équilibré** et une résolution adaptative. Si le profil manque, place `--deck` en tête des options de lancement de Steam, par exemple `--deck --paris`. Si les sticks ne répondent pas, vérifie le modèle Steam Input. L’option `--deck` seule ne crée aucune manette.
+
+### Compatibilité Linux
+
+Les [tests de la préversion 0.13.0-rc.1](https://github.com/Nide96/IKAROS/actions/runs/50508494392) utilisent le rendu logiciel de Mesa. Le contrôle des cartes vérifie le rendu du menu, du Val d’Or, de Perth et de Paris. Ces essais ne mesurent pas les FPS sur GPU.
+
+| Environnement x86-64 | Vérifications réussies |
+|---|---|
+| Debian 12 | Compilation, 16 tests CTest, lancement de l’AppImage sans FUSE et rendu des trois cartes |
+| Debian 13, Ubuntu 24.04, Fedora 43 | Lancement et rendu des trois cartes avec l’AppImage extraite dans un conteneur par distribution |
+| Ubuntu 24.04 | Ouverture d’une fenêtre SDL sous X11 (Xvfb) et Wayland (Weston sans écran) |
+| CachyOS | Essai local de l’AppImage publiée sans FUSE, lancement et rendu des trois cartes |
+| Flatpak, Freedesktop 25.08 | Installation, lancement et rendu des trois cartes dans le bac à sable |
 
 ### Compiler le jeu
 
@@ -204,18 +247,18 @@ Les anciens vols terminés par « Amerrissage » sont compatibles. Dans la Black
 
 En vol, en démonstration ou pendant une relecture, appuyer sur **O** ou **F8**. La simulation et le soleil s’arrêtent. Le cadrage se fait à la résolution de la fenêtre. La capture PNG exclut la grille, les instruments, le fantôme et la trajectoire. Le profil de vol retrouve son échelle précédente à la sortie. Le mode Photo est désactivé pendant une mesure de performances.
 
-| Commande photo | Clavier et souris | DualSense | Xbox expérimental |
-|---|---|---|---|
-| Ouvrir ou fermer | O ou F8 | Clic du pavé tactile | RB |
-| Tourner autour du drone | Glisser avec le bouton gauche ou utiliser les flèches | Stick droit | Stick droit |
-| Se rapprocher et s’éloigner | Molette ou Page haut et Page bas | Stick gauche vertical | Stick gauche vertical |
-| Parcours entier, drone seul, paysage | V | Carré | X |
-| Val d’Or, heure du vol, 05 h 47, 06 h 20, 07 h 00 | T | Triangle | Y |
-| Perth en Élevé, Soleil, Heure bleue, Classique | T ou L | Triangle ou L1 + flèche gauche | Y ou LB + flèche gauche |
-| Grille et indications | H | Gauche | Gauche |
-| Mise au point sur le drone, hors profil Éco | C | Droite | Droite |
-| Enregistrer dans `captures/` | Entrée ou F12 | Croix | A |
-| Revenir au même instant du vol | Échap | Rond | B |
+| Commande photo | Clavier et souris | DualSense | Xbox expérimental | [Steam Deck](#steam-deck) expérimental |
+|---|---|---|---|---|
+| Ouvrir ou fermer | O ou F8 | Clic du pavé tactile | RB | R1 |
+| Tourner autour du drone | Glisser avec le bouton gauche ou utiliser les flèches | Stick droit | Stick droit | Stick droit |
+| Se rapprocher et s’éloigner | Molette ou Page haut et Page bas | Stick gauche vertical | Stick gauche vertical | Stick gauche vertical |
+| Parcours entier, drone seul, paysage | V | Carré | X | X |
+| Val d’Or, heure du vol, 05 h 47, 06 h 20, 07 h 00 | T | Triangle | Y | Y |
+| Perth en Élevé, Soleil, Heure bleue, Classique | T ou L | Triangle ou L1 + flèche gauche | Y ou LB + flèche gauche | Y ou L1 + flèche gauche |
+| Grille et indications | H | Gauche | Gauche | Gauche |
+| Mise au point sur le drone, hors profil Éco | C | Droite | Droite | Droite |
+| Enregistrer dans `captures/` | Entrée ou F12 | Croix | A | A |
+| Revenir au même instant du vol | Échap | Rond | B | B |
 
 Les deux chalets sur pilotis sont des obstacles. La plateforme turquoise reste le point d’arrivée. La lumière des fenêtres, les reflets des crêtes et les sillages au pied des anneaux aident à lire les distances. Le profil Équilibré conserve la brume volumétrique. Élevé ajoute la diffusion des hautes lumières, les rayons de soleil calculés au quart de la résolution par axe et les ombres filtrées des anneaux, pontons, sapins et chalets sur le lac. Le feuillage et les matériaux en bois sont plus détaillés dans ce profil. Le mode Paysage de la caméra photo cache le drone et les éléments du parcours uniquement pendant le cadrage.
 
@@ -233,7 +276,7 @@ Après un choc à l’école, la reprise automatique remonte jusqu’à cinq sec
 
 ## Lancer le jeu
 
-Depuis le dossier du jeu, lancer `./jouer.sh`. Le script se place dans son propre dossier. La première exécution compile les sources dans `build/`. Dans l’archive binaire, il utilise directement `bin/ikaros`. Pour recompiler une archive après édition, lancer `IKAROS_REBUILD=1 ./jouer.sh`.
+Pour l’AppImage ou le Flatpak, suis les [instructions de lancement du paquet](#jouer-sans-compiler). Depuis les sources, lance `./jouer.sh` à la racine du dépôt. Le script compile le jeu dans `build/` au premier lancement. Pour forcer la recompilation après une modification, lance `IKAROS_REBUILD=1 ./jouer.sh`.
 
 Le jeu fonctionne hors ligne. Il ne demande ni compte ni accès administrateur. Les bibliothèques liées dynamiquement sont SDL3 (3.2 ou ultérieure), libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl et json-c. Il faut OpenGL 3.3. Les polices Open Sans et Fira Code sont incluses. La compilation utilise aussi GCC ou Clang avec C++20, GLM, pkg-config, CMake 3.20 ou plus récent et Ninja. Ces dépendances étaient présentes sur le ThinkPad de développement. FFmpeg ne sert qu’à l’export vidéo.
 
@@ -248,45 +291,47 @@ Le contact doit se faire à 1,65 m/s de descente maximum, avec une vitesse horiz
 
 ## Commandes
 
-| Action | AZERTY | Mode 2 DualSense | Xbox expérimental |
-|---|---|---|---|
-| Menu | Flèches, Entrée, Échap | Croix directionnelle, Croix, Rond | Croix directionnelle, A, B |
-| Gaz ou montée et descente | Espace, Ctrl | Stick gauche vertical | Stick gauche vertical |
-| Lacet | A, E | Stick gauche horizontal | Stick gauche horizontal |
-| Tangage | Z, S ou flèches verticales | Stick droit vertical | Stick droit vertical |
-| Roulis | Q, D ou flèches horizontales | Stick droit horizontal | Stick droit horizontal |
-| Précision | Maj gauche | L1 | LB |
-| Sport / retour GPS en vol manuel | B | L1 + flèche haut | LB + flèche haut |
-| Freiner en GPS ou Sport | Relâcher la direction | Centrer le stick droit ou maintenir R2 à fond | Centrer le stick droit ou maintenir RT à fond |
-| Descente douce en GPS, Sport ou Altitude | Maj gauche et Ctrl | L2 avec les gaz au neutre | LT avec les gaz au neutre |
-| Poursuite, FPV, cinéma | C | Triangle | Y |
-| Départ suivant en ville, avant le décollage | N | L1 + flèche droite | LB + flèche droite |
-| Vue verticale en ville | V | L1 + Triangle | LB + Y |
-| Textures en ville en Équilibré ou Élevé | Y | Clavier | Clavier |
-| Éclairage en Élevé, en vol ou en relecture | L | L1 + flèche gauche | LB + flèche gauche |
-| Orientation de la vue FPV |  | Pavé tactile ou R1 et gyroscope | Non disponible |
-| Mode de vol | F | Droite | Droite |
-| Vent | T | Bas | Bas |
-| Afficher le HUD | H | Gauche | Gauche |
-| Télémétrie | F2 | Haut | Haut |
-| Pause | Échap | Options | Menu |
-| Recommencer | R | Carré en vol | X en vol |
-| Terminer le vol libre | X | L3 | LS |
-| Relecture en pause, pendant la collision ou au bilan | P | Create | Affichage |
-| Retour au menu en pause | B | Carré | X |
-| Guide | F1 | Create en vol | Affichage en vol |
-| Réglages | K dans le menu ou la pause | R1 en pause | RB en pause |
-| Afficher ou masquer les FPS et le temps moyen par image | F9, I ou F3 | R3 | RS |
-| Graphique de temps de trame | Maj + F9 ou Maj + I | | Clavier |
-| Mesure automatique depuis le menu | F10 | | Clavier |
-| Atelier depuis le menu | Tab | L1 | LB |
-| Blackbox au bilan, pendant la collision ou en pause | J | L1 | LB |
-| Relecture depuis la Blackbox | P ou Entrée | Croix | A |
-| Exercice conseillé depuis la Blackbox | N | Carré | X |
-| Demander un conseil à Qwen4 | Q dans la Blackbox | Triangle | Y |
-| Photo en vol ou en relecture | O ou F8 | Clic du pavé tactile | RB |
-| Plein écran, capture PNG | F11, F12 | | Clavier |
-| Couper le son | M | | Clavier |
+Sur Steam Deck, le jeu affiche les noms des boutons Xbox. Lis la dernière colonne pour trouver la touche physique. **LB/RB** correspondent à **L1/R1**, **LT/RT** à **L2/R2** et **LS/RS** au clic des sticks **L3/R3**.
+
+| Action | AZERTY | Mode 2 DualSense | Xbox expérimental | [Steam Deck](#steam-deck) expérimental |
+|---|---|---|---|---|
+| Menu | Flèches, Entrée, Échap | Croix directionnelle, Croix, Rond | Croix directionnelle, A, B | Croix directionnelle, A, B |
+| Gaz ou montée et descente | Espace, Ctrl | Stick gauche vertical | Stick gauche vertical | Stick gauche vertical |
+| Lacet | A, E | Stick gauche horizontal | Stick gauche horizontal | Stick gauche horizontal |
+| Tangage | Z, S ou flèches verticales | Stick droit vertical | Stick droit vertical | Stick droit vertical |
+| Roulis | Q, D ou flèches horizontales | Stick droit horizontal | Stick droit horizontal | Stick droit horizontal |
+| Précision | Maj gauche | L1 | LB | L1 |
+| Sport / retour GPS en vol manuel | B | L1 + flèche haut | LB + flèche haut | L1 + flèche haut |
+| Freiner en GPS ou Sport | Relâcher la direction | Centrer le stick droit ou maintenir R2 à fond | Centrer le stick droit ou maintenir RT à fond | Centrer le stick droit ou maintenir R2 à fond |
+| Descente douce en GPS, Sport ou Altitude | Maj gauche et Ctrl | L2 avec les gaz au neutre | LT avec les gaz au neutre | L2 avec les gaz au neutre |
+| Poursuite, FPV, cinéma | C | Triangle | Y | Y |
+| Départ suivant en ville, avant le décollage | N | L1 + flèche droite | LB + flèche droite | L1 + flèche droite |
+| Vue verticale en ville | V | L1 + Triangle | LB + Y | L1 + Y |
+| Textures en ville en Équilibré ou Élevé | Y | Clavier | Clavier | Clavier |
+| Éclairage en Élevé, en vol ou en relecture | L | L1 + flèche gauche | LB + flèche gauche | L1 + flèche gauche |
+| Orientation de la vue FPV |  | Pavé tactile ou R1 et gyroscope | Non disponible | Non disponible |
+| Mode de vol | F | Droite | Droite | Droite |
+| Vent | T | Bas | Bas | Bas |
+| Afficher le HUD | H | Gauche | Gauche | Gauche |
+| Télémétrie | F2 | Haut | Haut | Haut |
+| Pause | Échap | Options | Menu | Menu |
+| Recommencer | R | Carré en vol | X en vol | X en vol |
+| Terminer le vol libre | X | L3 | LS | L3 |
+| Relecture en pause, pendant la collision ou au bilan | P | Create | Affichage | Affichage |
+| Retour au menu en pause | B | Carré | X | X |
+| Guide | F1 | Create en vol | Affichage en vol | Affichage en vol |
+| Réglages | K dans le menu ou la pause | R1 en pause | RB en pause | R1 en pause |
+| Afficher ou masquer les FPS et le temps moyen par image | F9, I ou F3 | R3 | RS | R3 |
+| Graphique de temps de trame | Maj + F9 ou Maj + I | | Clavier | Clavier |
+| Mesure automatique depuis le menu | F10 | | Clavier | Clavier |
+| Atelier depuis le menu | Tab | L1 | LB | L1 |
+| Blackbox au bilan, pendant la collision ou en pause | J | L1 | LB | L1 |
+| Relecture depuis la Blackbox | P ou Entrée | Croix | A | A |
+| Exercice conseillé depuis la Blackbox | N | Carré | X | X |
+| Demander un conseil à Qwen4 | Q dans la Blackbox | Triangle | Y | Y |
+| Photo en vol ou en relecture | O ou F8 | Clic du pavé tactile | RB | R1 |
+| Plein écran, capture PNG | F11, F12 | | Clavier | Clavier |
+| Couper le son | M | | Clavier | Clavier |
 
 Les touches de direction utilisent leur position physique. Les légendes correspondent à un clavier AZERTY français. La version clavier des gaz est filtrée pour éviter des impulsions brutales.
 
