@@ -55,11 +55,11 @@ jobs:
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update
-            apt-get install -y --no-install-recommends ca-certificates libegl1 libegl1-mesa libgl1-mesa-dri libstdc++6
+            apt-get install -y --no-install-recommends ca-certificates libgl1 libegl1 libegl-mesa0 libgl1-mesa-dri libstdc++6
           else
-            dnf install -y ca-certificates mesa-libEGL mesa-dri-drivers libstdc++
+            dnf install -y ca-certificates libglvnd-glx mesa-libEGL mesa-dri-drivers libstdc++
           fi
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: appimage
       - name: Launch offline and render all maps
@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: appimage
       - name: Test real SDL window creation on X11 and Wayland
@@ -108,7 +108,7 @@ jobs:
         with:
           sparse-checkout: packaging/linux
           persist-credentials: false
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: appimage
       - name: Bundle the exact binaries tested in the AppImage
@@ -145,7 +145,7 @@ jobs:
       contents: write
     timeout-minutes: 20
     steps:
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           merge-multiple: true
       - name: Publish a new, versioned pre-release
