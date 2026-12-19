@@ -114,7 +114,7 @@ void controls(Session &g) {
     tap(SDL_GAMEPAD_BUTTON_WEST);
     require(g.page == Page::Fly && !g.f.crashed && g.log.frames.empty(), "X relance le vol");
 }
-void exercise(Uint16 product) {
+void exercise(Uint16 product, bool deck = false) {
     bool vibrated = false;
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -132,7 +132,9 @@ void exercise(Uint16 product) {
     auto id = SDL_AttachVirtualJoystick(&desc);
     Session g;
     auto &r = g.radio;
+    r.deckHost = deck;
     require(id && r.open(id) && SDL_GetGamepadID(r.dev) == id, "Ouverture de la manette virtuelle");
+    require(r.deckPad == deck, "Identification de la manette Steam Input");
     r.nextScan = 100;
     require(r.xbox == bool(product) && !r.sony && !r.adaptive && !r.resistance(42), "Identification Xbox");
     constexpr auto prompt = "Croix Rond Carré Triangle L1 R1 L2 R2 Options Create Pavé tactile";
@@ -146,7 +148,7 @@ void exercise(Uint16 product) {
     SDL_UpdateJoysticks();
     require(!SDL_GamepadConnected(r.dev), "Manette encore connectée");
     r.close();
-    require(!r.dev && !r.xbox && !r.sony, "Retour au clavier");
+    require(!r.dev && !r.xbox && !r.sony && !r.deckPad, "Retour au clavier");
 }
 } // namespace
 int main(int argc, char **argv) {
@@ -158,6 +160,7 @@ int main(int argc, char **argv) {
     require(SDL_Init(SDL_INIT_GAMEPAD), "Initialisation SDL");
     for (auto product : {0x028e, 0x02ea, 0x0b13, 0}) // Xbox 360, One, Series and generic control
         exercise(product);
+    exercise(0x02ea, true);
     SDL_Quit();
     std::cout << "Xbox virtuelle • 360, One, Series, commandes, photo, relecture et vibrations OK\n";
 }

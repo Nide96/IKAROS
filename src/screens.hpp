@@ -27,7 +27,8 @@ inline void Session::title() {
         d.label(labels[titleOrder[i]], x + 58, a + 4, 17.4, sel ? dark : white, sel ? 1 : 0, .35);
     }
     d.circle({x + 5, d.h - 44}, 4.2, radio.dev ? aqua : gold);
-    d.label(radio.xbox   ? "Xbox  /  " + radio.link
+    d.label(radio.deckPad ? "Steam Deck"
+            : radio.xbox   ? "Xbox  /  " + radio.link
             : radio.sony ? "DualSense  /  " + radio.link
             : radio.dev  ? "Manette  /  SDL3"
                          : "Clavier  /  AZERTY",
@@ -36,7 +37,7 @@ inline void Session::title() {
     d.key(radio.dev ? radio.labels("R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? radio.labels("L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label("PARIS  /  0.13.0-dev", d.w - x, 56, 12, white, 2, 1.3, 1);
+    d.label(radio.deckHost ? "DECK  /  0.13.0-rc.1" : "LINUX  /  0.13.0-rc.1", d.w - x, 56, 12, white, 2, 1.3, 1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
         d.label("PARIS   /   FRANCE", d.w - x, d.h - 114, 15, white, 1, 2.4, 1);
@@ -90,7 +91,8 @@ inline void Session::config() {
     }
     x += 544;
     d.label(radio.xbox ? "MODE 2    /    EXPÉRIMENTAL" : "MODE 2", x, y - 157, 13, gold, 2, 2);
-    d.label(radio.xbox   ? "Xbox"
+    d.label(radio.deckPad ? "Steam Deck"
+            : radio.xbox   ? "Xbox"
             : radio.sony ? "DualSense"
             : radio.dev  ? "Manette SDL3"
                          : "Aucune manette",
@@ -177,7 +179,7 @@ inline void Session::help() {
                               {"Pause / reprise", "Échap", "Options"}};
     d.label("ACTION", x, y - 109, 13, gold, 2, 1.5);
     d.label("AZERTY", x + 399, y - 109, 13, gold, 2, 1.5);
-    d.label(radio.xbox ? "XBOX" : "DUALSENSE", x + 663, y - 109, 13, gold, 2, 1.5);
+    d.label(radio.deckPad ? "STEAM DECK" : radio.xbox ? "XBOX" : "DUALSENSE", x + 663, y - 109, 13, gold, 2, 1.5);
     for (size_t i = 0; i < std::size(table); i++) {
         float yy = y - 72 + i * 32;
         d.box(x, yy - 23, 954, .75, fade(white, .16));

@@ -49,6 +49,7 @@ struct Radio {
     SDL_Gamepad *dev = nullptr;
     Calibration cal, trial;
     std::string name = "Clavier", link = "", path, feedback;
+    bool deckHost = false, deckPad = false;
     bool sony = false, xbox = false, gyro = false, touch = false, led = false, rumble = false,
          adaptive = false, needCentre = false, activeTouch = false;
     Axes raw{};
@@ -117,7 +118,7 @@ struct Radio {
         stage = 0;
         lastPressure = 0;
         feedback.clear();
-        xbox = sony = gyro = touch = led = rumble = adaptive = activeTouch = needCentre = false;
+        deckPad = xbox = sony = gyro = touch = led = rumble = adaptive = activeTouch = needCentre = false;
     }
     void scan() {
         if (dev && SDL_GamepadConnected(dev))
@@ -143,8 +144,12 @@ struct Radio {
         bool ps5 = type == SDL_GAMEPAD_TYPE_PS5;
         sony = ps5 && SDL_GetGamepadVendor(dev) == 0x054c &&
                (SDL_GetGamepadProduct(dev) == 0x0ce6 || SDL_GetGamepadProduct(dev) == 0x0df2);
-        xbox = !sony && (isXbox(real) || isXbox(type));
         name = sony ? "DualSense" : (SDL_GetGamepadName(dev) ? SDL_GetGamepadName(dev) : "Manette");
+        // Steam Input can expose the built-in pad as an Xbox or generic device.
+        // Keep PlayStation prompts when an external Sony controller is paired.
+        deckPad = !ps5 && (name.find("Steam Deck") != std::string::npos ||
+                           (deckHost && (isXbox(type) || type == SDL_GAMEPAD_TYPE_STANDARD)));
+        xbox = !sony && (deckPad || isXbox(real) || isXbox(type));
         auto con = SDL_GetGamepadConnectionState(dev);
         link = con == SDL_JOYSTICK_CONNECTION_WIRED      ? "USB"
                : con == SDL_JOYSTICK_CONNECTION_WIRELESS ? "Sans fil"
@@ -161,7 +166,7 @@ struct Radio {
         cal = Calibration{};
         cal.read(path);
         needCentre = true;
-        std::cout << "SDL3 " << name << (xbox ? " [Xbox expérimental]" : "") << " / " << link
+        std::cout << "SDL3 " << name << (deckPad ? " [Steam Deck]" : xbox ? " [Xbox expérimental]" : "") << " / " << link
                   << " • gyro=" << gyro << " touch=" << touch << " rumble=" << rumble << " RGB=" << led
                   << std::endl;
         return true;

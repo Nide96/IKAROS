@@ -1,4 +1,5 @@
 #pragma once
+#include "resources.hpp"
 #include <array>
 #include <algorithm>
 #include <cstring>
@@ -21,7 +22,7 @@ template <bool photo> struct TileMap {
     std::array<unsigned, count + 1> offsets{};
     std::vector<uint8_t> buffer, packed;
     void open(const char *path = "assets/perth/streets.iks") {
-        file.open(path, std::ios::binary);
+        file.open(resource(path), std::ios::binary);
         char magic[4];
         if (!file.read(magic, 4) || std::memcmp(magic, photo ? "IKJ1" : "IKR1", 4))
             throw std::runtime_error("Carte • archive invalide");
@@ -76,7 +77,7 @@ struct FacadeArchive {
     std::ifstream file;
     unsigned count = 0, next = 0;
     std::vector<uint8_t> rgb, packed;
-    explicit FacadeArchive(const char *path = "assets/paris/facades.ikf") : file(path, std::ios::binary) {
+    explicit FacadeArchive(const char *path = "assets/paris/facades.ikf") : file(resource(path), std::ios::binary) {
         char magic[4];
         uint32_t size;
         if (!file.read(magic, 4) || std::memcmp(magic, "IKF1", 4) ||
@@ -117,7 +118,7 @@ struct SurfaceMaps {
     void load(int sheet, const char *path) {
         png_image image{};
         image.version = PNG_IMAGE_VERSION;
-        if (!png_image_begin_read_from_file(&image, path))
+        if (!png_image_begin_read_from_file(&image, resource(path).c_str()))
             throw std::runtime_error(std::string("Perth • texture introuvable ") + path);
         if (image.width != 1254 || image.height != 1254) {
             png_image_free(&image);

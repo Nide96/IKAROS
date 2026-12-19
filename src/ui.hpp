@@ -1,4 +1,5 @@
 #pragma once
+#include "resources.hpp"
 #include "render.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -43,8 +44,9 @@ struct UI {
         const char *names[] = {"OpenSans-Regular.ttf", "OpenSans-Bold.ttf", "FiraCode-Regular.ttf",
                                "OpenSans-Light.ttf"};
         for (int i = 0; i < 4; i++) {
-            for (std::string path :
-                 {"fonts/", "/usr/share/fonts/TTF/", "/usr/share/fonts/truetype/dejavu/"}) {
+            for (const auto &path : std::array<std::string, 5>{
+                     resource("fonts").string() + "/", "/usr/share/fonts/TTF/", "/usr/share/fonts/truetype/dejavu/",
+                     "/usr/share/fonts/dejavu-sans-fonts/", "/usr/share/fonts/dejavu-sans-mono-fonts/"}) {
                 if (!FT_New_Face(ft, (path + names[i]).c_str(), 0, face + i) ||
                     !FT_New_Face(ft,
                                  (path + (i == 2   ? "DejaVuSansMono.ttf"

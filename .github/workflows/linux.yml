@@ -1,0 +1,141 @@
+name: Linux
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    timeout-minutes: 40
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile on Debian 12 and run CTest
+        run: |
+          xargs apt-get install -y --no-install-recommends < packaging/linux/bookworm.txt
+          packaging/linux/build.sh
+      - name: Test the AppImage without FUSE
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/test game"
+          dist/*.AppImage --appimage-extract-and-run --smoke
+          dist/*.AppImage --appimage-extract-and-run --deck --check-maps
+          for site in menu val perth paris; do
+            test -s "$XDG_DATA_HOME/ikaros/captures/controle-$site.png"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  play:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ['debian:trixie', 'ubuntu:24.04', 'fedora:43']
+    container: ${{ matrix.distro }}
+    timeout-minutes: 18
+    steps:
+      - name: Install only the display stack and system runtimes
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates libegl1 libegl1-mesa libgl1-mesa-dri libstdc++6
+          else
+            dnf install -y ca-certificates mesa-libEGL mesa-dri-drivers libstdc++
+          fi
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: appimage
+      - name: Launch offline and render all maps
+        run: |
+          chmod +x ./*.AppImage
+          ./*.AppImage --appimage-extract >/dev/null
+          export XDG_DATA_HOME="$RUNNER_TEMP/IKAROS" LIBGL_ALWAYS_SOFTWARE=true
+          squashfs-root/AppRun --smoke
+          squashfs-root/AppRun --deck --check-maps
+
+  flatpak:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: packaging/linux
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: appimage
+      - name: Bundle the exact binaries tested in the AppImage
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+          chmod +x ./*.AppImage
+          ./*.AppImage --appimage-extract >/dev/null
+          packaging/linux/package.sh squashfs-root . dist flatpak
+      - name: Install and test inside the Flatpak sandbox
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive -y flathub org.freedesktop.Platform//25.08
+          flatpak install --user --noninteractive -y --bundle dist/*.flatpak
+          flatpak run --user io.github.Nide96.IKAROS --smoke
+          flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=true io.github.Nide96.IKAROS --deck --check-maps
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  release:
+    needs: [build, play, flatpak]
+    if: >-
+      github.repository == 'Nide96/IKAROS' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[linux-rc]')))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          merge-multiple: true
+      - name: Publish a new, versioned pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          files=(IKAROS-*-x86_64.AppImage)
+          version=${files[0]#IKAROS-}
+          version=${version%-x86_64.AppImage}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          stem="IKAROS-$version-x86_64"
+          sha256sum "$stem.AppImage" "$stem.flatpak" > SHA256SUMS
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version already exists. No files replaced."
+            exit 0
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --prerelease \
+            --title "IKAROS $version · Linux x86-64" \
+            --notes "Val d’Or, Perth, Paris. OpenGL 3.3 + EGL. AppImage (glibc 2.36+) or Flatpak (Freedesktop 25.08). Experimental Steam Deck profile. [Install & controls](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.en.md) · [Français](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) · [Credits and licenses](https://github.com/$GH_REPO/blob/$GITHUB_SHA/CREDITS.md)." \
+            "$stem.AppImage" "$stem.flatpak" SHA256SUMS

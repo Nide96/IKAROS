@@ -1,4 +1,5 @@
 #include "screens.hpp"
+#include "hardware.hpp"
 namespace ik {
 struct Window {
     SDL_Window *window = nullptr;
@@ -523,13 +524,63 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
 #include "paris_run.hpp"
 #include "perth_run.hpp"
 namespace ik {
-void interactive(bool smoke, bool bench, int quality, int percent, bool perth, bool paris, unsigned site) {
-    Window win;
-    win.init(smoke);
+DisplayPlan devicePlan(bool deck, int quality, int percent) {
+    const auto *screen = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+    const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+    auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
+                            deck || onSteamDeck(), quality, percent);
+    std::cout << "IKAROS 0.13.0-rc.1 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+              << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
+              << " à " << plan.percent << " %";
+    if (plan.highCityPercent)
+        std::cout << " • villes 2 à " << plan.highCityPercent << " %";
+    std::cout << std::endl;
+    return plan;
+}
+
+// Check the installed executable through its actual resource and save paths.
+void checkMaps(bool deck) {
+    constexpr int width = 1280, height = 800;
+    Offscreen off;
+    off.init(width, height);
     Session g;
     g.init();
-    g.preferHighPerth = quality < 0;
-    g.r.profile(quality < 0 ? 1 : quality, percent);
+    g.radio.deckHost = deck;
+    g.r.profile(1, 100);
+    auto frame = [&](const char *name) {
+        g.draw(width, height);
+        check(glGetError() == GL_NO_ERROR, name);
+        capture(width, height, std::string("captures/controle-") + name + ".png");
+        std::cout << name << " • 1280 x 800 OK\n";
+    };
+    frame("menu");
+    g.reset(true, false);
+    frame("val");
+    g.reset(true, false, -1, true, false);
+    frame("perth");
+    g.home();
+    g.reset(true, false, -1, true, true);
+    g.f.launchParis(16);
+    frame("paris");
+}
+
+void interactive(bool smoke, bool bench, int quality, int percent, bool perth, bool paris, unsigned site,
+                 bool deck, bool diagnostic) {
+    Window win;
+    win.init(smoke || diagnostic);
+    const auto plan = devicePlan(deck, quality, percent);
+    if (diagnostic)
+        return;
+    Session g;
+    g.init();
+    g.radio.deckHost = plan.deck;
+    g.fullscreen = plan.deck && !smoke;
+    if (plan.deck && quality < 0 && !std::filesystem::exists("local/atelier.cfg"))
+        g.pacing.automatic = true;
+    g.preferHighPerth = plan.highCityPercent > 0;
+    if (g.preferHighPerth)
+        g.cityPercent = plan.highCityPercent;
+    g.r.profile(plan.quality, plan.percent);
     g.pacing.ceiling = g.r.scale;
     bool waiting = false;
     bool fromMenu = false, prevFull = false, prevAuto = false;
@@ -731,8 +782,15 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
 } // namespace ik
 int main(int argc, char **argv) {
     try {
+        const bool deck = argc > 1 && std::string_view(argv[1]) == "--deck";
+        if (deck) {
+            ++argv;
+            --argc;
+        }
         std::string cmd = argc > 1 ? argv[1] : "";
-        if (cmd == "--film") {
+        if (cmd == "--check-maps")
+            ik::checkMaps(deck);
+        else if (cmd == "--film") {
             std::filesystem::create_directories(".work");
             ik::film();
         } else if (cmd == "--benchmark-rivoli" || cmd == "--benchmark-paris" || cmd == "--benchmark-perth" ||
@@ -753,7 +811,7 @@ int main(int argc, char **argv) {
             ik::gallery(w, w * 5 / 8);
         } else if (cmd == "--help")
             std::cout
-                << "ikaros [--paris [0-2] [50-125] [site 1-19] | --paris-gallery [largeur] | "
+                << "ikaros [--deck] [--diagnostic | --check-maps | --paris [0-2] [50-125] [site 1-19] | --paris-gallery [largeur] | "
                    "--facades-gallery [largeur] | --benchmark-rivoli [0-2] [50-125] [0-2] | "
                    "--benchmark-paris [0-2] "
                    "[50-125] [0-2] | --perth [0-2] [50-125] | --benchmark-perth [0-2] [50-125] [0-2] | "
@@ -763,12 +821,12 @@ int main(int argc, char **argv) {
         else
             ik::interactive(cmd == "--smoke", cmd == "--benchmark",
                             argc > 2 ? std::clamp(std::atoi(argv[2]), 0, 2)
-                                     : (cmd.empty() || cmd == "--perth" || cmd == "--paris" ? -1 : 1),
+                                     : (cmd.empty() || cmd == "--perth" || cmd == "--paris" || cmd == "--diagnostic" ? -1 : 1),
                             argc > 3 ? std::clamp(std::atoi(argv[3]), 50, 125) : 0, cmd == "--perth",
                             cmd == "--paris",
                             cmd == "--paris" && argc > 4
                                 ? std::clamp(std::atoi(argv[4]), 1, int(ik::parisSites.size())) - 1
-                                : 0);
+                                : 0, deck, cmd == "--diagnostic");
     } catch (const std::exception &e) {
         std::cerr << "IKAROS: " << e.what() << "\n";
         return 1;

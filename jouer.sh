@@ -10,11 +10,13 @@ else
     cmake --build build --parallel 4
     app=build/ikaros
 fi
-case "${1:-}" in
+mode=${1:-}
+if [[ "$mode" == --deck ]]; then mode=${2:-}; fi
+case "$mode" in
   --smoke) export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=true ;;
-  --gallery|--paris-gallery|--facades-gallery|--perth-gallery|--light-gallery|--film) export EGL_PLATFORM=surfaceless ;;
+  --check-maps|--gallery|--paris-gallery|--facades-gallery|--perth-gallery|--light-gallery|--film) export EGL_PLATFORM=surfaceless ;;
 esac
-if [[ "${1:-}" == "--film" ]]; then
+if [[ "$mode" == "--film" ]]; then
     "$app" --film
     ffmpeg -hide_banner -loglevel error -y -i .work/video.mp4 -f f32le -ar 48000 -ac 2 -i .work/flight.f32 \
       -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -movflags +faststart captures/IKAROS-Premier-vol.mp4

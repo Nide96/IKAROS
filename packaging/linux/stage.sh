@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Usage: stage.sh <game executable> <new AppDir> <download directory>
+set -euo pipefail
+binary=$(realpath "$1")
+app=$(realpath -m "$2")
+deps=$(realpath "$3")
+cd -- "$(dirname -- "$0")/../.."
+pkg=packaging/linux
+id=io.github.Nide96.IKAROS
+sys=${SYSROOT:-/}
+prefix=${DEPS_PREFIX:-$sys/usr/local}
+libs=$app/usr/lib/ikaros
+share=$app/usr/share
+game=$share/ikaros
+notices=$game/licenses
+
+cmake -P tools/maps.cmake
+if [[ -e assets/parts/SHA256SUMS ]]; then (cd assets && sha256sum -c parts/SHA256SUMS); fi
+mkdir "$app"
+mkdir -p "$app/usr/bin" "$libs" "$game/assets" "$notices" "$share/applications" "$share/icons/hicolor/128x128/apps"
+install -m755 "$pkg/ikaros" "$app/usr/bin/ikaros"
+install -m755 "$pkg/AppRun" "$app/AppRun"
+install -m644 "$pkg/$id.desktop" "$share/applications/"
+rsvg-convert "$pkg/$id.svg" -o "$share/icons/hicolor/128x128/apps/$id.png"
+ln -s "usr/share/applications/$id.desktop" "$app/$id.desktop"
+ln -s "usr/share/icons/hicolor/128x128/apps/$id.png" "$app/$id.png"
+ln -s "$id.png" "$app/.DirIcon"
+install -m755 "$binary" "$libs/ikaros"
+strip --strip-unneeded "$libs/ikaros"
+install -m755 "$prefix/lib/libSDL3.so.0" "$libs/"
+for name in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libturbojpeg.so.0 libjson-c.so.5 \
+            libbrotlidec.so.1 libbrotlicommon.so.1 libz.so.1; do
+    file="$sys/usr/lib/x86_64-linux-gnu/$name"
+    if [[ ! -e "$file" ]]; then file="$sys/lib/x86_64-linux-gnu/$name"; fi
+    install -m755 "$file" "$libs/"
+done
+# Only this executable uses our libraries. Let SDL and the OpenGL driver use the host stack.
+patchelf --force-rpath --set-rpath '$ORIGIN' "$libs/ikaros"
+if patchelf --print-needed "$libs/ikaros" | grep -q '^libcurl'; then
+    echo 'Expected static libcurl' >&2
+    exit 1
+fi
+install -m644 flight.cfg LICENSE CREDITS.md "$game/"
+cp -R fonts "$game/"
+cp -R assets/{IK04.mesh,paris,perth} "$game/assets/"
+find "$game/assets" -type f -name '*.sha256' -delete
+for name in libepoxy0 libturbojpeg0 libfreetype6 libjson-c5 libbrotli1 zlib1g libpng16-16 libglm-dev; do
+    install -m644 "$sys/usr/share/doc/$name/copyright" "$notices/$name.txt"
+done
+install -m644 "$deps/SDL3-3.4.22/LICENSE.txt" "$notices/SDL3.txt"
+install -m644 "$deps/curl-8.24.0/COPYING" "$notices/curl.txt"

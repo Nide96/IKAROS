@@ -2,7 +2,7 @@
 
 [Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
-**FPV drone simulator for Linux** · 0.13.0-dev · C++20 · OpenGL · SDL3
+**FPV drone simulator for Linux** · 0.13.0-rc.1 · C++20 · OpenGL · SDL3
 
 Fly the gates over Val d’Or, skim the water under Elizabeth Quay Bridge in Perth or follow the Seine to the Louvre. All three maps run offline with a keyboard or controller. The simulator is experimental, especially the Paris map.
 
@@ -29,6 +29,32 @@ Select a screenshot to open it at 1920 × 1080. The video follows 18 in-game seq
 
 ## Quick start
 
+### Play without compiling
+
+The [Linux x86-64 pre-releases](https://github.com/Nide96/IKAROS/releases) offer two packages after release tests pass. Both include all three maps and the fonts. Your graphics driver must provide OpenGL 3.3 and EGL.
+
+**AppImage** · Use Debian 12 or a recent system with glibc 2.36 and GCC 12’s libstdc++ or newer. Check the digest in `SHA256SUMS`, then run these commands in the download directory.
+
+```bash
+chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
+./IKAROS-0.13.0-rc.1-x86_64.AppImage --paris
+```
+
+Without FUSE, insert `--appimage-extract-and-run` before `--paris`. Omit `--paris` to open the main menu.
+
+**Flatpak** · Use Flatpak 1.16 or later with Flathub configured. First installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
+
+```bash
+flatpak install --user --bundle IKAROS-0.13.0-rc.1-x86_64.flatpak
+flatpak run io.github.Nide96.IKAROS
+```
+
+**Experimental Steam Deck support** · Add the AppImage as a non-Steam game, select the standard gamepad layout in Steam Input and leave Proton off. Put `--deck` first in the launch options if detection fails. The game starts fullscreen on Balanced with ABXY prompts. Virtual controller tests cover the controls. Performance on a physical Deck has yet to be measured.
+
+Run with `--diagnostic` to print the SDL driver, GPU and preset, or `--check-maps` to render four test frames. User data lives under `$XDG_DATA_HOME/ikaros` (default `~/.local/share/ikaros`) for AppImage and `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` for Flatpak. Source builds keep saves in the project directory. [Build and verify packages](packaging/linux/README.md)
+
+### Build from source
+
 Install the [build dependencies](#running-the-game) on x86-64 Linux, then run these commands in a terminal.
 
 ```bash
@@ -39,7 +65,7 @@ cd IKAROS
 
 On first launch, the build reassembles the city data from `assets/parts/` and checks each file against its SHA-256 digest. Allow about 2 GB for the repository, assembled maps and build. You can play without Git LFS, Blender or a separate map download.
 
-To try the flight on the cover, run `./jouer.sh --perth`. On the default High preset, press **L** for blue hour, **C** for the FPV camera and **Space** to lift off. To start on the Seine, run `./jouer.sh --paris`.
+To try the flight on the cover, run `./jouer.sh --perth 2 100`. On High, press **L** for blue hour, **C** for the FPV camera and **Space** to lift off. To start on the Seine, run `./jouer.sh --paris`.
 
 The flight simulation runs at **480 Hz**. Pick one of [five flight modes](#flight-modes), switch cameras in flight and review your path in the [Blackbox](#second-wind). The game interface is in French. This guide keeps the on-screen labels so you can find them in the [main menu](docs/v14/menu.png).
 
@@ -95,7 +121,7 @@ Select **03 · Perth / Elizabeth Quay** or run the command below. You start on t
 ./jouer.sh --perth
 ```
 
-Perth defaults to **Élevé** (High) at **100%** with **Soleil** (Sunlight). Press **F11** to use the full screen, for example on a 1920 × 1200 display. At 100%, the game renders city reflections at the same resolution as the main view. The preset includes up to 4× MSAA, contact shadows, detailed windows, and trees. A preset you explicitly choose at launch or in settings takes precedence.
+On a Radeon 780M at 1920 × 1200, Perth defaults to **Élevé** (High) at **100%** with **Soleil** (Sunlight). Press **F11** to use the full screen, for example on a 1920 × 1200 display. At 100%, the game renders city reflections at the same resolution as the main view. The preset includes up to 4× MSAA, contact shadows, detailed windows, and trees. A preset you explicitly choose at launch or in settings takes precedence.
 
 - **Lighting** · On High, press **L** or **L1 + D-pad left** to cycle through **Soleil** (Sunlight), **Heure bleue** (Blue hour), and **Classique** (Classic). Press once from the default to see the bridge light up. On a controller, hold L1, press left on the D-pad, and release both. [Compare the lighting presets](docs/v07/comparatif.html).
 - **Launch sites** · Before takeoff, press **N** or **L1 + D-pad right** to cycle through six sites. Try **03 · Terrasse Est** for a view of the downtown towers or **06 · Horizon Est** to start 5.24 km from the bridge. Starting the demo or resetting the flight takes you back to Elizabeth Quay.
@@ -211,7 +237,7 @@ Run `./jouer.sh` from the project directory. The script switches to its own dire
 IKAROS runs offline without an account or administrator privileges. The development ThinkPad already had these dependencies installed.
 
 - **Runtime** · OpenGL 3.3, SDL 3.2 or later, libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl and json-c.
-- **Fonts** · Open Sans and Fira Code, or DejaVu Sans (regular and bold) and DejaVu Sans Mono.
+- **Fonts** · Open Sans and Fira Code are bundled.
 - **Build** · GCC or Clang with C++20 support, GLM, pkg-config, CMake 3.20 or later and Ninja.
 - **Video export only** · FFmpeg.
 
@@ -361,7 +387,7 @@ If the Radeon is unavailable, the default export stops before saving the MP4. Ru
 
 `./verifier.sh` builds the project, runs all 15 CTest suites, simulates menu navigation through SDL, renders the galleries offscreen, and checks the reference flight log. Test captures stay in `.work/qa/`. To reproduce the speed and braking measurements after building, run `ctest --test-dir build -V -R '^sport$'`.
 
-**Render scale.** Both `--profile` and `--benchmark` accept an optional second number from 50 to 125 for the render scale on each axis. On a 1920 × 1200 display in fullscreen mode, `--profile 2 85` renders High (Élevé) effects at 1632 × 1020 while keeping the HUD at native resolution. By default, Val d’Or uses Balanced (Équilibré) at 85% and Perth opens on High at 100%. Press **K** in the main menu to adjust the first two settings. For a fair comparison, run profiles 1 and 2 at 85% on the same power source with the same applications open.
+**Render scale.** Both `--profile` and `--benchmark` accept an optional second number from 50 to 125 for the render scale on each axis. On a 1920 × 1200 display in fullscreen mode, `--profile 2 85` renders High (Élevé) effects at 1632 × 1020 while keeping the HUD at native resolution. The GPU and display size determine the default preset. On the 780M at 1920 × 1200, Val d’Or uses Balanced at 85% and both cities open on High at 100%. Press **K** in the main menu to adjust the first two settings. For a fair comparison, run profiles 1 and 2 at 85% on the same power source with the same applications open.
 
 **Benchmark runs.** Keep the game in the foreground throughout the demo flight. IKAROS requests fullscreen mode with VSync off, discards the first two seconds, then writes a report to `runs/benchmark-<timestamp>.txt` and frame times to `runs/benchmark-<timestamp>.csv`. Each run keeps its own files. Press **F10** from the main menu to run the same course and return to the menu afterward.
 

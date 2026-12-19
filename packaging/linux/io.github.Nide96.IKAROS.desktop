@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=IKAROS
+Comment=Fly an FPV drone in Val d’Or, Perth and Paris
+Comment[fr]=Pilotez un drone FPV dans le Val d’Or, à Perth et à Paris
+Icon=io.github.Nide96.IKAROS
+Exec=ikaros
+Terminal=false
+Categories=Game;Simulation;
+Keywords=FPV;Drone;Flight;

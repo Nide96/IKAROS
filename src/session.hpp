@@ -51,6 +51,7 @@ struct Session {
     Pacing pacing;
     // The automatic urban preset leaves explicit command-line and menu choices intact.
     bool preferHighPerth = false;
+    int cityPercent = 100;
     int valleyQuality = -1;
     float valleyScale = 1;
     void leavePerth() {
@@ -369,7 +370,7 @@ struct Session {
         if (city && !f.perth && preferHighPerth) {
             valleyQuality = r.quality;
             valleyScale = r.scale;
-            r.profile(2, 100);
+            r.profile(2, cityPercent);
             pacing.ceiling = r.scale;
         }
         delay = -1;
@@ -1268,7 +1269,7 @@ struct Session {
             int originalQuality = r.quality;
             float originalScale = r.scale;
             if (previewHigh(a.perth))
-                r.profile(2, 100);
+                r.profile(2, cityPercent);
             r.render(w, h, a, time, menu, view, look, wet, hit);
             r.quality = originalQuality;
             r.scale = originalScale;

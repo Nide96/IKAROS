@@ -1,4 +1,5 @@
 #pragma once
+#include "resources.hpp"
 #include "perth_detail.hpp"
 #include "metro_render.hpp"
 #include "perth_surfaces.hpp"
@@ -635,7 +636,7 @@ struct PerthRenderer {
                                        parisFS + urbanFS);
         if (paris)
             return;
-        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen("assets/perth/central.ikt", "rb"), gzclose);
+        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(resource("assets/perth/central.ikt").c_str(), "rb"), gzclose);
         char magic[4];
         std::vector<unsigned char> data(3072 * 3072 * 3);
         if (!f || gzread(f.get(), magic, 4) != 4 || memcmp(magic, "IKT1", 4) ||

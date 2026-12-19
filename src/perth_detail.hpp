@@ -1,4 +1,5 @@
 #pragma once
+#include "resources.hpp"
 namespace ik {
 // Coverage samples are kept only until the post-processing pass.
 // Preserve the depth buffer used for glare, focus and crash effects.
@@ -142,7 +143,7 @@ struct Grove {
                 upload(models[i++], verts);
             return;
         }
-        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen("assets/perth/groves.ikg", "rb"), gzclose);
+        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(resource("assets/perth/groves.ikg").c_str(), "rb"), gzclose);
         auto read = [&](void *data, size_t n) {
             if (!f || (n && gzread(f.get(), data, n) != int(n)))
                 throw std::runtime_error("Perth • végétation HD incomplète");

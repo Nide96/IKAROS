@@ -1,9 +1,10 @@
 #pragma once
+#include "resources.hpp"
 #include "mesh.hpp"
 namespace ik {
 inline Mesh airframe() {
     static_assert(sizeof(Vertex) == 40);
-    std::ifstream in("assets/IK04.mesh", std::ios::binary);
+    std::ifstream in(resource("assets/IK04.mesh"), std::ios::binary);
     if (!in) {
         std::cerr << "IK04.mesh absent, châssis simplifié\n";
         return frame();

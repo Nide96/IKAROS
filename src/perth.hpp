@@ -1,4 +1,5 @@
 #pragma once
+#include "resources.hpp"
 #include "world.hpp"
 #include <zlib.h>
 #include <memory>
@@ -264,8 +265,8 @@ class Perth : public CollisionMesh {
     std::vector<Sector> cells;
     std::vector<unsigned char> atlas, sky;
     explicit Perth(const char *file = "assets/perth/quay.ikp")
-        : metro(std::filesystem::path(file).parent_path() / "metro.iks") {
-        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(file, "rb"), gzclose);
+        : metro(resource(file).parent_path() / "metro.iks") {
+        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(resource(file).c_str(), "rb"), gzclose);
         auto read = [&](void *data, size_t n) {
             if (!f || gzread(f.get(), data, n) != int(n))
                 throw std::runtime_error("Carte urbaine absente ou tronquée");

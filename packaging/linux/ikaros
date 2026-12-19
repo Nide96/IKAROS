@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+prefix=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+export IKAROS_RESOURCES="$prefix/share/ikaros"
+case "${XDG_DATA_HOME:-}" in
+    /*) data=$XDG_DATA_HOME/ikaros ;;
+    *)  data=$HOME/.local/share/ikaros ;;
+esac
+mkdir -p "$data/local" "$data/runs" "$data/captures" "$data/.work"
+cd "$data"
+if [ ! -e flight.cfg ]; then
+    cp -n "$IKAROS_RESOURCES/flight.cfg" flight.cfg
+fi
+mode=${1:-}
+if [ "$mode" = --deck ]; then mode=${2:-}; fi
+case "$mode" in
+    --smoke) export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=true ;;
+    --check-maps|--gallery|--*-gallery|--film) export EGL_PLATFORM=surfaceless ;;
+esac
+exec "$prefix/lib/ikaros/ikaros" "$@"

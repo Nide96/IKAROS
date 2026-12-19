@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Build inside Debian 12. All third-party installs stay under the build tree.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+work=$(realpath -m "${1:-build/linux}")
+jobs=${JOBS:-3}
+mkdir -p "$work/deps" "$work/prefix"
+cd "$work/deps"
+fetch() {
+    curl -fsSL --retry 4 -H 'Accept: application/octet-stream' "$2" -o "$1"
+    printf '%s  %s\n' "$3" "$1" | sha256sum --check
+}
+fetch SDL.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz \
+    60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+fetch curl.tar.gz https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.gz \
+    879678355aba249bff88332d297dae28c606dbd435720faa52d166c2abf15ef4
+fetch appimagetool https://api.github.com/repos/AppImage/appimagetool/releases/assets/715388534 \
+    e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
+fetch runtime-x86_64 https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641 \
+    617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
+chmod +x appimagetool runtime-x86_64
+tar xzf SDL.tar.gz
+tar xzf curl.tar.gz
+export DEPS_PREFIX="$work/prefix"
+build_dep() {
+    local src=$1
+    shift
+    cmake -S "$src" -B "$work/$src" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$DEPS_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib "$@"
+    cmake --build "$work/$src" --parallel "$jobs"
+    cmake --install "$work/$src"
+}
+build_dep SDL3-3.4.22 -DSDL_INSTALL=ON -DSDL_INSTALL_CPACK=OFF -DSDL_STATIC=OFF -DSDL_SHARED=ON \
+    -DSDL_DEPS_SHARED=ON -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF -DSDL_WAYLAND=ON \
+    -DSDL_X11=ON -DSDL_X11_XTEST=OFF -DSDL_X11_XSCRNSAVER=ON -DSDL_X11_XSYNC=OFF -DSDL_VULKAN=OFF \
+    -DSDL_GPU=OFF -DSDL_OPENGL=ON -DSDL_KMSDRM=OFF -DSDL_HIDAPI=ON -DSDL_LIBUDEV=ON \
+    -DSDL_OFFSCREEN=ON -DSDL_OPENGL_ES=OFF
+# The optional instructor only talks to an HTTP service on 127.0.0.1.
+build_dep curl-8.24.0 -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF \
+    -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DHTTP_ONLY=ON -DENABLE_CURL_MANUAL=OFF \
+    -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DCURL_ENABLE_SSL=OFF -DCURL_USE_OPENSSL=OFF \
+    -DCURL_USE_LIBPSL=OFF -DCURL_ZLIB=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DUSE_NGHTTP2=OFF \
+    -DUSE_LIBIDN2=OFF -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_DISABLE_RTSP=ON \
+    -DCURL_USE_LIBSSH2=OFF -DCURL_USE_GSSAPI=OFF
+export PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig"
+cd "$root"
+cmake -S . -B "$work/game" -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build "$work/game" --parallel "$jobs"
+ctest --test-dir "$work/game" --output-on-failure -j2
+sha256sum --check docs/v15/SHA256SUMS
+packaging/linux/stage.sh "$work/game/ikaros" "$work/AppDir" "$work/deps"
+packaging/linux/package.sh "$work/AppDir" "$work/deps" dist appimage

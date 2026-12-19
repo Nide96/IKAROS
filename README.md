@@ -2,7 +2,7 @@
 
 **Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
-**Simulateur de drone FPV pour Linux** · 0.13.0-dev · C++20 · OpenGL · SDL3
+**Simulateur de drone FPV pour Linux** · 0.13.0-rc.1 · C++20 · OpenGL · SDL3
 
 Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
 
@@ -29,6 +29,32 @@ Clique sur une capture pour l’ouvrir en 1920 × 1080. Le film suit 18 séquenc
 
 ## Démarrage rapide
 
+### Jouer sans compiler
+
+Les [préversions Linux x86-64](https://github.com/Nide96/IKAROS/releases) proposent deux formats une fois les tests de publication réussis. Les deux incluent les trois cartes et les polices. Le pilote doit fournir OpenGL 3.3 et EGL.
+
+**AppImage** · Pour Debian 12 ou un système récent avec glibc 2.36 et libstdc++ de GCC 12 ou ultérieures. Vérifie l’empreinte dans `SHA256SUMS` puis lance ces commandes depuis le dossier de téléchargement.
+
+```bash
+chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
+./IKAROS-0.13.0-rc.1-x86_64.AppImage --paris
+```
+
+Sans FUSE, ajoute `--appimage-extract-and-run` avant `--paris`. Retire `--paris` pour ouvrir le menu.
+
+**Flatpak** · Avec Flatpak 1.16 ou plus récent et Flathub configuré, la première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
+
+```bash
+flatpak install --user --bundle IKAROS-0.13.0-rc.1-x86_64.flatpak
+flatpak run io.github.Nide96.IKAROS
+```
+
+**Steam Deck expérimental** · Ajoute l’AppImage comme jeu non Steam, choisis le modèle de manette standard dans Steam Input et laisse Proton désactivé. Si la détection automatique échoue, ajoute `--deck` en premier dans les options de lancement. Le jeu démarre en plein écran avec le profil Équilibré et les touches ABXY. Les commandes ont été vérifiées par simulation. Les performances sur le matériel restent à mesurer.
+
+L’option `--diagnostic` affiche le pilote SDL, le GPU et la qualité retenue. `--check-maps` enregistre quatre captures de contrôle. Les données utilisateur sont sous `$XDG_DATA_HOME/ikaros` (par défaut `~/.local/share/ikaros`) pour l’AppImage et `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` pour le Flatpak. Les sauvegardes du projet source restent dans son dossier. [Fabrication et vérification des paquets](packaging/linux/README.md)
+
+### Compiler le jeu
+
 Sur Linux x86-64, installer les [dépendances de compilation](#lancer-le-jeu), puis lancer depuis un terminal.
 
 ```bash
@@ -39,7 +65,7 @@ cd IKAROS
 
 Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Prévoir environ 2 Go d’espace libre pour le dépôt, les données assemblées et la compilation. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer.
 
-Pour retrouver la vue de couverture, lance `./jouer.sh --perth`. Avec le profil Élevé par défaut, appuie sur **L** pour passer à l’heure bleue, **C** pour la vue FPV et **Espace** pour décoller. Pour démarrer sur la Seine, lance `./jouer.sh --paris`.
+Pour retrouver la vue de couverture, lance `./jouer.sh --perth 2 100`. Avec le profil Élevé, appuie sur **L** pour passer à l’heure bleue, **C** pour la vue FPV et **Espace** pour décoller. Pour démarrer sur la Seine, lance `./jouer.sh --paris`.
 
 Le moteur simule le vol à **480 Hz**. Choisis l’un des [cinq modes de pilotage](#modes), change de caméra en vol et retrouve ta trajectoire dans la [Blackbox](#second-wind).
 
@@ -90,7 +116,7 @@ Pour voler devant les arcades des Tuileries, lancer `./jouer.sh --paris 2 100 17
 
 ## Voler à Perth
 
-Par défaut, Perth utilise le profil **Élevé à 100 %** et la lumière **Soleil**. Passer en plein écran avec **F11** pour exploiter les 1 920 × 1 200 de la dalle. À cette échelle, le jeu calcule le reflet de la ville à la même définition que l’image. Le profil inclut le MSAA jusqu’à 4×, les ombres de contact, les vitrages et les arbres détaillés. Le choix explicite d’un profil au lancement ou dans les réglages a priorité.
+Sur la Radeon 780M à 1 920 × 1 200, Perth utilise le profil **Élevé à 100 %** et la lumière **Soleil**. Passer en plein écran avec **F11** pour exploiter les 1 920 × 1 200 de la dalle. À cette échelle, le jeu calcule le reflet de la ville à la même définition que l’image. Le profil inclut le MSAA jusqu’à 4×, les ombres de contact, les vitrages et les arbres détaillés. Le choix explicite d’un profil au lancement ou dans les réglages a priorité.
 
 Sélectionner **03 · Perth / Elizabeth Quay**. Le pont blanc est devant le ponton. Le décollage est manuel par défaut. Le simulateur charge le secteur local au premier affichage de Perth. Il n’a besoin d’aucun téléchargement au lancement.
 
@@ -209,7 +235,7 @@ Après un choc à l’école, la reprise automatique remonte jusqu’à cinq sec
 
 Depuis le dossier du jeu, lancer `./jouer.sh`. Le script se place dans son propre dossier. La première exécution compile les sources dans `build/`. Dans l’archive binaire, il utilise directement `bin/ikaros`. Pour recompiler une archive après édition, lancer `IKAROS_REBUILD=1 ./jouer.sh`.
 
-Le jeu fonctionne hors ligne. Il ne demande ni compte ni accès administrateur. Les bibliothèques liées dynamiquement sont SDL3 (3.2 ou ultérieure), libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl et json-c. Il faut OpenGL 3.3 et les polices Open Sans et Fira Code, ou DejaVu Sans (normal et gras) et DejaVu Sans Mono. La compilation utilise aussi GCC ou Clang avec C++20, GLM, pkg-config, CMake 3.20 ou plus récent et Ninja. Ces dépendances étaient présentes sur le ThinkPad de développement. FFmpeg ne sert qu’à l’export vidéo.
+Le jeu fonctionne hors ligne. Il ne demande ni compte ni accès administrateur. Les bibliothèques liées dynamiquement sont SDL3 (3.2 ou ultérieure), libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl et json-c. Il faut OpenGL 3.3. Les polices Open Sans et Fira Code sont incluses. La compilation utilise aussi GCC ou Clang avec C++20, GLM, pkg-config, CMake 3.20 ou plus récent et Ninja. Ces dépendances étaient présentes sur le ThinkPad de développement. FFmpeg ne sert qu’à l’export vidéo.
 
 ## Le premier quart d’heure
 
@@ -357,7 +383,7 @@ Si la Radeon est inaccessible, le script interrompt l’export avant de publier 
 
 Le premier script compile, exécute les quinze suites CTest, simule une navigation SDL, dessine les galeries hors écran et relit le journal du vol témoin. Les captures d’essai restent dans `.work/qa/`. Pour reproduire les mesures de vitesse et de freinage, lancer `ctest --test-dir build -V -R '^sport$'` après compilation.
 
-Les options `--profile` et `--benchmark` acceptent un second nombre facultatif de 50 à 125 pour définir le pourcentage de rendu par axe. Sur un écran 1 920 × 1 200, `--profile 2 85` active les effets Élevé à 1 632 × 1 020 en plein écran, avec un HUD à la résolution de l’écran. Sans argument, le Val d’Or conserve le profil Équilibré à 85 % et Perth ouvre en Élevé à 100 %. En passant par le menu, choisir K puis modifier les deux premières lignes. Pour comparer à résolution identique, mesurer les profils 1 et 2 à 85 %, avec la même alimentation et les mêmes applications ouvertes.
+Les options `--profile` et `--benchmark` acceptent un second nombre facultatif de 50 à 125 pour définir le pourcentage de rendu par axe. Sur un écran 1 920 × 1 200, `--profile 2 85` active les effets Élevé à 1 632 × 1 020 en plein écran, avec un HUD à la résolution de l’écran. Sans argument, le GPU et la taille de l’écran déterminent la qualité. Sur la 780M à 1 920 × 1 200, le Val d’Or ouvre en Équilibré à 85 %, Perth et Paris en Élevé à 100 %. En passant par le menu, choisir K puis modifier les deux premières lignes. Pour comparer à résolution identique, mesurer les profils 1 et 2 à 85 %, avec la même alimentation et les mêmes applications ouvertes.
 
 Pour le benchmark, garder la fenêtre au premier plan pendant tout le vol de démonstration. Le programme demande le plein écran et la désactivation de la synchronisation verticale, ignore les deux premières secondes, puis sauvegarde un rapport `runs/benchmark-<date>.txt` et une série `runs/benchmark-<date>.csv`. Chaque campagne conserve ses fichiers. F10 déclenche le même parcours depuis le menu et revient au jeu. Le test neutralise la résolution dynamique et les aides visuelles du parcours. Le bandeau BENCHMARK identifie le test automatique. Toute prise de contrôle avec Croix sur DualSense, A sur Xbox ou Entrée au clavier pendant la mesure annule le relevé et rend la main au pilote. La perte de focus suspend la mesure. La reprise relance le parcours depuis le début. Vérifier le nom du pilote et la résolution avant d’interpréter les résultats. Les durées reflètent la boucle de l’application, y compris les attentes du pilote. Le compositeur peut toujours imposer une cadence. Le profil 0 utilise 67 % de la résolution par axe, le 1 utilise 85 % et le 2 utilise 100 %. Le curseur permet de modifier cette échelle séparément. La cible de 60 images/s donne 16,67 ms par image. Regarder aussi le 95e et le 99e centiles.
 
