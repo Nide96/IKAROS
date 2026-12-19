@@ -1,12 +1,31 @@
 # IKAROS · The First Flight
 
-**Simulateur de drone FPV pour Linux** · Version 0.12.0 · C++20 · OpenGL · SDL3
+**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
-Survole la Seine au ras de l’eau, passe sous les ponts de Perth ou apprends à poser un quadricoptère sur un ponton du Val d’Or. Le moteur simule le vol à **480 Hz** et propose cinq modes de pilotage, une école de vol et une Blackbox pour revoir tes trajectoires. Les trois cartes fonctionnent hors ligne.
+**Simulateur de drone FPV pour Linux** · 0.12.0 · C++20 · OpenGL · SDL3
 
-[Installation](#lancer-le-jeu) · [Commandes](#commandes) · [Xbox expérimental](#xbox-expérimental) · [Film des trois cartes](#filmer-les-trois-cartes) · [Vidéo des collisions](docs/v13/collisions.mp4) · [Journal](docs/JOURNAL.md) · [Crédits et licences](CREDITS.md)
+Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
 
-![IKAROS 0.12.0, menu principal au-dessus du Val d’Or](docs/v14/menu.png)
+<p align="center">
+  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/perth-fpv.webp">
+      <img src="docs/media/perth-blue-hour.jpg" width="100%" alt="Passage en FPV au ras de la Swan sous la passerelle éclairée d’Elizabeth Quay à Perth. Ouvrir le film des trois cartes.">
+    </picture>
+  </a>
+</p>
+
+**[▶ Film des trois cartes · 2 min](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4)** · MP4, 540p, 30 images/s, 9,9 Mo · [Capture de couverture en Full HD](docs/media/perth-blue-hour.jpg)
+
+### Trois cartes en images
+
+| [Val d’Or](#le-premier-quart-dheure) | [Perth](#voler-à-perth) | [Paris](#voler-à-paris) |
+|:---:|:---:|:---:|
+| [![Drone en vue rapprochée au-dessus du lac de montagne](docs/media/val-d-or.jpg)](docs/media/val-d-or.jpg) | [![Vue aérienne de la baie et des tours de Perth](docs/media/perth-skyline.jpg)](docs/media/perth-skyline.jpg) | [![Vol entre les jets des fontaines du Trocadéro face à la tour Eiffel](docs/media/paris-trocadero.jpg)](docs/media/paris-trocadero.jpg) |
+| [![Slalom dans les anneaux au-dessus du lac](docs/media/val-d-or-gates.jpg)](docs/media/val-d-or-gates.jpg) | [![Reflets des arches d’Elizabeth Quay sur la Swan](docs/media/perth-elizabeth-quay.jpg)](docs/media/perth-elizabeth-quay.jpg) | [![Descente en virage le long de la tour Eiffel à l’heure bleue](docs/media/paris-eiffel.jpg)](docs/media/paris-eiffel.jpg) |
+| École de pilotage et slalom | 113 km² et 6 départs | 50,27 km² et 19 départs |
+
+Clique sur une capture pour l’ouvrir en 1920 × 1080. Le film suit 18 séquences de jeu, du survol du lac au dernier plongeon. Les vols sont scriptés et le rendu original a été calculé image par image sur une Radeon 780M. [Reproduire le film en 1080p60](#filmer-les-trois-cartes) · [Musique et sources des cartes](CREDITS.md)
 
 ## Démarrage rapide
 
@@ -18,7 +37,13 @@ cd IKAROS
 ./jouer.sh
 ```
 
-Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Prévoir environ 2 Go d’espace libre pour le dépôt, les données assemblées et la compilation. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer. Accès direct aux villes avec `./jouer.sh --paris` ou `./jouer.sh --perth`.
+Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Prévoir environ 2 Go d’espace libre pour le dépôt, les données assemblées et la compilation. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer.
+
+Pour retrouver la vue de couverture, lance `./jouer.sh --perth`. Avec le profil Élevé par défaut, appuie sur **L** pour passer à l’heure bleue, **C** pour la vue FPV et **Espace** pour décoller. Pour démarrer sur la Seine, lance `./jouer.sh --paris`.
+
+Le moteur simule le vol à **480 Hz**. Choisis l’un des [cinq modes de pilotage](#modes), change de caméra en vol et retrouve ta trajectoire dans la [Blackbox](#second-wind).
+
+[Menu principal](docs/v14/menu.png) · [Vidéo des collisions](docs/v13/collisions.mp4) · [Essais et mesures](#essais-et-mesures) · [Journal du projet](docs/JOURNAL.md)
 
 ## Xbox expérimental
 
@@ -36,6 +61,7 @@ IKAROS est le quatrième challenge de [Nide96](https://github.com/Nide96) avec A
 
 - **Paris** · © IGN, © Immergis pour la Ville de Paris via Panoramax IGN, Licence Ouverte 2.0. Données de la Ville de Paris et © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Modèles © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Notice de Paris](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) par elcronos et ses contributeurs. Base adaptée © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Sources complémentaires de la City of Perth, de Microsoft, de Copernicus et de Poly Haven. [Notice de Perth](assets/perth/NOTICE.txt).
+- **Musique du film** · Edvard Grieg, *Dans l’antre du roi de la montagne*, Peer Gynt, suite n° 1, op. 46, IV. [Adaptation instrumentale pour IKAROS](tools/grieg.py) d’après la partition pour piano du domaine public, édition Peters, cotage 9563.
 
 ## Vol libre
 
@@ -181,16 +207,16 @@ Après un choc à l’école, la reprise automatique remonte jusqu’à cinq sec
 
 Depuis le dossier du jeu, lancer `./jouer.sh`. Le script se place dans son propre dossier. La première exécution compile les sources dans `build/`. Dans l’archive binaire, il utilise directement `bin/ikaros`. Pour recompiler une archive après édition, lancer `IKAROS_REBUILD=1 ./jouer.sh`.
 
-Le jeu fonctionne hors ligne. Il ne demande ni compte ni accès administrateur. Les bibliothèques liées dynamiquement sont SDL3 (3.2 ou ultérieure), libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl et json-c. Il faut OpenGL 3.3 et les polices Open Sans, Fira Code ou DejaVu. La compilation utilise aussi GCC ou Clang avec C++20, GLM, pkg-config, CMake et Ninja. Ces dépendances étaient présentes sur le ThinkPad de développement. FFmpeg ne sert qu’à l’export vidéo.
+Le jeu fonctionne hors ligne. Il ne demande ni compte ni accès administrateur. Les bibliothèques liées dynamiquement sont SDL3 (3.2 ou ultérieure), libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl et json-c. Il faut OpenGL 3.3 et les polices Open Sans et Fira Code, ou DejaVu Sans (normal et gras) et DejaVu Sans Mono. La compilation utilise aussi GCC ou Clang avec C++20, GLM, pkg-config, CMake 3.20 ou plus récent et Ninja. Ces dépendances étaient présentes sur le ThinkPad de développement. FFmpeg ne sert qu’à l’export vidéo.
 
 ## Le premier quart d’heure
 
 1. Lance **Vol de démonstration**. Change de caméra avec C ou Triangle. Appuie sur Entrée ou Croix en plein vol pour prendre les commandes. Sur Xbox, utilise Y pour la caméra et A pour prendre les commandes. Le bandeau passe à **PILOTAGE MANUEL** et deux cadrans montrent les commandes. Si « Relâche les sticks » apparaît, les laisser revenir au neutre. Il est aussi possible de cliquer sur la consigne. Les commandes de la démonstration entrent dans le même contrôleur de vol que les tiennes.
-2. Ouvre **École de pilotage**. Commence par le décollage et le stationnaire. La cible se trouve à 7 m au-dessus du lac. Le ponton culmine déjà à 3 m.
+2. Ouvre **École de pilotage**. La première leçon demande de monter à 6 m puis de se reposer sur le ponton. La deuxième vise un vol stationnaire à 7 m au-dessus du lac. Le ponton culmine déjà à 3 m.
 3. En **Premier vol**, franchis les trois cercles du côté du départ vers l’arrivée. Essaie de faire passer le drone par le losange. Après le troisième anneau, aligne le H du petit radar avec la flèche. Ralentis avant de descendre.
-4. Appuie sur P en pause ou au bilan pour revoir la trajectoire. Les flèches gauche et droite déplacent la lecture de trois secondes. R recommence le vol.
+4. Appuie sur P en pause ou au bilan pour revoir la trajectoire. Les flèches gauche et droite déplacent la lecture de trois secondes. Appuie sur **Échap** pour quitter la relecture puis sur **R** pour recommencer le vol.
 
-Le contact doit se faire à 1,65 m/s de descente maximum, avec une vitesse horizontale sous 2,25 m/s et une inclinaison inférieure à environ 29°. Le parcours vaut 1 000 points. Chaque anneau peut en rapporter 230 selon le centrage, la douceur du contact 210 et la précision sur le ponton 100.
+Le contact doit se faire à 1,65 m/s de descente maximum, avec une vitesse horizontale de 2,25 m/s maximum et une inclinaison inférieure à environ 29°. Le parcours vaut 1 000 points. Chaque anneau peut en rapporter 230 selon le centrage, la douceur du contact 210 et la précision sur le ponton 100.
 
 ## Commandes
 
@@ -331,11 +357,11 @@ Le premier script compile, exécute les quinze suites CTest, simule une navigati
 
 Les options `--profile` et `--benchmark` acceptent un second nombre facultatif de 50 à 125 pour définir le pourcentage de rendu par axe. Sur un écran 1 920 × 1 200, `--profile 2 85` active les effets Élevé à 1 632 × 1 020 en plein écran, avec un HUD à la résolution de l’écran. Sans argument, le Val d’Or conserve le profil Équilibré à 85 % et Perth ouvre en Élevé à 100 %. En passant par le menu, choisir K puis modifier les deux premières lignes. Pour comparer à résolution identique, mesurer les profils 1 et 2 à 85 %, avec la même alimentation et les mêmes applications ouvertes.
 
-Pour le benchmark, garder la fenêtre au premier plan pendant tout le vol de démonstration. Le programme demande le plein écran et la désactivation de la synchronisation verticale, ignore les deux premières secondes, puis sauvegarde un rapport `runs/benchmark-<date>.txt` et une série `runs/benchmark-<date>.csv`. Chaque campagne conserve ses fichiers. F10 déclenche le même parcours depuis le menu et revient au jeu. Le test neutralise la résolution dynamique et les aides visuelles du parcours. Le bandeau BENCHMARK identifie le test automatique. Toute prise de contrôle par × ou Entrée pendant la mesure annule le relevé et rend la main au pilote. La perte de focus suspend la mesure. La reprise relance le parcours depuis le début. Vérifier le nom du pilote et la résolution avant d’interpréter les résultats. Les durées reflètent la boucle de l’application, y compris les attentes du pilote. Le compositeur peut toujours imposer une cadence. Le profil 0 utilise 67 % de la résolution par axe, le 1 utilise 85 % et le 2 utilise 100 %. Le curseur permet de modifier cette échelle séparément. La cible de 60 images/s donne 16,67 ms par image. Regarder aussi le 95e et le 99e centiles.
+Pour le benchmark, garder la fenêtre au premier plan pendant tout le vol de démonstration. Le programme demande le plein écran et la désactivation de la synchronisation verticale, ignore les deux premières secondes, puis sauvegarde un rapport `runs/benchmark-<date>.txt` et une série `runs/benchmark-<date>.csv`. Chaque campagne conserve ses fichiers. F10 déclenche le même parcours depuis le menu et revient au jeu. Le test neutralise la résolution dynamique et les aides visuelles du parcours. Le bandeau BENCHMARK identifie le test automatique. Toute prise de contrôle avec Croix sur DualSense, A sur Xbox ou Entrée au clavier pendant la mesure annule le relevé et rend la main au pilote. La perte de focus suspend la mesure. La reprise relance le parcours depuis le début. Vérifier le nom du pilote et la résolution avant d’interpréter les résultats. Les durées reflètent la boucle de l’application, y compris les attentes du pilote. Le compositeur peut toujours imposer une cadence. Le profil 0 utilise 67 % de la résolution par axe, le 1 utilise 85 % et le 2 utilise 100 %. Le curseur permet de modifier cette échelle séparément. La cible de 60 images/s donne 16,67 ms par image. Regarder aussi le 95e et le 99e centiles.
 
 La galerie enregistre les vues PNG dans `captures/`. Pour forcer le rendu sur CPU, utiliser `LIBGL_ALWAYS_SOFTWARE=true ./jouer.sh --gallery 1920`. La commande de film échantillonne la simulation à 30 images/s pendant 34 secondes, synthétise le vent et les moteurs à 48 kHz, puis écrit `captures/IKAROS-Premier-vol.mp4`. Elle remplace le film précédent. Aucune musique ni ressource distante.
 
-Le graphique Maj + F9 suit jusqu’à 240 images. Le « 1 % bas » est le nombre de FPS associé à la moyenne des durées du centième le plus lent, arrondi au nombre d’images supérieur. Les temps de trame incluent les attentes de présentation. Dans l’atelier, l’échelle adaptative est facultative. Deux groupes consécutifs de 45 images comportant au moins six durées supérieures à 18,3 ms réduisent l’échelle de 5 points. Cinq groupes stables la remontent de 2,5 points jusqu’au plafond choisi. La limite basse est de 50 %. L’interface conserve la résolution de la fenêtre.
+Le graphique Maj + F9 suit jusqu’à 240 images. Le « 1 % bas » est le nombre de FPS associé à la moyenne des durées du centième le plus lent, arrondi au nombre d’images supérieur. Les temps de trame incluent les attentes de présentation. Dans le Val d’Or, l’échelle adaptative est facultative. Deux groupes consécutifs de 45 images comportant au moins six durées supérieures à 18,3 ms réduisent l’échelle de 5 points. Cinq groupes stables la remontent de 2,5 points jusqu’au plafond choisi. La limite basse est de 50 %. L’interface conserve la résolution de la fenêtre.
 
 ## Instructeur local
 
