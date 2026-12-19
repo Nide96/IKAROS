@@ -1,6 +1,6 @@
 # IKAROS · The First Flight
 
-**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
+**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
 **Simulateur de drone FPV pour Linux** · [0.13.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.13.0-rc.1) · C++20 · OpenGL · SDL3
 
@@ -310,7 +310,7 @@ Sur Steam Deck, le jeu affiche les noms des boutons Xbox. Lis la dernière colon
 | Textures en ville en Équilibré ou Élevé | Y | Clavier | Clavier | Clavier |
 | Éclairage en Élevé, en vol ou en relecture | L | L1 + flèche gauche | LB + flèche gauche | L1 + flèche gauche |
 | Orientation de la vue FPV |  | Pavé tactile ou R1 et gyroscope | Non disponible | Non disponible |
-| Mode de vol | F | Droite | Droite | Droite |
+| [Mode de vol suivant](#modes) | F | Croix directionnelle droite | Croix directionnelle droite | Croix directionnelle droite |
 | Vent | T | Bas | Bas | Bas |
 | Afficher le HUD | H | Gauche | Gauche | Gauche |
 | Télémétrie | F2 | Haut | Haut | Haut |
@@ -350,13 +350,44 @@ Les commandes de la manette sont implémentées. Seule une manette virtuelle a s
 
 ## Modes
 
-- **GPS** gère la vitesse horizontale et verticale, puis freine et essaie de conserver la position au neutre.
-- **Altitude** conserve la hauteur. Le vent peut déporter le drone.
-- **Angle** stabilise l’inclinaison. La poussée est à ta charge.
-- **Acro** commande directement les vitesses de rotation. Remettre le stick au centre arrête la consigne de rotation et laisse le drone incliné.
-- **Sport** accélère la translation, la montée, la descente et le lacet. Au neutre, il freine puis stabilise la position et l’altitude.
+En haut à gauche, le premier mot indique le mode de vol, le second la caméra. **SPORT / FPV** conserve les aides du mode Sport. Dans les cinq modes, le stick gauche horizontal commande le lacet. En Sport, le drone pivote plus vite qu’en GPS.
 
-Le fichier `flight.cfg` contient les paramètres mécaniques et les gains du PID. Le réglage par défaut compense le ressort des gaz en Angle et en Acro. Le mode brut est expérimental. Les radios USB dépourvues de mappage de manette SDL nécessitent une adaptation ultérieure.
+| Mode | Stick droit | Stick gauche vertical | Quand tu relâches les sticks |
+|---|---|---|---|
+| GPS | Vitesse horizontale | Vitesse de montée ou de descente | Le drone freine et tente de garder sa position et son altitude. |
+| Altitude | Inclinaison | Vitesse de montée ou de descente | Il revient à plat et tient sa hauteur. Le vent peut le déporter. |
+| Angle | Inclinaison | Poussée manuelle | Il revient à plat. À toi de gérer la hauteur et la dérive. |
+| Acro | Vitesse de rotation en roulis et tangage | Poussée manuelle | Il cesse de tourner et reste incliné. Il peut accélérer et perdre de la hauteur. |
+| Sport | Vitesse horizontale accrue | Montée et descente plus rapides | Comme en GPS, il freine et tente de tenir sa position et son altitude. |
+
+### FPV Freestyle & Acro
+
+**ACRO / FPV fonctionne en vol libre dans le Val d’Or, à Perth et à Paris.** La caméra FPV est disponible dans les [cinq modes](#modes). En Acro, le drone ne se remet pas à plat et ne maintient ni sa position ni son altitude. Le profil **Freestyle** de l’atelier change la réponse du châssis. Tu peux garder le profil **École** pour apprendre.
+
+1. Décolle en GPS au-dessus du lac du Val d’Or. Monte à environ 30 m et laisse le drone se stabiliser.
+2. Sélectionne **FPV** avec **Triangle** sur DualSense, **Y** sur Xbox ou Steam Deck, ou **C** au clavier. Si le HUD indique déjà FPV, garde cette vue.
+3. Sans maintenir L1 ou LB, appuie **trois fois à droite sur la croix directionnelle** ou **trois fois sur F**. Tu passes de GPS à Altitude, puis Angle et Acro. Depuis Sport, compte **quatre pressions**. Vérifie **ACRO / FPV** en haut à gauche.
+
+**Revenir à plat.** Donne une petite impulsion à droite avec le stick droit, puis recentre-le. L’horizon reste penché. Donne une brève impulsion à gauche pour revenir à plat, puis recentre le stick. Dose les gaz au stick gauche pour garder ta hauteur. En Acro, les gâchettes de freinage et de descente douce sont inactives.
+
+**Premier tonneau.** Reprends de la hauteur au-dessus du lac. Maintiens le stick droit sur le côté pendant la rotation, puis recentre-le juste avant que l’horizon revienne à plat. Corrige l’inclinaison et remets des gaz. Pour revenir en GPS depuis Acro, appuie **deux fois** à droite sur la croix ou sur **F**. Tu passes par Sport.
+
+Pour t’entraîner à l’**École de pilotage**, l’exercice 8 **Immersion FPV** garde le GPS. L’exercice 9 **Premiers pas en Acro** te demande de tenir cinq secondes à plat entre 5 et 12 m. Tu peux y activer la caméra FPV. Les exercices imposent leur mode de vol.
+
+#### Régler les gaz en Angle et en Acro
+
+- **`raw_throttle = 0`** par défaut. Garde ce réglage sur DualSense, Xbox et Steam Deck. Au centre, la poussée compense le poids du drone à plat. Dès que tu l’inclines, tu dois ajuster les gaz.
+- **`raw_throttle = 1`** active les gaz bruts expérimentaux pour une radiocommande sans ressort de rappel sur les gaz. Le centre ne correspond plus automatiquement à la poussée de vol stationnaire. SDL doit reconnaître la radio comme une manette.
+
+Après le premier lancement, ferme le jeu, modifie la ligne `raw_throttle` dans le fichier de ton installation, puis relance IKAROS. Remets la valeur à `0` pour retrouver le réglage initial.
+
+| Installation | Fichier à modifier |
+|---|---|
+| Depuis les sources | [flight.cfg](flight.cfg) à la racine du dépôt |
+| AppImage | `$XDG_DATA_HOME/ikaros/flight.cfg` ou, par défaut, `~/.local/share/ikaros/flight.cfg` |
+| Flatpak | `~/.var/app/io.github.Nide96.IKAROS/data/ikaros/flight.cfg` |
+
+Le même fichier contient les paramètres mécaniques et les gains du PID. Tu peux les laisser tels quels pour apprendre l’Acro.
 
 ### Mode Sport
 

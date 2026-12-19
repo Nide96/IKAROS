@@ -1,6 +1,6 @@
 # IKAROS · The First Flight
 
-[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
+[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
 **FPV drone simulator for Linux** · [0.13.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.13.0-rc.1) · C++20 · OpenGL · SDL3
 
@@ -316,7 +316,7 @@ On Steam Deck, the game uses Xbox button prompts. The last column gives the phys
 | Toggle city textures on Balanced or High | Y | Keyboard | Keyboard | Keyboard |
 | Change lighting on High during flight or replay | L | L1 + D-pad Left | LB + D-pad Left | L1 + D-pad Left |
 | Look around in FPV | Unavailable | Touchpad or hold R1 and use the gyro | Unavailable | Unavailable |
-| Cycle flight modes | F | D-pad Right | D-pad Right | D-pad Right |
+| [Cycle flight modes](#flight-modes) | F | D-pad Right | D-pad Right | D-pad Right |
 | Toggle wind | T | D-pad Down | D-pad Down | D-pad Down |
 | Toggle HUD | H | D-pad Left | D-pad Left | D-pad Left |
 | Telemetry | F2 | D-pad Up | D-pad Up | D-pad Up |
@@ -354,13 +354,44 @@ Automated tests use virtual controllers. To check a physical DualSense, start wi
 
 ## Flight modes
 
-- **GPS** controls horizontal and vertical speed. Center the sticks and the drone brakes and tries to hold position.
-- **Altitude** holds height. Wind can still push the drone sideways.
-- **Angle** stabilizes tilt. You control thrust.
-- **Acro** gives you direct control over rotation rates. Centering the stick stops commanding rotation and leaves the drone tilted.
-- **Sport** increases horizontal speed, climb and descent rates, and yaw speed. Center the sticks to brake and hold position and altitude.
+The top left of the HUD shows the flight mode first and the camera second. **SPORT / FPV** keeps the flight assists from Sport mode. Moving the left stick sideways controls yaw in all five modes. The drone turns faster in Sport than in GPS.
 
-`flight.cfg` stores the mechanical parameters and PID gains. By default, Angle and Acro compensate for a spring-centered throttle. Raw mode is experimental. USB radios without an SDL gamepad mapping need additional support.
+| Mode | Right stick | Left stick up/down | When you center the sticks |
+|---|---|---|---|
+| GPS | Horizontal speed | Climb or descent rate | The drone brakes and tries to hold position and altitude. |
+| Altitude | Tilt angle | Climb or descent rate | It levels out and holds altitude. Wind can push it sideways. |
+| Angle | Tilt angle | Manual thrust | It levels out. You manage altitude and drift. |
+| Acro | Roll and pitch rates | Manual thrust | It stops rotating and stays tilted. It can accelerate and lose altitude. |
+| Sport | Higher horizontal speed | Faster climbs and descents | As in GPS, it brakes and tries to hold position and altitude. |
+
+### FPV Freestyle & Acro
+
+**ACRO / FPV works in free flight in Val d’Or, Perth and Paris.** The FPV camera works with [all five modes](#flight-modes). In Acro the drone does not self-level or hold position or altitude. The **Freestyle** preset in the workshop changes how the airframe responds. You can keep the **École** (training) preset while learning.
+
+1. Take off in GPS over the lake in Val d’Or. Climb to about 30 m and let the drone settle.
+2. Select **FPV** with **Triangle** on DualSense, **Y** on Xbox or Steam Deck, or **C** on the keyboard. If the HUD already shows FPV, keep that view.
+3. Release L1 or LB and press **D-pad Right three times** or **F three times**. From GPS you cycle through Altitude and Angle to Acro. From Sport it takes **four presses**. Check for **ACRO / FPV** at the top left.
+
+**Level out.** Nudge the right stick to the right, then center it. The horizon stays tilted. Briefly push left to level out, then center the stick. Adjust the throttle with the left stick to hold altitude. The brake and gentle descent triggers are inactive in Acro.
+
+**Your first roll.** Climb back up over the lake. Hold the right stick to one side through the roll, then center it just before the horizon comes back level. Correct any remaining tilt and add throttle. To return to GPS from Acro, press **D-pad Right twice** or **F twice**. You pass through Sport.
+
+In **École de pilotage** (flight school), lesson 8 **Immersion FPV** uses GPS. Lesson 9 **Premiers pas en Acro** asks you to stay level for five seconds between 5 and 12 m. You can switch to FPV in that lesson. Each lesson locks the flight mode.
+
+#### Throttle settings for Angle and Acro
+
+- **`raw_throttle = 0`** is the default. Keep it for DualSense, Xbox and Steam Deck. Centered throttle balances the drone’s weight in level flight. Once you tilt, adjust throttle to hold altitude.
+- **`raw_throttle = 1`** enables experimental raw throttle for an RC transmitter with a non-centering throttle stick. Mid-stick no longer automatically matches hover thrust. SDL must recognize the transmitter as a gamepad.
+
+After the first launch, close the game, edit the `raw_throttle` line in the file for your installation, then restart IKAROS. Set it back to `0` to restore the default.
+
+| Installation | File to edit |
+|---|---|
+| Source build | [flight.cfg](flight.cfg) in the repository root |
+| AppImage | `$XDG_DATA_HOME/ikaros/flight.cfg` or `~/.local/share/ikaros/flight.cfg` by default |
+| Flatpak | `~/.var/app/io.github.Nide96.IKAROS/data/ikaros/flight.cfg` |
+
+The same file contains mechanical parameters and PID gains. You can leave those unchanged while learning Acro.
 
 ### Sport mode
 
