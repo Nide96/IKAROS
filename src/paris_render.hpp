@@ -8,11 +8,6 @@ uniform int parisDetail;
 float parisNoise(vec2 p) {
  return fract(52.982 * fract(dot(p,vec2(.06711,.005837))));
 }
-#ifdef PARIS_IRON
-uniform sampler2DArray elevations;
-uniform sampler2DShadow closeShade;
-uniform mat4 closeVP;
-uniform float time;
 // Integrate a periodic stripe over the pixel, including the fractional periods at
 // both ends. Distant railings then converge to a stable tint instead of moiré.
 float stripeCoverage(float x,float width,float footprint) {
@@ -21,6 +16,11 @@ float stripeCoverage(float x,float width,float footprint) {
  vec2 area=floor(e)*width+min(fract(e),vec2(width));
  return clamp((area.y-area.x)/w,0.,1.);
 }
+#ifdef PARIS_IRON
+uniform sampler2DArray elevations;
+uniform sampler2DShadow closeShade;
+uniform mat4 closeVP;
+uniform float time;
 // UVs are fitted to each surveyed wall. Integrate both families of mullions
 // independently so a receding row of windows never turns into a sky mirror.
 vec3 parisTower(vec2 st,int style,vec3 tint,vec3 pos,vec3 view,vec3 n,vec3 light,
@@ -311,26 +311,43 @@ vec3 rivoliStreet(vec3 original,vec2 p,float dist,inout float gloss) {
  float stone=parisNoise(floor(tiles/vec2(.94,.64)))-.5;
  vec3 pavement=vec3(.516,.493,.456)*(1.+near*(grain+patina*.64+stone*.064-.33*join));
  pavement*=1.-.23*smoothstep(4.85,7.,s.y);
- pavement+=.108*band(s.y-1.42,.16,aa);
- pavement*=1.-.37*band(s.y-1.22,.034,aa);
+ // Paris PVP, in the same frame as the arcades. The two carriageways
+ // converge slightly towards the Louvre. The garden kerb moves by 66 cm.
+ float kerb=4.59;
+ float garden=-11.91+.00089*s.x;
+ float divider=garden+4.09;
+ pavement+=.108*band(s.y-kerb-.15,.15,aa);
+ pavement*=1.-.37*band(s.y-kerb-.025,.034,aa);
  vec3 road=vec3(.257,.26,.267)*(1.+near*(grit+wet*.63+patina*.57));
- float dash=band(mod(s.x+3.,6.)-3.,.86,aa);
- float marks=band(s.y+4.25,.085,aa)+band(s.y+4.52,.048,aa)+
-             dash*band(s.y+8.37,.065,aa)+band(s.y-.48,.069,aa);
- float crossing=min(min(abs(s.x+14.9),abs(s.x-51.2)),min(abs(s.x+179.),abs(s.x+283.6)));
- float street=1.-smoothstep(4.,6.,crossing);
- float zebra=band(crossing-7.3,1.67,aa)*band(fract(s.y+.5)-.5,.235,aa);
- road=mix(road,vec3(.781,.765,.69)*(1.+grit+wet),min(1.,marks*(1.-street)+zebra)*.87);
+ // Centres of paired PVP pedestrian polygons, not the junction centres.
+ vec4 west=abs(s.x-vec4(-356.16,-274.58,-165.35,-7.30));
+ vec4 east=abs(s.x-vec4(60.56,142.0,188.78,236.43));
+ vec4 pairs=min(west,east);
+ vec2 closest=min(pairs.xy,pairs.zw);
+ float crossing=min(min(closest.x,closest.y),abs(s.x-360.5));
+ vec4 gaps=abs(s.x-vec4(-362.9,-283.6,-179.,-14.9))-vec4(3.9,5.1,10.6,4.2);
+ gaps=min(gaps,abs(s.x-vec4(51.7,145.5,220.3,350.9))-vec4(3.8,5.2,9.5,7.2));
+ vec2 side=min(gaps.xy,gaps.zw);
+ float street=1.-smoothstep(-.4,.95,min(side.x,side.y));
+ float dash=stripeCoverage(s.x/6.,.285,fwidth(s.x)/6.);
+ float island=band(s.y-divider,.17,aa)*(1.-street)*smoothstep(3.,4.,crossing);
+ float marks=dash*band(s.y+1.54-.00047*s.x,.08,aa)+
+             band(s.y-kerb+.32,.065,aa)+band(s.y-garden-.25,.065,aa);
+ float split=1.-band(s.y-divider,.99,aa);
+ float zebra=band(crossing,3.,aa)*stripeCoverage(s.y-garden-.48,.49,fwidth(s.y))*split;
+ float paint=marks*(1.-street)*smoothstep(3.,3.45,crossing)+zebra;
+ road=mix(road,vec3(.781,.765,.69)*(1.+grit+wet),min(1.,paint)*.87);
+ road=mix(road,pavement*.96,island);
  float puddle=smoothstep(-.032,.053,wet+.31*grit);
- float sheen=(lighting==2?.68:.117)*puddle*near;
+ float sheen=(lighting==2?.54:.042)*puddle*near;
  road*=1.-.27*sheen;
- float tar=(1.-smoothstep(1.19-aa,1.19+aa,s.y))*smoothstep(-12.2-aa,-12.2+aa,s.y);
- gloss=mix(gloss,.033+tar*sheen,mask);
+ float tar=(1.-smoothstep(kerb-aa,kerb+aa,s.y))*smoothstep(garden-aa,garden+aa,s.y);
+ gloss=mix(gloss,(lighting==2?.033:.014)+tar*sheen,mask);
  if(lighting==2){
     float pool=exp(-.39*abs(s.y-5.7))*(.77+.23*cos(1.72*s.x));
     pavement+=vec3(.63,.286,.067)*pool;
  }
- return mix(original,mix(pavement,road,tar),mask*(1.-street*smoothstep(.35,2.1,s.y)));
+ return mix(original,mix(pavement,road,tar),mask*(1.-street*smoothstep(kerb-.68,kerb+.86,s.y)));
 }
 
 // Long courses of limestone follow the piers down to the wet line.
@@ -372,6 +389,22 @@ vec3 concordeGround(vec3 base,vec2 p,float dist) {
 // A small palette of cut limestone, laid at the angle of the palace or
 // cathedral. Replace temporary work sites baked into the aerial imagery.
 vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
+ // Place Vendôme. Cover the photographed shadow beneath the solid column.
+ vec2 plaza=mat2(.834,-.5518,.5518,.834)*(p-vec2(2908.925,-1158.165));
+ float radiusV=length(plaza);
+ if(radiusV<15.) {
+    float aa=max(.009,.55*length(fwidth(plaza)));
+    vec2 blocks=plaza;
+    blocks.x+=.165*mod(floor(blocks.y/.19),2.);
+    float joints=slab(blocks,vec2(.33,.19),.008,aa);
+    float grain=layer(plaza*.33,1.).a-.67;
+    float rim=band(radiusV-10.4,.22,aa)+band(max(abs(plaza.x),abs(plaza.y))-5.5,.18,aa);
+    float shade=1.-.24*(1.-smoothstep(4.5,6.1,max(abs(plaza.x),abs(plaza.y))));
+    vec3 pavement=vec3(.516,.487,.455)*(1.+grain-.26*joints-.34*rim)*shade;
+    float weight=(1.-smoothstep(11.,15.,radiusV))*(1.-smoothstep(260.,401.,dist));
+    gloss=mix(gloss,.024,weight);
+    return mix(base,pavement,weight);
+ }
  vec2 axis=concordeAxes(p);
  float radius=length(vec2(axis.x,max(abs(axis.y)-63.8,0.)));
  if(radius<15.) {
@@ -442,8 +475,11 @@ vec3 glassPyramid(vec3 pos,vec3 n,vec3 view,float shadow,out float shine) {
  shine=.22+.36*edge;
  return mix(glass*(.94+.14*pane),vec3(.082,.116,.122),bar);
 }
-vec3 parisRoof(vec3 base,vec3 pos,vec3 n,vec3 view,float dist,float shadow,int finish) {
- vec2 st=abs(n.y)>.73?pos.xz:vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
+vec3 parisRoof(vec3 base,vec3 pos,vec3 n,vec3 view,float dist,float shadow,int finish,vec2 pitchUV) {
+ bool surveyed=(finish&128)!=0;
+ bool mansard=surveyed && (finish&8)!=0;
+ finish&=7;
+ vec2 st=surveyed?pitchUV:(abs(n.y)>.73?pos.xz:vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y));
 #ifdef PARIS_IRON
  if(finish==6) {
    vec2 path=mat2(.782,-.623,.623,.782)*st;
@@ -484,8 +520,31 @@ vec3 parisRoof(vec3 base,vec3 pos,vec3 n,vec3 view,float dist,float shadow,int f
  float patch=(parisNoise(floor(uv))-.5)*resolve;
  float near=1.-smoothstep(55.,204.,dist);
  vec3 result=base*(1.+near*(weather*.57+patch*.086-.35*seam));
+ if(surveyed && finish==0 && dist<204.){
+   // Raised standing seams follow each zinc pitch in metres, not world XZ.
+   float seamEdge=stripeCoverage(uv.x-.466,.038,dx.x);
+   float fold=stripeCoverage(uv.x-.51,.045,dx.x);
+   float sheet=parisNoise(vec2(floor(uv.x+.5),0.))-.5;
+   result*=1.+near*(.25*seamEdge-.24*fold+.096*sheet*resolve);
+ }
  float sun=pow(max(0.,dot(reflect(view,n),solar)),40.)*shadow;
- return result+vec3(.142,.157,.18)*sun*(finish==0?1.:.26)*(lighting==2?.09:1.);
+ result+=vec3(.142,.157,.18)*sun*(finish==0?1.:.26)*(lighting==2?.09:1.);
+ if(mansard && dist<204.){
+   // Estimated roof windows, centred on wide steep faces. Filter the
+   // flashing and mullion before they become narrower than a pixel.
+   vec2 aa=clamp(.57*fwidth(st),vec2(.003),vec2(.63));
+   vec2 q=vec2(mod(st.x,3.26)-1.63,st.y-1.76);
+   float rim=band(q.x,.566,aa.x)*band(q.y,.874,aa.y);
+   float glass=band(q.x,.435,aa.x)*band(q.y,.723,aa.y);
+   float bars=max(band(q.x,.026,aa.x),band(q.y-.24,.024,aa.y));
+   float sill=band(q.y+.809,.05,aa.y);
+   float lit=step(.73,parisNoise(vec2(floor(st.x/3.26),floor(n.x*8.))));
+   vec3 sky=vec3(.135,.198,.26)+vec3(.49,.465,.396)*sun;
+   if(lighting==2)sky=mix(sky*.48,vec3(.92,.54,.236),lit);
+   vec3 frame=base*(.68+.98*sill);
+   result=mix(result,mix(frame,sky,glass*(1.-bars)),near*rim);
+ }
+ return result;
 }
 vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,int pattern,
                float dist,float shadow,out float shine) {
@@ -519,7 +578,7 @@ vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,in
  float sash=band(p.x,.012,aa.x);
  float transom=band(p.y-.127,.011,aa.y);
  if(zinc) {
-   if(near>.01)base=parisRoof(base,pos,n,view,dist,shadow,pattern);
+   if(near>.01)base=parisRoof(base,pos,n,view,dist,shadow,pattern,st);
    float cap=band(p.y-size.y-.067,.019,aa.y)*frame.x;
    base*=1.+cap*near*.55;
  }else if(near>.01) {

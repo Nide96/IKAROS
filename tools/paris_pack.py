@@ -18,10 +18,12 @@ import paris_fronts as facade
 import paris_grenelle as grenelle
 import paris_guerites as guerites
 import paris_invalides as invalides
+import paris_lidar as lidar
 import paris_linois as linois
 import paris_pont
 import paris_repairs as repairs
 import paris_trocadero as trocadero
+import paris_vendome as vendome
 import rasterio
 import shapely as sh
 from affine import Affine
@@ -676,6 +678,105 @@ def street_details(batches, occupied, ground):
             )
 
 
+def surveyed_roof(data, p, adj, base, measured):
+    """Match the LiDAR envelope to the walls that also carry the shopfronts."""
+    if data["outline"] != lidar.signature(p):
+        raise ValueError("Stale roof profile. Rebuild the survey with paris_lidar.py")
+    points = np.array(data["xyz"], dtype=float) / 1000
+    points[:, 1] -= DATUM
+    h = points[data["roof"]][:, :, 1]
+    if h.min() < base + 1.2 or h.max() > base + 76:
+        return
+    i, a, b = np.array(data["eaves"]).T
+    # Undo millimetre rounding along the outline. Move the entire vertical
+    # line at once so that the steps and both adjoining planes stay welded.
+    xz, columns = np.unique(points[:, [0, 2]], axis=0, return_inverse=True)
+    start = p[i]
+    axis = p[adj[i]] - start
+    length = np.linalg.norm(axis, axis=1)
+    for vertices in (a, b):
+        relative = points[vertices][:, [0, 2]] - start
+        distance = (relative * axis).sum(axis=1) / length
+        distance[distance < 0.012] = 0
+        close = distance > length - 0.012
+        distance[close] = length[close]
+        xz[columns[vertices]] = start + axis * (distance / length)[:, None]
+    points[:, [0, 2]] = xz[columns]
+    roof = points[data["roof"]]
+    tops = np.full(len(p), np.inf)
+    np.minimum.at(tops, i, np.minimum(points[a, 1], points[b, 1]))
+    if not np.all(np.isfinite(tops)):
+        raise ValueError("Missing wall in LiDAR profile")
+    for k, wall in measured.items():
+        if tops[k] < base + (15 if wall["gallery"] else 8):
+            return
+        # The arcades have a continuous horizontal cornice across parcels.
+        if wall["gallery"]:
+            tops[k] = min(tops[k], base + 18.3)
+    left, right = points[a], points[b]
+    # Each roof pitch can meet its neighbour at a different elevation.
+    # Close gables above the cornice and vertical steps between roof planes.
+    low_a, low_b = left.copy(), right.copy()
+    low_a[:, 1] = low_b[:, 1] = tops[i]
+    gables = np.stack((low_a, low_b, right, left), axis=1)[:, quad].reshape(-1, 3, 3)
+    if data["steps"]:
+        gables = np.concatenate((gables, points[data["steps"]]))
+    return tops, roof, gables, [2] * len(a) + data["risers"]
+
+
+def plane_uv(triangles, sizes):
+    """Use one frame per source face, including concavities and holes.
+
+    Millimetre rounding would otherwise rotate seams on thin triangles.
+    Local metre coordinates preserve detail in the half-precision UV buffer.
+    """
+    first = np.cumsum(sizes) - sizes
+    group = np.repeat(np.arange(len(first)), sizes)
+    a, b, c = triangles.transpose(1, 0, 2)
+    n = np.add.reduceat(np.cross(b - a, c - a), first)
+    area = np.linalg.norm(n, axis=1) * 0.5
+    n /= np.maximum(2 * area[:, None], 1.0e-10)
+    across = np.column_stack((n[:, 2], np.zeros(len(n)), -n[:, 0]))
+    across[np.abs(n[:, 1]) > 0.999] = [1, 0, 0]
+    across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1.0e-10)
+    frame = np.stack((across, np.cross(n, across)), axis=2)
+    uv = (triangles - a[first][group, None]) @ frame[group]
+    low = np.minimum.reduceat(uv.min(axis=1), first)
+    span = np.maximum.reduceat(uv.max(axis=1), first) - low
+    fill = area / np.maximum(0.001, span.prod(axis=1))
+    return uv - low[group, None], span[group], np.abs(n[group, 1]), fill[group]
+
+
+def surveyed_mesh(model, pitches, color, slope, tint):
+    _, roof, gables, risers = model
+    uv, span, cosine, fill = plane_uv(roof, pitches)
+    tints = np.where((cosine < 0.81)[:, None], slope, color)
+    finish = 1 if slope is facade.TILE else 2 if slope is facade.SLATE else 0
+    cap = 4 if color is facade.TERRACE else finish if color is slope else 0
+    # Reserve bit 7 for surveyed metre UVs and bit 3 for a row of roof lights.
+    windows = (cosine < 0.735) & (span[:, 0] > 4.5) & (span[:, 1] > 2.8) & (fill > 0.83)
+    uv[:, :, 0] -= (0.5 * np.mod(span[:, 0], 3.26))[:, None]
+    params = 128 + np.where(cosine < 0.81, finish, cap) + 8 * windows
+    # Set-back storeys above the stone cornice. Small parapets and triangular
+    # gables stay blind. Divide larger vertical bands into full window bays.
+    st, extent, _, fill = plane_uv(gables, risers)
+    width, height = extent.T
+    wall = (width > 3.2) & (height > 2.4) & (fill > 0.74)
+    counts = np.maximum(1, np.rint(extent / [3.26, 3.22]))
+    st *= (counts / np.maximum(extent, 0.01))[:, None]
+    attic = wall & (height < 6.7)
+    st[wall & ~attic, :, 1] += 1  # No ground-floor doors above the eaves.
+    kind = np.where(attic, 16, np.where(wall, 15, 27))
+    front = np.where(attic[:, None], slope, tint)
+    pattern = np.where(attic, finish, 1)
+    return np.concatenate(
+        (
+            mesh(roof, 10, tints[:, None], uv, params[:, None], up=True),
+            mesh(gables, kind[:, None], front[:, None], st, pattern[:, None]),
+        )
+    )
+
+
 def buildings(ground, canopy, river, monuments):
     # Keep courtyards open, including concave rings. A short pitched skirt
     # surrounds a flatter zinc cap on taller residential buildings.
@@ -704,6 +805,8 @@ def buildings(ground, canopy, river, monuments):
     # Keep peak RAM bounded while preserving the original 128 m sector keys.
     records, batches, caps, fronts = [], [], [], []
     survey = facade.Fronts()
+    models = json.loads(gzip.decompress(lidar.ARCHIVE.read_bytes()))
+    fitted_count = photographed = 0
     survey.galleries(lambda p: sample(ground, p))
     stats = survey.stats
     for geom, props in vec("batiment"):
@@ -715,7 +818,7 @@ def buildings(ground, canopy, river, monuments):
             roofs.clear()
         if props["etat_de_l_objet"] != "En service":
             continue
-        for g in sh.get_parts(geom):
+        for part, g in enumerate(sh.get_parts(geom)):
             if g.geom_type != "Polygon" or g.area < 14 or not g.is_valid:
                 continue
             c = np.array(g.centroid.coords[0])
@@ -781,6 +884,8 @@ def buildings(ground, canopy, river, monuments):
             rise = min(3.1, height * 0.18) if middle and not flat else 0
             if gallery:
                 rise = 3.0
+            data = models.get(f"{props['cleabs']}_{part}")
+            model = surveyed_roof(data, p, adj, base, measured) if data else None
             bottom, eave = xyz(p, heights.min() - 1.6), xyz(p, peak - rise)
             lengths = np.linalg.norm(p - p[adj], axis=1)
             u = np.maximum(
@@ -800,6 +905,17 @@ def buildings(ground, canopy, river, monuments):
             st[:, 1:3, 0] = u[:, None]
             st[:, :2, 1], st[:, 2:, 1] = lo, v
             sides = np.stack((bottom, bottom[adj], eave[adj], eave), axis=1)[:, quad]
+            tops = np.full(len(p), peak - rise)
+            floors = np.full(len(p), v)
+            if model is not None:
+                tops = model[0]
+                sides[:, [2, 4, 5], 1] = tops[:, None]
+                # Preserve the recorded floor count where it still fits.
+                floor_height = (tops - base) / v
+                adjust = (floor_height < 2.33) | (floor_height > 4.65)
+                floors[adjust] = np.maximum(1, np.rint((tops[adjust] - base) / 3.17))
+                st[:, :2, 1] = (floors * (bottom[:, 1] - base) / (tops - base))[:, None]
+                st[:, 2:, 1] = floors[:, None]
             tint = palette[rng.integers(len(palette))] + rng.integers(-6, 7)
             if style in facade.WALL:
                 tint = np.array(facade.WALL[style]) + int((tint[0] - 209) * 0.54)
@@ -848,8 +964,10 @@ def buildings(ground, canopy, river, monuments):
                 # Take long edges facing open space only. The street side is
                 # determined below from the combined occupancy raster.
                 for k in np.flatnonzero((lengths > 8.5) & (lengths < 80)):
-                    if k not in measured:
-                        fronts.append((*p[k], *p[adj[k]], base, peak - rise, v, *tint))
+                    if k not in measured and floors[k] >= 4:
+                        fronts.append(
+                            (*p[k], *p[adj[k]], base, tops[k], floors[k], *tint)
+                        )
             # Each scanned front replaces the original triangles, also in
             # the collision mesh. Unseen courtyard faces retain their own UVs.
             if measured:
@@ -857,7 +975,7 @@ def buildings(ground, canopy, river, monuments):
                     records.extend(
                         sectors(
                             1,
-                            street_front(wall, base, peak - rise, heights.min() - 1.6),
+                            street_front(wall, base, tops[k], heights.min() - 1.6),
                         )
                     )
                     st[k, 1:3, 0] = max(1, round(lengths[k] / 3.66))
@@ -901,7 +1019,7 @@ def buildings(ground, canopy, river, monuments):
                                 pieces.append((edge, r, heights.min() - 1.6))
                             for left, right, low in pieces:
                                 pts = np.array([left, right, right, left])
-                                heights4 = [low, low, peak - rise, peak - rise]
+                                heights4 = [low, low, tops[i], tops[i]]
                                 roofs.append(mesh(xyz(pts, heights4)[quad], 27, tint))
             if keep.any():
                 walls.append(
@@ -913,6 +1031,11 @@ def buildings(ground, canopy, river, monuments):
                         style,
                     )
                 )
+            if model is not None:
+                roofs.append(surveyed_mesh(model, data["pitches"], color, slope, tint))
+                fitted_count += 1
+                photographed += bool(measured)
+                continue
             top = p.copy()
             if rise:
                 # A homothety preserves the polygon and its holes. On awkward
@@ -980,6 +1103,9 @@ def buildings(ground, canopy, river, monuments):
                         )
                     )
     print("Buildings", len(outlines), "chimneys", len(details))
+    print(
+        "LiDAR roofs", fitted_count, "including", photographed, "photographed buildings"
+    )
     survey.verify()
     if walls:
         batches.append(np.concatenate(walls))
@@ -1771,6 +1897,7 @@ def pack():
     blocks.extend(linois.blocks(boxes, mesh, sectors))
     blocks.extend(crossings())
     blocks.extend(gates(ground))
+    blocks.extend(sectors(1, vendome.column(mesh, boxes)))
     walls, occupied = buildings(ground, canopy, river, monuments)
     blocks.extend(walls)
     blocks.extend(

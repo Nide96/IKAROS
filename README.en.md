@@ -2,7 +2,7 @@
 
 [Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
-**FPV drone simulator for Linux** · 0.12.0 · C++20 · OpenGL · SDL3
+**FPV drone simulator for Linux** · 0.13.0-dev · C++20 · OpenGL · SDL3
 
 Fly the gates over Val d’Or, skim the water under Elizabeth Quay Bridge in Perth or follow the Seine to the Louvre. All three maps run offline with a keyboard or controller. The simulator is experimental, especially the Paris map.
 
@@ -76,6 +76,7 @@ Run `./jouer.sh --paris` or select **04 · Paris / La Seine**. This offline map 
 - **Beaugrenelle** · Run `./jouer.sh --paris 2 100 5` to start on the Île aux Cygnes. Turn toward the riverbank lined with high-rises. [Compare the Front de Seine façades](docs/v12/comparatif.html) or [check the Sport mode measurements](docs/v12/README.md).
 - **Fontaine de Varsovie** · Run `./jouer.sh --paris 2 100 2` and press **Space** to take off. Fly from the Trocadéro toward the Eiffel Tower. You can fly through the jets, but hitting the water in the pools or the stone rims ends the flight. Launch site **8** takes you to the two fountains on the Place de la Concorde.
 - **Tuileries arcades** · Run `./jouer.sh --paris 2 100 17`. The upper floors of 58 buildings on Rue de Rivoli and Rue du Louvre use photographs taken by Immergis for the City of Paris and published through Panoramax IGN. Elsewhere, façades reflect the available BD TOPO data. You can fly through the arcades on Rue de Rivoli. Watch out for the columns.
+- **Paris rooftops** · From site 17, climb to 35 m above the Seine, follow the cornices, then turn right towards the Vendôme Column. In the Rivoli, Louvre and Châtelet area, 4,001 roofs use slopes reconstructed from IGN LiDAR HD. You can land on clear, gently sloping sections. Attic windows and ornaments are approximate. [Before-and-after screenshots and measurements in French](docs/v15/README.md) · [Open the interactive comparison locally](docs/v15/comparatif.html)
 
 **Demo and time trial**
 

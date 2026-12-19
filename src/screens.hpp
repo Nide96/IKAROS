@@ -36,7 +36,7 @@ inline void Session::title() {
     d.key(radio.dev ? radio.labels("R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? radio.labels("L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label("PARIS  /  0.12.0", d.w - x, 56, 12, white, 2, 1.3, 1);
+    d.label("PARIS  /  0.13.0-dev", d.w - x, 56, 12, white, 2, 1.3, 1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
         d.label("PARIS   /   FRANCE", d.w - x, d.h - 114, 15, white, 1, 2.4, 1);

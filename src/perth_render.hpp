@@ -278,7 +278,7 @@ void main(){
     if(lighting==2) direct*=.16;
  }
  if(materialPass==1){
-    if((mat==4 || mat==10) && dist<495.)
+    if((mat==4 || mat==10) && dist<495. && !(paris==1 && mat==10 && albedo.a>.5))
         c=mix(roofFinish(c,pos,n,d,shadow,mat==10,dist),c,smoothstep(330.,495.,dist));
     if(mat==0 && dist<150. && (instanced==1 || (instanced==0 && albedo.a==1.))){
         vec2 st=vec2(localPoint.x+localPoint.z*.71,-localPoint.y)*.61;
@@ -322,7 +322,7 @@ void main(){
    }
 #endif
    if((mat==10||mat==22) && materialPass==1)
-     rgb=parisRoof(rgb,pos,n,d,dist,shadow,mat==10?int(albedo.a*255.+.5):0);
+     rgb=parisRoof(rgb,pos,n,d,dist,shadow,mat==10?int(albedo.a*255.+.5):0,uv);
    if(mat==23 && materialPass==1 && dist<145.){
      float grit=layer(pos.xz*.78,0.).a-.31;
      float damp=smoothstep(.27,.43,layer(pos.xz*.084,0.).a);

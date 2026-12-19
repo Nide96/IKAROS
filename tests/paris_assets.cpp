@@ -25,6 +25,7 @@ int main() {
     std::array<size_t, 5> spray{};
     std::array<size_t, 10> highRise{};
     size_t planted = 0, deck = 0;
+    size_t surveyed = 0, pitched = 0;
     size_t pools = 0, lawns = 0;
     for (unsigned i = 0; i < metro.blocks.size(); ++i) {
         auto &b = metro.blocks[i];
@@ -51,6 +52,15 @@ int main() {
             }
             planted += v.id == 10 && v.params == 5;
             deck += v.id == 10 && v.params == 6;
+            if (v.id == 10 && (v.params & 128)) {
+                ++surveyed;
+                pitched += v.n[1] < 125;
+                verify(v.p.x > 2224 && v.p.x < 4511 && v.p.z > -1801 && v.p.z < 66 && v.p.y > 0 &&
+                           v.p.y < 130 && v.n[1] >= 0,
+                       "Toiture LiDAR hors emprise ou retournée");
+                verify((v.uv[0] & 0x7c00) != 0x7c00 && (v.uv[1] & 0x7c00) != 0x7c00,
+                       "Coordonnées de zinguerie invalides");
+            }
             if (v.id == 26) {
                 verify(v.params < seen.size(), "Façade sans photographie");
                 ++seen[v.params];
@@ -65,6 +75,8 @@ int main() {
             bulbs += v.id == 7;
         }
     }
+    verify(surveyed > 300000 && pitched > surveyed / 3, "Pans de toiture LiDAR absents ou aplatis");
+    std::cout << surveyed / 3 << " triangles de toiture LiDAR\n";
     verify(std::all_of(highRise.begin(), highRise.end(), [](auto n) { return n >= 6; }) && planted && deck,
            "Façades, dalles ou toits de Beaugrenelle manquants");
     verify(std::all_of(seen.begin(), seen.end(), [](auto n) { return n == 6; }),

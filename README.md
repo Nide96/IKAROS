@@ -2,7 +2,7 @@
 
 **Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
-**Simulateur de drone FPV pour Linux** · 0.12.0 · C++20 · OpenGL · SDL3
+**Simulateur de drone FPV pour Linux** · 0.13.0-dev · C++20 · OpenGL · SDL3
 
 Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
 
@@ -78,6 +78,8 @@ Pour rejoindre **Beaugrenelle**, lancer `./jouer.sh --paris 2 100 5` depuis l’
 Pour survoler **la fontaine de Varsovie**, lancer `./jouer.sh --paris 2 100 2` et décoller avec **Espace**. Depuis le Trocadéro, viser la tour Eiffel. Les jets sont traversables, l’eau des bassins et les margelles arrêtent le vol. Le départ **8** donne accès aux deux fontaines de la Concorde.
 
 Pour voler devant les arcades des Tuileries, lancer `./jouer.sh --paris 2 100 17`. Les étages de 58 immeubles rue de Rivoli et rue du Louvre reprennent les photos d’Immergis pour la Ville de Paris diffusées par Panoramax IGN. Ailleurs, le jeu adapte les façades aux informations disponibles dans la BD TOPO. Les galeries de Rivoli sont ouvertes au vol. Attention aux piliers.
+
+**Les toits de Paris** · Au départ 17, monte à 35 m au-dessus de la Seine pour longer les corniches, puis tourne à droite vers la colonne Vendôme. Dans le secteur de Rivoli, du Louvre et de Châtelet, 4 001 toitures reprennent les pentes mesurées à partir du LiDAR HD de l’IGN. Le drone peut se poser sur les parties dégagées de faible pente. Les combles et les ornements restent approximatifs. [Voir les captures avant/après et les mesures](docs/v15/README.md) · [Comparatif interactif à ouvrir en local](docs/v15/comparatif.html)
 
 - **C** puis **Entrée** lance la démonstration en FPV. Sur DualSense, utiliser **Triangle** puis **Croix**. Une nouvelle pression sur **Entrée** ou **Croix** rend les commandes au pilote.
 - **Espace** permet de décoller manuellement pour le contre-la-montre. Passer les 37 balises sous les deux arches d’Iéna et revenir se poser sur le H. **G** masque le guidage.

@@ -144,6 +144,29 @@ int main(int argc, char **argv) {
            "Galerie du Meurice interrompue");
     verify(!map.intersects({2596.542, 9., -1008.507}, {2654.268, 9., -979.502}), "Galerie ouest interrompue");
     verify(!map.intersects({3127.341, 9., -742.808}, {3217.866, 9., -697.402}), "Galerie est interrompue");
+    // Sample the baked collision mesh, not a second copy of the input points.
+    // The lower wing behind Rivoli is landable, the adjoining pitch is not.
+    auto wing = map.below({2844.5, 65, -905.5}, 64.);
+    auto pitch = map.below({2847.5, 65, -911.5}, 64.);
+    verify(wing.kind == Site::Roof && abs(wing.point.y - 10.75) < .25 &&
+               map.clearToLand(wing, wing.tilt(), .12),
+           "Posé sur l’aile basse de Rivoli");
+    verify(pitch.kind == Site::Roof && abs(pitch.point.y - 30.) < .25 && !pitch.supports() &&
+               map.intersects(pitch.point + up, pitch.point - up),
+           "Pente ou collision de la toiture de Rivoli");
+    auto louvre = map.below({3732.5, 65, -446.5}, 64.);
+    auto chatelet = map.below({4116.5, 65, -212.5}, 64.);
+    verify(!louvre.supports() && abs(louvre.point.y - 32.17) < .25 && chatelet.supports() &&
+               abs(chatelet.point.y - 38.78) < .25,
+           "Toitures du Louvre et de Châtelet");
+    V courtyard(2851.23, 8, -1016.71);
+    verify(map.below(courtyard, 8.).kind == Site::Terrain && !map.intersects(courtyard, courtyard + 40. * up),
+           "Cour intérieure murée");
+    V vendome(2908.925, 26, -1158.165);
+    verify(map.intersects(vendome - 3. * right, vendome + 3. * right) &&
+               !map.intersects(vendome + 2.4 * right, vendome + 4. * right) &&
+               abs(map.below(vendome + 30. * up, 20.).point.y - 50.31) < .15,
+           "Fût ou couronnement de la colonne Vendôme");
     verify(map.below(parisSites[15].probe, 400.).point.y > 218., "Toiture de Montparnasse");
     for (V portal : {V(3158.6, .358, -517.6), V(4616.8, 1.544, -1402.2), V(4833.9, 1.951, -1328.)}) {
         V axis(cos(portal.y), 0, sin(portal.y));

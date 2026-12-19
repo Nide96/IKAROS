@@ -47,6 +47,22 @@ int main(int argc, char **argv) {
                 view(p + lift * up, target + up * std::max(0., p.y * .45 - target.y + 7.));
             shot(fmt("site-%02u", i + 1));
         }
+    } else if (mode == "roofs") {
+        // Fixed poses on the same vertical line, 3/30/100 m above Rivoli.
+        view({2848, 9.57, -865}, {2813, 17, -897});
+        shot("rivoli-03");
+        view({2848, 36.57, -865}, {2813, 27, -897});
+        shot("rivoli-30");
+        view({2848, 106.57, -865}, {2865, 24, -983});
+        shot("rivoli-100");
+        view({3745, 57, -434}, {3691, 25, -510});
+        shot("louvre-ouest");
+        view({4128, 54, -223}, {4196, 24, -196}, 2);
+        shot("chatelet-bleu");
+        view({2912, 55, -945}, {3240, 32, -640});
+        shot("tuileries");
+        view({2882, 32, -1122}, {2908.925, 26, -1158.165});
+        shot("vendome");
     } else if (mode == "stability") {
         // Fine lateral translations at a fixed orientation. An identical
         // repeated pose is the control for time-independent flicker.
@@ -119,5 +135,6 @@ int main(int argc, char **argv) {
             shot("pyramide");
         }
     } else
-        throw std::runtime_error("tour | landmarks | details | bridge | water | stability | grenelle");
+        throw std::runtime_error(
+            "tour | landmarks | details | bridge | water | stability | grenelle | roofs");
 }

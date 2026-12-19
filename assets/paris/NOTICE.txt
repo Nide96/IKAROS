@@ -1,5 +1,5 @@
-IKAROS 0.11.1 • Paris / La Seine
-Données extraites et adaptées le 18 décembre 2026.
+IKAROS 0.13.0-dev • Paris / La Seine
+Données extraites et adaptées les 18 et 19 décembre 2026.
 
 Territoire
 © IGN, Géoplateforme. Licence Ouverte / Open Licence 2.0, Etalab.
@@ -18,6 +18,32 @@ véhicules, leurs trajets et les façades hors relevé sont des interprétations
 graphiques. Lorsqu’ils sont renseignés, les matériaux des murs et du toit,
 la date d’apparition et le nombre d’étages de la BD TOPO orientent le rendu.
 La date d'extraction ne correspond pas nécessairement à celle des prises de vue.
+
+Toitures de Rivoli, du Louvre, des Tuileries et des quartiers voisins
+© IGN, LiDAR HD, Licence Ouverte 2.0, Etalab. Extraction le 19 décembre 2026.
+https://www.data.gouv.fr/datasets/nuages-de-points-lidar-hd
+Mission 22LHDKE du 3 mars 2023, édition du 6 juin 2025, Lambert-93 et IGN69.
+Dalles 0650_6863, 0650_6864, 0651_6863, 0651_6864 et 0652_6863.
+Les URL et empreintes SHA-256 sont conservées dans tools/paris_lidar.py.
+Reconstruction externe des pans à partir des emprises BD TOPO avec Roofer
+1.0.0 (3DBAG), puis contrôle des contours, triangulation et raccord aux murs
+dans IKAROS. Les volumes, pentes et détails sont approximatifs.
+https://github.com/3DBAG/roofer/releases/tag/v1.0.0
+Le relevé intermédiaire roofs.json.gz sert à régénérer les secteurs.
+
+Colonne Vendôme, modélisation originale simplifiée par IKAROS.
+Position et profil obtenus à partir de la dalle IGN 0650_6864. Décor
+librement interprété d’après la description du musée Carnavalet (PM26).
+https://www.parismuseescollections.paris.fr/fr/musee-carnavalet/oeuvres/la-colonne-vendome
+
+Voirie de la rue de Rivoli, côté Tuileries
+© Ville de Paris / Direction de la Voirie et des Déplacements, Paris Data.
+Plan de voirie, extraction du 19 décembre 2026, ODbL 1.0.
+https://opendata.paris.fr/explore/dataset/plan-de-voirie-passages-pietons/
+https://opendata.paris.fr/explore/dataset/plan-de-voirie-trottoirs/
+Reprojection dans le repère des arcades et simplification en axes et bandes
+dans rivoliStreet (src/paris_render.hpp). Les marques de peinture et la
+hauteur apparente des bordures sont simulées.
 
 Photographies des étages, rue de Rivoli et rue du Louvre
 © Immergis pour la Ville de Paris, Panoramax, instance IGN.

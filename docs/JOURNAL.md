@@ -218,3 +218,11 @@ Les 15 suites CTest passent. Le test Xbox utilise des périphériques virtuels S
 [`tour.sh`](../tour.sh) enregistre 18 séquences de jeu en deux minutes, avec cinq modes, une caméra embarquée et des reprises extérieures. Le journal de simulation pilote les ralentis et les bruitages. La façade, la reprise du choc, l’anneau et la Seine coïncident avec les accents de [Grieg](../CREDITS.md#musique-du-film-des-trois-cartes) à 104,25 s, 108,25 s, 112,25 s et 118,25 s.
 
 La commande `./tour.sh --verifier` contrôle les trajectoires, le passage des portes, l’inversion en Acro, le posé et le redécollage, les contraintes de tête FPV à Paris et les contacts avec les obstacles et l’eau. La commande `./tour.sh --controle` vérifie la chaîne d’export à cadence réduite sur le moteur OpenGL disponible.
+
+## 19 décembre 2026 · IKAROS 0.13.0-dev
+
+Autour de Rivoli, des Tuileries, du Louvre et de Châtelet, 4 001 toitures reprennent les pentes issues de cinq dalles LiDAR HD de l’IGN. Le drone peut se poser sur les ailes basses dégagées. Les arcades et les cours restent ouvertes. La place Vendôme retrouve sa colonne et le marquage de Rivoli suit les neuf traversées relevées côté Tuileries.
+
+Sur 115 323 points du secteur, l’écart médian entre la hauteur de collision et la grille IGN passe de 2,92 m à 0,22 m. Les relevés étant apparentés, le résultat mesure la cohérence de la reconstruction. Les 15 suites de tests passent. Les captures proviennent de Mesa llvmpipe. Les performances sur la Radeon 780M restent à mesurer.
+
+[Comparatif interactif](v15/comparatif.html) · [Parcours et mesures](v15/README.md) · [Crédits](../assets/paris/NOTICE.txt)
