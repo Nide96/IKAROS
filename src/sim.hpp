@@ -1,5 +1,10 @@
 #pragma once
 #include "perth.hpp"
+#include "paris_traffic.hpp"
+#include "street_contacts.hpp"
+#include "water_contacts.hpp"
+#include "weather.hpp"
+#include "rivoli.hpp"
 #include <span>
 namespace ik {
 enum Mode { GPS, ALT, ANGLE, ACRO, SPORT };
@@ -11,6 +16,44 @@ inline constexpr bool altitudeHold(Mode mode) {
 struct Sticks {
     double gas = 0, yaw = 0, roll = 0, pitch = 0;
 }; // Mode 2. Positive = up, right, right, forward
+// Manual Acro only. Zero rates follow the current airframe, while -1 keeps
+// the previous camera mount, calibration curve or flight.cfg throttle.
+struct AcroProfile {
+    int tilt = -1, fov = 79, throttle = -1;
+    std::array<int, 3> rate{}, expo{-1, -1, -1}; // roll, pitch, yaw
+    std::array<bool, 3> inverted{};
+    float angle() const { return tilt < 0 ? .113f : glm::radians(float(tilt)); }
+    bool raw(bool fallback) const { return throttle < 0 ? fallback : throttle != 0; }
+    double limit(int axis, double factor) const {
+        return rate[axis] ? rate[axis] : glm::degrees((axis == 2 ? 5.25 : 9.3) * factor);
+    }
+    V command(Sticks u, double factor) const {
+        // Preserve the exact operation order of the original flight controller.
+        V result = V(-u.pitch * 9.3, -u.yaw * 5.25, -u.roll * 9.3) * factor;
+        if (rate[0])
+            result.z = -u.roll * glm::radians(double(rate[0]));
+        if (rate[1])
+            result.x = -u.pitch * glm::radians(double(rate[1]));
+        if (rate[2])
+            result.y = -u.yaw * glm::radians(double(rate[2]));
+        if (inverted[0])
+            result.z = -result.z;
+        if (inverted[1])
+            result.x = -result.x;
+        if (inverted[2])
+            result.y = -result.y;
+        return result;
+    }
+    bool valid() const {
+        if (tilt < -1 || tilt > 60 || fov < 55 || fov > 110 || throttle < -1 || throttle > 1)
+            return false;
+        for (int i = 0; i < 3; ++i)
+            if ((rate[i] && (rate[i] < 60 || rate[i] > 1000)) || expo[i] < -1 || expo[i] > 90)
+                return false;
+        return true;
+    }
+    bool operator==(const AcroProfile &) const = default;
+};
 struct Params {
     double mass = .665, arm = .084, maxN = 10.6, kYaw = .0154, motorTau = .031;
     double capacity = 1350, resistance = .037, maxRPM = 24800;
@@ -125,7 +168,9 @@ inline V lowerPoint(Q orientation, double arm) {
 }
 enum class Approach { Ready, Slope, Edge, Speed, Attitude };
 struct Flight {
+    Rivoli rush;
     Params c;
+    AcroProfile acro;
     World env;
     Mode mode = GPS;
     bool captureStop = false, captureHeight = false;
@@ -136,7 +181,7 @@ struct Flight {
            maxHeight = 0, dist = 0;
     double temperature = 20;
     double waterRpm = -1;
-    V impactNormal{0};
+    V impactNormal{0}, impactVelocity{0};
     double impactRpm = -1;
     bool inWater() const { return waterRpm >= 0; }
     double cold() const { return sat((20 - temperature) / 35.); }
@@ -144,7 +189,18 @@ struct Flight {
     double accuracy = 0, landing = 0, altI = 0;
     int passed = 0;
     bool drillMiss = false;
+    // Paris is already moving on the launch pad. Keep this offset separate
+    // from race times, and reuse it during replay and collision queries.
+    double streetOffset = 0;
+    // Ground stops pause flight time, never a moving street or vessel.
+    // Extra actors are present only when their map layer is enabled.
+    bool continuousTraffic = false;
+    bool liveTraffic = false, liveWaterfront = false;
+    int actorWeather = 0;
+    double streetTime() const { return flying + (perth || continuousTraffic || liveWaterfront ? streetOffset : 0.); }
     bool grounded = true, started = false, crashed = false, done = false, freeFly = false;
+    // Optional ring progress in free flight. Landing still allows another takeoff.
+    bool countFreeGates = false;
     // Some lessons are also freeFly (no gates), but still use a real pack and hard limits.
     bool unlimited = false;
     // perth is the historical urban-flight flag, also used by water and pacing.
@@ -167,8 +223,14 @@ struct Flight {
     void launchPerth(unsigned index = 0) { launchCity(false, index); }
     void launchParis(unsigned index = 0) { launchCity(true, index); }
     void launchCity(bool inParis, unsigned index = 0) {
+        rush = {};
         paris = inParis;
         (void)perthMap(paris);
+        if (!paris) {
+            // No archive access on the first fixed step or on the render worker.
+            (void)perthTraffic();
+            (void)perth_life::footpaths();
+        }
         if (index >= sites().size())
             throw std::out_of_range("Départ inconnu");
         const auto &site = sites()[index];
@@ -190,14 +252,29 @@ struct Flight {
         }
         select(GPS);
     }
+    void launchRivoli(int sector = 0) {
+        reset();
+        launchParis(16);
+        rush.begin(sector);
+        started = unlimited = true;
+        grounded = false;
+        resting = Site::None;
+        a.p = Rivoli::ring(rush.first) - 3. * Rivoli::axis;
+        a.q = glm::angleAxis(atan2(-Rivoli::axis.x, -Rivoli::axis.z), up);
+        select(SPORT);
+        a.rpm = c.maxRPM * sqrt(c.totalMass() * gravity / (4. * c.maxN));
+        rpm.fill(a.rpm);
+    }
     std::string cause;
     void reset() {
         auto cfg = c;
+        auto controls = acro;
         auto weather = env;
         Mode m = mode;
         bool f = freeFly;
         *this = Flight{};
         c = cfg;
+        acro = controls;
         temperature = c.ambient;
         env = weather;
         mode = m;
@@ -214,6 +291,8 @@ struct Flight {
     }
     double battery() const { return unlimited ? 1. : sat(1 - mah / (c.capacity * (1 - .23 * cold()))); }
     int score() const {
+        if (rush.active)
+            return (rush.cleared() - rush.first) * 1000 / 3;
         if (perth)
             return int(900. * beacon / totalBeacons) + (done ? 100 : 0);
         return int(
@@ -231,8 +310,9 @@ struct Flight {
     void hit(const char *msg) {
         crashed = true;
         cause = msg;
-        double energy = .5 * c.totalMass() * glm::dot(a.v, a.v);
-        V dir = glm::conjugate(a.q) * a.v / max(.01, glm::length(a.v));
+        V relative = a.v - impactVelocity;
+        double energy = .5 * c.totalMass() * glm::dot(relative, relative);
+        V dir = glm::conjugate(a.q) * relative / max(.01, glm::length(relative));
         for (unsigned i = 0; i < 4; i++) {
             double facing = glm::dot(dir, glm::normalize(V(i == 1 || i == 2 ? 1 : -1, -.38, i < 2 ? -1 : 1)));
             health[i] = sat(health[i] - (.18 + .92 * sat(facing) + .09 * i) * energy / 17.);
@@ -242,10 +322,12 @@ struct Flight {
     }
     // Keep the pre-stop rotor speed and the contact normal for the crash
     // animation. Water and sector boundaries use hit() directly.
-    void solidHit(const char *msg, V normal) {
+    void solidHit(const char *msg, V normal, V velocity = V(0)) {
+        impactVelocity = velocity;
+        V relative = a.v - velocity;
         if (glm::length(normal) < 1.e-9)
-            normal = glm::length(a.v) > 1.e-9 ? -a.v : up;
-        impactNormal = glm::normalize(glm::dot(normal, a.v) > 0 ? -normal : normal);
+            normal = glm::length(relative) > 1.e-9 ? -relative : up;
+        impactNormal = glm::normalize(glm::dot(normal, relative) > 0 ? -normal : normal);
         impactRpm = a.rpm;
         hit(msg);
     }
@@ -328,9 +410,8 @@ struct Flight {
     bool cityContact(V prev) {
         auto s = perthMap(paris).below(a.p, .32);
         bool above = s.supports() && s.gap(prev) >= foot - .008 && s.gap(a.p) >= .02;
-        V n = a.q * up;
-        double radius = max(hull, c.arm * sqrt(2.) + .063);
-        double vertical = sqrt(sq(foot * n.y) + sq(radius) * max(0., 1. - n.y * n.y));
+        const V extent = actorRadius();
+        double vertical = extent.y;
         if (s.kind == Site::Pool && s.gap(a.p) <= max(vertical, -lowerPoint(a.q, c.arm).y)) {
             // These are shallow, elevated basins. The river immersion sequence
             // is tied to y=0 and would put the camera beneath the terrain.
@@ -345,14 +426,8 @@ struct Flight {
         // Never allow a landing through that edge, even if the centre is supported.
         bool contact = above && s.gap(a.p) <= -lowerPoint(glm::conjugate(s.tilt()) * a.q, c.arm).y + 1.e-7 &&
                        glm::dot(a.v, s.normal) <= .001;
-        V vehicleNormal;
-        if (perthMap(paris).metro.carHit(a.p, flying, radius, &vehicleNormal)) {
-            solidHit("Impact avec un véhicule", vehicleNormal);
-            return true;
-        }
         Surface impact;
-        if (perthMap(paris).intersects(prev, a.p, V(radius, vertical, radius), above ? &s : nullptr,
-                                       &impact)) {
+        if (perthMap(paris).intersects(prev, a.p, extent, above ? &s : nullptr, &impact)) {
             if (contact)
                 landing = max(0., -a.v.y);
             auto reason = contact && approach(s) == Approach::Edge ? "Appui insuffisant" : "Impact urbain";
@@ -450,7 +525,7 @@ struct Flight {
         double cosTilt = clamp(top.y, mode == SPORT ? .25 : .45, 1.);
         V desiredRate(0);
         double collective = weight;
-        wind = env.wind(a.p, t, perth);
+        wind = rush.active ? V(0) : env.wind(a.p, t, perth);
         V air = glm::conjugate(a.q) * (a.v - wind);
         V aero = -c.drag * glm::abs(air) * air - .042 * air;
         V sportUp = up;
@@ -509,12 +584,13 @@ struct Flight {
             }
         } else {
             double peak = 4 * c.maxN * sq(volts / 22.2);
-            collective = c.raw       ? peak * sq(.5 + .5 * u.gas)
+            bool raw = mode == ACRO ? acro.raw(c.raw) : c.raw;
+            collective = raw         ? peak * sq(.5 + .5 * u.gas)
                          : u.gas < 0 ? weight * sq(1 + u.gas)
                                      : weight + (peak - weight) * (.46 * u.gas + .54 * sq(u.gas));
         }
         if (mode == ACRO)
-            desiredRate = V(-u.pitch * 9.3, -u.yaw * 5.25, -u.roll * 9.3) * c.rates;
+            desiredRate = acro.command(u, c.rates);
         else {
             V targetUp;
             if (sportControl)
@@ -617,7 +693,48 @@ struct Flight {
         a.p += a.v * dt + .5 * acc * dt * dt;
         a.v += dt * acc;
     }
-    void contact(V prev) {
+    ActorHit actorAt(V point, V radius, double seconds) const {
+        if (perth) {
+            auto car = vehicleAt(point, radius, seconds, paris, liveTraffic);
+            if (car.cause)
+                return car;
+        }
+        const F2 sky = worldForecast(paris, !perth, actorWeather, seconds);
+        if (perth) {
+            const int weather = paris ? (sky.x > .33f ? 1 : sky.y > .33f ? 2 : 0) : int(sky.x > .43f);
+            auto person = streetContact(point, radius, seconds, paris, liveTraffic, rush.active, weather, liveWaterfront);
+            if (person.cause)
+                return person;
+        }
+        return !paris && liveWaterfront ? waterContact(point, radius, seconds, !perth, sky.x) : ActorHit{};
+    }
+    V actorRadius() const {
+        double rim = max(hull, c.arm * sqrt(2.) + .063);
+        double y = (a.q * up).y;
+        return {rim, sqrt(sq(foot * y) + sq(rim) * max(0., 1. - y * y)), rim};
+    }
+    bool actorContact(V prev, double dt) {
+        if (!perth && !liveWaterfront)
+            return false;
+        // Normally one query per 480 Hz tick. Subdivide long movements in
+        // both space and time so a fast pass can't skip a thin obstacle.
+        V radius = actorRadius();
+        const int steps = int(clamp(ceil(glm::distance(prev, a.p) / .075), 1., 1024.));
+        for (int i = 1; i <= steps; ++i) {
+            double u = double(i) / steps;
+            V p = i == steps ? a.p : glm::mix(prev, a.p, u);
+            auto hit = actorAt(p, radius, max(0., streetTime() - (1. - u) * dt));
+            if (hit.cause) {
+                a.p = p;
+                grounded = false;
+                resting = Site::None;
+                solidHit(hit.cause, hit.normal, hit.velocity);
+                return true;
+            }
+        }
+        return false;
+    }
+    void contact(V prev, double dt = step) {
         if (unlimited)
             limitMotion(a.v, true);
         else if (edgeDistance() < 0 || a.p.y > ceiling()) {
@@ -626,6 +743,8 @@ struct Flight {
                         : "Limite du secteur de Perth");
             return;
         }
+        if (actorContact(prev, dt))
+            return;
         if (!perth && cabinContact(a.p)) {
             solidHit("Station lacustre", cabinNormal(prev, a.p));
             return;
@@ -713,7 +832,7 @@ struct Flight {
                 solidHit("Mât de balise", {d.x, 0, d.z});
                 return;
             }
-            if (!freeFly && i == passed && prev.z > gate[i].z && a.p.z <= gate[i].z) {
+            if ((!freeFly || countFreeGates) && i == passed && prev.z > gate[i].z && a.p.z <= gate[i].z) {
                 V cross = prev + (a.p - prev) * ((prev.z - gate[i].z) / (prev.z - a.p.z)) - gate[i];
                 double r = glm::length(cross);
                 if (r < hoop - tube - hull) {
@@ -724,12 +843,17 @@ struct Flight {
         }
     }
     void tick(Sticks u, double dt = step) {
-        if (done || crashed)
+        if (done || crashed || drillMiss)
             return;
         t += dt;
         if (grounded) {
-            if (u.gas <= .075)
+            if (u.gas <= .075) {
+                if (continuousTraffic || perth || liveWaterfront) {
+                    streetOffset += dt;
+                    actorContact(a.p, dt);
+                }
                 return;
+            }
             grounded = false;
             resting = Site::None;
             started = true;
@@ -741,7 +865,15 @@ struct Flight {
         V before = a.p;
         flying += dt;
         dynamics(u, dt);
-        contact(before);
+        contact(before, dt);
+        if (rush.active && !crashed) {
+            const char *miss = grounded ? "Posé dans la galerie" : rush.advance(before, a.p, flying, dt);
+            if (miss) {
+                cause = miss;
+                drillMiss = true;
+            }
+            done = rush.complete();
+        }
         maxSpeed = max(maxSpeed, glm::length(a.v));
         maxHeight = max(maxHeight, a.p.y);
         dist += glm::length(a.p - before);

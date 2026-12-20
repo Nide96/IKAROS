@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Real binaries, deliberately nonexistent SDL video driver. No GPU or real profile.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir local
+export SDL_VIDEO_DRIVER=ikaros_test_no_display SDL_AUDIO_DRIVER=dummy
+vk=$1
+gl=$2
+expect_startup() {
+    local expected=$1 status=0
+    shift
+    "$@" >log 2>&1 || status=$?
+    if [[ $status != "$expected" ]] || ! grep -Fq ikaros_test_no_display log; then
+        cat log >&2
+        echo "Unexpected startup status $status for $*" >&2
+        exit 1
+    fi
+    cmp before local/launcher.cfg
+}
+for mode in 2 1; do
+    printf 'renderer=%s\nengine=1\nmap=0\nsite=8\ncamera=3\n' "$mode" >local/launcher.cfg
+    cp local/launcher.cfg before
+    if [[ $mode == 2 ]]; then
+        expect_startup 75 "$vk" --configured
+        expect_startup 1 "$gl" --fallback-gl
+        expect_startup 1 "$gl" --deck --fallback-gl
+    else
+        expect_startup 1 "$vk" --configured
+        if "$gl" --fallback-gl >log 2>&1 || ! grep -Fq 'Configuration OpenGL invalide' log; then
+            cat log >&2
+            exit 1
+        fi
+    fi
+done
+# Explicit CLI and benchmarks must not emit the launcher's retry code.
+expect_startup 1 "$vk" --medium --paris
+expect_startup 1 "$vk" --benchmark-paris --medium

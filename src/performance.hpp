@@ -12,6 +12,9 @@ inline double lowOne(std::vector<double> times) {
 }
 struct Pacing {
     bool detail = false, automatic = false, riverAuto = true;
+    bool city60 = false, economyMirror = false;
+    int window = 0, late60 = 0, quick60 = 0, cooldown = 0;
+    void clearWindow() { window = late60 = quick60 = 0; }
     double low = 0;
     float ceiling = 1;
     std::deque<double> times;
@@ -20,8 +23,40 @@ struct Pacing {
         times.clear();
         low = 0;
         count = fast = slow = 0;
+        clearWindow();
+        economyMirror = false;
+        cooldown = 0;
     }
-    void sample(double ms, bool flying, float &scale, bool perth = false) {
+    void paceCity(double ms, float &scale, bool fullMirror) {
+        // A single map cut, shader compile or compositor hiccup must not
+        // resize the buffers. Require two poor half-second windows.
+        late60 += ms > 18.;
+        quick60 += ms < 14.5;
+        if (++window < 30)
+            return;
+        slow = late60 >= 4 ? slow + 1 : 0;
+        fast = late60 == 0 ? fast + 1 : 0;
+        if (cooldown > 0)
+            --cooldown;
+        if (slow >= 2) {
+            if (fullMirror && !economyMirror && scale >= 1.f)
+                economyMirror = true;
+            else
+                scale = std::max(.5f, scale - (late60 >= 18 ? .075f : .05f));
+            slow = fast = 0;
+            cooldown = 10;
+        } else if (!cooldown && fast >= (quick60 >= 27 ? 4 : 12)) {
+            // With VSync even an inexpensive frame takes 16.67 ms. Probe
+            // slowly in that case, restoring the main image before the river.
+            if (scale < ceiling)
+                scale = std::min(ceiling, scale + .025f);
+            else
+                economyMirror = false;
+            fast = 0;
+        }
+        clearWindow();
+    }
+    void sample(double ms, bool flying, float &scale, bool perth = false, bool fullMirror = false) {
         if (!std::isfinite(ms) || ms <= 0)
             return;
         times.push_back(ms);
@@ -30,6 +65,15 @@ struct Pacing {
         if (++count % 15 == 0)
             low = lowOne({times.begin(), times.end()});
         if (perth) {
+            if (city60) {
+                if (flying && riverAuto)
+                    paceCity(ms, scale, fullMirror);
+                else {
+                    clearWindow();
+                    fast = slow = 0;
+                }
+                return;
+            }
             // Reserve ~5 ms of the 40 ms budget. Avoid reallocating on a single late frame.
             if (!riverAuto || !flying || count % 15 || times.size() < 15)
                 return;

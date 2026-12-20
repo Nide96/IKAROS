@@ -70,6 +70,14 @@ void controls(Session &g) {
     tap(SDL_GAMEPAD_BUTTON_NORTH);
     require(g.camera == 1, "Y active la FPV");
     button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true);
+    bool fps = g.showFps;
+    tap(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    require(g.sound.track.music == Music::Off && g.showFps == fps && !g.muted, "Musique sur LB + RS");
+    tap(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    require(g.note == "Musique coupée" && g.sound.track.music == Music::Off, "LB + LS avec la musique coupée");
+    tap(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    tap(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    require(g.sound.track.music == Music::Auto, "Retour de la musique adaptative");
     tap(SDL_GAMEPAD_BUTTON_DPAD_UP);
     button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false);
     require(g.f.mode == SPORT, "LB + Haut active le mode Sport");
@@ -83,6 +91,15 @@ void controls(Session &g) {
     require(g.page == Page::Pause, "B revient à la pause");
     tap(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
     require(g.page == Page::Config, "RB ouvre les réglages en pause");
+    tap(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    require(g.acroTab, "RB ouvre le profil Acro");
+    tap(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    tap(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    tap(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    tap(SDL_GAMEPAD_BUTTON_NORTH);
+    require(r.acro().rate[0] > 0 && r.acro().inverted[0] && r.acro().rate[1] == 0, "Roulis personnalisé");
+    tap(SDL_GAMEPAD_BUTTON_EAST);
+    require(g.page == Page::Config && !g.acroTab, "B revient aux réglages");
     tap(SDL_GAMEPAD_BUTTON_EAST);
     tap(SDL_GAMEPAD_BUTTON_START);
     require(g.page == Page::Fly, "Menu reprend le vol");
@@ -113,6 +130,25 @@ void controls(Session &g) {
     require(g.page == Page::Result, "B ferme la relecture");
     tap(SDL_GAMEPAD_BUTTON_WEST);
     require(g.page == Page::Fly && !g.f.crashed && g.log.frames.empty(), "X relance le vol");
+    g.home();
+    g.chosen = 8;
+    tap(SDL_GAMEPAD_BUTTON_WEST);
+    require(g.f.rush.active && g.f.mode == SPORT && g.camera == 1, "X lance les arcades");
+    button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true);
+    tap(SDL_GAMEPAD_BUTTON_WEST);
+    require(g.f.paris && !g.f.rush.active && g.f.departure == 16, "LB + X revient à Rivoli");
+    const std::string first = g.sound.track.trackName();
+    tap(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    require(g.page == Page::Fly && g.f.freeFly && g.f.departure == 16 && g.sound.track.music == Music::Auto &&
+                first != g.sound.track.trackName() && g.note.ends_with(g.sound.track.trackName()),
+            "LB + LS doit changer de morceau sans terminer le vol libre");
+    tap(SDL_GAMEPAD_BUTTON_WEST);
+    require(g.f.rush.active, "LB + X relance le défi");
+    for (int i = 1; i <= 4; ++i) {
+        tap(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        require(g.r.weather == i % 4 && g.f.rush.active && g.f.mode == SPORT, "LB + Bas change la météo");
+    }
+    button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false);
 }
 void exercise(Uint16 product, bool deck = false) {
     bool vibrated = false;
@@ -141,8 +177,16 @@ void exercise(Uint16 product, bool deck = false) {
     require(r.labels(prompt) == (product ? "A B X Y LB RB LT RT Menu Affichage RB" : prompt),
             "Libellés propres à la manette");
     if (product) {
+        std::filesystem::remove(r.acroPath());
+        r.readAcro();
         controls(g);
         require(vibrated, "Deux moteurs de vibration virtuels");
+        auto saved = r.acro();
+        r.close();
+        require(r.acro() == AcroProfile{}, "Le clavier garde son profil");
+        require(r.open(id) && r.needCentre && r.acro() == saved && saved.inverted[0],
+                "Profil chargé à la reconnexion, sticks verrouillés");
+        std::filesystem::remove(r.acroPath());
     }
     require(SDL_DetachVirtualJoystick(id), "Débranchement virtuel");
     SDL_UpdateJoysticks();
@@ -152,6 +196,7 @@ void exercise(Uint16 product, bool deck = false) {
 }
 } // namespace
 int main(int argc, char **argv) {
+    (void)perthMap(true);
     std::filesystem::path work = argc > 1 ? argv[1] : ".work/xbox-test";
     std::filesystem::create_directories(work / "local");
     std::filesystem::current_path(work);

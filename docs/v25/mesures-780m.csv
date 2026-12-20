@@ -1,0 +1,6 @@
+run,site,meteo,images,fps,1pct_bas,p99_ms,max_ms,sous_48_fps,travail_median_ms,triangles_noel_min,triangles_noel_max
+sdlgpu-rivoli-1797776293953,Paris / Rivoli (IKF1),Variable,1800,59.99,59.83,16.69,16.82,0,12.78,5430,16140
+sdlgpu-paris-1797776327315,Paris / Seine (IKP2),Variable,1800,59.99,59.48,16.68,18.78,0,11.98,3126,7276
+sdlgpu-paris-1797776327315,montmartre,Neige,240,60.0,59.95,16.67,16.68,0,11.87,5994,7952
+sdlgpu-paris-1797776327315,bastille,Neige,240,60.0,59.88,16.67,16.72,0,11.46,3992,5006
+sdlgpu-paris-1797776327315,illuminations,Neige,240,59.99,59.89,16.67,16.7,0,11.99,4730,8320

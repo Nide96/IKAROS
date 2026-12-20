@@ -1,0 +1,7 @@
+csv,map,build,renderer,video_driver,window,msaa,lighting,frames,mean_fps,one_percent_low_fps,p99_ms,worst_ms,over_60hz_budget,over_33_33ms,mean_gl_ms,eiffel_ms
+benchmark-rivoli-1797765640003.csv,Paris / Rivoli (IKF1),0.14.0-dev,"AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 6.18.68-1-cachyos-lts)",wayland,1920 x 1200,4,1,2532,84.371,62.909,14.605,22.961,2,0,10.850,
+benchmark-paris-1797765672712.csv,Paris / Seine (IKP2),0.14.0-dev,"AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 6.18.68-1-cachyos-lts)",wayland,1920 x 1200,4,1,3077,102.541,65.853,14.350,20.254,3,0,8.380,14.1714
+benchmark-rivoli-1797765705461.csv,Paris / Rivoli (IKF1),0.14.0-dev,"AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 6.18.68-1-cachyos-lts)",wayland,1920 x 1200,4,1,2496,83.180,58.796,16.160,23.026,9,0,10.676,
+benchmark-paris-1797765738133.csv,Paris / Seine (IKP2),0.14.0-dev,"AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 6.18.68-1-cachyos-lts)",wayland,1920 x 1200,4,1,3142,104.721,66.047,14.154,19.693,3,0,8.215,13.5665
+benchmark-rivoli-1797765770927.csv,Paris / Rivoli (IKF1),0.14.0-dev,"AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 6.18.68-1-cachyos-lts)",wayland,1920 x 1200,4,1,2475,82.495,60.351,15.725,23.080,5,0,10.734,
+benchmark-paris-1797765803581.csv,Paris / Seine (IKP2),0.14.0-dev,"AMD Radeon 780M Graphics (radeonsi, phoenix, ACO, DRM 3.64, 6.18.68-1-cachyos-lts)",wayland,1920 x 1200,4,1,3123,104.083,66.493,14.334,19.769,2,0,8.262,13.6212

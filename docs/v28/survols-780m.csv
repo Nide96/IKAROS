@@ -1,0 +1,4 @@
+run,carte,images,fps,travail_median_ms,p99_ms,max_ms,sous_48_fps,souffle_final
+sdlgpu-perth-1797779001779,Perth,150,59.99,12.2,16.69,16.7,0,0.8552
+sdlgpu-alpine-1797779037813,Val d’Or,150,60.0,11.6,16.67,16.68,0,0.8552
+sdlgpu-paris-1797779119680,Paris,150,60.0,11.98,16.68,16.69,0,0.8552

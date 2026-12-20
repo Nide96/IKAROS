@@ -1,4 +1,5 @@
 #pragma once
+#include "gamepad_identity.hpp"
 #include "sim.hpp"
 #include <SDL3/SDL.h>
 #include <string_view>
@@ -14,13 +15,18 @@ struct Calibration {
                 return false;
         return dead >= .01 && dead <= .3 && expo >= 0 && expo <= .9 && gain >= .35 && gain <= 1.4;
     }
-    double value(double v, int i) const {
+    double value(double v, int i, int curve = -1) const {
         double a = v - center[i], b = a > 0 ? hi[i] - center[i] : center[i] - lo[i];
         double x = sat((abs(a) / max(.01, b) - dead) / (1. - dead));
-        return std::copysign(sat((x * (1. - expo) + expo * x * x * x) * gain), a);
+        const double e = curve < 0 ? expo : curve * .01;
+        return std::copysign(sat((x * (1. - e) + e * x * x * x) * gain), a);
     }
     Sticks process(const Axes &axes) const {
         return {-value(axes[1], 1), value(axes[0], 0), value(axes[2], 2), -value(axes[3], 3)};
+    }
+    Sticks acroSticks(const Axes &axes, const AcroProfile &a) const {
+        return {-value(axes[1], 1), value(axes[0], 0, a.expo[2]),
+                value(axes[2], 2, a.expo[0]), -value(axes[3], 3, a.expo[1])};
     }
     void read(const std::string &path) {
         std::ifstream in(path);
@@ -48,7 +54,44 @@ struct Calibration {
 struct Radio {
     SDL_Gamepad *dev = nullptr;
     Calibration cal, trial;
+    AcroProfile keyboardAcro, padAcro;
+    AcroProfile &acro() { return dev ? padAcro : keyboardAcro; }
+    std::string acroPath() const {
+        return dev ? path + ".acro" : "local/acro-clavier.cfg";
+    }
+    void readAcro() {
+        acro() = {};
+        AcroProfile p;
+        std::ifstream in(acroPath());
+        std::string tag;
+        if (!(in >> tag >> p.tilt >> p.fov >> p.throttle) || tag != "IKA1")
+            return;
+        for (int i = 0; i < 3; ++i)
+            if (!(in >> p.rate[i] >> p.expo[i] >> p.inverted[i]))
+                return;
+        if (p.valid() && !(in >> tag))
+            acro() = p;
+    }
+    bool saveAcro() {
+        const auto &p = acro();
+        if (!p.valid())
+            return false;
+        auto file = acroPath(), temp = file + ".tmp";
+        std::ofstream out(temp);
+        out << "IKA1 " << p.tilt << " " << p.fov << " " << p.throttle << "\n";
+        for (int i = 0; i < 3; ++i)
+            out << p.rate[i] << " " << p.expo[i] << " " << p.inverted[i] << "\n";
+        out.close();
+        std::error_code ec;
+        if (out)
+            std::filesystem::rename(temp, file, ec);
+        if (out && !ec)
+            return true;
+        std::filesystem::remove(temp, ec);
+        return false;
+    }
     std::string name = "Clavier", link = "", path, feedback;
+    bool enableRumble = true;
     bool deckHost = false, deckPad = false;
     bool sony = false, xbox = false, gyro = false, touch = false, led = false, rumble = false,
          adaptive = false, needCentre = false, activeTouch = false;
@@ -111,6 +154,7 @@ struct Radio {
         link = "";
         raw = {};
         path.clear();
+        padAcro = {};
         power = -1;
         lastFX = -1;
         gx = gy = tx = ty = 0;
@@ -136,20 +180,11 @@ struct Radio {
         dev = SDL_OpenGamepad(id);
         if (!dev)
             return false;
-        auto type = SDL_GetGamepadType(dev);
-        auto real = SDL_GetRealGamepadType(dev);
-        auto isXbox = [](SDL_GamepadType t) {
-            return t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE;
-        };
-        bool ps5 = type == SDL_GAMEPAD_TYPE_PS5;
-        sony = ps5 && SDL_GetGamepadVendor(dev) == 0x054c &&
-               (SDL_GetGamepadProduct(dev) == 0x0ce6 || SDL_GetGamepadProduct(dev) == 0x0df2);
+        const auto identity = identifyGamepad(dev, deckHost);
+        sony = identity.dualSense;
+        deckPad = identity.deckPad;
+        xbox = identity.xbox;
         name = sony ? "DualSense" : (SDL_GetGamepadName(dev) ? SDL_GetGamepadName(dev) : "Manette");
-        // Steam Input can expose the built-in pad as an Xbox or generic device.
-        // Keep PlayStation prompts when an external Sony controller is paired.
-        deckPad = !ps5 && (name.find("Steam Deck") != std::string::npos ||
-                           (deckHost && (isXbox(type) || type == SDL_GAMEPAD_TYPE_STANDARD)));
-        xbox = !sony && (deckPad || isXbox(real) || isXbox(type));
         auto con = SDL_GetGamepadConnectionState(dev);
         link = con == SDL_JOYSTICK_CONNECTION_WIRED      ? "USB"
                : con == SDL_JOYSTICK_CONNECTION_WIRELESS ? "Sans fil"
@@ -165,6 +200,7 @@ struct Radio {
         path = std::string("local/") + guid + ".cfg";
         cal = Calibration{};
         cal.read(path);
+        readAcro();
         needCentre = true;
         std::cout << "SDL3 " << name << (deckPad ? " [Steam Deck]" : xbox ? " [Xbox expérimental]" : "") << " / " << link
                   << " • gyro=" << gyro << " touch=" << touch << " rumble=" << rumble << " RGB=" << led
@@ -253,7 +289,7 @@ struct Radio {
              (trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) < .05 && trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) < .05)))
             needCentre = false;
     }
-    Sticks sticks(double dt, Mode mode) {
+    Sticks sticks(double dt, Mode mode, bool customAcro = true) {
         const bool *k = SDL_GetKeyboardState(nullptr);
         double smooth = 1 - exp(-dt * 11);
         auto key = [&](double &old, double value) {
@@ -277,7 +313,10 @@ struct Radio {
         key(keyboard.pitch,
             ((k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) - (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN])) * gain);
         key(keyboard.yaw, (k[SDL_SCANCODE_E] - k[SDL_SCANCODE_Q]) * (precision ? .2 : .53));
-        Sticks u = dev && !needCentre ? cal.process(raw) : Sticks{};
+        bool acroMode = mode == ACRO && customAcro;
+        Sticks u{};
+        if (dev && !needCentre)
+            u = acroMode ? cal.acroSticks(raw, padAcro) : cal.process(raw);
         double brake = trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
         if (mode == GPS || mode == SPORT) {
             u.roll *= 1. - brake;
@@ -296,9 +335,13 @@ struct Radio {
                 v = k;
         };
         merge(u.gas, keyboard.gas);
-        merge(u.pitch, keyboard.pitch);
-        merge(u.roll, keyboard.roll);
-        merge(u.yaw, keyboard.yaw);
+        auto keyAxis = [&](double x, int axis) {
+            int amount = acroMode && !dev ? keyboardAcro.expo[axis] : -1;
+            return amount < 0 ? x : x * (1. - amount * .01 * (1. - x * x));
+        };
+        merge(u.pitch, keyAxis(keyboard.pitch, 1));
+        merge(u.roll, keyAxis(keyboard.roll, 0));
+        merge(u.yaw, keyAxis(keyboard.yaw, 2));
         return u;
     }
     struct Feedback {
@@ -342,8 +385,9 @@ struct Radio {
             e.low = Uint16((12500 + 47800 * strength) * exp(-age * 8.6));
             e.high = Uint16((7200 + 29000 * strength) * (.59 + .41 * cos(age * 69.)) * exp(-age * 5.7));
         } else if (crash && f.impactRpm >= 0) {
-            double strike = sat(abs(glm::dot(f.impactNormal, f.a.v)) / 15.);
-            double rub = sat(glm::length(glm::cross(f.impactNormal, f.a.v)) / 16.);
+            V relative = f.a.v - f.impactVelocity;
+            double strike = sat(abs(glm::dot(f.impactNormal, relative)) / 15.);
+            double rub = sat(glm::length(glm::cross(f.impactNormal, relative)) / 16.);
             double scale = f.cause == "Sapin" ? .48 : 1.;
             e.low = Uint16(scale * (8600 + 47500 * strike));
             e.high = Uint16(scale * (6200 + 29600 * strike + 23000 * rub));
@@ -370,7 +414,7 @@ struct Radio {
             return;
         lastFX = now;
         auto fx = mix(f, running, now, crash, immersion);
-        if (rumble && (fx.low || fx.high))
+        if (enableRumble && rumble && (fx.low || fx.high))
             rumble = SDL_RumbleGamepad(dev, fx.low, fx.high, crash && !f.inWater() ? 320 : 80);
         if (led)
             led = SDL_SetGamepadLED(dev, Uint8(fx.color.x), Uint8(fx.color.y), Uint8(fx.color.z));

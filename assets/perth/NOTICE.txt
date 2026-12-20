@@ -4,11 +4,15 @@ https://github.com/elcronos/perth-synthetic-reality/releases/tag/v1.0.0
 IKAROS packs a central region and independently compressed outer blocks,
 derives short moving lanes from vehicle placements, keeps other vehicles
 stationary, substitutes simpler trees and resamples the ground atlas and sky.
-The adapted database in quay.ikp, metro.iks, groves.ikg, central.ikt and streets.iks
-is offered under ODbL 1.0. Original credits and terms apply.
+The adapted database in quay.ikp, metro.iks, groves.ikg, central.ikt,
+streets.iks, traffic.ikt and walks.ikt is offered under ODbL 1.0.
+Original credits and terms apply.
 streets.iks stores estimated kerb distances, local road axes and proximity
 to tree roots and building walls, derived from the same geographic inputs.
-Rebuild with tools/perth_fetch.py, tools/perth_pack.py and tools/perth_streets.py.
+traffic.ikt and walks.ikt add simulated road traffic and footpaths following
+this raster. They do not describe actual traffic, parking or walking rules.
+Rebuild with tools/perth_fetch.py, tools/perth_pack.py, tools/perth_streets.py
+and tools/perth_traffic.py, in that order.
 The upstream manifest also lists inputs outside this subset. No upstream films,
 music, voice models or executable files are included.
 

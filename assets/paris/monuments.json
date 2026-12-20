@@ -1,0 +1,497 @@
+[
+  {
+    "name": "centre-pompidou",
+    "layer": 0,
+    "near": 29868,
+    "far": 11332,
+    "bounds_xzwh_m": [
+      4532,
+      -463,
+      117,
+      181
+    ],
+    "photo_texels": 19271,
+    "lidar_texels": 25051,
+    "cloud_texels": 24107
+  },
+  {
+    "name": "eglise-saint-augustin-paris",
+    "layer": 1,
+    "near": 20490,
+    "far": 9298,
+    "bounds_xzwh_m": [
+      2109,
+      -2184,
+      68,
+      98
+    ],
+    "photo_texels": 20483,
+    "lidar_texels": 25481,
+    "cloud_texels": 0
+  },
+  {
+    "name": "institut-du-monde-arabe",
+    "layer": 2,
+    "near": 37073,
+    "far": 8439,
+    "bounds_xzwh_m": [
+      4888,
+      885,
+      85,
+      72
+    ],
+    "photo_texels": 14483,
+    "lidar_texels": 16712,
+    "cloud_texels": 0
+  },
+  {
+    "name": "opera-bastille",
+    "layer": 3,
+    "near": 24571,
+    "far": 6726,
+    "bounds_xzwh_m": [
+      5794,
+      441,
+      195,
+      349
+    ],
+    "photo_texels": 14024,
+    "lidar_texels": 17377,
+    "cloud_texels": 0
+  },
+  {
+    "name": "palais-bourbon",
+    "layer": 4,
+    "near": 20643,
+    "far": 8388,
+    "bounds_xzwh_m": [
+      2068,
+      -605,
+      101,
+      158
+    ],
+    "photo_texels": 18468,
+    "lidar_texels": 22316,
+    "cloud_texels": 14647
+  },
+  {
+    "name": "palais-de-chaillot",
+    "layer": 5,
+    "near": 12628,
+    "far": 5468,
+    "bounds_xzwh_m": [
+      -241,
+      -731,
+      335,
+      338
+    ],
+    "photo_texels": 4857,
+    "lidar_texels": 7414,
+    "cloud_texels": 0
+  },
+  {
+    "name": "palais-des-congres-paris",
+    "layer": 6,
+    "near": 7494,
+    "far": 2996,
+    "bounds_xzwh_m": [
+      -530,
+      -2603,
+      157,
+      188
+    ],
+    "photo_texels": 24401,
+    "lidar_texels": 30916,
+    "cloud_texels": 0
+  },
+  {
+    "name": "palais-du-luxembourg",
+    "layer": 7,
+    "near": 47086,
+    "far": 7020,
+    "bounds_xzwh_m": [
+      3395,
+      870,
+      125,
+      161
+    ],
+    "photo_texels": 19792,
+    "lidar_texels": 21667,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-arc-de-triomphe",
+    "layer": 8,
+    "near": 28096,
+    "far": 9928,
+    "bounds_xzwh_m": [
+      368,
+      -1911,
+      48,
+      59
+    ],
+    "photo_texels": 24921,
+    "lidar_texels": 25018,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-conciergerie",
+    "layer": 9,
+    "near": 17788,
+    "far": 3540,
+    "bounds_xzwh_m": [
+      3943,
+      19,
+      196,
+      117
+    ],
+    "photo_texels": 12339,
+    "lidar_texels": 13719,
+    "cloud_texels": 7131
+  },
+  {
+    "name": "paris-grand-palais",
+    "layer": 10,
+    "near": 33700,
+    "far": 10608,
+    "bounds_xzwh_m": [
+      1575,
+      -1147,
+      173,
+      252
+    ],
+    "photo_texels": 30772,
+    "lidar_texels": 41240,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-hotel-de-ville",
+    "layer": 11,
+    "near": 35556,
+    "far": 2648,
+    "bounds_xzwh_m": [
+      4522,
+      -1,
+      139,
+      171
+    ],
+    "photo_texels": 13148,
+    "lidar_texels": 20036,
+    "cloud_texels": 7904
+  },
+  {
+    "name": "paris-institut-de-france",
+    "layer": 12,
+    "near": 28753,
+    "far": 5673,
+    "bounds_xzwh_m": [
+      3381,
+      -47,
+      139,
+      69
+    ],
+    "photo_texels": 10197,
+    "lidar_texels": 14326,
+    "cloud_texels": 10663
+  },
+  {
+    "name": "paris-invalides",
+    "layer": 13,
+    "near": 24736,
+    "far": 3952,
+    "bounds_xzwh_m": [
+      1623,
+      108,
+      69,
+      147
+    ],
+    "photo_texels": 30548,
+    "lidar_texels": 32731,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-louvre",
+    "layer": 14,
+    "near": 52740,
+    "far": 12832,
+    "bounds_xzwh_m": [
+      2965,
+      -618,
+      722,
+      370
+    ],
+    "photo_texels": 11236,
+    "lidar_texels": 12342,
+    "cloud_texels": 8291
+  },
+  {
+    "name": "paris-madeleine",
+    "layer": 15,
+    "near": 26227,
+    "far": 11805,
+    "bounds_xzwh_m": [
+      2500,
+      -1508,
+      94,
+      126
+    ],
+    "photo_texels": 18693,
+    "lidar_texels": 23625,
+    "cloud_texels": 23511
+  },
+  {
+    "name": "paris-musee-orsay",
+    "layer": 16,
+    "near": 19976,
+    "far": 6089,
+    "bounds_xzwh_m": [
+      2593,
+      -393,
+      209,
+      154
+    ],
+    "photo_texels": 20403,
+    "lidar_texels": 26703,
+    "cloud_texels": 26081
+  },
+  {
+    "name": "paris-notre-dame",
+    "layer": 17,
+    "near": 49903,
+    "far": 10764,
+    "bounds_xzwh_m": [
+      4326,
+      410,
+      140,
+      102
+    ],
+    "photo_texels": 0,
+    "lidar_texels": 25277,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-palais-garnier",
+    "layer": 18,
+    "near": 35525,
+    "far": 7159,
+    "bounds_xzwh_m": [
+      3029,
+      -1747,
+      106,
+      167
+    ],
+    "photo_texels": 34256,
+    "lidar_texels": 38902,
+    "cloud_texels": 37653
+  },
+  {
+    "name": "paris-pantheon",
+    "layer": 19,
+    "near": 63386,
+    "far": 12378,
+    "bounds_xzwh_m": [
+      4040,
+      1170,
+      130,
+      98
+    ],
+    "photo_texels": 29963,
+    "lidar_texels": 32131,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-petit-palais",
+    "layer": 20,
+    "near": 11233,
+    "far": 5329,
+    "bounds_xzwh_m": [
+      1795,
+      -1078,
+      103,
+      142
+    ],
+    "photo_texels": 14958,
+    "lidar_texels": 21390,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-pont-alexandre-iii",
+    "layer": 21,
+    "near": 50156,
+    "far": 5474,
+    "bounds_xzwh_m": [
+      1709,
+      -822,
+      61,
+      159
+    ],
+    "photo_texels": 33619,
+    "lidar_texels": 33756,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-pont-bir-hakeim",
+    "layer": 22,
+    "near": 78908,
+    "far": 12600,
+    "bounds_xzwh_m": [
+      -251,
+      14,
+      156,
+      221
+    ],
+    "photo_texels": 6726,
+    "lidar_texels": 10805,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-pont-concorde",
+    "layer": 23,
+    "near": 17842,
+    "far": 3200,
+    "bounds_xzwh_m": [
+      2130,
+      -791,
+      107,
+      163
+    ],
+    "photo_texels": 17743,
+    "lidar_texels": 17670,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-pont-iena",
+    "layer": 24,
+    "near": 20676,
+    "far": 4440,
+    "bounds_xzwh_m": [
+      80,
+      -391,
+      142,
+      142
+    ],
+    "photo_texels": 11054,
+    "lidar_texels": 12700,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-pont-neuf",
+    "layer": 25,
+    "near": 51122,
+    "far": 9798,
+    "bounds_xzwh_m": [
+      3701,
+      -148,
+      162,
+      257
+    ],
+    "photo_texels": 6676,
+    "lidar_texels": 7700,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-sacre-coeur",
+    "layer": 26,
+    "near": 41346,
+    "far": 7534,
+    "bounds_xzwh_m": [
+      3893,
+      -3348,
+      62,
+      112
+    ],
+    "photo_texels": 34194,
+    "lidar_texels": 35761,
+    "cloud_texels": 0
+  },
+  {
+    "name": "paris-tour-eiffel",
+    "layer": 27,
+    "near": 54128,
+    "far": 7608,
+    "bounds_xzwh_m": [
+      245,
+      -248,
+      184,
+      184
+    ],
+    "photo_texels": 0,
+    "lidar_texels": 13600,
+    "cloud_texels": 0
+  },
+  {
+    "name": "place-de-la-concorde-obelisk",
+    "layer": 28,
+    "near": 34156,
+    "far": 10144,
+    "bounds_xzwh_m": [
+      2254,
+      -1010,
+      87,
+      137
+    ],
+    "photo_texels": 0,
+    "lidar_texels": 604,
+    "cloud_texels": 604
+  },
+  {
+    "name": "pont-de-l-alma",
+    "layer": 29,
+    "near": 13688,
+    "far": 6396,
+    "bounds_xzwh_m": [
+      846,
+      -803,
+      57,
+      152
+    ],
+    "photo_texels": 43326,
+    "lidar_texels": 43379,
+    "cloud_texels": 0
+  },
+  {
+    "name": "pont-mirabeau",
+    "layer": 30,
+    "near": 60465,
+    "far": 20018,
+    "bounds_xzwh_m": [
+      -1281,
+      979,
+      428,
+      289
+    ],
+    "photo_texels": 2770,
+    "lidar_texels": 2128,
+    "cloud_texels": 0
+  },
+  {
+    "name": "pont-royal",
+    "layer": 31,
+    "near": 10614,
+    "far": 4616,
+    "bounds_xzwh_m": [
+      2891,
+      -412,
+      93,
+      139
+    ],
+    "photo_texels": 11432,
+    "lidar_texels": 11926,
+    "cloud_texels": 0
+  },
+  {
+    "name": "tour-montparnasse",
+    "layer": 32,
+    "near": 24080,
+    "far": 7008,
+    "bounds_xzwh_m": [
+      2305,
+      1622,
+      66,
+      70
+    ],
+    "photo_texels": 26473,
+    "lidar_texels": 28090,
+    "cloud_texels": 0
+  }
+]

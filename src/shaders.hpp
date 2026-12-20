@@ -109,9 +109,14 @@ constexpr char worldFs[] = R"GL(
 in vec3 pos,nor,col,local;flat in int mat;out vec4 color;
 uniform int progress,phantom;
 uniform vec2 pixel;
-uniform sampler2D mirror,shadow,spruce;
+uniform sampler2D mirror,mirrorDepth,shadow,spruce;
 uniform int grade,gates,vehicle,river;
-uniform vec2 rippleUp;
+uniform vec2 rippleUp,climate,mirrorParams;
+uniform vec4 rotorJet,rotorMotion;
+uniform vec3 waterBody;
+uniform mat4 vp;
+uniform int wakeCount;
+uniform vec4 boats[4];
 uniform vec3 strike,flow;
 uniform sampler2DShadow solarDepth;
 uniform mat4 sunVP;
@@ -144,16 +149,26 @@ void main(){
   float q=N(p*vec2(1.47,6.1)+vec2(.59,.87)*t);
   float w=N(p*vec2(.25,.68)+vec2(-.12,.28)*t);
   float chop=N((p+vec2(.22,-.13)*t)*vec2(.84,2.1));
+  // A fast FPV pass can cross several ripples between samples even if
+  // each ripple is spatially resolved. The rotor wake follows the drone,
+  // so only apply the shutter distance to the underlying surface.
+  float footprint=max(length(dFdx(p)),length(dFdy(p)));
+  float span=max(footprint,mirrorParams.y);
+  float fine=1.-smoothstep(.014,.079,span);
+  r=mix(.5,r,fine);
+  q=mix(.5,q,1.-smoothstep(.07,.34,span));
+  chop=mix(.5,chop,1.-smoothstep(.23,.89,span));
+  w=mix(.5,w,1.-smoothstep(.68,2.1,span));
   float wave=(q-.5)*.37+(r-.5)*.33+(w-.5)*.12+(chop-.5)*.18;
-  float range=length(p-aircraft.xz);
-  float wash=spin*exp(-.48*range-.54*aircraft.y)*sin(20.*range-13.*t);
+  vec3 rotor=rotorRipples(p,t,footprint,rotorJet,rotorMotion);
+  vec2 localSlope=.68*waterChop(p,t,span)+rotor.xy;
   float wake=0.;
   float pillars=0.;
   if(gates!=0)for(int i=0;i<3;i++){
    vec2 gate=i==0?vec2(0,-20):i==1?vec2(-5,-47):vec2(4,-74);
    float dist=length(gate-p);
    float damp=max(0.,1.-dist*.22);
-   if(grade>0&&damp>0.)wake+=sin(11.*dist-t*2.65+w)*damp*damp;
+   if(grade>0&&damp>0.)wake+=sin(11.*dist-t*2.65+w)*damp*damp*(1.-smoothstep(.08,.22,span));
    pillars+=.55*max(0.,1.-dist*.64);
   }
   float depth=min(length((p-vec2(27.8,-87.5))*vec2(.65,1.)),length((p-vec2(-66.5,-126.5))*vec2(.65,1.)));
@@ -163,7 +178,7 @@ void main(){
   } else pillars+=.41*(1.-smoothstep(3.,7.,depth));
   vec2 uv=gl_FragCoord.xy*pixel;
   float jitter=clamp(23./len,.23,1.);
-  vec2 offset=vec2((wave+.19*(w-.5))*.021,((r-.5)*.012+(q-.5)*.023+(w-.5)*.025+wash*.038+.017*wake))*jitter;
+  vec2 offset=vec2((wave+.19*(w-.5))*.021,((r-.5)*.012+(q-.5)*.023+(w-.5)*.025+.017*wake))*jitter;
   vec2 slope=vec2(0.);
   float foam=0., crest=0., churn=0.;
   if(strike.z>=-.4){
@@ -200,8 +215,22 @@ void main(){
   if(river==2){
     float micro=N(p*vec2(9.,23.)+vec2(-2.2,1.37)*t);
     offset*=.71;
-    offset+=vec2(micro-.5,(micro-.5)*.51)*.005*jitter;
+    offset+=vec2(micro-.5,(micro-.5)*.51)*.005*jitter*fine;
   }
+  float trail=0.;
+  for(int i=0;i<wakeCount;i++){
+     vec2 local=p-boats[i].xy;
+     float back=10.4-dot(local,boats[i].zw);
+     if(back<=0.||back>=65.)continue;
+     float across=abs(dot(local,vec2(boats[i].w,-boats[i].z)));
+     float swell=across-(1.4+.203*back+.43*(chop-.5));
+     float envelope=smoothstep(0.,8.,back)*(1.-smoothstep(24.,65.,back));
+     float line=exp(-abs(swell)*1.48)*envelope;
+     float wash=smoothstep(19.,23.,back)*(1.-smoothstep(23.,59.,back))*(1.-smoothstep(1.,5.,across));
+     trail+=line+wash*(.46+.63*q);
+     offset+=vec2(.02,.07)*jitter*(line+wash)*wave;
+  }
+  if(climate.x>0.)offset+=climate.x*.012*vec2(r-.5,q-.5)*fine;
   // Two wind directions at different spatial scales. The projected vertical
   // follows the horizon when the FPV camera banks.
   vec2 axis=rippleUp;
@@ -211,49 +240,66 @@ void main(){
     vec2 side=mat2(.863,.505,-.505,.863)*p;
     float swell=N(side*vec2(.31,1.38)+vec2(.12,-.56)*t)-.5;
     float detail=N(side*vec2(2.36,11.1)+vec2(-.87,1.65)*t)-.5;
+    detail*=1.-smoothstep(.048,.21,span);
+    swell*=1.-smoothstep(.34,1.3,span);
     facet=vec2(.054*swell+.043*detail,.083*swell+.102*detail);
-    vec2 drift=offset*vec2(.79,1.18)+facet*vec2(.063,.116)*jitter;
-    offset=crosswind*drift.x+axis*drift.y;
+    offset=offset*vec2(.79,1.18)+facet*vec2(.063,.116)*jitter;
   }
-  vec3 refl=texture(mirror,clamp(uv+offset,.002,.998)).rgb;
+  offset=crosswind*offset.x+axis*offset.y;
+  // First-order deviation of the reflection ray in the mirrored view.
+  // Project world-space slopes even when looking straight down or rolling.
+  vec4 bend=vp*vec4(-d.y*localSlope.x,dot(d.xz,localSlope),-d.y*localSlope.y,0.);
+  offset+=.32*(bend.xy-(2.*uv-1.)*bend.w)*(len*gl_FragCoord.w)*jitter;
+  // At a quay or bank the reflection has almost no path left beyond
+  // the surface. Limit the displacement to that projected gap to stop
+  // distorted samples from reaching the clipped sky behind the shore.
+  vec2 texel=1./vec2(textureSize(mirror,0));
+  float reflectedZ=textureLod(mirrorDepth,uv,0.).r;
+  float gap=clamp((reflectedZ-gl_FragCoord.z)*mirrorParams.x/gl_FragCoord.w,0.,1.);
+  vec2 gradient=vec2(dFdx(d.y),dFdy(d.y))/pixel;
+  float clearance=abs(d.y)*gap/max(length(gradient),.001);
+  float limit=min(.012+.017*min(1.,length(slope)),max(.08*texel.y,.52*clearance));
+  offset*=.65;
+  offset*=inversesqrt(1.+dot(offset,offset)/(limit*limit));
+  offset*=smoothstep(vec2(0.),abs(offset)+.003,min(uv,1.-uv));
+  // The mirror is often smaller than the scene. Keep a minimum bilinear
+  // footprint in actual mirror texels, even when the wave crosses zero.
+  float roughness=smoothstep(.008,.20,span);
+  float room=smoothstep(0.,5.*texel.y,clearance);
+  vec2 center=uv+offset-axis*texel*(1.-room);
+  vec2 extent=texel*mix(.36,1.04+.48*roughness,room);
+  vec2 spread=extent*vec2(.52,1.);
+  vec3 mid=textureLod(mirror,center,0.).rgb;
+  vec3 a=textureLod(mirror,center-spread,0.).rgb;
+  vec3 b=textureLod(mirror,center+spread,0.).rgb;
+  vec3 refl=.50*mid+.25*(a+b);
   if(lighting!=0){
-    vec2 spread=axis*pixel.y*(1.6+3.1*jitter);
-    vec3 a=texture(mirror,uv+offset*.72-spread).rgb;
-    vec3 b=texture(mirror,uv+offset*.81+spread).rgb;
-    vec3 c=texture(mirror,uv+offset*.53+spread*2.7).rgb;
-    vec3 e=texture(mirror,uv+offset*.47-spread*2.7).rgb;
-    // Keep silhouettes and stretch only the bright streaks along the waves.
+    vec2 across=extent*vec2(1.,-.52);
+    vec3 c=textureLod(mirror,center+across,0.).rgb;
+    vec3 e=textureLod(mirror,center-across,0.).rgb;
+    // Keep lamp highlights on the filtered wave, not on independent rays.
     vec3 streaks=max(a-.91,0.)+max(b-.91,0.)+max(c-.91,0.)+max(e-.91,0.);
-    refl=.69*refl+.155*(a+b)+streaks*(lighting==2?.29:.105);
+    refl=.36*mid+.16*(a+b+c+e)+streaks*(lighting==2?.17:.065);
   }
-  float fres=clamp(.17+.85*pow(1.-abs(d.y),4.),.2,.95);
-  vec3 deep=mix(vec3(.015,.102,.136),vec3(.056,.353,.36),.56+wave*.79);
-  if(lighting!=2)refl= mix(refl,vec3(.24,.43,.48),.15*(1.-smoothstep(.09,.28,refl.r)));
-  if(river!=0) {
-   deep=mix(vec3(.021,.088,.127),vec3(.11,.29,.315),.5+wave);
-   fres=clamp(.24+.78*pow(1.-abs(d.y),3.),.24,.97);
-   refl*=vec3(1.14,1.05,1.);
-  }
-  vec3 water=mix(deep,refl*vec3(.76,.88,.94),fres);
-  vec3 waterN=normalize(vec3(.106*(q-.5)+.058*(chop-.5),1.,.235*wave+.062*wash+.028*wake));
-  if(lighting!=0){
-    waterN=normalize(waterN+vec3(facet.x,0.,facet.y));
-    float angle=clamp(-dot(d,waterN),0.,1.);
-    float edge=pow(1.-angle,3.8);
-    vec3 body=lighting==2?vec3(.013,.052,.098):vec3(.018,.138,.169);
-    float mirrorWeight=clamp(.26+.75*edge+.23*wave,.19,.972);
-    water=mix(body*(1.+wave*.62),refl*vec3(.853,.933,.992),mirrorWeight);
-  }
-  if(strike.z>=-.4) waterN=normalize(waterN+vec3(slope.x,0.,slope.y)*.71);
+  vec2 tilt=vec2(.106*(q-.5)+.058*(chop-.5),.235*wave+.028*wake)+facet+localSlope+.71*slope;
+  vec3 waterN=normalize(vec3(tilt.x,1.,tilt.y));
+  float angle=clamp(-dot(d,waterN),0.,1.);
+  float fres=clamp(.19+.79*pow(1.-angle,3.8)+.11*wave,.13,.975);
+  vec3 body=waterBody*(1.+.54*wave+.17*(w-.5));
+  if(lighting==2)body*=vec3(.36,.33,.48);
+  if(lighting==1)body*=vec3(.91,.8,.82);
+  vec3 water=mix(body,refl*vec3(.88,.947,.995),fres);
   float matchLight=max(0.,dot(reflect(d,waterN),solar));
-  float glint=pow(matchLight,680.);
+  float glint=pow(matchLight,mix(440.,124.,roughness))*mix(.78,.21,roughness);
   float halo=pow(matchLight,59.);
-  float spark=pow(max(0.,dot(normalize(d.xz),normalize(solar.xz))),135.)*smoothstep(.107,.34,wave);
+  float spark=pow(max(0.,dot(d.xz/max(length(d.xz),.001),normalize(solar.xz))),135.)*
+              smoothstep(.08,.34,wave)*(.8-.65*roughness);
   if(lighting==0){
     water=mix(water,vec3(1.,.694,.33),.16*halo);
     water=mix(water,vec3(1.,.875,.633),min(.94,glint*.93+spark*.53));
   }
-  water+=vec3(.04,.077,.089)*wave+.068*wash+.027*wake;
+  water+=vec3(.04,.077,.089)*wave+.027*wake;
+  water+=vec3(.105,.156,.163)*rotor.z*(lighting==2?.4:1.);
   water*=1.-min(.7,pillars);
   if(detailed||river==2){
     float sunmap=sunlight(pos+vec3(.035*wave,0.,.04*(q-.5)));
@@ -282,6 +328,7 @@ void main(){
    water=mix(water,vec3(.9,.989,.984),clamp(foam,0.,.95));
    water+=vec3(.86,.644,.33)*crest*.18;
   }
+  water=mix(water,vec3(.7,.82,.83)*(lighting==2?.51:1.),min(.87,trail*(.17+.59*r)));
   if(lighting!=2) water=mist(water,pos,len,sun);
   else water=mix(water,vec3(.137,.206,.325),1.-exp(-len*.00055));
   if(river!=0){
@@ -289,6 +336,12 @@ void main(){
     vec3 air=mix(vec3(.762,.79,.819),vec3(1.,.765,.574),pow(sun,8.));
     if(lighting==2)air=mix(vec3(.26,.32,.49),vec3(.92,.463,.293),pow(sun,6.));
     water=mix(water,air,smoothstep(.55*horizon,horizon,len));
+  }
+  float storm=climate.x+climate.y;
+  if(storm>0.){
+     water*=mix(vec3(1.),vec3(.68,.81,.92),storm);
+     vec3 air=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),climate.y);
+     water=mix(water,air*(lighting==2?.51:1.),1.-exp(-len*.002*storm));
   }
   color=vec4(water,1.);return;
  }
@@ -479,7 +532,7 @@ constexpr char postFs[] = R"GL(#version 330 core
 in vec2 uv;out vec4 color;uniform sampler2D scene;uniform int menu,fpv;
 uniform vec3 impactFX;
 uniform vec2 pixel;uniform vec2 sunuv;
-uniform sampler2D depth,fog,halo;
+uniform sampler2D depth,fog,halo,unfiltered;
 uniform int volumetric;
 uniform float focus;
 uniform vec2 projection;
@@ -512,10 +565,12 @@ float occlusion(vec2 p,out vec3 v,out vec3 n){
  vec3 dx=abs(left.z)<abs(right.z)?left:right;
  vec3 dy=abs(down.z)<abs(up.z)?down:up;
  n=normalize(cross(dx,dy)+vec3(0.,0.,1.e-13));
- float radius=clamp(-v.z*.050,.10,4.2);
+ float radius=clamp(-v.z*.050,.16,4.2);
  float reach=clamp(radius/(-2.*v.z*projection.y*pixel.y),3.,37.);
  float occ=0.;
  vec2 dir=vec2(.932,.362);
+ // More samples on nearby receivers only. The pattern never rotates with time.
+ float closeWeight=1.-smoothstep(14.,33.,-v.z);
  for(int j=0;j<12;j++){
     float s=(float(j)+.8)/12.;
     vec2 h=q+round(dir*(1.+reach*s*s))*pixel;
@@ -525,21 +580,39 @@ float occlusion(vec2 p,out vec3 v,out vec3 n){
     occ+=max(cosine-.095,0.)*(1.-smoothstep(.15,1.,len/radius));
     dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
  }
- return min(.34,occ*.10)*(1.-smoothstep(145.,260.,-v.z));
+ // Keep the twelve base directions when changing distance. A denser
+ // cross samples the skirting/plinth contact, fading before mid-range.
+ if(closeWeight>.001){
+    float fine=0.;
+    for(int k=0;k<4;k++){
+       vec3 other=viewPoint(q+round(dir*reach*.33)*pixel)-v;
+       float len=length(other);
+       fine+=max(dot(n,other)/max(.0001,len)-.095,0.)*(1.-smoothstep(.15,1.,len/radius));
+       dir=vec2(-dir.y,dir.x);
+    }
+    occ=mix(occ,occ*.84+fine*.78,closeWeight);
+ }
+ return min(.34+.03*closeWeight,occ*.10)*(1.-smoothstep(145.,260.,-v.z));
 }
 // Screen-space reflections on selected panes, metal and damp asphalt.
 // Inverse depth is affine along the projected ray. Reject discontinuities
 // and fade back to the material's environment at the edges of the screen.
 vec3 reflection(vec2 p,vec3 v,vec3 n,vec3 base,float gloss){
     if(gloss<.035 || v.z< -165. || dot(n,n)<.6)return base;
-    vec3 incoming=normalize(v);
+    // The FPV lens warps p between texel centres. Intersect the actual
+    // viewing ray with the receiver plane instead of snapping a whole
+    // reflection to the nearest depth sample.
+    vec3 direction=vec3((p*2.-1.)*projection,-1.);
+    vec3 incoming=normalize(direction);
     vec3 ray=reflect(incoming,n);
     float incidence=-dot(n,incoming);
     if(incidence<.035)return base;
+    v=direction*(dot(n,v)/dot(n,direction));
+    gloss*=smoothstep(.035,.095,gloss)*smoothstep(.035,.15,incidence);
     float reach=min(155.,12.-v.z*4.);
     if(ray.z>.001)reach=min(reach,-.95*v.z/ray.z);
     vec3 end=v+ray*reach;
-    vec2 start=(floor(p/pixel)+.5)*pixel;
+    vec2 start=p;
     vec2 delta=.5-.5*end.xy/(end.z*projection)-start;
     vec2 bounds=mix(start,1.-start,greaterThan(delta,vec2(0.)))/max(abs(delta),vec2(.0001));
     float stop=min(1.,min(bounds.x,bounds.y));
@@ -565,7 +638,15 @@ vec3 reflection(vec2 p,vec3 v,vec3 n,vec3 base,float gloss){
             float edge=min(min(hit.x,hit.y),min(1.-hit.x,1.-hit.y));
             float trust=(1.-smoothstep(.0,.13+.022*hitZ,err))*smoothstep(.002,.088,edge);
             trust*=smoothstep(2.,11.,pixels*high)*(1.-smoothstep(110.,165.,-v.z));
-            vec3 reflected=textureLod(scene,hit,0.).rgb;
+            // Integrate a small footprint at the hit only. A window frame or
+            // an HDR street lamp smaller than one pixel otherwise flashes on
+            // and off over wet asphalt. The underlying scene stays sharp.
+            vec2 tap=pixel*mix(.48,1.08,smoothstep(3.,52.,hitZ));
+            vec3 reflected=.25*(textureLod(scene,hit-tap,0.).rgb+textureLod(scene,hit+tap,0.).rgb+
+                               textureLod(scene,hit+vec2(tap.x,-tap.y),0.).rgb+
+                               textureLod(scene,hit+vec2(-tap.x,tap.y),0.).rgb);
+            vec3 hot=max(reflected-.84,0.);
+            reflected=min(reflected,.84)+hot/(1.+hot*1.65);
             return mix(base,reflected*vec3(.82,.91,.98),gloss*trust);
         }
         low=high;
@@ -628,9 +709,11 @@ void main(){
  if(contactShading!=0){
     vec3 v,n;
     float ao=occlusion(p,v,n);
-    if(lighting!=0) c=reflection(p,v,n,c,clamp(surface.a-1.,0.,.78));
+    // Sharpen only resolved albedo, never amplify a one-pixel depth
+    // discontinuity or the switching point of an offscreen reflection.
+    c+=clamp(c-avg,vec3(-.2),vec3(.2))*(.11-.095*blend);
+    if(lighting!=0) c=reflection(p,v,n,c,clamp(textureLod(unfiltered,p,0.).a-1.,0.,.78));
     c*=1.-ao*vec3(1.,.945,.84);
-    c+=clamp(c-avg,vec3(-.25),vec3(.25))*.13;
  }
  if(focus>0.){
    float dist=cameraDepth(p);
@@ -650,14 +733,19 @@ void main(){
  vec2 sd=p-sunuv;sd.x*=pixel.y/pixel.x;
  float vis=0.;
  if(lighting!=2 && all(lessThan(abs(sunuv-.5),vec2(.5)))){
-   vis=skyMask(sunuv);
-   if(volumetric>0 || lighting!=0){
+   // The high quality daylight halo already integrates sky visibility
+   // across the sun. A wire crossing a single depth tap must not flash
+   // the entire lens, especially when flying under a bridge.
+   if(lighting==1 && abs(volumetric)==2){
+     vis=smoothstep(.13,.87,textureLod(halo,sunuv,0.).a);
+   }else if(volumetric>0 || lighting!=0){
      vec2 o=vec2(.005,.007);
-     vis+=skyMask(sunuv+o)+skyMask(sunuv-o);
+     vis=skyMask(sunuv)+skyMask(sunuv+o)+skyMask(sunuv-o);
      o.x=-o.x;
      vis+=skyMask(sunuv+o)+skyMask(sunuv-o);
      vis*=.2;
-   }
+   }else vis=skyMask(sunuv);
+   vis*=1.-smoothstep(.468,.5,max(abs(sunuv.x-.5),abs(sunuv.y-.5)));
  }
  float glare=exp(-length(sd)*5.6);
  c+=vec3(.097,.066,.031)*glare*vis;

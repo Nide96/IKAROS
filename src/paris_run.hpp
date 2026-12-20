@@ -1,47 +1,19 @@
 #pragma once
+#include "city_routes.hpp"
 namespace ik {
 // Only the benchmark scripts the camera. The gallery's timed lap uses
 // the same 480 Hz flight controller and collisions as a manual attempt.
 inline void parisView(Session &g, double seconds) {
-    auto &f = g.f;
-    g.timer = f.flying = seconds;
+    g.timer = seconds;
     g.camera = 1;
-    f.grounded = false;
-    f.started = true;
-    f.a.rpm = 10800;
-    V front;
-    if (seconds < 20.) {
-        double t = seconds * pi / 10.;
-        f.a.p = seineLap(t);
-        f.a.v = (seineLap(t + .001) - seineLap(t - .001)) * (pi / .02);
-        front = glm::normalize(f.a.v);
-        f.beacon = std::min(36, 1 + int(seconds * 1.8));
-    } else {
-        double t = seconds - 20.;
-        f.a.p = V(-248 + 34. * t, 83. + 6. * t, -66. - 49. * t);
-        f.a.v = V(34, 6, -49);
-        front = glm::normalize(eiffel + up * 85. - f.a.p);
-        f.beacon = Flight::totalBeacons;
-    }
-    f.a.q = glm::angleAxis(atan2(-front.x, -front.z), up) * glm::angleAxis(asin(front.y) - .113, right);
+    cityRoute(g.f, CityRoute::Paris, seconds);
 }
 // A separate 30 s route keeps the original Iena benchmark comparable.
 // Move parallel to the street, looking slightly towards the right bank shops.
 inline void rivoliView(Session &g, double seconds) {
-    constexpr V along(.89396337, 0, .44814004), across(.44814004, 0, -.89396337);
-    constexpr V origin(2911.326, 0, -841.765);
-    auto &f = g.f;
-    g.timer = f.flying = seconds;
+    g.timer = seconds;
     g.camera = 1;
-    f.grounded = false;
-    f.started = true;
-    f.a.rpm = 10800;
-    double phase = seconds * pi / 10.;
-    f.a.p = origin + (390. - 26. * seconds) * along + (-5.3 + 2.6 * sin(phase)) * across +
-            (16. + 4. * cos(phase)) * up;
-    f.a.v = -26. * along + (.26 * pi * cos(phase)) * across - (.4 * pi * sin(phase)) * up;
-    V front = glm::normalize(-along + (.52 + .20 * cos(phase)) * across + .023 * up);
-    f.a.q = glm::angleAxis(atan2(-front.x, -front.z), up) * glm::angleAxis(asin(front.y) - .113, right);
+    cityRoute(g.f, CityRoute::Rivoli, seconds);
 }
 // Render reproducible in-engine frames, including a real flight through Iéna.
 inline void parisGallery(int w, bool facades = false) {

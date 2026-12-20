@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
+packaging/linux/check-launch.sh
 work=$(realpath -m "${1:-build/linux}")
 jobs=${JOBS:-3}
 mkdir -p "$work/deps" "$work/prefix"
@@ -33,8 +34,8 @@ build_dep() {
 }
 build_dep SDL3-3.4.22 -DSDL_INSTALL=ON -DSDL_INSTALL_CPACK=OFF -DSDL_STATIC=OFF -DSDL_SHARED=ON \
     -DSDL_DEPS_SHARED=ON -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF -DSDL_WAYLAND=ON \
-    -DSDL_X11=ON -DSDL_X11_XTEST=OFF -DSDL_X11_XSCRNSAVER=ON -DSDL_X11_XSYNC=OFF -DSDL_VULKAN=OFF \
-    -DSDL_GPU=OFF -DSDL_OPENGL=ON -DSDL_KMSDRM=OFF -DSDL_HIDAPI=ON -DSDL_LIBUDEV=ON \
+    -DSDL_X11=ON -DSDL_X11_XTEST=OFF -DSDL_X11_XSCRNSAVER=ON -DSDL_X11_XSYNC=OFF -DSDL_VULKAN=ON \
+    -DSDL_GPU=ON -DSDL_OPENGL=ON -DSDL_KMSDRM=OFF -DSDL_HIDAPI=ON -DSDL_LIBUDEV=ON \
     -DSDL_OFFSCREEN=ON -DSDL_OPENGL_ES=OFF
 # The optional instructor only talks to an HTTP service on 127.0.0.1.
 build_dep curl-8.24.0 -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF \
@@ -46,8 +47,8 @@ build_dep curl-8.24.0 -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CUR
 export PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig"
 cd "$root"
 cmake -S . -B "$work/game" -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build "$work/game" --parallel "$jobs"
+cmake --build "$work/game" --parallel "$jobs" --target all ikaros_menu
 ctest --test-dir "$work/game" --output-on-failure -j2
-sha256sum --check docs/v15/SHA256SUMS
+sha256sum --check packaging/linux/SHA256SUMS
 packaging/linux/stage.sh "$work/game/ikaros" "$work/AppDir" "$work/deps"
 packaging/linux/package.sh "$work/AppDir" "$work/deps" dist appimage

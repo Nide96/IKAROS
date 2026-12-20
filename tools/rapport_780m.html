@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS · Campagne Vulkan $version</title>
+<style>
+:root {color-scheme:dark; --text:#edf6fb; --mute:#abc0d0; --edge:#284252; --aqua:#6de6ce; --bg:#09141f}
+* {box-sizing:border-box}
+body {margin:0 auto;padding:32px clamp(16px,4vw,70px) 60px;max-width:1550px;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,.title,.lap,nav,figcaption,.ticks,h3,.readout,.links {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header {padding-bottom:18px;border-bottom:1px solid var(--edge)}
+header b,.tag {font-size:.82rem;letter-spacing:.13em;text-transform:uppercase}
+header b, a,h3 b {color:var(--aqua)}
+h1,h2,h3,p,figure,dl,dd {margin:0}
+a {text-underline-offset:4px} a:hover {color:white}
+.links {font-size:.86rem}
+h1 {font-size:clamp(2rem,4vw,3.8rem);letter-spacing:-.05em;line-height:1.08;margin:32px 0 12px}
+h2 {font-size:clamp(1.6rem,3vw,2.1rem);letter-spacing:-.04em}
+h3 {font-size:1.05rem;line-height:1.2}
+h3 small {font-size:.64em}
+p,dt,.ticks,.lap,figcaption,.title a {color:var(--mute)}
+.lap {justify-content:start;column-gap:28px;font-size:.95rem}
+.lap strong,figcaption strong {color:var(--text)}
+.readout {justify-content:start;gap:16px 48px;padding:22px 0}
+.readout b {display:block;font-size:1.42rem;color:var(--text)}
+nav {justify-content:start;gap:8px}
+nav a {color:var(--text);border:1px solid var(--edge);text-decoration:none;padding:7px 14px;border-radius:20px;font-size:.9rem}
+nav a:hover,nav a:focus-visible {border-color:var(--aqua);color:var(--aqua)}
+section {margin-top:30px;padding:22px 0 0;border-top:1px solid var(--edge);scroll-margin-top:12px}
+section:target {border-color:var(--aqua)}
+figure {border:1px solid var(--edge);padding:14px 18px 10px;background:#0d1d2b;margin:16px 0;border-radius:10px}
+figcaption,.ticks {font-size:.83rem}
+i {display:inline-block;width:20px;border-top:2px dashed #8caabc;margin:0 6px 4px 14px}
+i.warn {border-color:#ffb965}
+.hot {color:#ffb965}
+svg {width:100%;height:130px;display:block}
+.ticks {font-size:.75rem;gap:2px}
+.views {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+article {background:#102231;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+article a {display:block}
+article a:focus-visible {outline-offset:-3px}
+img {width:100%;height:auto;display:block;aspect-ratio:8/5;background:#162737}
+.pad {padding:16px}
+dl {display:grid;grid-template-columns:1fr auto;gap:5px;font-size:.85rem;margin-top:12px;padding-top:12px;border-top:1px solid var(--edge)}
+dd {text-align:right}
+details {margin-top:20px;font-size:.9rem;max-width:95ch}
+summary {cursor:pointer;color:var(--aqua)}
+details p {margin-top:8px}
+@media(max-width:1130px){.views{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:590px){.views{grid-template-columns:1fr} .lap{gap:4px 14px} i{margin-left:0} .tag{font-size:.68rem} .readout{gap:10px 24px} .readout b{font-size:1.1rem} figure{padding:10px} .ticks{font-size:.65rem}}
+@media print{body{padding:12px;print-color-adjust:exact}nav,.title a,.links{display:none} section{break-inside:avoid} .views{grid-template-columns:repeat(2,1fr)} img{max-height:160px;object-fit:contain}}
+</style>
+</head>
+<body id="debut">
+<header><b>IKAROS &nbsp; / &nbsp; $version</b>
+<div class="links"><a href="$base.txt">Bilan texte</a><a href="vols-$base.csv">Vols CSV</a><a href="$base.csv">Caméras CSV</a></div></header>
+<main>
+<h1>Fluidité en vol</h1>
+<p>$device · Vulkan RADV · Wayland · 1 920 × 1 200 · Moyen · MSAA 4× · TAA · 60 FPS maximum</p>
+<div class="readout">
+<p><span class="tag">Par trajet</span><b>$passes passage$plural</b></p>
+<p><span class="tag">Vols sous 48 FPS</span><b>$full images</b></p>
+<p><span class="tag">Vues sous 48 FPS</span><b>$cameras images</b></p>
+</div>
+<nav aria-label="Parcours">$tabs</nav>
+<details><summary>Lire les résultats</summary>
+<p>Les courbes montrent le travail maximal par tranche de 50 ms, tous passages confondus. La limite de 60 FPS laisse 16,67 ms par image. Au-delà de 20,83 ms, la cadence passe sous 48 FPS. Le travail exclut la pause du limiteur et l’acquisition de la surface. Les intervalles entre images incluent ces deux attentes.</p>
+<p>Les quatre caméras sont comparées sur une séquence distincte de $frames images par vue. Les valeurs sont les médianes des passages. Le 1 % bas décrit les images les plus lentes, le P99 du travail indique la durée sous laquelle se situent environ 99 % des images. Les tailles minimales, les pics et les compteurs d’images couvrent la campagne entière.</p>
+<p>Ouvre une capture pour la voir en résolution native. Les images du premier passage sont dans le dossier captures du projet. Série technique <code>$mode</code>.</p>
+</details>
+$sections
+</main>
+</body>
+</html>

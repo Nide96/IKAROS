@@ -87,6 +87,27 @@ void drop(Session &s) {
         s.tick(1. / 60., false);
     require(s.page == Page::Impact && s.collision() && !s.immersion() && s.saved, "Animation avant bilan");
 }
+void streetCrash() {
+    Session s;
+    s.reset(true, false, -1, true, false);
+    auto &f = s.f;
+    const auto &map = perthMap(false);
+    V position(map.metro.cars.front().motion(.5).position);
+    f.a.p = map.below(position, 2.).point + foot * up;
+    f.started = true;
+    f.flying = .01;
+    s.log.push(f, {}, true);
+    f.flying = .02;
+    s.log.push(f, {}, true);
+    for (int i = 0; i < 60 && !f.crashed; ++i)
+        s.tick(1. / 60., false);
+    require(s.page == Page::Impact && s.collision() && !f.grounded && s.saved,
+            "Choc à l’arrêt présenté comme un posé réussi");
+    require(s.log.frames.back().streetOffset == f.streetOffset && s.log.frames.size() == 2,
+            "Horloge du choc à l’arrêt perdue");
+    require(s.log.impact.obstacleVelocity == f.impactVelocity && s.log.impact.intensity > .1,
+            "Impulsion absente");
+}
 void playback() {
     Session s;
     drop(s);
@@ -208,5 +229,6 @@ int main(int argc, char **argv) {
     std::filesystem::create_directories("runs");
     terrain();
     playback();
+    streetCrash();
     std::cout << "Contacts solides, rebond, immersion secondaire, caméra, photo, reprise et relecture OK\n";
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "resources.hpp"
 #include "render.hpp"
+#include "gl_text.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <map>
@@ -10,7 +11,7 @@ inline std::string fmt(const char *pat, ...) {
     va_list args;
     va_start(args, pat);
     char line[384];
-    vsnprintf(line, sizeof line, pat, args);
+    vsnprintf(line, sizeof line, glText(pat), args);
     va_end(args);
     return line;
 }
@@ -165,6 +166,7 @@ void main(){rgba=vec4(c.rgb,c.a*(uv.x<0.?1.:texture(atlas,uv).r));})GL");
     }
     float label(std::string text, float x, float y, float size, C color = white, int font = 0,
                 float tracking = 0, float align = 0) {
+        glTranslate(text);
         int pixels = size > 46 ? 154 : size > 26 ? 64 : size > 16 ? 36 : 24;
         float f = size / pixels;
         std::vector<Glyph> g;
@@ -203,6 +205,7 @@ void main(){rgba=vec4(c.rgb,c.a*(uv.x<0.?1.:texture(atlas,uv).r));})GL");
         tri(p(0, .35), p(-.05, .15), p(.055, .15), gold);
     }
     void key(std::string k, std::string action, float x, float y) {
+        glTranslate(k);
         float d = k.size() * 7 + 16;
         box(x, y - 16, d, 22, fade(white, .13));
         label(k, x + d / 2, y, 11.3, white, 2, 0, .5);

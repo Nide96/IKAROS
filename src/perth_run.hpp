@@ -1,29 +1,11 @@
 #pragma once
+#include "city_routes.hpp"
 namespace ik {
 // Repeatable optical path. The low pass follows the same beacons as free flight.
 inline void quayView(Session &g, double seconds) {
-    auto &f = g.f;
     g.timer = seconds;
     g.camera = 1;
-    f.grounded = false;
-    f.started = true;
-    f.flying = seconds;
-    f.a.rpm = 10800;
-    V front;
-    if (seconds < 22.) {
-        double angle = 1.5 * pi + seconds * pi / 11.;
-        f.a.p = eight(angle);
-        f.a.v = (eight(angle + .001) - eight(angle - .001)) * (pi / 11. / .002);
-        front = glm::normalize(f.a.v);
-        f.beacon = std::min(36, int(seconds / 22. * 36) + 1);
-    } else {
-        double t = seconds - 22.;
-        f.a.p = V(220 - 39 * t, 98 + 7 * t, 130 - 19 * t);
-        front = glm::normalize(V(57, 49, -390) - f.a.p);
-        f.a.v = V(-39, 7, -19);
-        f.beacon = Flight::totalBeacons;
-    }
-    f.a.q = glm::angleAxis(atan2(-front.x, -front.z), up) * glm::angleAxis(asin(front.y) - .113, right);
+    cityRoute(g.f, CityRoute::Quay, seconds);
 }
 inline void perthGallery(int w, bool lightingOnly = false) {
     int h = w * 5 / 8;
@@ -260,6 +242,7 @@ inline void benchmarkPerth(int quality, int percent, bool metro = false, int lig
                            bool rivoli = false) {
     Window win;
     win.init(false);
+    win.requireBenchmarkGpu();
     bool offscreen = std::string(SDL_GetCurrentVideoDriver()) == "offscreen";
     if (!offscreen) {
         check(SDL_SetWindowFullscreen(win.window, true), "Plein écran indisponible");
@@ -276,6 +259,7 @@ inline void benchmarkPerth(int quality, int percent, bool metro = false, int lig
     g.guide = !rivoli;
     g.showFps = true;
     std::vector<double> ft, drawTimes;
+    std::vector<Renderer::StreamStats> stream;
     // The timer surrounds only GL rendering. The frame budget still includes swap and synchronization.
     GLint bits = 0;
     GLuint timer = 0;
@@ -328,9 +312,13 @@ inline void benchmarkPerth(int quality, int percent, bool metro = false, int lig
     auto warmUp = [&] {
         for (double t : {0., 7., 16., 24., 0.})
             render(t, false, t == 24.);
+        // A restart discards every timed frame and its temporal history.
+        g.r.temporal.invalidate();
+        g.r.temporal.accumulated = 0;
     };
     warmUp();
-    std::cout << (paris ? "Paris" : "Perth") << " • 30 s de rendu à échelle fixe, cible 40 ms. Échap pour annuler." << std::endl;
+    std::cout << (paris ? "Paris" : "Perth")
+              << " • 30 s à échelle fixe, repères à 16,67 et 40 ms. Échap pour annuler." << std::endl;
     double elapsed = 0;
     bool paused = false;
     Uint64 previous = SDL_GetTicksNS();
@@ -353,11 +341,13 @@ inline void benchmarkPerth(int quality, int percent, bool metro = false, int lig
             continue;
         }
         if (paused || width != w || height != h) {
+            win.requireBenchmarkGpu();
             w = width;
             h = height;
             elapsed = g.fps = 0;
             ft.clear();
             drawTimes.clear();
+            stream.clear();
             ++g.benchRestarts;
             // The compositor can apply fullscreen after the first buffer swap.
             // Keep the preview and all warm-up views at the final measured size.
@@ -374,6 +364,7 @@ inline void benchmarkPerth(int quality, int percent, bool metro = false, int lig
             continue;
         elapsed += ms * .001;
         ft.push_back(ms);
+        stream.push_back(g.r.streamStats);
         if (timer)
             drawTimes.push_back(gpuMs);
         g.fps = ft.size() / elapsed;
@@ -381,6 +372,6 @@ inline void benchmarkPerth(int quality, int percent, bool metro = false, int lig
     check(!ft.empty(), "Mesure vide");
     if (timer)
         glDeleteQueries(1, &timer);
-    metrics(ft, w, h, g, drawTimes, metro, rivoli);
+    metrics(ft, w, h, g, drawTimes, metro, rivoli, stream);
 }
 } // namespace ik

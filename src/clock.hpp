@@ -65,6 +65,8 @@ struct PhysicsClock {
         if (f.mode != state.f.mode)
             state.f.select(f.mode);
         state.f.env = f.env;
+        state.f.acro = f.acro;
+        state.f.actorWeather = f.actorWeather;
         state.u = u;
         demo = tutor;
         if (!active) {

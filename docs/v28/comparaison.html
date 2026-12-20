@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS · Au ras de l’eau</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a151d;color:#eef8fc;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,1200px,118vh);margin:clamp(16px,4vh,58px) auto}
+header,nav,footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+small{font:600 12px monospace;letter-spacing:.14em;color:#6ce4d0}
+h1{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:.24em 0}
+nav{gap:6px;justify-content:flex-start}
+button{color:#d6e8ed;background:#16303e;border:1px solid #33505f;border-radius:6px;padding:.7em 1em;font:600 14px system-ui;cursor:pointer}
+button[aria-pressed=true]{color:#10222c;background:#72e8d0;border-color:transparent}
+button:focus-visible,figure:focus-within{outline:3px solid #ffb56d;outline-offset:3px}
+figure{position:relative;margin:18px 0 12px;aspect-ratio:8/5;overflow:hidden;border-radius:9px;background:#10222c;--split:42%}
+img,input{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#off{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+input{opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
+i{position:absolute;top:0;bottom:0;left:var(--split);border-left:2px solid #86ffe1;pointer-events:none}
+i:after{content:"↔";position:absolute;top:50%;transform:translate(-52%,-50%);background:#86ffe1;color:#071521;border-radius:50%;padding:0 10px;font:700 22px/40px system-ui}
+span{position:absolute;top:4%;padding:5px 10px;border-radius:4px;background:#071521dc;font-size:clamp(11px,1.5vw,14px);pointer-events:none}
+#left{left:2.4%}#right{right:2.4%}
+footer{color:#b4cbd4;font-size:14px}
+a{color:#8cebd9;text-decoration-thickness:1px;text-underline-offset:3px}
+</style>
+<main>
+<header>
+<div><small>IKAROS &nbsp; / &nbsp; VULKAN &nbsp; / &nbsp; 55 CM</small><h1>Au ras de l’eau</h1></div>
+<nav aria-label="Plan d’eau">
+<button data-map="lac" aria-pressed="true">Val d’Or</button>
+<button data-map="perth" aria-pressed="false">Perth</button>
+<button data-map="paris" aria-pressed="false">Paris</button>
+</nav>
+</header>
+<figure>
+<img id="on" src="lac-souffle.webp" alt="Rides formées par le souffle des hélices">
+<img id="off" src="lac-calme.webp" alt="Même surface d’eau avec les moteurs coupés">
+<span id="left">Moteurs coupés</span><span id="right">Stationnaire</span>
+<i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="42" aria-label="Part de l’image avec les moteurs coupés">
+</figure>
+<footer>
+<div>Fais glisser la ligne ou utilise les flèches. Deux captures du jeu au même instant.</div>
+<a href="lac-verticale.webp">Voir du dessus</a>
+</footer>
+</main>
+<script>
+const find = s => document.querySelector(s)
+const range = find('input')
+function split() {
+  const x = range.valueAsNumber
+  find('figure').style.setProperty('--split', x + '%')
+  for (const [label, share] of [[find('#left'), x], [find('#right'), 100 - x]]) {
+    label.style.visibility = label.offsetWidth + 8 < range.clientWidth * (share - 2.4) / 100 ? 'visible' : 'hidden'
+  }
+  range.setAttribute('aria-valuetext', x + ' % moteurs coupés, ' + (100 - x) + ' % stationnaire')
+}
+range.addEventListener('input', split)
+window.addEventListener('resize', split)
+document.querySelectorAll('button').forEach(button => button.onclick = () => {
+  for(const item of document.querySelectorAll('button')) item.setAttribute('aria-pressed', item === button)
+  const map = button.dataset.map
+  find('#off').src = map + '-calme.webp'
+  find('#on').src = map + '-souffle.webp'
+  find('a').href = map + '-verticale.webp'
+})
+split()
+</script>
+</html>

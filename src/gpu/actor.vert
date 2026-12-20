@@ -1,0 +1,67 @@
+#version 450
+layout(location=0) in vec3 localPos;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec3 tint;
+layout(location=3) in float kind;
+layout(location=4) in vec4 pivot;
+layout(location=5) in vec4 axis;
+layout(std140,set=1,binding=0) uniform Scene {
+    mat4 vp;
+    vec4 eyeTime;
+    vec4 sunLight;
+    vec4 options;
+    mat4 sunVP;
+    vec4 tiles;
+    vec4 effects;
+};
+layout(location=0) out vec3 pos;
+layout(location=1) out vec3 n;
+layout(location=2) out vec3 c;
+layout(location=3) flat out int surface;
+layout(location=4) flat out float brake;
+layout(location=5) flat out int vehicle;
+
+void main() {
+    surface=int(kind+.5);
+    vehicle=0;
+    c=tint;
+    vec3 p=localPos;
+    n=normal;
+    if(surface==9 || surface==10) {
+        // IKX1. Use the same endpoints for both eyes of the river reflection.
+        // Scale the wire only. Stars and lanterns retain their physical size.
+        vec3 span=axis.xyz;
+        vec2 along=dot(span.xz,span.xz)>.01 ? normalize(span.xz) : vec2(1.,0.);
+        pos=pivot.xyz+span*normal.x+vec3(along.x*p.x,p.y,along.y*p.x)
+            +vec3(-along.y,0.,along.x)*p.z;
+        n=vec3(0.,1.,0.);
+        brake=0.;
+        if(surface==10) {
+            // Different palettes per block, stable as lamps enter the view.
+            bool cold=axis.w==1.;
+            if(tint.g<.13 && axis.w>=2.) c=vec3(.39,.84,1.);
+            else if(cold) c=mix(tint,vec3(.52,.81,1.),.62);
+            float pulse=.93+.07*sin(eyeTime.w*1.52+pivot.w-normal.x*7.5);
+            c*=pulse;
+            surface=8;
+        } else surface=0;
+        gl_Position=vp*vec4(pos,1.);
+        return;
+    }
+    if(surface==6||surface==7) {
+        vec2 hub=vec2(-.47,surface==6?1.29:-1.29);
+        float r=cos(pivot.w),s=sin(pivot.w);
+        mat2 wheel=mat2(r,s,-s,r);
+        p.yz=hub+wheel*(p.yz-hub);
+        n.yz=wheel*n.yz;
+    }
+    // Pedestrian vertices are already animated in world space. Their
+    // transform is the identity. Cars follow the road grade in axis.y.
+    vec3 side=vec3(axis.z,0.,-axis.x);
+    pos=pivot.xyz+side*p.x+vec3(0.,p.y,0.)+axis.xyz*p.z;
+    n=side*n.x+vec3(0.,n.y,0.)+vec3(axis.x,0.,axis.z)*(n.z-axis.y*n.y);
+    // VehicleMotion::encode packs a one-based slot above the brake level.
+    vehicle=int(max(0.,axis.w)*.5);
+    brake=axis.w-2.*float(vehicle);
+    gl_Position=vp*vec4(pos,1.);
+}

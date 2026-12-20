@@ -1,5 +1,6 @@
 #pragma once
 #include "blackbox.hpp"
+#include "i18n.hpp"
 #include <curl/curl.h>
 #include <thread>
 #include <mutex>
@@ -40,7 +41,9 @@ inline std::string facts(const Review &r, const Log &log, const Record &run) {
     if (!log.frames.empty()) {
         auto &last = log.frames.back();
         s << "Mode " << modes[last.mode] << ". ";
-        if (run.perth)
+        if (run.rivoli)
+            s << "Paris. Arcades de Rivoli, trois secteurs de 45 m. Chrono " << run.raceSeconds << " s. ";
+        else if (run.perth)
             s << (run.paris ? "Paris. Circuit sous le pont d’Iéna à 2 m. Balises "
                             : "Perth. Huit sous le pont à 2 m. Balises ")
               << run.beacons << "/37. Posés hors ponton " << run.stops << ". " << siteName(run.resting)
@@ -142,7 +145,7 @@ struct Coach {
     void ask(std::string summary) {
         cancel();
         pending = true;
-        status = "Consultation de Qwen4 en local…";
+        status = tr("Consultation de Qwen4 en local…", "Asking local Qwen4…");
         job = std::jthread([this, summary](std::stop_token token) {
             auto raw = request("models", token);
             auto id = model(raw);
@@ -163,11 +166,14 @@ struct Coach {
                     json_object_array_add(messages, o);
                 };
                 std::string guide =
-                    "Tu es mon instructeur dans un jeu FPV. Donne un seul geste précis en français, 110 "
-                    "caractères maximum, et choisis la prochaine leçon. Réponds uniquement en JSON "
-                    "{\"conseil\":\"...\",\"exercice\":1}. Leçons disponibles ";
+                    tr("Tu es mon instructeur dans un jeu FPV. Donne un seul geste précis en français, 110 "
+                       "caractères maximum, et choisis la prochaine leçon. Réponds uniquement en JSON "
+                       "{\"conseil\":\"...\",\"exercice\":1}. Leçons disponibles ",
+                       "You are my instructor in an FPV game. Read the French flight summary. Recommend one "
+                       "specific action in English in at most 110 characters and choose the next lesson. "
+                       "Reply only in JSON {\"conseil\":\"...\",\"exercice\":1}. Available lessons ");
                 for (int i = 0; i < 10; i++)
-                    guide += std::to_string(i + 1) + " " + lessons[i].name + ". ";
+                    guide += std::to_string(i + 1) + " " + lesson(i).name + ". ";
                 message("system", guide);
                 message("user", summary + " /no_think");
                 a = decodeAdvice(request("chat/completions", token, json_object_to_json_string(j.get())));
@@ -175,9 +181,10 @@ struct Coach {
             std::lock_guard lock(guard);
             answer = a;
             status = !a.text.empty() ? "Qwen4   /   EXL3 Studio"
-                     : raw.empty()   ? "Studio inaccessible ou clé requise"
-                     : id.empty()    ? "Qwen4 non chargé"
-                                     : "Réponse inexploitable";
+                     : raw.empty()
+                         ? tr("Studio inaccessible ou clé requise", "Studio unavailable or key required")
+                     : id.empty() ? tr("Qwen4 non chargé", "Qwen4 not loaded")
+                                  : tr("Réponse inexploitable", "Invalid response");
             pending = false;
         });
     }

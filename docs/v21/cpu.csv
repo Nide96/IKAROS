@@ -1,0 +1,4 @@
+weather,samples,median_us,p95_us,p99_us,mean_pedestrian_triangles,mean_particles,mean_vehicles
+0,720,208.314,228.953,314.114,12279,0,19
+1,720,425.304,448.318,468.476,13028,1946,19
+2,720,444.58,465.78,480.408,12411,1186,19

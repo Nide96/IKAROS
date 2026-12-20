@@ -1,0 +1,464 @@
+"""Demandes IKAROS entre deux sessions. Le relais ne lance aucune mesure GPU."""
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from uuid import UUID
+
+ROOT = Path(__file__).resolve().parents[1]
+BOX = ROOT / "runs" / "codex-780m"
+PENDING = {"attente", "envoi", "transmise", "incertaine"}
+ACTIVE = PENDING | {"mesure"}
+TTL = 15 * 60
+
+
+@contextlib.contextmanager
+def lock(name, wait=True):
+    BOX.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (BOX / (name + ".lock")).open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        yield
+
+
+def save(name, value):
+    with tempfile.NamedTemporaryFile("w", dir=BOX, delete=False) as tmp:
+        json.dump(value, tmp, ensure_ascii=False, indent=2)
+        tmp.write("\n")
+    os.replace(tmp.name, BOX / name)
+
+
+def read(name, default=None):
+    try:
+        return json.loads((BOX / name).read_text())
+    except FileNotFoundError:
+        return default
+
+
+def source_id():
+    """La branche Git seule ne reflète pas les modifications locales."""
+    digest = hashlib.sha256()
+    files = [
+        ROOT / f
+        for f in (
+            "CMakeLists.txt",
+            "tools/maps.cmake",
+            "tools/mesurer_780m.py",
+            "tools/renderer_check.py",
+            "tools/codex_780m.py",
+        )
+    ]
+    for path in files + sorted((ROOT / "src").rglob("*")):
+        if path.is_file():
+            digest.update(str(path.relative_to(ROOT)).encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    # Éviter la lecture des centaines de Mio de cartes à chaque vérification.
+    for path in sorted((ROOT / "assets").rglob("*")):
+        if path.is_file():
+            meta = path.stat()
+            digest.update(
+                f"{path.relative_to(ROOT)} {meta.st_size} {meta.st_mtime_ns}\n".encode()
+            )
+    return digest.hexdigest()
+
+
+def sdl_source_id():
+    # Keep source_id() compatible with the relay already running on the host.
+    # The GPU session also checks the SDL-specific helper before and after use.
+    digest = hashlib.sha256()
+    for name in ("tools/gpu_materials.cmake", "tools/mesurer_sdlgpu.py"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def validate_id(key):
+    if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{24}", key):
+        raise ValueError("Identifiant de demande invalide.")
+    return key
+
+
+# Les opérations de lecture-modification-écriture sont sous le verrou « etat ».
+def update(job, state, **fields):
+    job.update(fields, etat=state, modification=time.time())
+    save(validate_id(job["id"]) + ".json", job)
+    return job
+
+
+def load(key=None):
+    if key is None:
+        key = read("derniere.json")
+        if key is None:
+            return None
+    job = read(validate_id(key) + ".json")
+    if (
+        not job
+        or job["id"] != key
+        or type(job["passes"]) is not int
+        or job["passes"] not in (1, 3)
+        or job.get("backend", "opengl") not in ("opengl", "sdlgpu")
+        or (job.get("backend") == "sdlgpu") != ("sdl_sources" in job)
+        or type(job.get("taa", False)) is not bool
+        or type(job.get("medium", False)) is not bool
+        or type(job.get("mondes", False)) is not bool
+        or (job.get("mondes") and not job.get("medium"))
+        or (job.get("medium") and not job.get("taa"))
+        or (job.get("taa") and job.get("backend") != "sdlgpu")
+    ):
+        raise ValueError("Demande inconnue ou invalide.")
+    if job["etat"] in ACTIVE and time.time() >= job["expiration"]:
+        update(job, "expiree")
+    return job
+
+
+def request(passes, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
+    if type(mondes) is not bool or (mondes and not (sdl_gpu and medium)):
+        raise ValueError("--mondes nécessite --sdl-gpu --medium.")
+    if type(medium) is not bool or (medium and not sdl_gpu):
+        raise ValueError("--medium nécessite --sdl-gpu.")
+    if type(taa) is not bool or (taa and not sdl_gpu):
+        raise ValueError("--taa nécessite --sdl-gpu.")
+    taa = taa or medium
+    if type(passes) is not int or passes not in (1, 3):
+        raise ValueError("Choisir 1 ou 3 passages par trajet.")
+    with lock("etat"):
+        last = load()
+        signature = source_id()
+        extra = sdl_source_id() if sdl_gpu else None
+        if last and last["etat"] in ACTIVE:
+            if (
+                last["sources"] == signature
+                and last["passes"] == passes
+                and last.get("sdl_sources") == extra
+                and last.get("taa", False) == taa
+                and last.get("medium", False) == medium
+                and last.get("mondes", False) == mondes
+            ):
+                return last
+            raise ValueError(
+                "Une autre demande est active. Consulter son état avant de continuer."
+            )
+        job = {
+            "id": secrets.token_hex(12),
+            "passes": passes,
+            "sources": signature,
+            "creation": time.time(),
+            "expiration": time.time() + TTL,
+        }
+        if sdl_gpu:
+            job.update(backend="sdlgpu", sdl_sources=extra)
+            if taa:
+                job["taa"] = True
+            if medium:
+                job["medium"] = True
+            if mondes:
+                job["mondes"] = True
+        update(job, "attente")
+        save("derniere.json", job["id"])
+        return job
+
+
+def cancel(key, *, refused=False):
+    with lock("etat"):
+        job = load(key)
+        if not job or job["etat"] not in PENDING:
+            raise ValueError(
+                "Aucune demande annulable. Une mesure démarrée reste active."
+            )
+        return update(job, "refusee" if refused else "annulee")
+
+
+def check_sources(job):
+    if job["sources"] != source_id() or (
+        job.get("backend") == "sdlgpu" and job["sdl_sources"] != sdl_source_id()
+    ):
+        raise ValueError(
+            "Sources modifiées depuis la demande. Nouvelle mesure nécessaire."
+        )
+
+
+@contextlib.contextmanager
+def measurement(key):
+    """Réservation à usage unique, uniquement depuis le script de mesure."""
+    with lock("etat"):
+        job = load(key)
+        if not job or job["etat"] not in PENDING:
+            raise ValueError("Demande expirée, déjà prise ou annulée.")
+        update(job, "mesure", debut_ns=time.time_ns(), expiration=time.time() + 2 * TTL)
+    try:
+        check_sources(job)
+        yield job
+        check_sources(job)
+        with lock("etat"):
+            if load(key)["etat"] != "mesure":
+                raise ValueError("Résultat reçu trop tard.")
+            update(job, "terminee", bilan=job["bilan"], sha256=job["sha256"])
+    except (Exception, KeyboardInterrupt) as exc:
+        with lock("etat"):
+            latest = load(key)
+            if latest["etat"] == "mesure":
+                update(latest, "erreur", detail=str(exc)[:400] or "Interruption")
+        raise
+
+
+def send(thread, message):
+    # Jamais de texte libre, de commande ou de destination fournie par la demande.
+    subprocess.run(
+        [
+            "codex",
+            "queue",
+            "--thread",
+            str(UUID(thread)),
+            "--message",
+            message,
+            "--resume",
+        ],
+        cwd=ROOT,
+        timeout=30,
+        check=True,
+    )
+
+
+def online():
+    try:
+        with lock("relais", wait=False):
+            return "arrêté"
+    except BlockingIOError:
+        return (
+            "confirmé"
+            if read("liaison.json", {}).get("confirmee")
+            else "connexion en cours"
+        )
+
+
+def confirm(token):
+    with lock("etat"):
+        link = read("liaison.json", {})
+        if (
+            online() == "arrêté"
+            or link.get("jeton") != validate_id(token)
+            or link["confirmee"]
+            or time.time() >= link["expiration"]
+        ):
+            raise ValueError("Test de liaison inconnu, terminé ou périmé.")
+        link["confirmee"] = True
+        save("liaison.json", link)
+        print("Liaison IKAROS confirmée. Aucun benchmark lancé.")
+
+
+def connect(thread):
+    token = secrets.token_hex(12)
+    with lock("etat"):
+        save(
+            "liaison.json",
+            {"jeton": token, "expiration": time.time() + 300, "confirmee": False},
+        )
+    send(
+        thread,
+        "Test de liaison IKAROS demandé par Nide. Si tu es bien sa session GPU "
+        "sur le ThinkPad pour /data/drone, exécute depuis ce dossier uniquement "
+        f"« python3 tools/codex_780m.py confirmer {token} ». "
+        "Ce test n’utilise pas le GPU. Sinon ne confirme pas. Ne lance aucune mesure.",
+    )
+    print("En attente de confirmation de Codex…", flush=True)
+    while True:
+        link = read("liaison.json")
+        if link["confirmee"]:
+            return
+        if time.time() >= link["expiration"]:
+            raise ValueError(
+                "Pas de confirmation en cinq minutes. Vérifie la session Codex."
+            )
+        time.sleep(1)
+
+
+def dispatch(thread):
+    with lock("etat"):
+        job = load()
+        if not job or job["etat"] != "attente":
+            return
+        try:
+            check_sources(job)
+        except ValueError as exc:
+            update(job, "erreur", detail=str(exc))
+            return
+        update(job, "envoi")
+    key = job["id"]
+    print(f"Demande {key} en cours d’envoi à Codex.", flush=True)
+    try:
+        send(
+            thread,
+            f"IKAROS sur le ThinkPad, demande {key} de Nide. Depuis /data/drone, "
+            f"effectue {job['passes']} passage(s) par trajet avec la Radeon 780M réelle "
+            f"en exécutant uniquement « python3 tools/mesurer_780m.py --demande {key} » "
+            "avec sandbox_permissions=require_escalated et les autorisations applicables. "
+            "Refuse tout rendu logiciel. En cas de refus d’autorisation avant démarrage, "
+            f"signale-le si possible avec « python3 tools/codex_780m.py refuser {key} » "
+            "sans GPU. Ne contourne aucun refus. Ne répète pas la mesure.",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        # Un délai dépassé ne prouve pas l'absence de livraison.
+        print(
+            f"Envoi incertain, aucune relance automatique ({type(exc).__name__}).",
+            flush=True,
+        )
+        state = "incertaine"
+    else:
+        state = "transmise"
+    with lock("etat"):
+        current = load(key)
+        if current["etat"] == "envoi":
+            update(current, state)
+
+
+def relay(thread):
+    if not thread:
+        config = ROOT / "local" / "codex-780m.txt"
+        if not config.is_file():
+            raise ValueError(
+                "Précise --session avec l’identifiant de la session Codex du ThinkPad."
+            )
+        thread = config.read_text().strip()
+    thread = str(UUID(thread))
+    with lock("relais", wait=False):
+        print(f"Codex • {thread} • Ctrl+C pour arrêter", flush=True)
+        connect(thread)
+        print("Session confirmée. En attente de demandes IKAROS.", flush=True)
+        while True:
+            dispatch(thread)
+            time.sleep(2)
+
+
+def describe(job):
+    if not job:
+        return "Aucune demande."
+    return (
+        f"{job['id']} • {job['etat']} • {job['passes']} passage(s) par trajet "
+        + ("• SDL GPU / Vulkan " if job.get("backend") == "sdlgpu" else "")
+        + ("• TAA actif " if job.get("taa") else "")
+        + ("• Moyen dynamique limité à 60 FPS " if job.get("medium") else "")
+        + ("• Perth et lac alpin " if job.get("mondes") else "")
+        + job.get("detail", "")
+    )
+
+
+def wait_for(key, seconds):
+    end = time.monotonic() + seconds
+    previous = None
+    while True:
+        with lock("etat"):
+            job = load(key)
+        if not job:
+            raise ValueError("Aucune demande.")
+        key = job["id"]
+        if job["etat"] != previous:
+            print(describe(job), flush=True)
+            previous = job["etat"]
+        if previous == "terminee":
+            if __package__:
+                from .mesurer_780m import verified_summary
+            else:
+                from mesurer_780m import verified_summary
+            print(verified_summary(job))
+            print(ROOT / "runs" / job["bilan"])
+            return
+        if previous not in ACTIVE:
+            raise SystemExit(1)
+        if time.monotonic() >= end:
+            raise TimeoutError("Délai de lecture écoulé. La demande conserve son état.")
+        time.sleep(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser(
+        "relais", help="relier la session Codex depuis le terminal du ThinkPad"
+    ).add_argument("--session")
+    sub.add_parser(
+        "confirmer", help="répondre au test de liaison depuis Codex"
+    ).add_argument("jeton")
+    sub.add_parser("refuser", help="signaler un refus avant le démarrage").add_argument(
+        "id"
+    )
+    ask = sub.add_parser("demander", help="demander les deux parcours")
+    ask.add_argument("--passes", type=int, choices=(1, 3), default=3)
+    ask.add_argument(
+        "--mondes",
+        action="store_true",
+        help="avec --sdl-gpu --medium, mesurer Perth et le lac alpin au lieu de Paris",
+    )
+    ask.add_argument(
+        "--medium",
+        action="store_true",
+        help="avec --sdl-gpu, profil Moyen, ville et météo dynamiques, TAA et limite à 60 FPS",
+    )
+    ask.add_argument(
+        "--taa", action="store_true", help="activer le filtre temporel avec --sdl-gpu"
+    )
+    ask.add_argument(
+        "--sdl-gpu", action="store_true", help="mesurer le rendu SDL GPU / Vulkan"
+    )
+    ask.add_argument(
+        "--attendre",
+        action="store_true",
+        help="attendre et vérifier le bilan de cette demande",
+    )
+    for name in ("etat", "attendre", "annuler"):
+        part = sub.add_parser(name)
+        part.add_argument("id", nargs="?")
+        if name == "attendre":
+            part.add_argument("--delai", type=int, default=600)
+    opt = parser.parse_args()
+    if opt.action == "relais":
+        relay(opt.session)
+    elif opt.action == "confirmer":
+        confirm(opt.jeton)
+    elif opt.action == "attendre":
+        wait_for(opt.id, opt.delai)
+    else:
+        if opt.action == "demander":
+            if opt.attendre and online() != "confirmé":
+                raise ValueError(
+                    "Relais non confirmé. Aucune nouvelle demande déposée."
+                )
+            job = request(
+                opt.passes,
+                sdl_gpu=opt.sdl_gpu,
+                taa=opt.taa,
+                medium=opt.medium,
+                mondes=opt.mondes,
+            )
+            if opt.attendre:
+                wait_for(job["id"], 600)
+                return
+        elif opt.action in ("annuler", "refuser"):
+            job = cancel(opt.id, refused=opt.action == "refuser")
+        else:
+            with lock("etat"):
+                job = load(opt.id)
+        print("Relais", online(), "•", describe(job))
+        if job and job["etat"] == "terminee":
+            print(ROOT / "runs" / job["bilan"])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        raise SystemExit(130)
+    except BlockingIOError:
+        raise SystemExit("Un relais est déjà actif.")
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            f"Échec de codex queue (code {exc.returncode}). Relais arrêté."
+        )
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Relais IKAROS interrompu • {exc}") from exc

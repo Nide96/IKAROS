@@ -1,11 +1,22 @@
 #pragma once
 #include "immersion.hpp"
 #include "impact.hpp"
+#include "soundtrack.hpp"
 #include <SDL3/SDL.h>
 namespace ik {
 // Four independent rotor blade-pass oscillators and filtered noise. No sampled audio.
 struct Sound {
     SDL_AudioStream *stream = nullptr;
+    Soundtrack track;
+    void silence() {
+        if (stream)
+            SDL_ClearAudioStream(stream);
+        track.interrupt();
+        vol = 0;
+        impact = 0;
+        rpm.fill(0.);
+        windGain = 0;
+    }
     std::array<double, 4> phase{}, rpm{};
     uint32_t seed = 79;
     double lp = 0, high = 0, impact = 0, vol = 0, windGain = 0;
@@ -27,8 +38,9 @@ struct Sound {
             impactTime = hit.time;
             const auto &event = *hit.event;
             const auto &first = event.poses.front();
-            double speed = glm::length(first.v);
-            double incidence = sat(abs(glm::dot(first.v, event.normal)) / max(.1, speed));
+            V relative = first.v - event.obstacleVelocity;
+            double speed = glm::length(relative);
+            double incidence = sat(abs(glm::dot(relative, event.normal)) / max(.1, speed));
             double energy = .13 + .87 * event.intensity;
             double strike = energy * (.38 + .62 * incidence);
             double snap = strike, slide = 0;
@@ -108,6 +120,31 @@ struct Sound {
         double spray = envelope * exp(-wet * (6.1 - 2.6 * force)) * (.36 + .7 * force);
         double falling = sm(.045, .15, wet) * exp(-wet * 2.9) * (.5 + force);
         double pops = .18 + sq(unit(uint32_t(wet * 111) + 398));
+        // Short pressure resonances after the lens crosses the surface.
+        // Index each irregular pocket by simulated time so that a seek or
+        // slow-motion replay does not shift the individual bubbles.
+        if (track.scene != Listening::Raw) {
+            spray *= .74;
+            pressure *= .84;
+            if (wet > 0. && wet < 1.05) {
+                for (unsigned channel = 0; channel < 3; ++channel) {
+                    const double width = .067 + .017 * channel;
+                    const auto block = uint32_t(wet / width);
+                    const auto salt = block + 483 * channel + 51;
+                    const double age = wet - width * (block + .39 * unit(salt + 91));
+                    if (age <= 0.)
+                        continue;
+                    const double size = unit(salt + 971);
+                    const double hz = 146. + 780. * size * size;
+                    const double envelope = sm(0., .0022, age) * (1. - sm(.34 * width, .59 * width, age));
+                    const double pop = sin(2 * pi * hz * age * (1. + 3. * age)) * envelope *
+                                       exp(-age * (54. + 68. * size) - 2.4 * wet) * (.044 + .12 * force);
+                    const double pan = .62 * (2. * unit(salt + 137) - 1.);
+                    l += pop * (1. - pan);
+                    r += pop * (1. + pan);
+                }
+            }
+        }
         double splash = deep * pressure + foam * spray;
         l += splash + falling * pops * (.94 * scatter + .26 * foam);
         r += .89 * splash + falling * pops * (.52 * scatter + .7 * foam) + .32 * scatter * spray;
@@ -121,6 +158,7 @@ struct Sound {
         }
     }
     void init() {
+        track.player.shuffle(uint32_t(SDL_GetPerformanceCounter()));
         SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 48000};
         stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
         if (stream)
@@ -138,6 +176,10 @@ struct Sound {
         return (double(seed) / 2147483648. - 1.);
     }
     void synth(float *out, int n, const Flight &f, bool fly, bool fpv, double volume, float pan) {
+        const bool live = track.scene != Listening::Raw;
+        // Preserve the dry export balance. In the interactive mix, tame
+        // the blade fundamental and the shared high-frequency air noise.
+        const double motorLevel = live ? .45 : 1.;
         double air = fly ? min(1., glm::length(f.a.v - f.wind) / 16.) : .06;
         for (int k = 0; k < n; k++) {
             double r = rnd();
@@ -146,7 +188,9 @@ struct Sound {
             windGain += .00039 * (air - windGain);
             vol += .0008 * (volume - vol);
             double noise = lp * (.22 + windGain * 1.17) + high * (.007 + windGain * .035);
-            double l = noise, rgt = noise + lp * .025;
+            if (live)
+                noise *= fly ? .36 : .09;
+            double l = noise, rgt = noise + lp * (live ? .008 : .025);
             for (int j = 0; j < 4; j++) {
                 rpm[j] += .0027 * ((fly ? f.rpm[j] : 0) - rpm[j]);
                 double rate = rpm[j] / 60.;
@@ -154,13 +198,15 @@ struct Sound {
                 if (phase[j] > 2 * pi)
                     phase[j] -= 2 * pi;
                 double p = phase[j], a = rate / 365.;
-                double sample =
-                    (sin(p * 3) * .125 + sin(p) * .075 + sin(6 * p) * .044 + sin(9 * p) * .023 + .18 * high) *
-                    a;
+                double sample = (sin(p * 3) * .125 + sin(p) * .075 + sin(6 * p) * .044 + sin(9 * p) * .023 +
+                                 (live ? .074 : .18) * high) *
+                                a * motorLevel;
                 double pos = clamp(pan + (j == 0 || j == 3 ? -.29 : .29), -.95, .95);
                 l += sample * (1. - pos) * (fpv ? .88 : .65);
                 rgt += sample * (1. + pos) * (fpv ? .88 : .65);
             }
+            if (live)
+                track.mix(l, rgt);
             if (waterTime >= 0)
                 splash(l, rgt, fpv);
             else if (impactTime >= 0)
@@ -174,6 +220,11 @@ struct Sound {
     void pump(const Flight &f, bool fly, bool fpv, double volume, float pan = 0) {
         if (!stream)
             return;
+        if (volume <= 0.) {
+            if (vol > 0)
+                silence();
+            return;
+        }
         int queued = SDL_GetAudioStreamQueued(stream);
         if (queued < 0)
             return;

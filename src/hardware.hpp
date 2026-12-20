@@ -30,11 +30,24 @@ inline bool onSteamDeck() {
 }
 
 inline bool softwareRenderer(std::string_view gpu) {
-    for (std::string_view id : {"llvmpipe", "softpipe", "swrast", "software rasterizer", "swiftshader"})
+    for (std::string_view id :
+         {"llvmpipe", "softpipe", "lavapipe", "swrast", "software rasterizer", "swiftshader"})
         if (std::search(gpu.begin(), gpu.end(), id.begin(), id.end(),
                         [](unsigned char ch, char lower) { return std::tolower(ch) == lower; }) != gpu.end())
             return true;
     return false;
+}
+
+// Mesa appends driver and kernel details to the model. A local pin should
+// survive driver updates without matching a different model by prefix.
+inline bool benchmarkRendererAllowed(std::string_view renderer, std::string_view expected = {}) {
+    if (renderer.empty() || softwareRenderer(renderer))
+        return false;
+    return expected.empty() || renderer == expected || renderer.substr(0, renderer.find(" (")) == expected;
+}
+inline bool radeon780MRenderer(std::string_view renderer) {
+    return benchmarkRendererAllowed(renderer, "AMD Radeon 780M Graphics") ||
+           benchmarkRendererAllowed(renderer, "AMD Radeon 780M");
 }
 
 // Keep the UI native. Bound the initial 3D pixel count on high-DPI displays.

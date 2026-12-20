@@ -1,0 +1,66 @@
+#version 450
+layout(local_size_x=64,local_size_y=1,local_size_z=1) in;
+
+// Each invocation owns exactly one candidate. The copy pass has reset
+// the instance count to zero, so the compacted list cannot exceed the budget.
+layout(std140,set=1,binding=0) writeonly buffer Particles {
+    vec4 points[];
+};
+layout(std140,set=1,binding=1) buffer Command {
+    uint vertexCount;
+    uint instanceCount;
+    uint firstVertex;
+    uint firstInstance;
+};
+layout(std140,set=2,binding=0) uniform Forecast {
+    mat4 vp;
+    vec4 eyeTime;
+    uvec4 forecast; // budget, snow flag, reserved, reserved
+};
+
+// Preserve the seed family used by ParisActivity on the OpenGL path.
+float unit(uint x) {
+    x^=x>>16u;
+    x*=0x7feb352du;
+    x^=x>>15u;
+    x*=0x846ca68bu;
+    x^=x>>16u;
+    return float(x)*(1./4294967296.);
+}
+
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=forecast.x) return;
+    bool snow=forecast.y!=0u;
+    float t=eyeTime.w;
+    const float span=32.;
+    uint seed=i*7u+4321u;
+    float size=unit(seed);
+    vec3 center=vec3(unit(seed+1u),unit(seed+2u),unit(seed+3u))*span;
+    float speed=snow?1.03+.97*size:13.2+5.3*size;
+    center.y-=mod(t*speed,span);
+    center.xz+=mod(t*(snow?vec2(.84,.27):vec2(2.5,.65)),span);
+    if(snow) {
+        const float tau=6.28318530718;
+        float a=mod(t,tau)+size*(3.*tau);
+        center+=vec3(.32*sin(a),.12*sin(2.*a),.21*cos(a));
+    }
+
+    vec3 delta=center-eyeTime.xyz;
+    delta-=span*floor(delta/span+.5);
+    float d2=dot(delta,delta);
+    if(d2>=15.97*15.97 || d2<=.32*.32) return;
+
+    // Project relative to the camera. Keep enough margin for the full
+    // flake or rain streak even when rolling across a frustum edge.
+    vec4 clip=vp*vec4(delta,0.);
+    if(clip.w<.12) return;
+    vec2 scale=vec2(length(vec3(vp[0].x,vp[1].x,vp[2].x)),
+                    length(vec3(vp[0].y,vp[1].y,vp[2].y)));
+    vec2 margin=.22*(scale+1.);
+    if(any(greaterThan(abs(clip.xy),vec2(clip.w)+margin))) return;
+
+    // No CPU readback. The vertex shader retains the fine shelter mask.
+    uint slot=atomicAdd(instanceCount,1u);
+    points[slot]=vec4(delta+eyeTime.xyz,size);
+}

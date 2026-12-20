@@ -1,0 +1,472 @@
+// CPU-only coverage of the actual SDL GPU visibility and archive paths.
+#include "gpu/trees.hpp"
+#include "gpu/reflection.hpp"
+
+using namespace ik;
+namespace city = ik::gpu::city;
+
+static void check(bool valid, const char *why) {
+    if (!valid)
+        throw std::runtime_error(why);
+}
+
+static void prediction() {
+    using city::Forecast;
+    const F eye(0);
+    Forecast still, east{gpu::predictedTravel(F(20, 0, 0)), {}}, west{-east.travel, {}};
+    check(east.travel.x == 60.f && glm::length(gpu::predictedTravel(F(1000))) < 193.f,
+          "Unbounded prefetch horizon");
+    check(east.changed(still) && west.changed(east) && !east.changed(east), "Turn detection");
+    auto district = [](float x) {
+        city::Page p;
+        p.layer = 2;
+        p.lo = p.hi = F(x, 0, 0);
+        return p;
+    };
+    auto a = district(790), b = district(-790), rear = district(-670);
+    auto score = [&](const Forecast &plan, const city::Page &page) {
+        return plan.priority(page, eye, page.gap(eye));
+    };
+    check(score(still, a) == score(still, b) && score(east, a) < score(east, b) &&
+              score(west, a) > score(west, b) && score(east, rear) < score(east, a),
+          "Wrong prefetch direction or immediate margin");
+    auto far = district(1310);
+    Forecast cut{eye, F(780, 0, 0)};
+    check(cut.changed(still) && still.changed(cut) && !still.retain(far, far.gap(eye), true) &&
+              cut.retain(far, far.gap(eye), true) && score(cut, far) < score(cut, b),
+          "Stationary camera failed to anticipate cut");
+    far.loaded = true;
+    check(!still.retain(far, far.gap(eye), true), "Cancelled cut enlarged the cache");
+    std::vector<city::Page> pages{district(12), district(300), district(800)};
+    std::vector<city::Page *> selected;
+    pages[0].loaded = true;
+    check(!city::shadowPages(pages, eye, selected) && selected.empty(), "Incomplete future shadow");
+    pages[1].loaded = true;
+    check(city::shadowPages(pages, eye, selected) && selected.size() == 2 && selected[0] == &pages[0] &&
+              selected[1] == &pages[1],
+          "Shadow geometry must match the next active set");
+    check(!city::shadowPages(pages, F(310, 0, 0), selected) && selected.empty(),
+          "Reused a stale shadow selection after a camera cut");
+    auto terrain = district(3440);
+    terrain.layer = 0;
+    Forecast climb{gpu::predictedTravel(F(0, 12, 0)), {}};
+    check(score(climb, terrain) < score(still, terrain), "Missing altitude-dependent prefetch");
+}
+
+static void visibility() {
+    city::View view(M(1), F(0), false, false);
+    check(view.visible({F(-2), F(2)}), "Frustum inside a block");
+    check(view.visible({F(-1, -1, 0), F(1, 1, 1)}), "Visible volume");
+    check(!view.visible({F(-.5f), F(-.01f)}), "Negative clip depth");
+    check(!view.visible({F(0, 0, 1.01f), F(1, 1, 2)}), "Depth beyond W");
+    check(!view.visible({F(-2, 0, 0), F(-1.01f, 1, 1)}), "Left of frustum");
+    check(!view.visible({F(0, 1.01f, 0), F(1, 2, 1)}), "Above frustum");
+
+    Sector s;
+    s.add(F(0));
+    s.add(F(1));
+    s.first = 60;
+    s.proxy = 420;
+    s.levels = {6, 48, 48, 48};
+    auto near = view.resident(s, true);
+    check(near.first == s.first && near.count == 48, "Paris detailed mesh");
+    view.eye.x = 700.f;
+    check(view.resident(s, true).first == s.first, "Paris camera range");
+    view.mirror = true;
+    check(view.resident(s, true).first == s.proxy, "Paris mirror range");
+    view.mirror = false;
+    view.eye.x = 960.f;
+    auto far = view.resident(s, true);
+    check(far.first == s.proxy && far.count == 6, "Paris distant mesh");
+    s.surface = true;
+    s.levels = {9, 15, 21, 33};
+    far = view.resident(s, false);
+    check(far.first == s.first && far.count == 9, "Perth nested mesh");
+    view.eye.x = 180.f;
+    check(view.resident(s, false).count == 21, "Perth intermediate mesh");
+    view.eye.x = 3100.f;
+    check(!view.resident(s, true).count, "Cull distant Paris monuments");
+}
+
+static void reflection() {
+    gpu::Shoreline water(perthMap(true).metro);
+    check(water.distance(F(2911, 16, -842)) > 128, "Rivoli dry ground");
+    check(!water.distance(F(9999, 1, 1)) && !water.distance(F(0, 1, 0)), "Open water and unknown tiles");
+    constexpr int height = 1200;
+    for (float roll : {0.f, 17.f, 85.f, 90.f, 135.f, 180.f})
+        for (float pitch : {-75.f, -35.f, 0.f, 55.f}) {
+            M rays = glm::rotate(M(1), glm::radians(pitch), F(1, 0, 0)) *
+                     glm::rotate(M(1), glm::radians(roll), F(0, 0, 1));
+            rays[3] = -rays[2];
+            rays[0] *= 1.6f;
+            for (float shore : {0.f, 5.f, 128.f, 512.f}) {
+                auto b = gpu::ReflectionBand::visible(rays, 16, shore, height);
+                check(b.start >= 0 && b.start < b.end && b.end <= height, "Empty or invalid mirror");
+                if (!pitch && !roll && shore >= 128)
+                    check(b.end - b.start < height / 4, "Excessive inland reflection area");
+                M crop = b.frustum(M(1), height);
+                for (int i = 0; i <= height; ++i) {
+                    float y = 1.f - i * 2.f / height;
+                    for (float x : {-1.f, -.5f, 0.f, .5f, 1.f}) {
+                        F d(rays * glm::vec4(x, y, 0, 1));
+                        if (d.y >= 0 || 16 * glm::length(F2(d.x, d.z)) < -d.y * shore)
+                            continue;
+                        for (int wave : {-43, 43}) {
+                            int row = std::clamp(i + wave, 0, height - 1);
+                            check(row >= b.start && row < b.end, "Mirror clips wave distortion");
+                            float sy = 1.f - (row + .5f) * 2.f / height;
+                            check(abs((crop * glm::vec4(x, sy, 0, 1)).y) <= 1.f, "Culling clips reflection");
+                        }
+                    }
+                }
+            }
+        }
+}
+
+static void checkParisTrees(const gpu::forest::Forest &f) {
+    ParisEssences inventory;
+    const ParisEssences old("assets/paris/absent.ike");
+    check(old.model(F(0), 6) == 6 && old.radius(F(0), .25f) == .25f, "IKS fallback");
+    unsigned matched = 0, measured = 0;
+    for (unsigned k = 0; k < 3; ++k) {
+        unsigned begin = k ? f.params.span[k - 1].x : 0;
+        const auto span = f.params.span[k];
+        for (auto i = begin; i < span.x; ++i) {
+            const auto &t = f.instances[i];
+            const F p(t.base);
+            int kind = inventory.model(p, 0);
+            if (kind) {
+                ++matched;
+                check(kind == int(k + 5), "Wrong Paris Data genus");
+            }
+            float radius = inventory.radius(p, 0.f);
+            if (radius > 0)
+                ++measured;
+            float ratio = radius > 0 ? clamp(radius / (.22f * t.base.w), .48f, 1.58f) : 1.f;
+            check(abs(t.rotationTint.w - ratio) < 1.e-5f, "Invalid individual trunk girth");
+        }
+        check(span.z != k && span.z < f.commands.size(), "Missing distant tree");
+        auto close = f.commands[k], far = f.commands[span.z];
+        check(close.num_vertices > far.num_vertices && close.num_vertices <= 3000 && far.num_vertices <= 1100,
+              "Tree mesh budget");
+        std::vector<QuayVertex> sprays;
+        for (auto draw : {close, far}) {
+            std::vector<QuayVertex> foliage;
+            float top = 0.f;
+            for (unsigned j = 0; j < draw.num_vertices; ++j) {
+                auto v = f.vertices.at(draw.first_vertex + j);
+                check(glm::length(v.p - F(0, 5, 0)) <= f.radius && v.p.y >= -.5f, "Tree bounds");
+                top = max(top, v.p.y);
+                if (v.id == canopy::firstSpray + k) {
+                    check((!v.uv[0] || v.uv[0] == 0x3c00) && (!v.uv[1] || v.uv[1] == 0x3c00),
+                          "Invalid tree UV");
+                    foliage.push_back(v);
+                } else
+                    check(v.id == k && v.params > 0, "Missing branch radius");
+            }
+            check(top >= 9.5f && top <= 10.6f && foliage.size() >= 180, "Incomplete crown");
+            if (sprays.empty())
+                sprays = foliage;
+            else
+                check(sprays.size() == foliage.size() &&
+                          !std::memcmp(sprays.data(), foliage.data(), sprays.size() * sizeof(QuayVertex)),
+                      "Foliage jumps on LOD change");
+        }
+    }
+    if (std::filesystem::exists(resource("assets/paris/essences.ike")))
+        check(matched > 50000 && measured > 100000, "Paris Data coordinates misaligned");
+}
+
+static void checkPerthTrees(const gpu::forest::Forest &f) {
+    // The districts outside Elizabeth Quay used to draw the closed 66-triangle
+    // collision hull at every range. Both levels now share all exposed sprays.
+    for (unsigned k = 0; k < 3; ++k) {
+        const auto close = f.commands[k], far = f.commands[8 + k];
+        check(f.params.span[k].z == 8 + k && far.num_vertices == 66 * 3 &&
+                  close.num_vertices > far.num_vertices && close.num_vertices <= 450 * 3,
+              "Perth outer tree LOD or triangle budget");
+        auto sprays = [&](const auto &draw, unsigned count) {
+            check(draw.num_vertices > 6 * count, "Missing Perth branch geometry");
+            const auto *p = f.vertices.data() + draw.first_vertex;
+            const auto *s = p + draw.num_vertices - 6 * count;
+            for (unsigned i = 0; i < draw.num_vertices; ++i) {
+                const auto &v = p[i];
+                check(std::isfinite(glm::length(v.p)) && v.p.y >= -1.f && v.p.y < 13.f &&
+                          v.id == (&v < s ? 0u : canopy::firstSpray + k),
+                      "Invalid Perth limb or opaque foliage");
+                if (&v >= s)
+                    check(v.params == (count == 54 && ((&v - s) / 6) % 2 ? 255 : 0),
+                          "Perth LOD fade changed the silhouette");
+            }
+            return s;
+        };
+        auto detailed = sprays(close, 54), distant = sprays(far, 27);
+        for (int j = 0; j < 27; ++j)
+            check(!std::memcmp(detailed + 12 * j, distant + 6 * j, 6 * sizeof(QuayVertex)),
+                  "Perth foliage moved at LOD transition");
+    }
+    // Horizon Est is more than 270 m from its nearest mapped tree. It needs
+    // the cutout silhouette even before the drone reaches the first grove.
+    std::array<unsigned, perthSites.size()> visible{};
+    for (unsigned i = 0; i < f.params.span[2].x; ++i) {
+        const F root(f.instances[i].base);
+        for (size_t j = 1; j < perthSites.size(); ++j) {
+            F delta = root - F(perthSites[j].probe);
+            visible[j] += delta.x * delta.x + delta.z * delta.z < sq(500.f);
+        }
+    }
+    for (size_t j = 1; j < visible.size(); ++j)
+        check(visible[j], "Perth departure without district trees");
+    for (unsigned k : {3u, 4u, 5u, 6u, 13u, 14u}) {
+        auto draw = f.commands[k];
+        auto coarse = f.params.span[k].z;
+        check(coarse == 8 + k % 3 && f.commands[coarse].num_vertices < draw.num_vertices &&
+                  draw.num_vertices <= 3 * 1050,
+              "Perth canopy LOD or triangle budget");
+        auto begin = f.vertices.begin() + draw.first_vertex;
+        auto end = begin + draw.num_vertices;
+        auto leaves = std::find_if(begin, end, [](const auto &v) { return v.id != 0; });
+        check(leaves > begin && end - leaves >= 6 * 340 && !((end - leaves) % 12),
+              "Missing paired sprays or trunk on the promenade");
+        for (auto v = leaves; v < end; v += 6) {
+            const F base = .5f * (v[0].p + v[1].p);
+            check(std::any_of(begin, leaves, [&](const auto &w) { return glm::length(w.p - base) < 1.e-5f; }),
+                  "Detached Perth twig");
+            for (int j = 0; j < 6; ++j) {
+                const auto &q = v[j];
+                check(q.id == canopy::firstSpray + k % 3 && (!q.uv[0] || q.uv[0] == 0x3c00) &&
+                          (!q.uv[1] || q.uv[1] == 0x3c00),
+                      "Solid Perth crown or invalid cutout UV");
+            }
+        }
+    }
+    auto palm = f.commands[7];
+    check(f.params.span[7].z == 7 && palm.num_vertices == 428 * 3, "Changed native palm mesh");
+    auto start = f.vertices.begin() + palm.first_vertex;
+    check(std::count_if(start, start + palm.num_vertices, [](const auto &v) { return v.id == 6; }) == 396 * 3,
+          "Missing palm fronds");
+}
+
+static void alpineVegetation() {
+    // Mips must preserve partial needle coverage without bleeding around a
+    // repeated atlas edge or between the two distant crown projections.
+    constexpr int side = 608;
+    std::vector<uint8_t> masks(side * side * 4 * gpu::spruce::needleLayers);
+    gpu::spruce::needles(masks.data(), side);
+    for (int layer = 0; layer < gpu::spruce::needleLayers; ++layer) {
+        unsigned light = 0, needles = 0, wood = 0;
+        for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x) {
+                auto p = &masks[4 * ((layer * side + y) * side + x)];
+                check(p[0] <= p[3] && p[2] <= p[1], "Non-premultiplied spruce texture");
+                if (!x || x == side - 1 || !y || y == side - 1 ||
+                    (layer == 1 && (x == side / 2 || x == side / 2 - 1)))
+                    check(!p[1] && !p[3], "Spruce atlas edge bleed");
+                needles += p[3];
+                wood += p[1];
+                light += p[0];
+            }
+        constexpr unsigned area = 255 * side * side;
+        check(needles > area / 4 && needles < area / 2 && wood > area / 14 &&
+                  light > needles / 3 && light < needles * 4 / 5,
+              "Missing spruce shoots or opaque mask");
+    }
+    const auto &fir = trees();
+    const gpu::forest::Forest f(fir);
+    check(f.instances.size() == fir.size() && fir.size() > 20000 && !f.params.span[2].x &&
+              f.slots == 3 * fir.size(),
+          "Incomplete alpine forest");
+    constexpr unsigned shapes = gpu::spruce::shapes;
+    std::array<unsigned, shapes> read{};
+    for (unsigned k = 0; k < shapes; ++k)
+        read[k] = f.params.span[2 + k].x;
+    unsigned lights = 0;
+    double radialBias = 0.;
+    for (const auto &tree : fir) {
+        radialBias += std::cos(tree.yaw - std::atan2(tree.p.z + 80., tree.p.x));
+        unsigned k = 0;
+        while (k < shapes && (read[k] >= f.params.span[3 + k].x || F(f.instances.at(read[k]).base) != tree.p))
+            ++k;
+        check(k < shapes, "Alpine tree missing at collision coordinates");
+        const auto &t = f.instances.at(read[k]++);
+        check(abs(10.f * t.base.w - tree.h) < 1.e-5f && t.rotationTint.x == tree.yaw &&
+                  abs(gpu::spruce::baseRadius * t.base.w * t.rotationTint.w - tree.r) < 1.e-5f,
+              "Incorrect alpine tree dimensions");
+        if (t.rotationTint.y < 0.f) {
+            ++lights;
+            check(horiz(V(tree.p) - stations[0]) < 15 || horiz(V(tree.p) - stations[1]) < 15,
+                  "Decorated tree outside the chalet area");
+        }
+    }
+    check(abs(radialBias / fir.size()) < .05, "Fir crowns aligned to lake centre");
+    check(lights && lights < 32, "Unexpected number of decorated trees");
+
+    unsigned offset = 0;
+    constexpr unsigned limits[]{960, 260, 48};
+    for (unsigned k = 3; k < f.commands.size(); ++k) {
+        unsigned lod = (k - 3) / shapes, first = k - lod * shapes;
+        const auto span = f.params.span[k];
+        const auto draw = f.commands[k];
+        check(span.y == offset && span.z == (lod < 2 ? k + shapes : k) &&
+                  span.w == f.params.span[first].x - f.params.span[first - 1].x,
+              "Incorrect alpine LOD range");
+        offset += span.w;
+        check(draw.num_vertices && !(draw.num_vertices % 3) && draw.num_vertices <= 3 * limits[lod],
+              "Alpine mesh budget");
+        float top = 0;
+        for (unsigned i = 0; i < draw.num_vertices; ++i) {
+            const auto &v = f.vertices.at(draw.first_vertex + i);
+            top = max(top, v.p.y);
+            check(glm::length(v.p * F(1.29f, 1, 1.29f) - F(0, 5, 0)) <= f.radius, "Alpine mesh bounds");
+            if (v.id) {
+                check(v.id == (lod == 2 ? 33 : 32), "Wrong spruce texture layer");
+                check(glm::length(F2(v.p.x, v.p.z)) <= gpu::spruce::baseRadius * (1.f - v.p.y * .1f) + .001f,
+                      "Foliage outside collision cone");
+                for (auto uv : v.uv)
+                    check(glm::unpackHalf1x16(uv) >= 0.f && glm::unpackHalf1x16(uv) <= 1.f, "Spruce UV");
+            }
+            if (!lod && v.params == 255) {
+                auto mid = f.commands[span.z];
+                auto begin = f.vertices.begin() + mid.first_vertex;
+                check(std::any_of(begin, begin + mid.num_vertices,
+                                  [&](const auto &m) { return m.p == v.p && m.params == v.params; }),
+                      "Branch jumps on alpine LOD change");
+            }
+        }
+        check(top == 10.f, "Missing spruce leader");
+    }
+    check(offset == f.slots, "Incomplete alpine instance table");
+    std::cout << "Lac · " << fir.size() << " sapins, " << lights << " près des chalets, " << f.vertices.size()
+              << " sommets partagés\n";
+}
+
+static void vegetation(bool paris) {
+    const auto &metro = perthMap(paris).metro;
+    gpu::City cityWithTrees(paris, true);
+    for (auto &page : city::layout(metro, true))
+        check(page.layer != 3, "Duplicate tree page");
+    const gpu::forest::Forest f(metro);
+    size_t outer = 0;
+    for (const auto &block : metro.blocks)
+        if (block.layer == 3)
+            outer += block.count;
+    check(f.params.span[2].x == outer && f.instances.size() == outer + (paris ? 0u : 7045u),
+          "Missing tree placements");
+    check(f.districts.size() >= outer && f.districts.size() % 4 == 0, "Tree district alignment");
+    for (size_t i = 0; i < outer; i++) {
+        unsigned index = f.districts.at(i);
+        F pos(f.instances[i].base);
+        check(glm::all(glm::greaterThanEqual(pos, F(f.bounds.at(index)))) &&
+                  glm::all(glm::lessThanEqual(pos, F(f.bounds.at(index + 1)))),
+              "Tree outside district");
+    }
+    std::array<unsigned, gpu::forest::species> capacity{};
+    unsigned first = 0, offset = 0;
+    for (size_t i = 0; i < capacity.size(); ++i) {
+        const auto span = f.params.span[i];
+        const auto draw = f.commands[i];
+        check(span.x >= first && span.x <= f.instances.size() && span.z < capacity.size(),
+              "Invalid instance range or LOD");
+        capacity[i] += span.x - first;
+        if (span.z != i)
+            capacity[span.z] += span.x - first;
+        check(draw.first_vertex + draw.num_vertices <= f.vertices.size() &&
+                  !(draw.num_vertices % 3 || draw.first_instance || draw.num_instances),
+              "Invalid indirect command");
+        for (; first < span.x; ++first) {
+            const auto &t = f.instances[first];
+            check(draw.num_vertices && t.base.w > 0 && std::isfinite(glm::length(t.base)) &&
+                      std::isfinite(glm::length(t.rotationTint)),
+                  "Invalid instance");
+        }
+    }
+    for (size_t i = 0; i < capacity.size(); ++i) {
+        const auto span = f.params.span[i];
+        check(span.y == offset && span.w == capacity[i], "Overlapping tree draw ranges");
+        offset += capacity[i];
+    }
+    check(offset == f.slots && first == f.instances.size(), "Incomplete instance table");
+    if (paris)
+        checkParisTrees(f);
+    else
+        checkPerthTrees(f);
+    std::cout << (paris ? "Paris" : "Perth") << " · " << first << " arbres, " << f.vertices.size()
+              << " sommets partagés\n";
+}
+
+static void archive(bool paris) {
+    const auto &map = perthMap(paris);
+    auto pages = city::layout(map.metro);
+    city::Decoder decoder(map.metro);
+    std::vector<unsigned char> used(map.metro.blocks.size());
+    std::array<bool, 4> decoded{};
+    for (auto &page : pages) {
+        check(!page.parts.empty(), "Empty page");
+        for (auto &part : page.parts) {
+            const auto &b = map.metro.blocks.at(part.block);
+            check(!used.at(part.block)++ && b.layer == page.layer, "Duplicate block or mixed layers");
+            check(glm::all(glm::lessThanEqual(page.lo, b.lo)) &&
+                      glm::all(glm::greaterThanEqual(page.hi, b.hi)),
+                  "Page does not include its block");
+        }
+        if (decoded[page.layer])
+            continue;
+        decoder.submit(page);
+        check(decoder.collect(true) == &page && !decoder.busy(), "Wrong prefetched district");
+        std::vector<QuayVertex> data;
+        if (decoder.cache.indices.empty())
+            data = decoder.data;
+        else
+            for (auto index : decoder.cache.indices)
+                data.push_back(decoder.data.at(index));
+        check(data.size() <= page.capacity, "Decoded page exceeds storage estimate");
+        size_t cursor = 0;
+        for (auto &part : page.parts) {
+            auto original = map.metro.load(part.block);
+            auto span = part.vertices;
+            check(span.first == cursor && span.count % 3 == 0 && span.count == original.size(),
+                  "Block packing changed its triangle count or offset");
+            if (paris && !original.empty())
+                check(part.castsShadow == (original.front().id != 24 && original.front().id != 30),
+                      "Solid shadow cast by transparent backing geometry");
+            for (auto &v : original)
+                if (page.layer == 3 && !v.id)
+                    v.params = 255;
+            check(!span.count ||
+                      !std::memcmp(data.data() + cursor, original.data(), span.count * sizeof(QuayVertex)),
+                  "Block packing changed vertices");
+            cursor += span.count;
+        }
+        check(cursor == data.size(), "Truncated page");
+        decoded[page.layer] = true;
+    }
+    check(std::find(used.begin(), used.end(), 0) == used.end(), "Missing district");
+    check(std::all_of(decoded.begin(), decoded.end(), [](bool ok) { return ok; }), "Missing layer");
+    if (paris) {
+        auto tagged = map.vertices;
+        city::markMonuments(tagged);
+        unsigned marked = 0;
+        for (size_t i = 0; i < tagged.size(); ++i) {
+            const auto &v = map.vertices[i];
+            check(v.id < 64, "Monument bit already in use");
+            const bool material = v.params && v.params <= 198;
+            check(tagged[i].id == v.id + (material ? 64 : 0), "Monument tag mismatch");
+            marked += material;
+        }
+        check(marked > 0, "Blank landmark data");
+    }
+    std::cout << (paris ? "Paris" : "Perth") << " · " << used.size() << " blocs, " << pages.size()
+              << " pages\n";
+    decoder.submit(pages.front()); // Exit during a prefetch, with no pending GPU work.
+}
+
+int main() {
+    prediction();
+    visibility();
+    alpineVegetation();
+    reflection();
+    archive(true);
+    archive(false);
+    vegetation(true);
+    vegetation(false);
+}

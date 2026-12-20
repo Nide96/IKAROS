@@ -1,0 +1,155 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "water.glsl"
+layout(std140,set=3,binding=0) uniform River {
+    mat4 vp; vec4 eyeTime; vec4 sunLight; vec4 options; mat4 sunVP; vec4 tiles;
+    vec4 effects;
+    vec4 wakes[4];
+    vec4 jet;
+    vec4 motion;
+    vec4 velocityViewport; // horizontal travel velocity, scene width and height
+};
+layout(set=2,binding=0) uniform sampler2D reflected;
+layout(set=2,binding=1) uniform sampler2DShadow shade;
+layout(location=0) in vec2 relativeXZ;
+layout(location=0) out vec4 color;
+
+// Each raindrop dies inside its cell. A changing seed moves the next
+// impact only when the old ring has faded completely.
+vec2 rainRing(vec2 p,float t) {
+    vec2 grid=p*1.35;
+    vec2 cell=floor(grid);
+    float clock=t*1.43+fract(dot(cell,vec2(.763,.417)));
+    vec3 hash=fract(vec3(cell,floor(clock))*vec3(.1031,.103,.0973));
+    hash+=dot(hash,hash.yzx+33.33);
+    vec2 center=fract((hash.xx+hash.yz)*hash.zy);
+    vec2 q=fract(grid)-.5-.26*(center-.5);
+    float age=fract(clock);
+    float r=length(q);
+    float crest=r-.29*age;
+    float envelope=smoothstep(.0,.14,age)*(1.-smoothstep(.42,1.,age));
+    float ring=(1.-smoothstep(.015,.078,abs(crest)))*sin(crest*56.);
+    return q*(ring*envelope/max(.028,r));
+}
+
+void main(){
+    vec3 v=vec3(-relativeXZ.x,eyeTime.y,-relativeXZ.y);
+    float distanceToEye=length(v);
+    v/=max(distanceToEye,.01);
+    float t=eyeTime.w;
+    vec2 p=eyeTime.xz+relativeXZ;
+    vec3 pos=vec3(p.x,0.,p.y);
+    float footprint=max(length(dFdx(relativeXZ)),length(dFdy(relativeXZ)));
+    bool lake=options.x>1.5;
+    bool dynamicWater=effects.x>.5;
+    float storm=clamp(options.z+options.w,0.,1.);
+    // Long waves and wind patches in world space, independent of the camera.
+    vec2 swell=sin(vec2(dot(p,vec2(.22,-.38)),dot(p,vec2(.61,.14)))-vec2(.92,.78)*t);
+    vec2 noise=sin(vec2(dot(p,vec2(2.68,.54)),dot(p,vec2(-.88,3.05)))
+                   -vec2(4.93,5.21)*t+swell.yx);
+    // A wave can be resolved within one frame yet alias badly when the
+    // aircraft crosses several crests per second. The rotor follows the
+    // aircraft, so only filter free waves by the travel distance at 60 Hz.
+    float span=max(footprint,length(velocityViewport.xy)*.55/60.);
+    float middle=1.-smoothstep(.26,.82,span);
+    float broad=1.-smoothstep(.75,3.6,footprint);
+    vec2 wave=(.40*swell+.17*swell.yx)*broad;
+    wave+=(.22+.26*options.z)*noise*middle;
+    if(lake) wave*=.55;
+    float foam=0.;
+    if(dynamicWater) {
+        float gust=sin(dot(p,vec2(.159,.042))-1.61*t);
+        float breeze=.11+.18*options.z+.07*options.w;
+        wave+=vec2(1.,.26)*breeze*gust*(1.-smoothstep(2.,9.,footprint));
+        float rain=options.z*(1.-smoothstep(.012,.05,span));
+        if(rain>0.) wave+=.39*rain*rainRing(p,t);
+    }
+    // Sample all wakes against the same waves even when boats swap slots.
+    vec2 background=wave;
+    for(int i=0;i<4;i++){
+        vec2 axis=wakes[i].zw;
+        if(dot(axis,axis)<.01) break;
+        vec2 delta=p-wakes[i].xy;
+        float back=-dot(axis,delta);
+        vec2 across=vec2(axis.y,-axis.x);
+        float lateral=dot(across,delta);
+        float side=abs(lateral);
+        // Same wake profile, scaled to the length and beam of a kayak.
+        float wakePixel=footprint*(lake?5.8:1.);
+        if(lake) {back*=4.5;side*=5.8;}
+        float line=side-(2.3+.205*(back-9.));
+        float trail=smoothstep(7.,12.,back)*(1.-smoothstep(13.,61.,back));
+        foam+=trail*(.66*exp(-abs(line+.35*background.x)*1.95)+.16*exp(-.15*side))
+                    *(1.-smoothstep(.36,1.8,wakePixel));
+        if(dynamicWater && trail>0. && abs(line)<3.) {
+            float ripple=sin(5.4*line-.83*t+.31*background.y);
+            float crest=trail*(1.-smoothstep(.25,3.,abs(line)))*(1.-smoothstep(.12,.45,wakePixel));
+            wave+=.43*crest*ripple*(clamp(2.*lateral,-1.,1.)*across+.205*axis);
+            foam+=crest*(.085+.075*ripple);
+        }
+    }
+    foam*=1.-.28*options.z-.09*options.w;
+    if(lake) foam*=.42;
+    vec3 rotor=rotorRipples(p,t,footprint,jet,motion);
+    vec2 chop=waterChop(p,t,span)*((lake?.76:1.)+.38*options.z);
+    // Fine ripples still affect lighting. Their displacement of the reflected
+    // skyline is smaller, particularly at grazing angles and in the far field.
+    float fine=1.-smoothstep(.003,.084,footprint);
+    vec2 slope=.066*wave+chop*(.42+.37*fine)+rotor.xy;
+    vec3 n=normalize(vec3(slope.x,1.,slope.y));
+    vec2 extent=vec2(textureSize(reflected,0));
+    vec2 uv=gl_FragCoord.xy/velocityViewport.zw;
+    float fade=1.-smoothstep(35.,440.,distanceToEye);
+
+    // Reflected rays move in screen space as the drone banks. Project the
+    // change in direction onto the camera axes instead of warping fixed UVs.
+    mat3 rows=transpose(mat3(vp));
+    vec2 mirrorSlope=.061*wave+chop*(.13+.25*fine)+.68*rotor.xy;
+    vec3 mirrorNormal=normalize(vec3(mirrorSlope.x,1.,mirrorSlope.y));
+    vec3 bend=reflect(-v,mirrorNormal)-vec3(-v.x,v.y,-v.z);
+    bend.y=-bend.y; // reflection.vp mirrors world Y before projecting.
+    vec2 offset=vec2(dot(normalize(rows[0]),bend),-dot(normalize(rows[1]),bend));
+    offset*=vec2(.125,.20)*fade*smoothstep(0.,.09,abs(v.y));
+    vec2 edge=min(uv,1.-uv);
+    offset*=smoothstep(vec2(0.),vec2(.046),edge);
+    // At a quay the virtual ray barely clears the water. Going beyond
+    // the projected height samples sky behind the clipped bank. Read
+    // this height from the undistorted mirror before filtering its colour.
+    float gap=texelFetch(reflected,ivec2(uv*extent),0).a;
+    float limit=max(.00001,.031*gap);
+    offset*=inversesqrt(1.+dot(offset,offset)/(limit*limit));
+    vec2 center=uv+offset;
+    // A flat crest can have zero displacement but span many mirror texels.
+    // Filter its projected footprint instead of blurring along the offset.
+    vec2 dx=dFdx(center)*extent, dy=dFdy(center)*extent;
+    float span2=max(dot(dx,dx),dot(dy,dy));
+    float lod=clamp(.5*log2(max(1.,span2))+.20,.0,3.)*smoothstep(.0,.08,gap);
+    vec3 reflectedLight=textureLod(reflected,center,lod).rgb;
+
+    float facing=clamp(dot(v,n),0.,1.);
+    float grazing=pow(1.-facing,4.);
+    vec3 water=lake?vec3(.039,.281,.247):options.x>.5?vec3(.091,.211,.211):vec3(.044,.246,.314);
+    float body=.84+.12*broad*swell.x*swell.y+.08*wave.x;
+    vec3 shadowPt=(sunVP*vec4(pos,1.)).xyz;
+    float lit=1.;
+    if(max(abs(shadowPt.x),abs(shadowPt.y))<1.)
+        lit=texture(shade,vec3(shadowPt.xy*vec2(.5,-.5)+.5,shadowPt.z-.0004));
+    float light=sunLight.w==2.?.31:1.;
+    float sun=max(dot(reflect(-sunLight.xyz,n),v),0.);
+    // Broaden the solar lobe where normals vary inside one pixel. Dim its
+    // peak by the reciprocal factor so a wider highlight adds no energy.
+    vec2 sx=dFdx(slope), sy=dFdy(slope);
+    float variance=dot(sx,sx)+dot(sy,sy);
+    float sharpness=1./(1.+640.*variance);
+    float sparkle=(1.-smoothstep(.012,.14,footprint))*sharpness;
+    float diffuse=clamp(dot(n,sunLight.xyz),0.,1.);
+    vec3 deep=water*body*(.50+lit*(.24+.52*diffuse))*light;
+    float fresnel=.115+.16*(1.-facing)+.66*grazing;
+    vec3 c=mix(deep,reflectedLight,fresnel);
+    c+=light*(1.-storm)*lit*(.15*pow(sun,75.)+.64*sparkle*pow(sun,840.*sharpness))*vec3(1.,.80,.55);
+    float white=min(1.,foam*fade)*(.58+.23*middle*noise.y)+.34*rotor.z;
+    c+=white*vec3(.78,.932,.943)*light*(.6+.4*lit);
+    c=mix(c,reflectedLight,1.-exp(-distanceToEye*(.00068+.002*storm)));
+    // Code 1 identifies the horizontal water plane, 0 excludes translucent actors.
+    color=vec4(c,effects.z>.5?1./255.:1.);
+}

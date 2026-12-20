@@ -2,6 +2,7 @@
 #include "ui.hpp"
 #include "sound.hpp"
 #include "flight_paris.hpp"
+#include "hardware.hpp"
 #include <iostream>
 
 namespace ik::cine {
@@ -300,10 +301,10 @@ void shoot(std::string mode) {
     std::ofstream info, audio, chapters;
     if (!check) {
         off.init(w, h);
-        std::string device = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+        auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+        std::string device = name ? name : "";
         std::cerr << "OpenGL • " << device << "\n";
-        if (radeon &&
-            (device.find("Radeon") == std::string::npos || device.find("780M") == std::string::npos))
+        if (radeon && !radeon780MRenderer(device))
             throw std::runtime_error("La Radeon 780M n’est pas le moteur OpenGL actif. Export annulé.");
         r.init();
         r.profile(test ? 0 : 2, 100);

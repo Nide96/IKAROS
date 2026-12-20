@@ -1,4 +1,6 @@
 #pragma once
+#include "rivoli.hpp"
+#include "paris_richelieu.hpp"
 // Included after CollisionMesh. The core stays resident. The archive is seekable
 // so a replay, a new launch site or a fast dive never depends on GPU residency.
 namespace ik {
@@ -17,27 +19,96 @@ struct Car {
     // IKS3 uses the sign bit to distinguish barges without changing
     // the packed 36-byte trajectory record used by earlier maps.
     bool barge() const { return speed < 0.f; }
-    F shift(double seconds) const {
-        return direction * float(std::fmod(start + seconds * std::abs(speed), period) - start);
+    struct Motion {
+        F position, axis;
+        double travel;
+    };
+    // Offset several approaches away from the bank and split the opposite
+    // routes near Debilly. These coordinates refer to IKS3, in metres.
+    float riverOffset() const {
+        if (center.x > 400.f && center.x < 520.f)
+            return 24.f;
+        if (center.x > 600.f && center.x < 700.f)
+            return -50.f;
+        if (center.x > 3550.f && center.x < 3700.f)
+            return 14.f;
+        if (center.x > 4650.f && center.x < 4750.f)
+            return center.z > 600.f ? 17.f : -8.f;
+        return 0.f;
     }
-    bool touches(V p, double seconds, double radius, V *normal = nullptr) const {
-        V delta = p - V(center + shift(seconds));
-        double along = delta.x * direction.x + delta.z * direction.z;
-        double across = delta.z * direction.x - delta.x * direction.z;
-        double halfLength = barge() ? 11.5 : 2.24, halfWidth = barge() ? 2.48 : .99;
+    double circuit() const { return 2. * (period - 68.) + 2. * pi * 14.; }
+    Motion motion(double seconds, bool paris = false) const {
+        if (!barge()) {
+            double progress = seconds * speed;
+            // Each driver eases off at a different phase. Use the same
+            // analytical odometer for the wheels, shadows and 480 Hz contacts.
+            if (paris) {
+                double offset = start * .82;
+                progress += 1.8 * (sin(seconds * .64 + offset) - sin(offset));
+            }
+            return {center + direction * float(std::fmod(start + progress, period) - start), direction,
+                    progress};
+        }
+        // Continuous cruise on two parallel legs, joined by half circles.
+        // Leave room for the bow and stern throughout each turn.
+        const double r = 14., line = period - 68., arc = pi * r;
+        double progress = -seconds * speed;
+        if (line <= 0.)
+            return {center, direction, 0.};
+        double u = fmod(start + progress, circuit());
+        if (u < 0.)
+            u += circuit();
+        double along, side, heading;
+        if (u < line) {
+            along = u;
+            side = r;
+            heading = 0.;
+        } else if (u < line + arc) {
+            heading = (u - line) / r;
+            along = line + r * sin(heading);
+            side = r * cos(heading);
+        } else if (u < 2 * line + arc) {
+            heading = pi;
+            along = 2 * line + arc - u;
+            side = -r;
+        } else {
+            heading = pi + (u - 2 * line - arc) / r;
+            along = r * sin(heading);
+            side = r * cos(heading);
+        }
+        const F lateral(direction.z, 0, -direction.x);
+        return {center + direction * float(34. + along - start) + lateral * float(side + riverOffset()),
+                direction * float(cos(heading)) - lateral * float(sin(heading)), progress};
+    }
+    F shift(double seconds, bool paris = false) const { return motion(seconds, paris).position - center; }
+    bool touches(V p, double seconds, double radius, V *normal = nullptr, bool paris = false) const {
+        return touchesPose(p, radius, normal, motion(seconds, paris), barge(), false);
+    }
+    static bool touchesPose(V p, double radius, V *normal, const Motion &pose, bool boat, bool tall,
+                            double vertical = -1., double *depth = nullptr) {
+        V delta = p - V(pose.position);
+        const F dir = pose.axis;
+        double along = delta.x * dir.x + delta.z * dir.z;
+        double across = delta.z * dir.x - delta.x * dir.z;
+        double halfLength = boat ? 11.5 : 2.24, halfWidth = boat ? 2.48 : .99;
         if (!(abs(along) < halfLength + radius && abs(across) < halfWidth + radius))
             return false;
-        double top = barge() ? (along < -4.8 && along > -9.3 ? 3.46 : 2.18) : .79;
-        double bottom = barge() ? -.1 : -.79;
-        double y = barge() ? delta.y : delta.y - along * direction.y;
-        if (!(y < top + radius && y > bottom - radius))
+        double top = boat ? (along < -4.8 && along > -9.3 ? 3.46 : 2.18) : (tall ? 1.15 : .79);
+        double bottom = boat ? -.1 : -.79;
+        double y = boat ? delta.y : delta.y - along * dir.y;
+        if (vertical < 0.)
+            vertical = radius;
+        if (!(y < top + vertical && y > bottom - vertical))
             return false;
         if (normal) {
             // Closest face of the existing box, including the road gradient.
-            double dx = halfLength - abs(along), dz = halfWidth - abs(across);
-            V axis(direction.x, 0, direction.z);
-            if (min(top - y, y - bottom) < min(dx, dz)) {
-                V n = barge() ? up : glm::normalize(up - double(direction.y) * axis);
+            double dx = halfLength + radius - abs(along), dz = halfWidth + radius - abs(across);
+            V axis(dir.x, 0, dir.z);
+            double dy = min(top - y, y - bottom) + vertical;
+            if (depth)
+                *depth = min({dx, dy, dz});
+            if (dy < min(dx, dz)) {
+                V n = boat ? up : glm::normalize(up - double(dir.y) * axis);
                 *normal = top - y < y - bottom ? n : -n;
             } else if (dx < dz)
                 *normal = along < 0 ? -axis : axis;
@@ -49,6 +120,40 @@ struct Car {
 };
 static_assert(sizeof(Car) == 36);
 class Metro {
+    // In the existing IKS3 archive some party walls inherit the height of
+    // a low courtyard eave. Trim only transverse gables in the open Meurice
+    // passage. Apply before building either the BVH or a GPU batch.
+    static void trimGallery(std::vector<QuayVertex> &vertices) {
+        constexpr float soffit = 13.05556f; // 1 cm inside the solid ceiling
+        size_t out = 0;
+        for (size_t i = 0; i < vertices.size(); i += 3) {
+            auto *face = vertices.data() + i;
+            if ((face->id == 15 || face->id == 27) &&
+                std::abs(face->n[0] * Rivoli::axis.x + face->n[2] * Rivoli::axis.z) > 125.) {
+                bool inside = true, crosses = false;
+                for (int j = 0; j < 3; ++j) {
+                    V p(face[j].p);
+                    double along = Rivoli::distance(p);
+                    double across = glm::dot(p - Rivoli::origin, Rivoli::side);
+                    // The last panel can extend behind the shopfront. Only
+                    // trim walls with an actual vertex in the open passage.
+                    inside &= along > 0. && along < 144. && across > -2.5 && across < 5.8 && p.y > 10.;
+                    crosses |= across < 1.5;
+                }
+                if (inside && crosses) {
+                    float top = std::max({face[0].p.y, face[1].p.y, face[2].p.y});
+                    if (top < soffit + .001f)
+                        continue; // inverted apron entirely below the ceiling
+                    for (int j = 0; j < 3; ++j)
+                        face[j].p.y = std::max(soffit, face[j].p.y);
+                }
+            }
+            if (out != i)
+                std::copy_n(face, 3, vertices.data() + out);
+            out += 3;
+        }
+        vertices.resize(out);
+    }
     // Rendering (including the camera probe) and the 480 Hz flight thread
     // share the block index. Only the short seek/read pair holds the file lock.
     mutable std::mutex cacheGuard, fileGuard;
@@ -209,21 +314,38 @@ class Metro {
         float model;
     };
     static_assert(sizeof(Tree) == 36);
+    // Let GPU instancing read the exact same placements without expanding
+    // hundreds of vertices per tree. CPU contacts still use load() below.
+    std::vector<Tree> treeInstances(unsigned i) const {
+        const auto &b = blocks.at(i);
+        if (b.layer != 3)
+            throw std::invalid_argument("Carte • bloc sans arbres");
+        std::vector<Tree> instances(b.count);
+        inflateBlock(instances.data(), instances.size() * sizeof(Tree), b.bytes, b.offset, b.part);
+        for (const auto &t : instances)
+            if (!(t.model >= 5 && t.model <= 7))
+                throw std::runtime_error("Carte • essence invalide");
+        return instances;
+    }
     std::vector<QuayVertex> load(unsigned i, std::vector<Tree> *renderTrees = nullptr) const {
         const auto &b = blocks.at(i);
 
         if (b.layer != 3) {
             std::vector<QuayVertex> vertices(b.count * 3);
             inflateBlock(vertices.data(), vertices.size() * sizeof(QuayVertex), b.bytes, b.offset, b.part);
+            if (paris && b.overlaps({{2763, 10, -927}, {2898, 13.06f, -854}}))
+                trimGallery(vertices);
+            if (paris && b.layer == 1 && b.overlaps(Richelieu::pavilion))
+                Richelieu::trim(vertices);
             return vertices;
         }
-        std::vector<Tree> instances(b.count);
-        inflateBlock(instances.data(), instances.size() * sizeof(Tree), b.bytes, b.offset, b.part);
+        auto instances = treeInstances(i);
         std::vector<QuayVertex> vertices;
-        vertices.reserve(216 * b.count);
+        size_t count = 0;
+        for (const auto &t : instances)
+            count += trees[int(t.model) - 5].size();
+        vertices.reserve(count);
         for (const auto &t : instances) {
-            if (!(t.model >= 5 && t.model <= 7))
-                throw std::runtime_error("Carte • essence invalide");
             float c = cosf(t.angle), s = sinf(t.angle);
             for (auto v : trees[int(t.model) - 5]) {
                 v.p = t.pos + t.scale * F(c * v.p.x + s * v.p.z, v.p.y, c * v.p.z - s * v.p.x);
@@ -255,13 +377,33 @@ class Metro {
                 return true;
         return false;
     }
-    bool carHit(V p, double seconds, double radius, V *normal = nullptr) const {
+    ActorHit vehicleContact(V p, double seconds, V radius, bool boatsOnly) const {
         std::lock_guard lock(cacheGuard);
         focus(F(p));
-        for (unsigned i : traffic)
-            if (cars[i].touches(p, seconds, radius, normal))
-                return true;
-        return false;
+        for (unsigned i : traffic) {
+            const Car &car = cars[i];
+            if (boatsOnly && !car.barge())
+                continue;
+            const auto pose = car.motion(seconds, paris);
+            V normal;
+            double depth;
+            if (!Car::touchesPose(p, radius.x, &normal, pose, car.barge(), false, radius.y, &depth))
+                continue;
+            // Differentiate the odometer, not the wrapped position. A car
+            // starting another lap must never kick the aircraft across town.
+            double speed = abs(car.speed);
+            if (paris && !car.barge())
+                speed += 1.8 * .64 * cos(seconds * .64 + car.start * .82);
+            return {car.barge() ? "Impact avec un bateau" : "Impact avec un véhicule", normal,
+                    speed * V(pose.axis), depth};
+        }
+        return {};
+    }
+    bool carHit(V p, double seconds, double radius, V *normal = nullptr, bool boatsOnly = false) const {
+        auto hit = vehicleContact(p, seconds, V(radius), boatsOnly);
+        if (hit.cause && normal)
+            *normal = hit.normal;
+        return hit.cause != nullptr;
     }
 };
 } // namespace ik

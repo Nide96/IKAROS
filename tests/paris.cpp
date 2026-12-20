@@ -40,8 +40,46 @@ static void crossParis() {
 int main(int argc, char **argv) {
     const auto &map = perthMap(true);
     verify(map.metro.paris && map.cells.size() == 33, "Carte de Paris absente");
-    for (const auto &s : map.cells)
+    for (unsigned site = 0; site < map.cells.size(); ++site) {
+        const auto &s = map.cells[site];
         verify(s.proxy && s.proxy + s.levels[0] <= map.vertices.size(), "Niveau de détail hors limites");
+        for (bool far : {false, true}) {
+            unsigned start = far ? s.proxy : s.first;
+            unsigned count = far ? s.levels.front() : s.levels.back();
+            bool aerial = false;
+            for (unsigned k = 0; k < count; ++k) {
+                const auto &v = map.vertices[start + k];
+                verify(v.params && (v.params - 1u) % 33 == site && v.params <= 7 * 33,
+                       "Mauvaise couche de matériau monumental");
+                verify(map.vertices[start + k - k % 3].params == v.params,
+                       "Matériau variable sur un triangle");
+                verify((v.uv[0] & 0x7c00) != 0x7c00 && (v.uv[1] & 0x7c00) != 0x7c00,
+                       "UV de monument invalide");
+                aerial |= (v.params - 1) / 33 == 1;
+            }
+            verify(aerial || site == 17 || site == 27 || site == 28, "Toiture sans coordonnées IGN");
+        }
+    }
+    // Real geometry at both ends of a flight, including the formerly open bell
+    // tower. A horizontal ray in the gap between the towers must still pass.
+    V tower(4342.37, 61., 452.74), gap(4349.57, 61., 438.62), west(-.891, 0., -.455);
+    verify(map.intersects(tower, tower + 9.5 * west), "Abat-sons de Notre-Dame absents");
+    verify(!map.intersects(gap - 3. * west, gap + 14. * west), "Passage entre les tours obstrué");
+    verify(map.intersects({4590.44, 49, -372.54}, {4590.44, 58, -372.54}), "Toit de Beaubourg trop bas");
+    verify(map.intersects({3924.08, 158, -3286.18}, {3924.08, 185, -3286.18}), "Dôme de Montmartre décalé");
+    verify(map.intersects({1657.61, 102, 215.43}, {1657.61, 121, 215.43}), "Lanterne des Invalides décalée");
+    // West colonnade, in the surveyed Panthéon frame. The central aisle
+    // opens onto the steps. A parallel flight 3.67 m north hits the shaft.
+    const V centre(4104.82718, 0, 1215.25029), longitudinal(.94712918, 0, .32085249),
+        pantheonNorth(.32085249, 0, -.94712918);
+    auto portico = [&](double u, double y, double z) {
+        return centre + u * pantheonNorth + y * up + z * longitudinal;
+    };
+    verify(!map.intersects(portico(0, 39, -55), portico(0, 39, -37)), "Péristyle du Panthéon fermé");
+    verify(map.intersects(portico(3.67, 39, -55), portico(3.67, 39, -46)), "Colonne du Panthéon absente");
+    verify(map.intersects(portico(0, 117, 11.45), portico(0, 122, 11.45)), "Croix du Panthéon absente");
+    verify(!map.intersects(portico(-2, 73, 26), portico(2, 73, 26)), "Galerie du tambour obstruée");
+    verify(!map.intersects({380, 42, -1887}, {405, 42, -1875}), "Voûte de l’Arc obstruée");
     for (unsigned i = 0; i < parisSites.size(); ++i) {
         Flight f;
         std::cout << parisSites[i].name << std::endl;
@@ -77,6 +115,64 @@ int main(int argc, char **argv) {
     }
     // The entire previous disk must remain reachable with the new centre.
     verify(horiz(parisCenter) + 1950. < parisRadius, "Ancienne zone amputée");
+    // Heights above the in-game Seine datum. Check the actual collision mesh
+    // at steep railway cuts, former survey pits and both ends of Concorde.
+    for (V p : {V(2292.77, 25.96, -2844.5), V(45.36, 39.21, -1461.09), V(2051, 41.9, 1861),
+                V(5514, 9.35, 1503), V(3010.57, 6.6, -112), V(3658.83, 8.84, -700.88), V(-504, 13., -2350),
+                V(1064, 17.95, -1996), V(2154, 8.55, -651), V(2214, 8.43, -771)}) {
+        auto s = map.below(p + 1. * up, 2.);
+        verify(s.supports() && abs(s.point.y - p.y) < .32 && s.normal.y > .97,
+               "Bosse ou creux sur une chaussée de Paris");
+    }
+    // A height field alone cannot encode these two independent elevations.
+    auto passage = [&](V p, double deck, V street, V halfSpan) {
+        auto road = map.below(p + 2. * up, 4.);
+        auto top = map.below(p + 11. * up, 12.);
+        verify(abs(road.point.y - p.y) < .12 && abs(top.point.y - deck) < .16,
+               "Niveaux du passage inférieur");
+        verify(map.intersects(p + up, p + 11. * up), "Tablier du passage inférieur absent");
+        for (double offset : {-.6, -.3, 0., .3, .6})
+            for (double height : {1., 1.5, 2., 2.5, 3.}) {
+                V q = p + offset * halfSpan + height * up;
+                verify(!map.intersects(q - 16. * street, q + 16. * street), "Rue sous le pont obstruée");
+            }
+    };
+    passage({4222.41, 14.16, -2294.42}, 21.62, {.51993, 0, -.85421}, 3.52 * V(.93672, 0, .35009));
+    passage({3287.14, 29., 2982.50}, 36.68, {.87474, 0, -.48460}, 4.6 * V(.57668, 0, .81697));
+    passage({3722.72, 19.7, 2811.16}, 26., {.42747, 0, -.90403}, 10.65 * V(.91915, 0, .39392));
+    // Keep the low road below the Pont Neuf and the Grenelle approach open.
+    for (double y : {4., 5., 6.}) {
+        V along(.94868, 0, .31623);
+        V centre(3845.99, y, -132.54);
+        verify(!map.intersects(centre - 18. * along, centre + 19. * along), "Quai bas du Pont Neuf obstrué");
+    }
+    // Sample all eleven reprofiled crossings with the other map layers loaded.
+    // Avoid a false pass if a whole bridge disappears from a future build.
+    auto under = [&](V mid, V side) {
+        verify(!map.intersects(mid - side, mid + side), "Passage sous le tablier obstrué");
+        verify(map.intersects(mid, mid + 14. * up), "Tablier absent");
+    };
+    auto arches = [&](V a, V b, double width, int count) {
+        V u = glm::normalize(b - a);
+        V side = V(u.z, 0., -u.x) * (.5 * width + 1.);
+        for (int i = 0; i < count; ++i)
+            under(a + (b - a) * ((i + .5) / count), side);
+    };
+    arches({2148.409, 2, -639.278}, {2217.580, 2, -778.160}, 34, 5);
+    arches({488, 2, -694}, {551, 2, -571}, 5, 3);
+    arches({-805, 2, 644}, {-643, 2, 802}, 24, 2);
+    arches({-1683, 2, 1872}, {-1511, 2, 1993}, 26, 1);
+    arches({2586, 2, -593}, {2524, 2, -468}, 11, 1);
+    arches({3522, 2, -221}, {3473, 2, -80}, 11, 7);
+    arches({4475, 2, 136}, {4430, 2, 226}, 20, 1);
+    arches({4575, 2, 502}, {4640, 2, 482}, 15, 1);
+    arches({5231, 2, 717}, {5142, 2, 755}, 19, 3);
+    arches({5060, 2, 793}, {4922, 2, 857}, 19, 3);
+    for (V p : {V(-580, 2, 474), V(-495, 2, 500.5), V(-456, 2, 503.5), V(-420, 2, 502.5)})
+        under(p, {0, 0, 6});
+    V grenelle = glm::normalize(V(162, 0, 158));
+    for (double d : {233., 235., 237., 239.})
+        under(V(-805, 4, 644) + d * grenelle, 13. * V(grenelle.z, 0., -grenelle.x));
     V arts(3497.5, 2., -150.5);
     V across = glm::normalize(V(141., 0., 49.));
     verify(!map.intersects(arts - 12. * across, arts + 12. * across), "Voûte du pont des Arts obstruée");
@@ -120,6 +216,26 @@ int main(int argc, char **argv) {
         auto step = map.below(stairs, 5.);
         verify(step.kind == Site::Deck && step.normal.y > .99, "Marches du parvis enterrées");
     }
+    // Sacré-Cœur, church-local axes. Keep all 12 treads above the terrain
+    // and all three portals open to the gallery, stopping at the doors.
+    auto montmartre = [](double x, double z, double y) {
+        return V(3923.23566, y, -3298.34867) + x * V(.99762059, 0, -.06894317) +
+               z * V(.06894317, 0, .99762059);
+    };
+    for (double x : {-7., 0., 7.}) {
+        for (int i = 0; i < 12; ++i) {
+            auto step = map.below(montmartre(x, 52.94 + i * .42, 103), 8.);
+            verify(step.kind == Site::Deck && abs(step.point.y - (98.62 - i * .139)) < .015,
+                   "Marche du Sacré-Cœur enfouie");
+        }
+        V inside = montmartre(x, 47, 102);
+        verify(!map.intersects(montmartre(x, 60, 102), inside) &&
+                   map.intersects(inside, montmartre(x, 44, 102)) &&
+                   map.intersects(inside, montmartre(x, 47, 114)), "Porche du Sacré-Cœur");
+    }
+    for (double z : {49., 52.})
+        verify(map.intersects(montmartre(-11.5, z, 101.2), montmartre(11.5, z, 101.2)) == (z == 52.),
+               "Galerie obstruée ou piles du Sacré-Cœur absentes");
     Flight pool;
     pool.launchParis();
     pool.grounded = false;
@@ -167,6 +283,35 @@ int main(int argc, char **argv) {
                !map.intersects(vendome + 2.4 * right, vendome + 4. * right) &&
                abs(map.below(vendome + 30. * up, 20.).point.y - 50.31) < .15,
            "Fût ou couronnement de la colonne Vendôme");
+    // The July Column and the opera share an asset but not a ground level.
+    const V july(5808.974, 22., 456.467);
+    for (int degree = 0; degree < 360; ++degree) {
+        double angle = glm::radians(double(degree));
+        V ray(cos(angle), 0., sin(angle));
+        for (auto [r, y] : {std::pair{10., 12.24}, {8.5, 12.506}, {8., 12.856}, {7.5, 13.206}}) {
+            auto step = map.below(july + r * ray, 16.);
+            verify(step.kind == Site::Deck && abs(step.point.y - y) < .035,
+                   "Dallage ou marches de la colonne de Juillet enterrés");
+        }
+    }
+    verify(map.intersects(july - 5. * right, july + 5. * right), "Colonne de Juillet traversable");
+    const auto &bastille = map.cells[3];
+    for (bool far : {false, true}) {
+        unsigned start = far ? bastille.proxy : bastille.first;
+        unsigned count = far ? bastille.levels.front() : bastille.levels.back();
+        float tip = 0;
+        for (unsigned i = start; i < start + count; ++i) {
+            const auto &v = map.vertices[i];
+            if (horiz(V(v.p) - july) < 10. && v.p.y > 62.f) {
+                tip = std::max(tip, v.p.y);
+                verify(v.id == 18 && (v.params - 1) / 33 == 4, "Dorure du Génie de la Liberté");
+            }
+        }
+        verify(abs(tip - 62.674f) < .05f, "Sommet de la colonne de Juillet");
+    }
+    verify(abs(map.below({5914.5, 80., 741.5}, 80.).point.y - 38.04) < .3 &&
+               abs(map.below({5965.5, 80., 629.5}, 80.).point.y - 42.26) < .3,
+           "Verrières sud ou aile est de l’Opéra Bastille");
     verify(map.below(parisSites[15].probe, 400.).point.y > 218., "Toiture de Montparnasse");
     for (V portal : {V(3158.6, .358, -517.6), V(4616.8, 1.544, -1402.2), V(4833.9, 1.951, -1328.)}) {
         V axis(cos(portal.y), 0, sin(portal.y));
@@ -209,6 +354,9 @@ int main(int argc, char **argv) {
         Flight f;
         f.launchParis();
         f.env.windSpeed = speed;
+        if (speed == 1.25)
+            for (int k = 0; k < 600; ++k)
+                f.tick({});
         Log log;
         for (int j = 0; j < 90 * 480 && !f.crashed && !f.done; ++j) {
             Sticks u = f.tutor();
@@ -228,6 +376,8 @@ int main(int argc, char **argv) {
                    "Carte dans la Blackbox");
             Log copy;
             verify(readLog(saved, copy) && copy.at(Flight{}).paris, "Relecture depuis le disque");
+            verify(abs(copy.at(Flight{}).streetOffset - 1.25) < 1e-6,
+                   "Horloge de la circulation absente de la Blackbox");
             Review review;
             review.examine(copy, saved);
             verify(review.headline == "Circuit d’Iéna réussi", "Bilan du circuit");

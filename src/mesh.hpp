@@ -243,7 +243,8 @@ inline Mesh forestMesh(std::vector<Stand> &blocks) {
         F centre{0};
         for (auto &t : bins[j]) {
             centre += t.p;
-            F c = glm::mix(F(.038, .103, .119), F(.188, .266, .214), float(unit(int(m.v.size()))));
+            F c = glm::mix(F(.093, .184, .11), F(.248, .326, .127),
+                           .66f * t.warmth() + .34f * float(unit(int(m.v.size()))));
             for (int a = 0; a < 2; a++) {
                 F d = radial(t.yaw + a * float(pi * .5)) * t.r;
                 unsigned i = m.add(t.p - d, {-1, 0, t.yaw}, c, 2);

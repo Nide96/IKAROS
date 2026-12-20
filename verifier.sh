@@ -4,12 +4,15 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 mkdir -p .work/{tmp,cache,qa}
 export TMPDIR="$PWD/.work/tmp" XDG_CACHE_HOME="$PWD/.work/cache"
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 4
+cmake --build build --parallel 4 --target all paris_visual
 ctest --test-dir build --output-on-failure
+python3 -B -m unittest discover -s tests -p test_codex_780m.py
 root=$PWD
 cd .work/qa
 ln -sfn "$root/assets" assets
 export EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=true
+"$root/build/paris_visual" roadmask 640 2
+IKAROS_TAA=1 "$root/build/paris_visual" temporal 640 2
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy "$root/build/ikaros" --smoke
 "$root/build/ikaros" --gallery 960
 "$root/build/ikaros" --perth-gallery 960

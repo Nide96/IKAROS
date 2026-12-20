@@ -1,0 +1,270 @@
+#pragma once
+#include "view.hpp"
+
+namespace ik::menu {
+// Only this explicit action opens a playback device. Never start (or
+// restart) the soundtrack behind the menu on launch, pause or return.
+struct Preview {
+    std::unique_ptr<FlightMusic> player;
+    SDL_AudioStream *stream = nullptr;
+    unsigned cursor = 0;
+    static constexpr unsigned frames = 15 * FlightMusic::rate;
+    ~Preview() { stop(); }
+    void stop() {
+        if (stream)
+            SDL_DestroyAudioStream(stream);
+        stream = nullptr;
+        player.reset();
+    }
+    bool start(const Settings &s) {
+        stop();
+        if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO))
+            return false;
+        SDL_AudioSpec spec{SDL_AUDIO_F32, 2, FlightMusic::rate};
+        stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+        if (!stream)
+            return false;
+        cursor = 0;
+        player = std::make_unique<FlightMusic>();
+        if (s.track)
+            player->firstTrack(s.track);
+        else
+            player->shuffle(unsigned(SDL_GetTicksNS()), s.sportMusic());
+        return fill(s) && SDL_ResumeAudioStreamDevice(stream);
+    }
+    bool fill(const Settings &s) {
+        constexpr unsigned chunk = 480;
+        float pcm[chunk * 2];
+        int queued = SDL_GetAudioStreamQueued(stream);
+        if (queued < 0 || (cursor == frames && !queued))
+            return false;
+        const double gain = s.volume * s.musicVolume * .0001;
+        while (queued < 8 * int(sizeof(pcm)) && cursor < frames) {
+            for (unsigned i = 0; i < chunk; i++, cursor++) {
+                double l = 0, r = 0;
+                player->mix(l, r, s.sportMusic(), false);
+                const double fade = gain * std::min(1., double(frames - cursor) / FlightMusic::rate);
+                pcm[2 * i] = float(std::clamp(l * fade, -1., 1.));
+                pcm[2 * i + 1] = float(std::clamp(r * fade, -1., 1.));
+            }
+            if (!SDL_PutAudioStreamData(stream, pcm, sizeof(pcm)))
+                return false;
+            queued += sizeof(pcm);
+            if (cursor == frames)
+                SDL_FlushAudioStream(stream);
+        }
+        return true;
+    }
+};
+
+enum Result { Stay = -2, Leave = -1, Launch = 0, FirstTool = 5 };
+struct Controls {
+    Model m;
+    Preview preview;
+    int result = Stay, drag = -1;
+    Rect rail{};
+    std::string notice;
+    Controls(Settings s, bool vk) : m(s, vk) {}
+    void fly() {
+        if (m.canLaunch()) {
+            result = Launch;
+            return;
+        }
+        m.switchTab(FlightPlan);
+        m.row = 0;
+        notice = tr("Vulkan est indisponible. Choisis Auto ou OpenGL pour décoller.",
+                    "Vulkan is unavailable. Select Auto or OpenGL to fly.");
+    }
+    void syncAudio() {
+        if (!m.playing && preview.stream)
+            preview.stop();
+    }
+    void select() {
+        if (m.popup >= 0)
+            return m.choose(m.popup);
+        if (m.row < 0) {
+            fly();
+            return;
+        }
+        auto &r = m.rows[m.row];
+        if (!r.enabled)
+            return;
+        if (r.action == Listen) {
+            m.playing = !m.playing;
+            if (m.playing && !preview.start(m.s)) {
+                notice = tr("Sortie audio indisponible.", "Audio output unavailable.");
+                m.playing = false;
+            }
+            m.rebuild();
+        } else if (r.action != Edit)
+            result = FirstTool + int(r.action) - int(School);
+        else if (r.isToggle)
+            m.change(1);
+        else if (!r.slider())
+            m.popup = r.selected(m.s);
+    }
+    void adjust(int d) {
+        if (m.popup >= 0) {
+            const int count = int(m.rows[m.row].choices.size());
+            if (count > 9) {
+                const int lines = (count + 1) / 2;
+                m.popup = m.popup >= lines ? m.popup - lines : std::min(count - 1, m.popup + lines);
+                return;
+            }
+        }
+        m.change(d);
+    }
+    void language(int n) {
+        m.s.language = n;
+        m.rebuild();
+    }
+    void key(SDL_Keycode k, bool shift = false, bool repeat = false) {
+        if (repeat && k != SDLK_LEFT && k != SDLK_RIGHT && k != SDLK_UP && k != SDLK_DOWN)
+            return;
+        notice.clear();
+        switch (k) {
+        case SDLK_ESCAPE:
+            if (m.popup >= 0)
+                m.popup = -1;
+            else if (m.tab != FlightPlan)
+                m.switchTab(FlightPlan);
+            else
+                result = Leave;
+            break;
+        case SDLK_TAB:
+            if (m.popup < 0)
+                m.switchTab(m.tab + (shift ? -1 : 1));
+            break;
+        case SDLK_UP:
+            m.move(-1);
+            break;
+        case SDLK_DOWN:
+            m.move(1);
+            break;
+        case SDLK_LEFT:
+            adjust(-1);
+            break;
+        case SDLK_RIGHT:
+            adjust(1);
+            break;
+        case SDLK_KP_ENTER:
+        case SDLK_RETURN:
+            select();
+            break;
+        case SDLK_SPACE:
+            if (m.popup >= 0)
+                select();
+            else
+                fly();
+            break;
+        case SDLK_1:
+        case SDLK_2:
+        case SDLK_3:
+        case SDLK_4:
+            m.preset(int(k - SDLK_1));
+            break;
+        case SDLK_X:
+            m.preset((m.presetIndex() + 1) % int(std::size(presets)));
+            break;
+        case SDLK_L:
+            language(!m.s.language);
+            break;
+        }
+        syncAudio();
+    }
+    void pad(Uint8 button) {
+        switch (button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            return key(SDLK_RIGHT);
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+            return key(SDLK_LEFT);
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            return key(SDLK_DOWN);
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+            return key(SDLK_UP);
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+            return key(SDLK_TAB);
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+            return key(SDLK_TAB, true);
+        case SDL_GAMEPAD_BUTTON_NORTH:
+            return key(SDLK_L);
+        case SDL_GAMEPAD_BUTTON_WEST:
+            return key(SDLK_X);
+        case SDL_GAMEPAD_BUTTON_SOUTH:
+            return key(SDLK_RETURN);
+        case SDL_GAMEPAD_BUTTON_EAST:
+            return key(SDLK_ESCAPE);
+        case SDL_GAMEPAD_BUTTON_START:
+            return key(SDLK_SPACE);
+        }
+    }
+    void slide(float x) {
+        if (drag < 0 || drag != m.row || m.popup >= 0)
+            return;
+        const auto &r = m.rows[drag];
+        if (!r.slider())
+            return;
+        float fraction = std::clamp((x - rail.x) / rail.w, 0.f, 1.f);
+        int start = r.choices.front().value, span = r.choices.back().value - start;
+        int value = start + 5 * int(std::round(fraction * span / 5));
+        m.s.*r.field = value;
+        m.rebuild();
+        syncAudio();
+    }
+    void click(const Hit &h, float x) {
+        notice.clear();
+        drag = -1;
+        switch (h.kind) {
+        case RowBody:
+            m.row = h.index;
+            select();
+            break;
+        case Decrease:
+        case Increase:
+            m.row = h.index;
+            m.change(h.kind == Increase ? 1 : -1);
+            break;
+        case SetEngine:
+            m.row = 0;
+            for (size_t i = 0; i < m.rows.front().choices.size(); ++i)
+                if (m.rows.front().choices[i].value == h.index) {
+                    m.choose(int(i));
+                    break;
+                }
+            break;
+        case SetPreset:
+            m.preset(h.index);
+            break;
+        case SetTab:
+            m.switchTab(h.index);
+            break;
+        case SetMap:
+            m.chooseMap(h.index);
+            break;
+        case SetLang:
+            language(h.index);
+            break;
+        case Exit:
+            result = Leave;
+            break;
+        case Fly:
+            fly();
+            break;
+        case Pick:
+            m.choose(h.index);
+            break;
+        case Outside:
+            m.popup = -1;
+            break;
+        case Panel:
+            break;
+        case Scale:
+            rail = h.rect;
+            drag = m.row = h.index;
+            slide(x);
+            break;
+        }
+        syncAudio();
+    }
+};
+} // namespace ik::menu

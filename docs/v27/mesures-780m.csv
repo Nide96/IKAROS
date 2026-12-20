@@ -1,0 +1,5 @@
+run,parcours,images,images_taa,fps,1pct_bas,p99_ms,max_ms,sous_48_fps,travail_median_ms,max_vehicules_150m,max_promeneurs,max_oiseaux,max_bateaux
+sdlgpu-perth-1797779001779,Perth / Elizabeth Quay (IKQ1),1800,1797,59.98,58.09,16.68,22.73,1,12.05,19,24,9,4
+sdlgpu-alpine-1797779037813,Lac alpin (IKL1),1800,1799,59.99,59.66,16.68,17.38,0,11.64,0,0,3,2
+sdlgpu-rivoli-1797779086205,Paris / Rivoli (IKF1),1800,1799,59.99,59.61,16.68,17.91,0,12.84,14,,,
+sdlgpu-paris-1797779119680,Paris / Seine (IKP2),1800,1798,59.99,59.13,16.68,19.09,0,12.0,15,,,

@@ -19,6 +19,23 @@ int main() {
     }
     StreetMap streets;
     streets.open();
+    TileMargin<8> margin;
+    margin.center(8, 15);
+    if (margin.ring.size() != 36 || margin.find(8, 15))
+        throw std::runtime_error("Marge de préchargement");
+    for (int i = 0; i < 36; ++i)
+        if (!margin.prepareOne(streets))
+            throw std::runtime_error("Préchargement interrompu");
+    if (margin.prepareOne(streets))
+        throw std::runtime_error("Relecture inutile");
+    for (const auto &t : margin.ring)
+        if (std::memcmp(margin.find(t.x, t.z), streets.read(t.x, t.z), streets.bytes))
+            throw std::runtime_error("Dalle mise en cache incorrecte");
+    margin.center(0, 31);
+    while (margin.prepareOne(streets)) {
+    }
+    if (margin.find(3, 10) || margin.ring.size() > 36)
+        throw std::runtime_error("Cache hors limites");
     size_t roads = 0, marked = 0;
     for (int z = 0; z < streets.pitch; z++)
         for (int x = 0; x < streets.pitch; x++) {

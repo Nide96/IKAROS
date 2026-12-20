@@ -1,0 +1,7 @@
+csv,route,renderer,driver,display,size,msaa,taa,weather,cap,frames,fps,low_1,p99_ms,max_ms,median_work_ms,over_48,over_30,cars_min,cars_max,vans_min,vans_max,holiday_min,holiday_max,changes
+sdlgpu-rivoli-1797774340162.csv,rivoli,AMD Radeon 780M Graphics (RADV PHOENIX),radv,wayland,1920 x 1200,4,on,variable,60,1800,59.97064,59.20294,16.72965,17.796875,12.24701,0,0,5,14,3,9,2380,7366,1
+sdlgpu-rivoli-1797774406843.csv,rivoli,AMD Radeon 780M Graphics (RADV PHOENIX),radv,wayland,1920 x 1200,4,on,variable,60,1796,59.83736,56.53096,16.91699,19.933924,15.51991,0,0,5,14,3,9,2380,7366,1
+sdlgpu-rivoli-1797774473617.csv,rivoli,AMD Radeon 780M Graphics (RADV PHOENIX),radv,wayland,1920 x 1200,4,on,variable,60,1796,59.8512,56.59644,16.92828,18.914952,15.34574,0,0,5,14,3,9,2380,7366,1
+sdlgpu-paris-1797774373703.csv,paris,AMD Radeon 780M Graphics (RADV PHOENIX),radv,wayland,1920 x 1200,4,on,variable,60,1800,59.98448,59.08615,16.67988,19.83486,10.53739,0,0,1,15,0,5,0,750,1
+sdlgpu-paris-1797774440484.csv,paris,AMD Radeon 780M Graphics (RADV PHOENIX),radv,wayland,1920 x 1200,4,on,variable,60,1800,59.9755,58.78564,16.73856,18.615984,10.51552,0,0,1,15,0,4,0,750,1
+sdlgpu-paris-1797774507317.csv,paris,AMD Radeon 780M Graphics (RADV PHOENIX),radv,wayland,1920 x 1200,4,on,variable,60,1800,59.9906,59.66958,16.68464,17.453875,10.47499,0,0,1,15,0,5,0,750,1

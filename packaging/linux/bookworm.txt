@@ -5,3 +5,4 @@ libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libway
 wayland-protocols libxkbcommon-dev libdecor-0-dev libx11-dev libxext-dev libxrandr-dev
 libxrender-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libx11-xcb-dev libxtst-dev
 libxkbcommon-x11-dev
+glslc libvulkan-dev

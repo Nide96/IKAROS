@@ -1,0 +1,69 @@
+# Demander un benchmark IKAROS à Codex
+
+Le relais transmet les demandes à une session Codex autorisée sur le ThinkPad. Les deux sessions doivent partager le même dossier `/data/drone` et ses fichiers `runs/`. Le relais utilise la commande locale `codex queue` avec `--resume`. Il ne lance jamais le jeu et ne modifie aucune autorisation.
+
+## Activer le relais sur le ThinkPad
+
+Depuis un terminal où Codex est connecté, lance la commande suivante. Garde ce terminal ouvert pendant le développement.
+
+```bash
+cd /data/drone
+python3 tools/codex_780m.py relais
+```
+
+Le fichier privé `local/codex-780m.txt` contient l’identifiant de la session destinataire. Sur une nouvelle installation, ajoute `--session UUID` à la commande en remplaçant UUID par l’identifiant de cette session. Le relais affiche la destination, puis envoie un test sans GPU. Il attend au maximum cinq minutes que Codex confirme le jeton depuis le dossier partagé. Le message **Session confirmée** valide la liaison. Seul un benchmark terminé valide le rendu matériel.
+
+**Ctrl+C** arrête l’écoute. Le relais ne démarre pas automatiquement à l’ouverture de session. Un message déjà transmis peut rester dans la file de Codex. Utilise `annuler` pour invalider une demande en attente.
+
+## Envoyer et suivre une demande
+
+Ces commandes s’exécutent dans le dossier du jeu depuis la session de développement, sans accès au GPU.
+
+| Action | Commande |
+|---|---|
+| Vérifier le relais et la dernière demande | `python3 tools/codex_780m.py etat` |
+| Vérifier Rivoli et la Seine une fois chacun | `python3 tools/codex_780m.py demander --passes 1 --attendre` |
+| Mesurer trois fois chaque trajet et calculer les médianes | `python3 tools/codex_780m.py demander --attendre` |
+| Tester la variante [SDL GPU / Vulkan](../v22/README.md) une fois par trajet | `python3 tools/codex_780m.py demander --sdl-gpu --passes 1 --attendre` |
+| Mesurer trois fois chaque trajet en Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --attendre` |
+| Mesurer les mêmes trajets avec le filtre temporel Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --taa --attendre` |
+| Tester [Perth et le lac alpin](../v27/README.md) une fois chacun | `python3 tools/codex_780m.py demander --sdl-gpu --medium --mondes --passes 1 --attendre` |
+| Mesurer le [profil moyen dynamique](../v23/README.md) à 60 FPS | `python3 tools/codex_780m.py demander --sdl-gpu --medium --attendre` |
+| Relire une demande précise | `python3 tools/codex_780m.py attendre IDENTIFIANT` |
+| Annuler avant la prise en charge | `python3 tools/codex_780m.py annuler IDENTIFIANT` |
+
+Avec `--attendre`, la commande exige une liaison confirmée, affiche l’identifiant et suit la même demande pendant dix minutes. Le délai de lecture n’annule aucune mesure. Sans cette option, une demande peut attendre le démarrage du relais pendant quinze minutes. Une demande identique déjà active reprend le même identifiant. Le relais ne renvoie pas un message dont la livraison reste incertaine.
+
+## Contrôler le résultat
+
+Codex reçoit une commande de mesure fixe avec un identifiant à usage unique. La session GPU doit obtenir l’autorisation d’exécution hors sandbox. Le jeu reste au premier plan pendant les passages de 30 secondes. Le profil de référence utilise la Radeon 780M en 1 920 × 1 200, qualité Élevé, Soleil, MSAA 4× et VSync désactivée.
+
+Le script contrôle les sources avant et après la mesure. Il compare le contenu de `src/`, les fichiers de compilation et les scripts concernés, ainsi que les tailles et dates des ressources. Il vérifie le moteur OpenGL au diagnostic, pendant chaque parcours et dans chaque rapport. Un moteur logiciel, un autre GPU, une trace incomplète ou un rapport antérieur à la demande invalident le résultat.
+
+Avec `--sdl-gpu`, la session du ThinkPad lit le moteur demandé dans le dossier de la demande. Elle conserve sa commande habituelle avec `--demande IDENTIFIANT`. Le jeu vérifie le périphérique Vulkan sélectionné par SDL avant et après le parcours. Le relais contrôle aussi le pilote RADV, Wayland et les captures PNG de chaque passage. À partir de la 0.17.1-dev, le protocole sans limite produit quatre images par trajet, dont deux prises à la même position avec et sans filtre temporel après le chronométrage. L’option `--taa` active aussi le filtre pendant les 30 secondes mesurées. Le bilan correspondant indique combien de trames disposaient d’un historique. Conserver les PNG avec les rapports pour permettre leur vérification ultérieure.
+
+Les bilans `bilan-sdlgpu-780m-*.txt` comptent les intervalles entre soumissions, avec l’attente de fin du trajet comprise dans le dernier échantillon. Ils ne mesurent pas la durée GPU de chaque trame. Les séries OpenGL et Vulkan restent séparées.
+
+Avec `--mondes`, le relais réserve une demande distincte aux parcours de Perth et du lac, en Vulkan avec le profil Moyen. Les bilans `bilan-sdlgpu-mondes-780m-*.txt` séparent ces parcours de Paris. Les CSV indiquent les promeneurs, oiseaux et bateaux sélectionnés pour le rendu. Un compteur nul peut correspondre à un acteur hors du champ de vision. Le lac ne comporte aucune voie automobile et le cycle estival de Perth exclut la neige.
+
+Les bilans `bilan-sdlgpu-medium-780m-*.txt` concernent le profil moyen, avec TAA et cycle météo de 30 secondes. La colonne `ms` inclut l’attente du limiteur à 60 FPS. Le bilan compte les images qui dépassent 20,83 ms, seuil des 48 FPS. La colonne `work_ms` mesure la durée du travail CPU et de l’attente de fin des commandes Vulkan, hors limiteur et acquisition de surface. Les colonnes `quality`, `rain` et `snow` permettent de relier les changements de détail aux conditions de vol. Depuis l’ajout de la réserve GPU, `tiles_staged` compte les dalles préparées, `tiles_reused` les copies sur GPU et `tiles_uploaded` les chargements immédiats. Deux vues supplémentaires, `-bleu` et `-vie`, complètent les captures du profil moyen.
+
+Les demandes et leur état restent dans `runs/codex-780m/`. La commande `attendre` relit les CSV et les TXT associés, contrôle les temps OpenGL et les compteurs, recalcule le bilan et affiche son chemin dans `runs/`. Les [résultats de référence](README.md) restent séparés de cette file locale.
+
+En cas d’erreur de messagerie, vérifie la destination affichée et la présence de `codex queue --help` dans le terminal du ThinkPad. En cas de refus d’autorisation, arrête la mesure. Pour tester la logique sans Codex ni GPU, lance `python3 -B -m unittest discover -s tests -p test_codex_780m.py`.
+
+## Campagne automatisée Vulkan 0.18
+
+Une fois le relais confirmé, lance la campagne depuis la racine du dépôt.
+
+```bash
+python3 tools/campagne_780m.py
+```
+
+Le réglage par défaut effectue trois passages. Pour un contrôle rapide, ajoute `--passes 1`. Le script enchaîne les deux itinéraires de Paris, puis Perth et le Val d’Or. Il vérifie que les deux lots utilisent les mêmes sources, le même profil et le même nombre de passages. Il refuse un changement de GPU ou de pilote, un rendu logiciel, les captures manquantes et les traces de caméras modifiées. Garde le jeu au premier plan. Une interruption de focus fait recommencer la séquence concernée.
+
+- Si l’attente s’interrompt avant la demande de Perth, utilise `python3 tools/campagne_780m.py --reprendre ID_PARIS`. Le script vérifie le premier lot avant de demander le second.
+- Dès que les deux identifiants sont connus, utilise `python3 tools/campagne_780m.py --bilan ID_PARIS ID_MONDES`. Cette commande relit les mesures existantes et ne soumet aucun travail.
+- Si une demande est refusée, la campagne s’arrête. Ne renvoie pas la demande.
+
+Le rapport `runs/campagne-780m-*.html` réunit les courbes des vols et les 16 vues. Garde le dossier `captures/` à côté de `runs/` pour que les images s’affichent. Les liens du rapport ouvrent le bilan texte, le CSV des vues et le fichier `runs/vols-campagne-780m-*.csv` des vols de 30 secondes. Les [résultats commentés](../v36/README.md) détaillent le protocole.

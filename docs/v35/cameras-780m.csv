@@ -1,0 +1,9 @@
+run,camera,frames,fps,work_median_ms,max_ms,under_48fps
+sdlgpu-paris-1797787392477,poursuite,60,59.99,11.82,16.71,0
+sdlgpu-paris-1797787392477,cinema,60,58.7,16.84,18.42,0
+sdlgpu-rivoli-1797787356173,poursuite,60,59.98,12.42,16.79,0
+sdlgpu-rivoli-1797787356173,cinema,60,59.95,13.26,16.74,0
+sdlgpu-perth-1797787241818,poursuite,60,60.0,12.2,16.67,0
+sdlgpu-perth-1797787241818,cinema,60,60.0,12.16,16.67,0
+sdlgpu-alpine-1797787282646,poursuite,60,59.99,13.71,16.7,0
+sdlgpu-alpine-1797787282646,cinema,60,60.0,13.6,16.67,0

@@ -1,5 +1,6 @@
 // Standalone film export. This target never opens the desktop or a pilot's saved profile.
 #include "screens.hpp"
+#include "hardware.hpp"
 #include <iostream>
 
 namespace ik {
@@ -129,9 +130,10 @@ void shoot(bool radeon, bool proofs, bool extended) {
     const int w = radeon ? 1920 : 1280, h = w * 9 / 16, fps = radeon ? 60 : 30;
     Offscreen off;
     off.init(w, h);
-    std::string device = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+    auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+    std::string device = name ? name : "";
     std::cerr << "OpenGL • " << device << "\n";
-    if (radeon && (device.find("Radeon") == std::string::npos || device.find("780M") == std::string::npos))
+    if (radeon && !radeon780MRenderer(device))
         throw std::runtime_error("La Radeon 780M n’est pas le moteur OpenGL actif. Export Radeon annulé.");
     std::ofstream info("rendu.txt");
     info << "OpenGL = " << device << "\nImage = " << w << " x " << h << "\nFPS export = " << fps

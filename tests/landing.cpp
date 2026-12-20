@@ -229,6 +229,9 @@ void circuit() {
 int main(int argc, char **argv) {
     const auto &m = perthMap();
     if (argc > 1) {
+        // Vehicle and pedestrian contacts load their routes on the first flight tick.
+        const auto root = std::filesystem::absolute(resource("."));
+        require(SDL_setenv_unsafe("IKAROS_RESOURCES", root.c_str(), 1) == 0, "Racine des données");
         std::filesystem::create_directories(argv[1]);
         std::filesystem::current_path(argv[1]);
         std::filesystem::create_directories("runs");

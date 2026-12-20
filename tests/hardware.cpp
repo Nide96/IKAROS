@@ -17,6 +17,22 @@ int main() {
     require(displayPlan("", 2560, 1600, true).percent == 50, "Steam Deck sur écran externe");
     auto amd = displayPlan("AMD Radeon 780M Graphics (radeonsi)", 1920, 1200, false);
     require(!amd.deck && amd.quality == 1 && amd.percent == 85 && amd.highCityPercent == 100, "Radeon 780M");
+    constexpr auto target = "AMD Radeon 780M Graphics";
+    require(benchmarkRendererAllowed("AMD Radeon 780M Graphics (radeonsi, phoenix, LLVM 20)", target) &&
+                benchmarkRendererAllowed(target, target) && benchmarkRendererAllowed("AMD Custom GPU 0405"),
+            "GPU de benchmark et pilote Mesa");
+    require(!benchmarkRendererAllowed("") && !benchmarkRendererAllowed("LLVMpipe (LLVM 20)") &&
+                !benchmarkRendererAllowed("AMD Radeon 780M Graphics (llvmpipe)", target) &&
+                !benchmarkRendererAllowed("AMD Radeon 760M Graphics (radeonsi)", target) &&
+                !benchmarkRendererAllowed("AMD Radeon 780M Graphics Pro", target),
+            "Refus des mesures sans GPU conforme");
+    for (auto gpu : {"llvmpipe", "SoftPipe", "zink (Mesa Lavapipe)", "AMD Radeon 780M Graphics (LAVAPIPE)"})
+        require(softwareRenderer(gpu) && !benchmarkRendererAllowed(gpu) && !radeon780MRenderer(gpu),
+                "Rendu logiciel dans une mesure ou un export Radeon");
+    require(radeon780MRenderer("AMD Radeon 780M Graphics (radeonsi, phoenix, ACO)") &&
+                radeon780MRenderer("AMD Radeon 780M") && !radeon780MRenderer("") &&
+                !radeon780MRenderer("AMD Radeon 780M Graphics Pro") && !radeon780MRenderer("AMD Radeon 760M"),
+            "Identification du GPU sur les captures 780M");
     require(softwareRenderer("LLVMpipe (LLVM 15.0.6)") && softwareRenderer("Google SwiftShader") &&
                 !softwareRenderer("AMD Radeon 780M Graphics (radeonsi, LLVM 15.0.6)"),
             "Filtrage anisotrope réservé au GPU");

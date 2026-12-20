@@ -1,4 +1,5 @@
 #pragma once
+#include "perth_boughs.hpp"
 #include "resources.hpp"
 namespace ik {
 // Coverage samples are kept only until the post-processing pass.
@@ -62,7 +63,8 @@ struct Grove {
         std::vector<Instance> sources, batch, fringe;
     };
     static_assert(sizeof(Instance) == 32);
-    std::array<Species, 12> models;
+    static constexpr int quayModels = 12;
+    std::array<Species, quayModels + 6> models;
     unsigned first = 0, limit = 0;
     // Append small leaf sprays to the existing model, never to the collision
     // mesh. Positions are sampled once in object space and move with the branch.
@@ -107,9 +109,14 @@ struct Grove {
             }
         }
     }
-    static void upload(Species &m, std::vector<QuayVertex> &verts) {
+    static void upload(Species &m, std::vector<QuayVertex> &verts, bool district = false) {
         m.vertices = int(verts.size());
-        foliage(verts);
+        if (district) {
+            auto first = std::find_if(verts.begin(), verts.end(),
+                                      [](const auto &v) { return v.id >= canopy::firstSpray; });
+            m.vertices = int(first - verts.begin());
+        } else
+            foliage(verts);
         m.extra = int(verts.size()) - m.vertices;
         glGenVertexArrays(1, &m.vao);
         glBindVertexArray(m.vao);
@@ -155,7 +162,8 @@ struct Grove {
         if (memcmp(magic, "IKG1", 4) || first >= limit || limit > map.vertices.size())
             throw std::runtime_error("Perth • secteurs de végétation invalides");
         size_t trees = 0;
-        for (auto &m : models) {
+        for (int k = 0; k < quayModels; ++k) {
+            auto &m = models[k];
             unsigned n, instances;
             read(&n, 4);
             read(&instances, 4);
@@ -170,14 +178,27 @@ struct Grove {
         }
         if (gzgetc(f.get()) != -1 || !gzeof(f.get()))
             throw std::runtime_error("Perth • archive de végétation invalide");
-        std::cout << "Perth • " << trees << " instances, 12 modèles de végétation\n";
+        for (unsigned k = 0; k < 6; ++k) {
+            auto mesh = perthBoughs::build(map.metro.treeModels()[k % 3], k % 3, k < 3);
+            upload(models[quayModels + k], mesh, true);
+        }
+        std::cout << "Perth • " << trees << " arbres du quai, 3 essences de quartier à deux niveaux\n";
+    }
+    void begin() {
+        for (auto &m : models)
+            m.batch.clear();
+    }
+    void district(const Metro::Tree &tree, F eye, bool mirror) {
+        const F d = tree.pos + U * (5.f * tree.scale) - eye;
+        const float reach = mirror ? perthBoughs::reflectionRange : perthBoughs::closeRange;
+        bool near = glm::dot(d, d) < sq(reach * std::clamp(tree.scale, .8f, 1.3f));
+        models[quayModels + int(tree.model) - 5 + (near ? 0 : 3)].batch.push_back(
+            {glm::vec4(tree.pos, tree.scale), glm::vec4(tree.angle, tree.tint)});
     }
     int draw(const glm::vec4 (&planes)[6], F eye, bool mirror, float detail, bool leaves) {
         int submitted = 0;
-        for (auto &m : models)
-            m.batch.clear();
         // Keep trunks and foliage together across LOD transitions.
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < quayModels; i++)
             for (const auto &tree : models[i].sources) {
                 F center = F(tree.base) + U * (5.f * tree.base.w);
                 float dd = glm::dot(center - eye, center - eye);
@@ -212,7 +233,17 @@ struct Grove {
     }
     int drawLeaves() {
         int vertices = 0;
-        for (auto &m : models) {
+        for (size_t i = 0; i < models.size(); ++i) {
+            auto &m = models[i];
+            if (i >= quayModels) {
+                // Both passes share the exact same instance buffer.
+                if (!m.batch.empty() && m.extra) {
+                    glBindVertexArray(m.vao);
+                    glDrawArraysInstanced(GL_TRIANGLES, m.vertices, m.extra, m.batch.size());
+                    vertices += m.extra * m.batch.size();
+                }
+                continue;
+            }
             if (m.fringe.empty())
                 continue;
             glBindVertexArray(m.vao);

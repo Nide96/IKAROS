@@ -1,0 +1,88 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace ik::gpu {
+// Only visual details follow this budget. Input, weather time, motion
+// and collisions keep their own clocks and never depend on the selected tier.
+struct Budget {
+    static constexpr uint64_t period = 16'666'667;
+    static constexpr double target = 1000. / 60., floor = 1000. / 48.;
+    int level = 1, minimum = 1, maximum = 1, changes = 0;
+    float cost = 0;
+    unsigned slow = 0, fast = 0, settle = 0;
+    double load = 0, lastMs = 0;
+
+    // Two target sizes, shared between both views. Reduce the reflection
+    // first. The scene itself only shrinks if the overload persists.
+    struct Resolution {
+        static constexpr int reduced = 90;
+        int stage = 0, changes = 0;
+        unsigned pressure = 0, headroom = 0;
+
+        int scenePercent() const { return stage == 2 ? reduced : 100; }
+        int mirrorPercent() const { return stage ? reduced : 100; }
+        static uint32_t extent(uint32_t size) {
+            return std::max(1u, uint32_t((uint64_t(size) * reduced + 50) / 100));
+        }
+
+        void observe(double ms, float cost) {
+            // Around 0.4 s above budget per step, 0.25 s below 48 FPS.
+            if (stage < 2 && ms > 17.1)
+                pressure += ms > floor ? 2 : 1;
+            else
+                pressure = pressure > 1 ? pressure - 2 : 0;
+            // Going from 90 to 100% can add 23% more pixels. Require
+            // sustained headroom, allowing an occasional streaming stall.
+            if (stage && cost < (stage == 2 ? 13.3f : 14.5f) && ms < target)
+                ++headroom;
+            else
+                headroom = headroom > 3 ? headroom - 4 : 0;
+            if (pressure >= 24 || headroom >= 150) {
+                stage += pressure >= 24 ? 1 : -1;
+                ++changes;
+                pressure = headroom = 0;
+            }
+        }
+    } resolution;
+
+    // CPU + submission + fence completion. Never feed deliberate sleep,
+    // a screenshot, or the time spent waiting for a presentable image here.
+    void observe(double ms) {
+        lastMs = ms;
+        if (!std::isfinite(ms) || ms <= 0. || ms > 250.)
+            return;
+        cost = float(cost > 0 ? cost * .90 + ms * .10 : ms);
+        resolution.observe(ms, cost);
+        load += .05 * (level - 1. - load);
+        if (settle) {
+            --settle;
+            if (ms < floor)
+                return;
+        }
+        // A single streaming hitch should not change an entire district.
+        slow = ms > floor ? slow + 3 : ms > 17.1 ? slow + 1 : slow ? slow - 1 : 0;
+        fast = cost < 13.6f && ms < target ? fast + 1 : 0;
+        int next = level;
+        if (slow >= 12)
+            next = std::max(0, level - 1);
+        else if (fast >= 90)
+            next = std::min(2, level + 1);
+        if (next != level) {
+            ++changes;
+            minimum = std::min(minimum, next);
+            maximum = std::max(maximum, next);
+            level = next;
+            slow = fast = 0;
+            settle = 30;
+        }
+    }
+
+    static uint64_t delay(uint64_t begin, uint64_t end) {
+        if (end < begin || end - begin >= period)
+            return 0;
+        return period - (end - begin);
+    }
+};
+} // namespace ik::gpu

@@ -1,0 +1,51 @@
+#version 450
+layout(local_size_x=64) in;
+struct Tree { vec4 base; vec4 angleTint; };
+layout(std140,set=0,binding=0) readonly buffer Grove { Tree source[]; };
+layout(std140,set=0,binding=1) readonly buffer Boxes { vec4 limits[]; };
+layout(std140,set=0,binding=2) readonly buffer Districts { uvec4 groups[]; };
+layout(std140,set=1,binding=0) buffer Commands { uvec4 command[]; };
+layout(std140,set=1,binding=1) writeonly buffer Visible { Tree outputTree[]; };
+layout(std140,set=2,binding=0) uniform Cull {
+    vec4 planes[6];
+    vec4 eyeRange;
+    vec4 thresholds;
+    // End of input span, first output slot, low-detail species, reserved.
+    uvec4 species[15];
+};
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=species[14].x) return;
+    vec4 base=source[i].base;
+    vec3 center=base.xyz+vec3(0.,5.*base.w,0.);
+    vec3 delta=center-eyeRange.xyz;
+    float dd=dot(delta,delta);
+    bool inner=i>=species[2].x;
+    float range=inner ? thresholds.x : eyeRange.w;
+    if(inner) {
+        if(dd>range*range) return;
+    } else {
+        uint j=groups[i>>2u][i&3u];
+        vec3 gap=eyeRange.xyz-clamp(eyeRange.xyz,limits[j].xyz,limits[j+1u].xyz);
+        if(dot(gap,gap)>range*range) return;
+    }
+    for(int j=0;j<6;++j)
+        if(dot(planes[j],vec4(center,1.)) < -thresholds.z*base.w) return;
+
+    uint kind=0;
+    while(i>=species[kind].x) ++kind;
+    // Positive W links three alpine levels. Negative W gives the densely
+    // wooded Perth districts their own close range, independent of the quay.
+    float scale=clamp(base.w, thresholds.w > 0. ? .45 : .8, 1.3);
+    float high=(!inner && thresholds.w<0. ? -thresholds.w : thresholds.y)*scale;
+    if(dd>high*high) kind=species[kind].z;
+    float middle=thresholds.w*scale;
+    if(middle>0. && dd>middle*middle) kind=species[kind].z;
+    uint outIndex=species[kind].y+atomicAdd(command[kind].y,1u);
+    // Rotate once per instance. Both components include the uniform scale.
+    vec4 orientation=source[i].angleTint;
+    float a=orientation.x;
+    orientation.x=sin(a)*base.w;
+    base.w*=cos(a);
+    outputTree[outIndex]=Tree(base,orientation);
+}

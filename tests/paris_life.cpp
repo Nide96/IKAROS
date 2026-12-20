@@ -1,0 +1,137 @@
+#include "blackbox.hpp"
+#include "paris_life.hpp"
+using namespace ik;
+
+static void check(bool result, const char *why) {
+    if (!result)
+        throw std::runtime_error(why);
+}
+static void valid(const Mesh &m) {
+    check(!m.idx.empty() && m.idx.size() % 3 == 0, "Objet sans faces");
+    for (auto i : m.idx) {
+        check(i < m.v.size(), "Indice de dessin invalide");
+        auto &v = m.v[i];
+        check(std::isfinite(glm::length(v.p)) && std::abs(glm::length(v.n) - 1.f) < .02f, "Sommet invalide");
+    }
+}
+// Keep the sampled foot heights and clearances in sync with the collision
+// mesh when a landmark, a pavement or a gallery changes.
+static void checkWalks(const Perth &map) {
+    using namespace paris_walk;
+    int total = 0, samples = 0;
+    double worst = 0;
+    for (const auto &course : courses) {
+        total += course.people;
+        const float perimeter = 2.f * (course.length + float(pi) * course.radius);
+        const Place start = locate(course, 0), end = locate(course, perimeter);
+        check(glm::length(start.point - end.point) < .002f && glm::dot(start.forward, end.forward) > .999f,
+              "Boucle piétonne ouverte");
+        for (double s = 0; s < perimeter; s += .12) {
+            V point(locate(course, float(s)).point);
+            // Start the vertical probe below the vaulted ceiling at Rivoli.
+            Surface ground = map.below(point + 3. * up, 3.8);
+            check(ground.supports() && ground.kind != Site::Roof, "Trottoir absent");
+            double height = abs(point.y - ground.point.y);
+            check(height <= .022, "Pieds au-dessus du sol ou enterrés");
+            check(!map.intersects(point + .235 * up, point + 2.36 * up, {.565, .175, .565}),
+                  "Obstacle sur le circuit piéton");
+            worst = max(worst, height);
+            ++samples;
+        }
+    }
+    check(total == 181, "Nombre de piétons");
+    std::cout << total << " piétons, " << samples << " positions, écart maximal au sol " << worst << " m\n";
+}
+int main() {
+    const auto &map = perthMap(true);
+    checkWalks(map);
+    int boats = 0;
+    for (const Car &c : map.metro.cars) {
+        if (!c.barge()) {
+            for (double t : {0., 4.5, 65.})
+                check(map.metro.carHit(V(c.motion(t, true).position), t, .15), "Contact automobile décalé");
+            continue;
+        }
+        ++boats;
+        auto at = [&](double meters) { return c.motion(meters / -c.speed, true); };
+        check(glm::length(at(0).position - at(c.circuit()).position) < .002, "Boucle non fermée");
+        for (double s = 0; s < c.circuit(); s += 1.) {
+            auto a = at(s), b = at(s + 1);
+            check(glm::length(a.position - b.position) < 1.01 && glm::dot(a.axis, b.axis) > .996f,
+                  "Saut de position ou de cap sur la Seine");
+            V p(a.position), v(a.axis);
+            check(map.metro.carHit(p + up, s / -c.speed, .15), "Contact de la vedette décalé");
+            for (double d = -10; d <= 10; d += 2) {
+                V q = p + d * v;
+                for (double side : {-1.6, 0., 1.6}) {
+                    V o = q + side * glm::cross(v, up) + 1.2 * up;
+                    check(!map.intersects(o, o, V(1.13, 1.08, 1.13)), "Coque contre la rive ou une pile");
+                }
+                if (d > -10 && d < -4) {
+                    V o = q + 2.8 * up;
+                    check(!map.intersects(o, o, V(2.2, .7, 2.2)), "Cabine sous un tablier");
+                }
+            }
+        }
+    }
+    check(boats == 14, "Nombre de vedettes");
+    auto passes = [&](V a, V b) { return !map.intersects(a, b) && !map.intersects(b, a); };
+    check(passes({3469.85, 12, -399.14}, {3524, 12, -378.37}), "Traversée Sully bloquée");
+    check(passes({3393.23, 12, -484.22}, {3428.32, 12, -575.72}), "Traversée Richelieu bloquée");
+    for (bool high : {false, true}) {
+        for (int i = 0; i < 4; i++)
+            valid(parisCar(i, slate, high));
+        for (int i = 0; i < 2; i++)
+            valid(parisCruise(i, high));
+    }
+    Flight f;
+    f.launchParis();
+    for (int i = 0; i < 960; ++i)
+        f.tick({});
+    check(f.flying == 0 && abs(f.streetTime() - 2.) < .001, "Horloge au sol");
+    Log log;
+    for (int i = 0; i < 70; ++i) {
+        f.tick({1.});
+        log.push(f, {}, true);
+    }
+    log.play = log.duration();
+    check(abs(log.at(f).streetTime() - f.streetTime()) < .001, "Synchronisation du trafic en relecture");
+    for (int t = 0; t < 180; t++) {
+        auto v = parisForecast(3, t);
+        check(v.x >= 0 && v.y >= 0 && v.x + v.y <= 1 && v.x * v.y == 0 && v == parisForecast(3, t + 180),
+              "Cycle météo invalide");
+    }
+    ParisWorker worker;
+    auto frame = [&](int weather, double time) {
+        worker.submit({{4281.7, 10.8, 402.4}, {1, 0, 0}, time, parisForecast(weather, time), 2, false},
+                      map.metro.cars);
+        worker.wait();
+        valid(worker.result.people);
+    };
+    frame(0, 5);
+    check(worker.result.drops.empty(), "Pluie par temps sec");
+    frame(1, 5);
+    auto rain = worker.result.drops;
+    check(!rain.empty(), "Pluie absente");
+    frame(2, 5);
+    check(!worker.result.drops.empty() && rain != worker.result.drops, "Neige absente");
+    frame(1, 6);
+    check(worker.result.drops != rain, "Précipitations figées");
+    frame(1, 5);
+    check(worker.result.drops == rain, "Précipitations non répétables");
+    // SDL GPU generates the particles in a compute pass. Keep the forecast
+    // for the walkers and invalidate the preceding frame's CPU particles.
+    const auto crowds = worker.result.people.idx;
+    ParisMoment gpuWeather{{4281.7, 10.8, 402.4}, {1, 0, 0}, 5, parisForecast(1, 5), 2, false};
+    gpuWeather.cpuDrops = false;
+    worker.submit(gpuWeather, map.metro.cars);
+    worker.wait();
+    check(worker.result.drops.empty() && worker.result.people.idx == crowds,
+          "Météo GPU doublée sur CPU ou parapluies perdus");
+    for (int quality = 0; quality <= 2; ++quality) {
+        check(ParisActivity::dropBudget({0, 0}, quality) == 0, "Calcul de pluie par beau temps");
+        check(ParisActivity::dropBudget({1, 0}, quality) == 7500 * (quality + 2) / 4, "Budget de pluie");
+        check(ParisActivity::dropBudget({0, 1}, quality) == 4600 * (quality + 2) / 4, "Budget de neige");
+    }
+    std::cout << boats << " circuits, passages, modèles, météo et relecture vérifiés\n";
+}

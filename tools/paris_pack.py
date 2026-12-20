@@ -4,6 +4,7 @@ All distances in metres. Local XYZ = Lambert-93 east, elevation above
 the Seine, south. Geographic inputs are read only at build time.
 """
 
+import argparse
 import csv
 import gzip
 import itertools
@@ -11,16 +12,23 @@ import json
 import struct
 import zlib
 from collections import defaultdict
+from pathlib import Path
 
 import mapbox_earcut
 import numpy as np
+import paris_bastille
+import paris_bridge_levels as bridge_levels
+import paris_essences
 import paris_fronts as facade
 import paris_grenelle as grenelle
 import paris_guerites as guerites
 import paris_invalides as invalides
 import paris_lidar as lidar
 import paris_linois as linois
+import paris_monuments as heritage
+import paris_passages as passages
 import paris_pont
+import paris_relief as relief
 import paris_repairs as repairs
 import paris_trocadero as trocadero
 import paris_vendome as vendome
@@ -190,7 +198,7 @@ def block(layer, v):
     return struct.pack("<3I6f", layer, n, len(packed), *lo, *hi), packed
 
 
-def terrain(ground, river):
+def terrain(ground, river, road):
     # A shared edge grid prevents cracks. Double lines on both sides of the
     # river give the masonry embankments a steep lip, even on the islands.
     shore = sh.segmentize(river.boundary, 2.8)
@@ -210,7 +218,14 @@ def terrain(ground, river):
     sh.prepare(river)
     # Extra terrain samples at slope breaks, with shared shading normals.
     dz, dx = np.gradient(ndi.gaussian_filter(ground, 1.35))
-    steep = np.hypot(dx, dz) > 0.51
+    heights, keep = relief.nodes(ground, road)
+    # Anchor the dry side of the quay. Never interpolate from an underwater
+    # vertex across a tile boundary onto a flat road just behind the lip.
+    col, row = np.rint(edge + OFFSET).astype(int).T
+    for dz0 in range(-2, 3):
+        for dx0 in range(-2, 3):
+            keep[np.clip(row + dz0, 0, W), np.clip(col + dx0, 0, W)] = True
+    print("Terrain nodes", keep.sum())
     for z in range(-R, R, 128):
         for x in range(CX - R, CX + R, 128):
             bank = edge[
@@ -219,20 +234,13 @@ def terrain(ground, river):
                 & (edge[:, 1] > z)
                 & (edge[:, 1] < z + 128)
             ]
-            step = 4 if len(bank) or max(abs(x), abs(z)) < 640 else 8
-            g = np.arange(0, 128.1, 4)
-            q = np.vstack([np.column_stack((g, g * 0 + b)) for b in (0, 128)])
-            a, b = np.mgrid[step:128:step, step:128:step]
-            p = np.vstack([q, q[:, ::-1], np.column_stack((a.ravel(), b.ravel()))]) + [
-                x,
-                z,
-            ]
+            i, j = OFFSET + [x, z]
+            gz, gx = np.nonzero(keep[j : j + 129, i : i + 129])
+            p = np.column_stack((gx + x, gz + z))
+            h = heights[gz + j, gx + i]
             if len(bank):
-                gz, gx = np.mgrid[1:128:2, 1:128:2]
-                extra = np.column_stack((gx.ravel() + x, gz.ravel() + z))
-                p = np.vstack([p, extra[sample(steep, extra)]])
-            p = np.vstack([p, bank])
-            h = sample(ground, p)
+                p = np.vstack([p, bank])
+                h = np.concatenate((h, sample(ground, bank)))
             h[sh.contains_xy(river, *p.T)] = -2.6
             idx = Delaunay(p).simplices
             pos = xyz(p, h)[idx]
@@ -265,6 +273,8 @@ def fitted(name, lod, ground):
         y = pos[:, 1]
         if name == "paris-pont-neuf":
             t = paris_pont.fit(material, t, spec)
+        elif name == "paris-pont-concorde":
+            bridge_levels.concorde(t, spec, material)
         elif name.startswith("paris-pont"):
             # GLBs descend to their local zero at both bank anchors. Refit
             # those apron ramps, keeping the cross section over the water.
@@ -272,15 +282,7 @@ def fitted(name, lod, ground):
             length = np.linalg.norm(b - a)
             s = (p - a) @ ((b - a) / length)
             margin = np.minimum(s, length - s)
-            lift = (
-                1.65
-                if "iena" in name
-                else 1.32
-                if "bir-" in name
-                else 2.45
-                if "concorde" in name
-                else 0.45
-            )
+            lift = 1.65 if "iena" in name else 1.32 if "bir-" in name else 0.45
             target = spec["deckHeightM"]
             ramp = np.clip(margin / 14, 0, 1)
             y += target * (1 - ramp * ramp * (3 - 2 * ramp)) + lift * np.clip(
@@ -301,6 +303,15 @@ def fitted(name, lod, ground):
         elif name == "pont-mirabeau":
             y += 0.45
             y[y < 0.49] -= 0.68
+        elif name == "opera-bastille" and material in ("base", "bronze", "lamp"):
+            # Only these three primitives belong to the separate column.
+            # Extend the bottom course below the depression in the terrain.
+            foundation = y < 0.1
+            y += paris_bastille.july_datum(ground, OFFSET)
+            y[foundation] -= 2.0
+            if material == "lamp":
+                # The winged figure and the shaft lettering are gilded.
+                material = "gold"
         elif name == "paris-tour-eiffel":
             y += 6.96
             if material in ("iron", "trim"):
@@ -340,11 +351,12 @@ def fitted(name, lod, ground):
             kind = 23
         if name == "place-de-la-concorde-obelisk" and material == "water":
             kind = 29
-        pieces.append(mesh(t, kind, color))
+        kind, color, style = heritage.finish(name, material, kind, color)
+        pieces.append(mesh(t, kind, color, params=style))
     return np.concatenate(pieces)
 
 
-def landmarks(ground):
+def landmarks(ground, canopy):
     # Project actual roof faces. A rectangular exclusion would bulldoze the
     # Louvre courtyards, adjacent buildings and even parts of Rue de Rivoli.
     footprints = np.zeros((W, W), bool)
@@ -400,6 +412,10 @@ def landmarks(ground):
         u = i * np.cos(angle) + j * np.sin(angle)
         v = j * np.cos(angle) - i * np.sin(angle)
         footprints[zz - r : zz + r, xx - r : xx + r] |= (abs(u) < w) & (abs(v) < d)
+    # Keep the exclusion mask stable for the separately packed city. Both
+    # visible LODs and the resident collision mesh receive the survey fit.
+    terrain = raster("MNT") - DATUM
+    heritage.bake(pairs, terrain, terrain + canopy, OFFSET, DATUM, OUT, mesh)
     # IKP2 appends a draw-only proxy per cell after the resident BVH source.
     with gzip.open(ROOT / "assets/perth/quay.ikp", "rb") as src:
         src.seek(-2048 * 512 * 3, 2)
@@ -1462,9 +1478,9 @@ def forest(ground, canopy, atlas, excluded):
             h = float(canopy[j, i])
             if not 3.2 <= h <= 28:
                 h = 5.0
-        model = {"Platane": 5, "Marronnier": 6, "Tilleul": 7}.get(
-            row["genre"], rng.integers(5, 8)
-        )
+        # Keep the original RNG sequence even for identified trees.
+        fallback = rng.integers(5, 8)
+        model = paris_essences.MODELS.get(row["genre"], fallback)
         plant(x, z, h, model)
     print("City trees", sum(map(len, groups.values())))
     # Fill in private gardens missing from the municipal inventory, without
@@ -1491,6 +1507,8 @@ def forest(ground, canopy, atlas, excluded):
         trocadero.clear_facades(np.array(a, dtype="<f4"), roofs)
         for a in groups.values()
     ]
+    # Sully. MNH detects the deck over the lower quay, not a tree.
+    rows = [a[(a[:, 0] != 4948.5) | (a[:, 2] != 854.5)] for a in rows]
     print("Trees", sum(map(len, rows)))
     return [block(3, row) for row in rows if len(row)]
 
@@ -1682,8 +1700,7 @@ def gates(ground):
 def crossings():
     # Supplement the authored spans with light, open crossings. Local axes
     # from the road graph, simplified piers and handrails.
-    all_boxes = []
-    arches = []
+    parts = []
     for a, b, w, num, h in [
         ((488, -694), (551, -571), 5, 3, 8.0),
         ((-805, 644), (-643, 802), 24, 2, 9.3),
@@ -1709,12 +1726,24 @@ def crossings():
         ((5641, 1314), (5507, 1428), 30, 5, 10.3),  # Austerlitz
         ((5875, 1567), (5711, 1697), 31, 3, 10.2),  # Charles de Gaulle
     ]:
+        all_boxes, arches = [], []
         length = np.linalg.norm(np.subtract(a, b))
         axis = np.subtract(b, a) / length
         side = axis[::-1] * [1, -1]
 
         def add(
-            d, off, y, width, height, depth, col, kind=8, a=a, axis=axis, side=side
+            d,
+            off,
+            y,
+            width,
+            height,
+            depth,
+            col,
+            kind=8,
+            a=a,
+            axis=axis,
+            side=side,
+            all_boxes=all_boxes,
         ):
             x, z = a + d * axis + off * side
             all_boxes.append(([x, y, z], [width, height, depth], col, kind, axis))
@@ -1744,12 +1773,8 @@ def crossings():
                 )
         for i in range(1, num):
             add(i * length / num, 0, (h - 2) / 2, w + 0.42, h, 3.4, [185, 172, 148])
-    yield from sectors(
-        1,
-        np.concatenate(
-            [boxes(*zip(*all_boxes)), mesh(np.concatenate(arches), 21, [186, 173, 153])]
-        ),
-    )
+        parts.append(bridge_levels.crossing(a, b, w, h, all_boxes, arches, boxes, mesh))
+    yield from sectors(1, np.concatenate(parts))
 
 
 def vehicle(a, b, speed, boat=False):
@@ -1863,19 +1888,7 @@ def traffic(ground, river):
     return result
 
 
-def pack():
-    facade.bake(OUT)
-    ground = np.clip(raster("MNT") - DATUM, 0.92, 135)
-    canopy = raster("MNH")
-    photo = ortho()
-    river = sh.union_all(
-        [
-            g
-            for g, p in vec("surface_hydrographique")
-            if p["nature"] == "Ecoulement naturel"
-        ]
-    )
-    sh.prepare(river)
+def level_landmarks(ground):
     for x, z, r, h in [
         (337, -156, 82, 6.99),
         (392, -1881, 27, 31.72),
@@ -1888,17 +1901,45 @@ def pack():
     repairs.level_concorde(ground, OFFSET)
     repairs.level_steps(ground, OFFSET)
     paris_pont.level(ground, OFFSET)
-    monuments = landmarks(ground)
+
+
+def pack(monuments_only=False):
+    ground = np.clip(raster("MNT") - DATUM, 0.92, 135)
+    canopy = raster("MNH")
+    # Keep authored model registration independent of changes to the street mesh.
+    base = ground.copy()
+    level_landmarks(base)
+    monuments = landmarks(base, canopy)
+    if monuments_only:
+        return
+    facade.bake(OUT)
+    photo = ortho()
+    river = sh.union_all(
+        [
+            g
+            for g, p in vec("surface_hydrographique")
+            if p["nature"] == "Ecoulement naturel"
+        ]
+    )
+    sh.prepare(river)
     openings = mask([sh.Point(x, z).buffer(15) for x, z, *_ in GATES])
+    road = relief.pavement(ground, OFFSET, DATUM)
+    level_landmarks(ground)
+    passages.level(ground, OFFSET)
+    relief.lower_quays(ground, base, OFFSET)
     trocadero.excavate(ground, openings, OFFSET)
-    blocks = list(terrain(ground, river))
+    blocks = list(terrain(ground, river, road))
+    del road
     print("Terrain", len(blocks))
     blocks.extend(trocadero.blocks(mesh, boxes, sectors))
     blocks.extend(linois.blocks(boxes, mesh, sectors))
     blocks.extend(crossings())
+    blocks.extend(passages.blocks(mesh, boxes, sectors))
     blocks.extend(gates(ground))
     blocks.extend(sectors(1, vendome.column(mesh, boxes)))
-    walls, occupied = buildings(ground, canopy, river, monuments)
+    trocadero.excavate(base, openings, OFFSET)
+    walls, occupied = buildings(base, canopy, river, monuments)
+    del base
     blocks.extend(walls)
     blocks.extend(
         forest(
@@ -1946,8 +1987,17 @@ def pack():
         if part:
             stream.close()
     path.with_suffix(".tmp").replace(path)
+    paris_essences.write(OUT / "essences.ike", inventory)
     print(len(blocks), "blocks", part + 1, "parts")
 
 
 if __name__ == "__main__":
-    pack()
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument(
+        "--monuments", action="store_true", help="rebuild resident landmarks only"
+    )
+    args.add_argument("--output", type=Path, default=OUT)
+    options = args.parse_args()
+    OUT = options.output
+    OUT.mkdir(exist_ok=True, parents=True)
+    pack(options.monuments)

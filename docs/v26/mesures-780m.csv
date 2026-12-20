@@ -1,0 +1,17 @@
+version,run,site,images,fps,1pct_bas,p99_ms,max_ms,sous_48_fps,travail_median_ms
+avant,sdlgpu-rivoli-1797776766408,rivoli,1800,59.99,59.8,16.68,16.96,0,12.76
+avant,sdlgpu-paris-1797776799816,paris,1800,59.99,59.64,16.68,17.89,0,12.0
+avant,sdlgpu-paris-1797776799816,tuileries-neige,240,60.0,59.98,16.67,16.67,0,12.65
+avant,sdlgpu-paris-1797776799816,tuileries,240,59.99,59.97,16.67,16.68,0,12.6
+avant,sdlgpu-paris-1797776799816,champs,240,60.0,59.97,16.67,16.68,0,12.02
+avant,sdlgpu-paris-1797776799816,montmartre,240,59.99,59.96,16.67,16.68,0,11.91
+avant,sdlgpu-paris-1797776799816,bastille,240,59.99,59.95,16.67,16.69,0,11.5
+avant,sdlgpu-paris-1797776799816,illuminations,240,59.99,59.96,16.67,16.68,0,12.1
+après,sdlgpu-rivoli-1797777090876,rivoli,1800,59.99,59.78,16.69,16.99,0,12.76
+après,sdlgpu-paris-1797777124343,paris,1800,59.99,59.39,16.68,18.97,0,12.0
+après,sdlgpu-paris-1797777124343,tuileries-neige,240,59.99,59.77,16.69,16.75,0,12.54
+après,sdlgpu-paris-1797777124343,tuileries,240,59.99,59.88,16.69,16.72,0,12.49
+après,sdlgpu-paris-1797777124343,champs,240,60.0,59.97,16.67,16.68,0,11.91
+après,sdlgpu-paris-1797777124343,montmartre,240,59.99,59.97,16.67,16.68,0,11.89
+après,sdlgpu-paris-1797777124343,bastille,240,60.0,59.98,16.67,16.67,0,11.43
+après,sdlgpu-paris-1797777124343,illuminations,240,59.99,59.89,16.68,16.7,0,11.96

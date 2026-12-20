@@ -1,31 +1,60 @@
 #pragma once
+#include "i18n.hpp"
 #include "sim.hpp"
 namespace ik {
 struct Subject {
     const char *name, *goal, *tip;
     Mode mode;
 };
-constexpr Subject lessons[] = {{"Décoller et se poser",
-                                "Atteins 6 m, puis repose-toi sur le ponton de départ.",
-                                "Utilise Espace pour monter et Maj + Ctrl pour la descente.", GPS},
-                               {"Vol stationnaire", "Reste 5 s à moins de 1,5 m de la cible à 7 m.",
-                                "Relâche les deux sticks pour stabiliser le drone en mode GPS.", GPS},
-                               {"Quatre axes", "Monte à 6 m et actionne successivement les quatre axes.",
-                                "Dose chaque axe. Une petite impulsion de 0,1 s suffit.", GPS},
-                               {"Suivre la ligne", "Passe par les cinq points à 8 m au-dessus du lac.",
-                                "Le viseur indique la cible. Ralentis avec Maj ou L1.", GPS},
-                               {"Figure en huit", "Suis les deux boucles à 12 m d’altitude.",
-                                "La vue de dessus montre où aller. Privilégie les petits gestes.", GPS},
-                               {"Slalom", "Franchis les trois anneaux et pose-toi sur le ponton.",
-                                "Aligne-toi avant de remettre les gaz. Vise le centre du cercle.", GPS},
-                               {"Compenser le vent", "Reste 4 s à moins de 2,5 m de la cible à 7 m.",
-                                "En Altitude, corrige la dérive horizontale avec le stick droit.", ALT},
-                               {"Immersion FPV", "Traverse les trois anneaux en vue embarquée et atterris.",
-                                "Garde l’horizon stable. Ralentis à l’approche du ponton.", GPS},
-                               {"Premiers pas en Acro", "Décolle et tiens 5 s à plat entre 5 et 12 m.",
-                                "Le stick commande la rotation. Contre-braque pour la stopper.", ACRO},
-                               {"Travelling", "Vole 6 s à 2-5 m/s au-dessus de 5 m, sans à-coups.",
-                                "Stabilise la hauteur, avance avec Maj + Z et garde le cap.", GPS}};
+inline constexpr Subject lessons[] = {
+    {"Décoller et se poser", "Atteins 6 m, puis repose-toi sur le ponton de départ.",
+     "Utilise Espace pour monter et Maj + Ctrl pour la descente.", GPS},
+    {"Vol stationnaire", "Reste 5 s à moins de 1,5 m de la cible à 7 m.",
+     "Relâche les deux sticks pour stabiliser le drone en mode GPS.", GPS},
+    {"Quatre axes", "Monte à 6 m et actionne successivement les quatre axes.",
+     "Dose chaque axe. Une petite impulsion de 0,1 s suffit.", GPS},
+    {"Suivre la ligne", "Passe par les cinq points à 8 m au-dessus du lac.",
+     "Le viseur indique la cible. Ralentis avec Maj ou L1.", GPS},
+    {"Figure en huit", "Suis les deux boucles à 12 m d’altitude.",
+     "La vue de dessus montre où aller. Privilégie les petits gestes.", GPS},
+    {"Slalom", "Franchis les trois anneaux et pose-toi sur le ponton.",
+     "Aligne-toi avant de remettre les gaz. Vise le centre du cercle.", GPS},
+    {"Compenser le vent", "Reste 4 s à moins de 2,5 m de la cible à 7 m.",
+     "En Altitude, corrige la dérive horizontale avec le stick droit.", ALT},
+    {"Immersion FPV", "Traverse les trois anneaux en vue embarquée et atterris.",
+     "Garde l’horizon stable. Ralentis à l’approche du ponton.", GPS},
+    {"Premiers pas en Acro", "Décolle et tiens 5 s à plat entre 5 et 12 m.",
+     "Le stick commande la rotation. Contre-braque pour la stopper.", ACRO},
+    {"Travelling", "Vole 6 s à 2-5 m/s au-dessus de 5 m, sans à-coups.",
+     "Stabilise la hauteur, avance avec Maj + Z et garde le cap.", GPS}};
+// The simulator and progress files use the same lesson indices and modes
+// in both languages. Only the player-facing descriptions change.
+inline const Subject &lesson(int i) {
+    static constexpr Subject translated[] = {
+        {"Take off and land", "Climb to 6 m, then land back on the starting pier.",
+         "Press Space to climb and Shift + Ctrl to descend.", lessons[0].mode},
+        {"Hover", "Stay within 1.5 m of the target at 7 m for 5 seconds.",
+         "Release both sticks to hold position in GPS mode.", lessons[1].mode},
+        {"Four axes", "Climb to 6 m and use each of the four axes in order.",
+         "Use short, gentle inputs. A tenth of a second is enough.", lessons[2].mode},
+        {"Follow the line", "Fly through five waypoints 8 m above the lake.",
+         "Follow the target marker. Hold Shift or L1 to slow down.", lessons[3].mode},
+        {"Figure eight", "Follow both loops at a height of 12 m.",
+         "Use the overhead view to plan your turns. Make small corrections.", lessons[4].mode},
+        {"Slalom", "Fly through all three rings and land on the pier.",
+         "Line up before adding throttle. Aim for the centre of each ring.", lessons[5].mode},
+        {"Wind compensation", "Stay within 2.5 m of the target at 7 m for 4 seconds.",
+         "In Altitude mode, use the right stick to correct drift.", lessons[6].mode},
+        {"FPV flight", "Fly through all three rings in first-person view and land.",
+         "Keep the horizon level. Slow down as you approach the pier.", lessons[7].mode},
+        {"Acro basics", "Take off and stay level between 5 and 12 m for 5 seconds.",
+         "The stick controls rotation. Apply opposite input to level out.", lessons[8].mode},
+        {"Tracking shot", "Fly smoothly at 2 to 5 m/s above 5 m for 6 seconds.",
+         "Hold altitude, move forward with Shift + ↑ and keep your heading.", lessons[9].mode},
+    };
+    static_assert(std::size(translated) == std::size(lessons));
+    return english ? translated[i] : lessons[i];
+}
 struct Training {
     bool soft = false;
     int focus = -1;
@@ -82,21 +111,24 @@ struct Training {
     }
     std::string action() const {
         if (id == 0)
-            return index ? "Reviens sur le H et descends doucement" : "Monte à 6 m";
+            return index ? tr("Reviens sur le H et descends doucement", "Return to the H and descend gently")
+                         : tr("Monte à 6 m", "Climb to 6 m");
         if (id == 2) {
-            const char *tasks[] = {"Monte à 6 m", "Tourne légèrement sur place",
-                                   "Décale-toi à gauche ou à droite", "Avance ou recule",
-                                   "Quatre axes validés"};
+            const char *tasks[] = {tr("Monte à 6 m", "Climb to 6 m"),
+                                   tr("Tourne légèrement sur place", "Turn slightly in place"),
+                                   tr("Décale-toi à gauche ou à droite", "Move left or right"),
+                                   tr("Avance ou recule", "Move forward or back"),
+                                   tr("Quatre axes validés", "All four axes complete")};
             return tasks[min(index, 4)];
         }
         if (!points.empty())
-            return "Point " + std::to_string(min(index + 1, int(points.size()))) + " / " +
+            return tr("Point ", "Waypoint ") + std::to_string(min(index + 1, int(points.size()))) + " / " +
                    std::to_string(points.size());
         if (id == 8)
-            return "Reste à plat entre 5 et 12 m";
+            return tr("Reste à plat entre 5 et 12 m", "Stay level between 5 and 12 m");
         if (id == 9)
-            return "Avance entre 2 et 5 m/s au-dessus de 5 m";
-        return "Stabilise-toi à 7 m au-dessus du H";
+            return tr("Avance entre 2 et 5 m/s au-dessus de 5 m", "Fly at 2 to 5 m/s above 5 m");
+        return tr("Stabilise-toi à 7 m au-dessus du H", "Hover 7 m above the H");
     }
     double progress() const {
         if (finished)

@@ -136,6 +136,8 @@ inline V cabinNormal(V prev, V inside) {
 struct Fir {
     F p;
     float h, r, yaw;
+    // Soil and exposure vary across a slope, not independently per tree.
+    float warmth() const { return float(noise(.036 * p.x + 3.1, .036 * p.z - .7)); }
 };
 inline const std::vector<Fir> &trees() {
     static const std::vector<Fir> forest = [] {
@@ -151,7 +153,9 @@ inline const std::vector<Fir> &trees() {
             if (z > 0 && abs(x) < 14)
                 continue;
             double s = (4.6 + unit(i * 21) * 9.4) * (1 - .57 * sm(53, 150, h));
-            v.push_back({F(x, h - .6, z), float(s), float(s * (.12 + .085 * unit(i * 35))), float(a)});
+            // Orient each crown independently of the angle to the lake.
+            v.push_back({F(x, h - .6, z), float(s), float(s * (.12 + .085 * unit(i * 35))),
+                         float(2 * pi * unit(i * 101 + 347))});
         }
         return v;
     }();

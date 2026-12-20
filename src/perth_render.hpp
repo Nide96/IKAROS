@@ -35,7 +35,11 @@ void main(){
    normal.xz=rot*n.xz;
    pos=pos*base.w+base.xyz;
    albedo.rgb*=angleTint.yzw;
-   if(mat==6){
+   if(mat>=32){
+     // Keep the tip free to bend and the base anchored to the branch.
+     float phase=dot(base.xz,vec2(.159,.042))+dot(position,vec3(.69,.33,.51));
+     pos.xz+=st.y*vec2(1.,.51)*(.064*base.w*sin(phase-time*2.7));
+   }else if(mat==6){
      float gust=sin(dot(base.xz,vec2(.07,.1))+time*.87)+.28*sin(pos.y*3.+time*2.7);
      vec3 diff=pos-aircraft;
      float blow=wash*max(0.,1.-dot(diff,diff)*.075);
@@ -51,25 +55,40 @@ constexpr char leafFS[] = R"GL(#version 330 core
 uniform sampler2DArray materials;
 uniform sampler2DShadow shade;
 uniform vec3 eye,solar;
-uniform int lighting,sampleLeaves;
+uniform int lighting,sampleLeaves,mirror;
 uniform mat4 lightVP;
 in vec3 pos,normal;
 in vec2 uv;
 in vec4 albedo;
+flat in int mat;
 out vec4 color;
 void main(){
     vec2 p=uv*2.-1.;
     vec3 ray=pos-eye;
     float dist=length(ray);
-    vec2 sampleUV=uv*.58+albedo.a*vec2(1.7,3.8);
-    vec4 leaf=texture(materials,vec3(sampleUV,3.),sampleLeaves!=0?-.14:-.7);
-    float cutoff=.142+.236*dot(p,p)+.255*smoothstep(82.,156.,dist);
+    vec4 leaf;
     float opacity=1.;
-    if(sampleLeaves!=0) {
-       float edge=clamp(.65*fwidth(leaf.a-cutoff),.048,.32);
-       opacity=smoothstep(-edge,edge,leaf.a-cutoff)*(1.-smoothstep(135.,161.,dist));
-       if(opacity<=.001)discard;
-    }else if(leaf.a<cutoff)discard;
+    vec3 tint;
+    if(mat>=32) {
+       vec4 mask=texture(materials,vec3(uv,float(mat-32+16)));
+       if(albedo.a>.5) mask*=1.-smoothstep(27.,54.,dist*(mirror!=0?2.:1.));
+       float twig=mask.g*(1.+.94*smoothstep(7.,102.,dist));
+       float a=clamp(mask.a+(1.-mask.a)*twig,0.,1.);
+       if(a<(sampleLeaves!=0?.05:mix(.46,.29,smoothstep(42.,125.,dist))))discard;
+       if(sampleLeaves!=0) opacity=a;
+       leaf=vec4(albedo.rgb*(mask.r/max(mask.a,.01)*1.49),mask.a);
+       tint=mix(vec3(.308,.258,.204),leaf.rgb,clamp(mask.a/max(a,.001),0.,1.));
+    }else{
+       vec2 sampleUV=uv*.58+albedo.a*vec2(1.7,3.8);
+       leaf=texture(materials,vec3(sampleUV,3.),sampleLeaves!=0?.13:-.25);
+       float cutoff=.142+.236*dot(p,p)+.255*smoothstep(82.,156.,dist);
+       if(sampleLeaves!=0) {
+          float edge=clamp(.73*fwidth(leaf.a-cutoff)+.035*smoothstep(28.,107.,dist),.052,.32);
+          opacity=smoothstep(-edge,edge,leaf.a-cutoff)*(1.-smoothstep(135.,161.,dist));
+          if(opacity<=.001)discard;
+       }else if(leaf.a<cutoff)discard;
+       tint=mix(albedo.rgb,leaf.rgb,.48)*(.77+.73*leaf.a);
+    }
     vec3 n=normalize(normal);
     vec3 suv=(lightVP*vec4(pos+.24*n,1.)).xyz*.5+.5;
     float shadow=texture(shade,suv-vec3(0.,0.,.00024));
@@ -77,7 +96,9 @@ void main(){
     float back=pow(max(0.,dot(normalize(ray),solar)),4.);
     vec3 direct=(vec3(.78,.54,.32)*light+vec3(.51,.42,.12)*back)*shadow;
     vec3 bounce=vec3(.49,.61,.66)*(.91+.21*n.y);
-    vec3 tint=mix(albedo.rgb,leaf.rgb,.48)*(.77+.73*leaf.a);
+    float vein=1.-smoothstep(.03,.20,abs(p.x+.065*sin(p.y*4.)));
+    tint*=1.+.118*vein*(1.-smoothstep(5.,22.,dist));
+    direct+=vec3(.39,.344,.074)*light*back*shadow*(1.-leaf.a);
     color=vec4(mix(tint*(bounce+direct),vec3(.762,.79,.819),1.-exp(-dist*.00043)),opacity);
     if(lighting==2) color.rgb*=vec3(.39,.50,.68);
 }
@@ -86,7 +107,17 @@ constexpr char riverLight[] = R"GL(#version 330 core
 uniform sampler2D clouds;
 uniform vec3 eye,solar;
 uniform int lighting;
+uniform vec2 climate;
+uniform float skyTime;
+vec3 overcast(){
+    vec3 hue=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),climate.y);
+    return hue*(lighting==2?vec3(.43,.50,.66):vec3(1.));
+}
 vec3 distantAir(vec3 d){
+ if(climate.x+climate.y>.001){
+    vec3 base=lighting==2?vec3(.26,.32,.49):vec3(.762,.79,.819);
+    return mix(base,overcast(),climate.x+climate.y);
+ }
  if(lighting==2)
     return mix(vec3(.26,.32,.49),vec3(.92,.463,.293),pow(max(0.,dot(d,solar)),6.));
  return mix(vec3(.762,.79,.819),vec3(1.,.765,.574),pow(max(0.,dot(d,solar)),8.));
@@ -126,11 +157,23 @@ void main(){
  vec4 p=invView*vec4(uv*2.-1.,1.,1.);
  vec3 d=normalize(p.xyz-p.w*eye);
  float disk=smoothstep(.99989,.99996,dot(d,solar));
- color=vec4(atmosphere(d)+vec3(1.,.79,.61)*disk*(lighting==2?0.:(lighting==1?4.:1.)),1.);
+ vec3 sky=atmosphere(d)+vec3(1.,.79,.61)*disk*(lighting==2?0.:(lighting==1?4.:1.));
+ float storm=climate.x+climate.y;
+ if(storm>0.){
+    vec3 v=normalize(d+vec3(.0019,0.,-.0012)*skyTime);
+    vec2 q=vec2(atan(v.x,-v.z)*.15915494+.57,1.-asin(clamp(v.y,0.,1.))*.63661977);
+    vec3 cl=textureLod(clouds,q,0.).rgb;
+    float layer=dot(cl,vec3(.6,1.19,.21));
+    vec3 bank=overcast()*(.56+.61*layer);
+    bank+=.08*pow(max(0.,dot(d,solar)),6.);
+    sky=mix(sky,mix(overcast(),bank,smoothstep(-.05,.26,d.y)),storm);
+ }
+ color=vec4(sky,1.);
 }
 )GL";
 constexpr char urbanFS[] = R"GL(
-uniform sampler2D land,regional;
+uniform sampler2D land,regional,shelter;
+uniform vec2 shelterOrigin;
 uniform vec3 aircraft;
 uniform vec2 heading;
 #ifdef QUAY_SUPER
@@ -138,7 +181,7 @@ uniform sampler2D central;
 #endif
 uniform sampler2DShadow shade;
 uniform mat4 lightVP;
-uniform int reflection,premium;
+uniform int reflection,premium,resident;
 in vec3 pos,normal,localPoint;
 uniform int instanced;
 in vec2 uv;
@@ -158,6 +201,7 @@ void main(){
  if(dot(d,n)>0.&&mat!=5)n=-n;
  vec3 c=albedo.rgb;
  vec3 localLight=vec3(0.);
+ float carShade=1.;
  float gloss=0.;
  float ndl=max(0.,dot(n,solar));
  vec3 suv=(lightVP*vec4(pos+n*.19,1.)).xyz*.5+.5;
@@ -207,13 +251,14 @@ void main(){
     c=mix(c,c*vec3(.88,1.12,.87),lawn);
     c=clamp(c*1.03+.013,0.,1.);
     if(materialPass==1 && dist<475.) c=concordeGround(c,pos.xz,dist);
-    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight);
+    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade);
     if(materialPass==1 && dist<410.) {
       c=parisPaving(c,pos.xz,dist,gloss);
       c=rivoliStreet(c,pos.xz,dist,gloss);
     }
     float grit=noise21(floor(pos.xz*27.))-.5;
-    c*=1.+grit*.13*(1.-smoothstep(6.,33.,dist))*float(parisDetail);
+    float grainWidth=max(length(dFdx(pos.xz)),length(dFdy(pos.xz)))*27.;
+    c*=1.+grit*.13*(1.-smoothstep(6.,33.,dist))*(1.-smoothstep(.4,1.3,grainWidth))*float(parisDetail);
  }else if(mat==5){
     vec2 localUV=pos.xz/5850.;
     float blend=smoothstep(.45,.495,max(abs(localUV.x),abs(localUV.y)));
@@ -233,7 +278,7 @@ void main(){
 #endif
     float noise=noise21(floor(pos.xz*4.));
     c*=1.08+(.065*noise-.0325)*(1.-smoothstep(4.,38.,dist));
-    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight);
+    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade);
  }
  if(mat==20 && paris==1){
     c=vec3(.575,.539,.478);
@@ -285,16 +330,23 @@ void main(){
         vec2 st=vec2(localPoint.x+localPoint.z*.71,-localPoint.y)*.61;
         vec4 wood=layer(st,7.);
         c=mix(c,wood.rgb,.39)*(.94+1.48*(wood.a-.51));
-    }else if((mat==0||mat==8||mat==12) && instanced==0 && dist<150.){
+    }else if((mat==0||mat==8||mat==12) && instanced==0 && resident==0 && dist<150.){
         vec2 plane=abs(n.y)>.68 ? pos.xz : vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
         vec3 cement=wallFinish(c,plane,0.,shadow);
         c=mix(cement,c,smoothstep(85.,150.,dist));
     }
  }
- vec3 rgb=c*(bounce+direct)+localLight;
+ float storm=climate.x+climate.y;
+ if(storm>0.){
+    bounce=mix(bounce,vec3(.61,.676,.737)*(.91+.14*n.y)*(lighting==2?.48:1.),.78*storm);
+    direct*=1.-.88*storm;
+ }
+ vec3 rgb=c*carShade*(bounce+direct)+localLight;
  if(paris==1){
-   if((mat==20 || mat==8 || mat==21) && materialPass==1 && dist<220.)
+   if(resident==0 && (mat==20 || mat==8 || mat==21) && materialPass==1 && dist<220.)
      rgb=parisStone(rgb,pos,n,dist);
+   if(resident==0 && mat==8 && premium==1 && materialPass==1 && dist<85.)
+     rgb=galleryStone(rgb,pos,n,dist);
    if(mat==15||mat==16)rgb=parisWall(rgb,c,pos,n,d,uv,mat,int(albedo.a*255.+.5),dist,shadow,gloss);
 #ifdef PARIS_IRON
    if(mat==3) rgb=parisTower(uv,int(albedo.a*255.+.5),c,pos,d,n,bounce+direct,shadow,dist,gloss);
@@ -327,11 +379,12 @@ void main(){
    if(mat==23 && materialPass==1 && dist<145.){
      float grit=layer(pos.xz*.78,0.).a-.31;
      float damp=smoothstep(.27,.43,layer(pos.xz*.084,0.).a);
-     rgb*=1.+grit-.23*damp;
-     gloss=.32*damp;
+      float weight=1.-smoothstep(91.,145.,dist);
+      rgb*=1.+weight*(grit-.23*damp);
+      gloss=.24*damp*weight;
    }
    if(mat==25) rgb=glassPyramid(pos,n,d,shadow,gloss);
-   if(mat==21 && lighting==2){
+   if(resident==0 && mat==21 && lighting==2){
       float beam=pow(.5+.5*cos(dot(pos.xz,vec2(.7,.57))),2.);
       rgb+=vec3(.421,.228,.088)*(.35+beam)*(.26+.74*abs(n.y-1.));
    }
@@ -354,6 +407,10 @@ void main(){
        gloss=.26+.36*rim;
      }
    }
+#ifdef PARIS_IRON
+   if(resident==1 && albedo.a>0. && materialPass==1 && mat!=25 && mat!=29)
+     rgb=monumentFinish(rgb,pos,n,d,uv,int(albedo.a*255.+.5),dist,shadow,gloss);
+#endif
  }
  if(mat==1 || mat==2 || (mat==3 && paris==0)){
     float bits=floor(255.*albedo.a+.5);
@@ -363,6 +420,8 @@ void main(){
     vec2 footprint=fwidth(tile)*.56;
     vec2 aa=clamp(footprint,.002,.25);
     vec2 panes=1.-smoothstep(vec2(.42,.34)-aa,vec2(.42,.34)+aa,cell);
+    vec2 unresolved=smoothstep(vec2(.15),vec2(.52),footprint);
+    panes=mix(panes,vec2(.84,.68),unresolved);
     float cover=mat==3?1.:panes.x*panes.y;
     float detail=1.-.73*smoothstep(.22,1.,max(aa.x,aa.y)*4.);
     vec2 building=floor(normal.xz*4.);
@@ -416,6 +475,7 @@ void main(){
        // for the blue hour. The same cells light up in the river mirror.
        vec2 size=mat==1?vec2(.446,.412):vec2(.371,.302);
        vec2 trim=smoothstep(-aa,aa,size-cell);
+       trim=mix(trim,2.*size,unresolved);
        float pane=mat==3?1.:trim.x*trim.y;
        float floorLight=noise21(building+vec2(93.,floor(tile.y)));
        float lit=step(lighting==2?.696:.923,.57*random+.31*offices+.12*floorLight);
@@ -431,14 +491,15 @@ void main(){
        // of offices before individual windows become smaller than a pixel.
        float close=1.-smoothstep(.014,.081,max(aa.x,aa.y));
        float shade=step(.49,offices)*smoothstep(.07,.1,q.y+.24*(offices-.5));
-       float bar=1.-smoothstep(.011,.011+aa.x,abs(q.x));
-       curtain*=1.-close*(.63*bar+.34*shade*(.69+.31*cos(q.y*114.)));
+       float bar=band(q.x,.011,aa.x);
+       float folds=cos(q.y*114.)*(1.-smoothstep(.006,.032,footprint.y));
+       curtain*=1.-close*(.63*bar+.34*shade*(.69+.31*folds));
        float fade=1.-smoothstep(.155,.46,max(footprint.x,footprint.y));
        float group=step(.754,offices*.71+.29*floorLight);
        float block=1.-smoothstep(.28,.92,max(footprint.x*.42,footprint.y));
        float lights=mix(lighting==2?mix(.112,.034+.54*group,block):.008,lit*curtain,fade);
        if(mat!=3)rgb+=lamp*pane*lights*(lighting==2?.97:.68);
-       gloss=pane*(1.-lit)*(.32+.415*glancing)*(1.-smoothstep(74.,160.,dist));
+       gloss=pane*(1.-lit)*(.32+.415*glancing)*(1.-smoothstep(74.,160.,dist))*fade;
     }
  }
  if((mat==0||mat==9) && dist<125.){
@@ -503,6 +564,36 @@ void main(){
         gloss=.13+.22*rim;
     }
  }
+ if(storm>0.) {
+    float exposure=smoothstep(.35,.91,n.y);
+    bool asphalt=mat==5||mat==20;
+    if(mat==6) exposure=.22+.47*max(0.,n.y);
+    if(exposure>0.){
+       vec2 overhead=(pos.xz-shelterOrigin)/vec2(80.,-80.)+.5;
+       float edge=max(abs(overhead.x-.5),abs(overhead.y-.5));
+       if(edge<.5){
+           float roof=512.-544.*textureLod(shelter,overhead,0.).x;
+           float cover=smoothstep(.31,1.,roof-pos.y);
+           exposure*=1.-cover*(1.-smoothstep(.415,.5,edge));
+       }
+       float weatherNoise=textureLod(clouds,fract(pos.xz*.029),1.6).g*1.5;
+       float pools=smoothstep(.26,.61,weatherNoise+sin(pos.x*.47+pos.z*.21)*.085);
+       float wet=exposure*climate.x;
+       rgb*=1.-wet*(asphalt?.31:.12);
+       if(asphalt){
+          float fres=pow(1.-abs(dot(n,d)),3.);
+          rgb=mix(rgb,overcast(),wet*(.031+.24*fres)*(.5+pools));
+          gloss=max(gloss,wet*(.12+.58*pools));
+       }
+       float snow=climate.y*exposure;
+       vec3 frost=vec3(.8,.87,.94)*(.83+.175*shadow+.065*weatherNoise);
+       if(lighting==2) frost*=vec3(.48,.55,.69);
+       if(asphalt) snow*=.26+.54*pools;
+       if(mat==6) snow*=.61;
+       rgb=mix(rgb,frost,clamp(snow,0.,.97));
+       gloss*=1.-snow;
+    }
+ }
  float sun=max(0.,dot(d,solar));
  vec3 mist=distantAir(d);
  float density=reflection!=0?.00053:.00043;
@@ -534,6 +625,8 @@ void main(){
  }
 #endif
  if(paris==1)density*=1.+.65*smoothstep(380.,1840.,dist);
+ density+=climate.x*.00165+climate.y*.00205;
+ mist=mix(mist,overcast(),storm);
  float fog=1.-exp(-dist*density);
  rgb=mix(rgb,mist,fog);
  float horizon=min(5210.,2920.+abs(eye.y)*1.85);
@@ -556,7 +649,19 @@ struct PerthRenderer {
     size_t nextCell = 0, nextBlock = 0;
     bool building = false;
     static constexpr int shadowSize = 3072;
+    // Keep the light basis independent of world coordinates. Recomputing a
+    // look-at from two moving points leaks rounding error into the rotation,
+    // even when the translation is snapped to the shadow texel grid.
+    static M shadowMatrix(F focus, F sun, float distance, float width, float height, float farZ, int size) {
+        M light = glm::ortho(-width, width, -height, height, 1.f, farZ) *
+                  glm::lookAt(sun * distance, F(0.f), U);
+        light = glm::translate(light, -focus);
+        for (int axis = 0; axis < 2; ++axis)
+            light[3][axis] = std::round(light[3][axis] * (size / 2)) / (size / 2);
+        return light;
+    }
     MetroRenderer metro;
+    F2 shelterOrigin{};
     CitySurfaces surfaces;
     GLuint central = 0, regional = 0, lamps = 0;
     QuayAA aa;
@@ -567,15 +672,56 @@ struct PerthRenderer {
     M lightVP{1};
     std::vector<const void *> first;
     std::vector<GLsizei> count;
-    // Deposit Perth's lights once. In Paris recenter only after leaving
-    // the inner square, so the field stays stable during a hover.
+    Target lampTarget;
+    Shader lampProgram;
+    GLuint lampVao = 0, lampVbo = 0;
     F2 lampOrigin{184, -116};
-    void illuminate(F eye) {
+    void parisLamps() {
+        const auto &points = perthMap(true).metro.lampPositions;
+        if (!lampVao) {
+            lampProgram.make(lampVs, lampFs);
+            lampTarget.resize(1024, 1024, GL_RG16F, GL_DEPTH_COMPONENT32F);
+            lamps = lampTarget.tex;
+            glGenVertexArrays(1, &lampVao);
+            glBindVertexArray(lampVao);
+            glGenBuffers(1, &lampVbo);
+            glBindBuffer(GL_ARRAY_BUFFER, lampVbo);
+            glBufferData(GL_ARRAY_BUFFER, points.size() * sizeof(F), points.data(), GL_STATIC_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(F), nullptr);
+            glVertexAttribDivisor(0, 1);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, lampTarget.fbo);
+        glViewport(0, 0, lampTarget.w, lampTarget.h);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_GREATER);
+        constexpr GLfloat zero[4]{};
+        glClearBufferfv(GL_COLOR, 0, zero);
+        glClearBufferfv(GL_DEPTH, 0, zero);
+        lampProgram.use();
+        lampProgram.set("origin", lampOrigin);
+        glBindVertexArray(lampVao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(points.size()));
+        glDepthFunc(GL_LESS);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        bindTexture(lamps, 5);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    }
+    // Perth's fixed field is generated only once. Paris retains the previous
+    // origin and the same hysteresis when hovering at a grid boundary.
+    bool illuminate(F eye) {
         F2 position(eye.x, eye.z);
         if (lamps && (!paris || glm::all(glm::lessThan(glm::abs(position - lampOrigin), F2(73.f)))))
-            return;
-        if (paris)
+            return false;
+        if (paris) {
             lampOrigin = glm::round(position / 96.f) * 96.f;
+            parisLamps();
+            return true;
+        }
         constexpr int size = 1024, radius = 24;
         std::vector<F2> field(size * size, F2(0));
         auto deposit = [&](F point) {
@@ -586,16 +732,13 @@ struct PerthRenderer {
                 for (int i = max(0, int(p.x) - radius); i <= min(size - 1, int(p.x) + radius); ++i) {
                     F2 q = F2(i, j) - p;
                     float d2 = .25f * glm::dot(q, q);
-                    float power = (1.f - d2 / 144.f) / (1.f + (paris ? .082f : .29f) * d2);
+                    float power = (1.f - d2 / 144.f) / (1.f + .29f * d2);
                     auto &v = field[j * size + i];
                     if (power > v.x)
                         v = F2(power, power * point.y);
                 }
         };
-        if (paris) {
-            for (F p : perthMap(true).metro.lampPositions)
-                deposit(p);
-        } else {
+        {
             const auto &v = perthMap(false).vertices;
             for (size_t i = 0; i + 2 < v.size(); i += 3) {
                 if (v[i].id != 7 || v[i].rgb[0] != 255 || v[i].rgb[1] != 176 || v[i].rgb[2] != 92)
@@ -615,6 +758,7 @@ struct PerthRenderer {
         sampling();
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D);
+        return true;
     }
     static GLuint upload(int w, int h, const unsigned char *pixels, bool wrap = false) {
         GLuint id;
@@ -727,11 +871,28 @@ struct PerthRenderer {
                                    : "#version 330 core\nvoid main(){}");
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
-    GLuint elevations = 0, closeDepth = 0, closeFbo = 0;
+    GLuint elevations = 0, monuments = 0, closeDepth = 0, closeFbo = 0;
     int elevationSide = 0;
     static constexpr int nearSize = 2048;
     F closeFocus{1e8f}, shadowSun{0.f};
     M closeVP{1};
+    void bindMonuments(const Shader &program) {
+        program.set("monumentMaps", 6);
+        glActiveTexture(GL_TEXTURE6);
+        if (monuments) {
+            glBindTexture(GL_TEXTURE_2D_ARRAY, monuments);
+            return;
+        }
+        MonumentAtlas data;
+        glGenTextures(1, &monuments);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, monuments);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, data.side, data.side, data.layers, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, data.rgba.data());
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    }
     void bindElevations(const Shader &program, int quality) {
         // Keep the 24-byte city vertex. Its fourth tint byte indexes a wall
         // in this array, so all facades in a sector still share a draw call.
@@ -784,9 +945,7 @@ struct PerthRenderer {
                 throw std::runtime_error("Paris • ombres rapprochées indisponibles");
         }
         closeFocus = eye;
-        closeVP = glm::ortho(-96.f, 96.f, -96.f, 96.f, 1.f, 1600.f) * glm::lookAt(eye + sun * 800.f, eye, U);
-        for (unsigned j = 0; j < 2; j++)
-            closeVP[3][j] = std::round(closeVP[3][j] * (nearSize / 2)) / (nearSize / 2);
+        closeVP = shadowMatrix(eye, sun, 800.f, 96.f, 96.f, 1600.f, nearSize);
         glBindFramebuffer(GL_FRAMEBUFFER, closeFbo);
         glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
@@ -795,13 +954,18 @@ struct PerthRenderer {
         glPolygonOffset(1.05f, 2.f);
         glViewport(0, 0, nearSize, nearSize);
         glClear(GL_DEPTH_BUFFER_BIT);
+        drawLocalDepth(closeVP);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    void drawLocalDepth(const M &matrix) {
         shadow.use();
-        shadow.set("vp", closeVP);
+        shadow.set("vp", matrix);
         const auto &map = perthMap(true);
-        M rows = glm::transpose(closeVP);
+        M rows = glm::transpose(matrix);
         auto visible = [&](const Bounds &b) {
             F mid = .5f * (b.hi + b.lo), radius = .5f * (b.hi - b.lo);
-            F p = F(closeVP * glm::vec4(mid, 1));
+            F p = F(matrix * glm::vec4(mid, 1));
             for (int j = 0; j < 3; j++)
                 if (std::abs(p[j]) > 1.f + glm::dot(glm::abs(F(rows[j])), radius))
                     return false;
@@ -819,11 +983,8 @@ struct PerthRenderer {
             glBindVertexArray(batch.vao);
             glDrawArrays(GL_TRIANGLES, 0, batch.size);
         }
-        glDisable(GL_POLYGON_OFFSET_FILL);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
-    void stream(F eye, F sun, int quality) {
-        metro.stream(eye, quality);
+    void updateShadows(F eye, F sun, int quality) {
         F center = F(eye.x, 85.f, eye.z);
         // A full 3 km scene in one shadow pass stalls slow GPUs. Keep the
         // previous depth map until the next is complete, including reflections.
@@ -845,12 +1006,7 @@ struct PerthRenderer {
         if (!building || jump) {
             building = true;
             pendingFocus = center;
-            pendingLight = glm::ortho(-1140.f, 1140.f, -480.f, 480.f, 1.f, 4200.f) *
-                           glm::lookAt(center + sun * 2100.f, center, U);
-            if (paris)
-                for (int axis = 0; axis < 2; ++axis)
-                    pendingLight[3][axis] =
-                        std::round(pendingLight[3][axis] * (shadowSize / 2)) / (shadowSize / 2);
+            pendingLight = shadowMatrix(center, sun, 2100.f, 1140.f, 480.f, 4200.f, shadowSize);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, pendingDepth, 0);
             glClear(GL_DEPTH_BUFFER_BIT);
             shadowBlocks = metro.active;
@@ -888,7 +1044,7 @@ struct PerthRenderer {
             if (map.metro.blocks[i].distance2(pendingFocus) > sq(1250.))
                 continue;
             const auto &block = metro.buffers[i];
-            if (!block.vao)
+            if (!block.vao || block.standby)
                 continue;
             glBindVertexArray(block.vao);
             glDrawArrays(GL_TRIANGLES, 0, block.size);
@@ -930,7 +1086,7 @@ struct PerthRenderer {
         return submitted / 3;
     }
     int draw(M vp, F eye, F sun, bool pass, int quality, float scale, float t, F aircraft, float wash,
-             V heading, double elapsed, int light, bool multisampled) {
+             V heading, double elapsed, int light, bool multisampled, F2 climate = F2(0)) {
         const auto &map = perthMap(paris);
         if (quality == 2)
             grove.init(map);
@@ -1014,8 +1170,6 @@ struct PerthRenderer {
             submitted += vertices;
         }
         bool finish = quality != 0 && (!pass || light) && surfaces.enabled;
-        if (finish)
-            surfaces.update(eye, paris);
         city.use();
         surfaces.bind(city, finish);
         city.set("paris", int(paris));
@@ -1028,6 +1182,9 @@ struct PerthRenderer {
         city.set("reflection", int(pass));
         city.set("premium", int(quality == 2));
         city.set("lighting", light);
+        city.set("climate", climate);
+        city.set("shelter", 0);
+        city.set("shelterOrigin", shelterOrigin);
         city.set("quayLights", 5);
         city.set("lampOrigin", lampOrigin);
         city.set("clouds", 11);
@@ -1039,6 +1196,8 @@ struct PerthRenderer {
         city.set("lightVP", lightVP);
         if (paris) {
             bindElevations(city, quality);
+            bindMonuments(city);
+            city.set("resident", 1);
             city.set("closeVP", closeVP);
             city.set("closeShade", 4);
             bindTexture(quality == 2 ? closeDepth : depth, 4);
@@ -1057,11 +1216,15 @@ struct PerthRenderer {
         glBindVertexArray(vao);
         glEnable(GL_CLIP_DISTANCE0);
         glMultiDrawElements(GL_TRIANGLES, count.data(), GL_UNSIGNED_INT, first.data(), first.size());
-        bool foliage = finish && quality == 2 && !pass;
+        if (paris)
+            city.set("resident", 0);
+        bool foliage = finish && quality == 2 && (!pass || !paris);
+        if (!paris && quality == 2)
+            grove.begin();
         submitted += metro.draw(planes, eye, pass, city, elapsed, foliage ? &grove : nullptr);
         if (!paris && quality == 2) {
             city.set("instanced", 1);
-            submitted += 3 * grove.draw(planes, eye, pass, detail, foliage);
+            submitted += 3 * grove.draw(planes, eye, pass, detail, foliage && !pass);
         }
         if (foliage) {
             if (!leaves.id)
@@ -1074,13 +1237,14 @@ struct PerthRenderer {
             leaves.set("eye", eye);
             leaves.set("solar", sun);
             leaves.set("lighting", light);
+            leaves.set("mirror", int(pass));
             leaves.set("instanced", 1);
             leaves.set("time", t);
             leaves.set("aircraft", aircraft);
             leaves.set("wash", wash);
             // Partially cover edge samples instead of switching an entire
             // distant leaf on and off. Alpha still carries opaque gloss.
-            bool coverage = paris && multisampled;
+            bool coverage = multisampled;
             leaves.set("sampleLeaves", int(coverage));
             if (coverage) {
                 glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);

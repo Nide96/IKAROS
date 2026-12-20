@@ -226,3 +226,165 @@ Autour de Rivoli, des Tuileries, du Louvre et de Châtelet, 4 001 toitures repre
 Sur 115 323 points du secteur, l’écart médian entre la hauteur de collision et la grille IGN passe de 2,92 m à 0,22 m. Les relevés étant apparentés, le résultat mesure la cohérence de la reconstruction. Les 15 suites de tests passent. Les captures proviennent de Mesa llvmpipe. Les performances sur la Radeon 780M restent à mesurer.
 
 [Comparatif interactif](v15/comparatif.html) · [Parcours et mesures](v15/README.md) · [Crédits](../assets/paris/NOTICE.txt)
+
+## 20 décembre 2026 · IKAROS 0.14.0-dev
+
+Le défi de Rivoli chronomètre trois secteurs sous les arcades. En vol libre sur les trois terrains, le nouvel onglet Pilotage Acro règle la caméra FPV, les gaz, la vitesse de rotation et la réponse de chaque axe. Depuis la pause, utilise K puis Tab, deux appuis sur R1 ou deux sur RB. Le jeu conserve les réglages par identifiant SDL et un profil séparé pour le clavier.
+
+À Paris, le moteur prépare à l’avance les textures et la géométrie. Sur la Radeon 780M en 1 920 × 1 200, la première image de la tour Eiffel passe de 62,36 à 24,63 puis 13,56 ms en médiane. Sur les dernières passes, les moyennes médianes de Rivoli et de la Seine baissent respectivement de 2,3 % et de 1,5 % par rapport à la correction précédente. Le relais Codex a transmis la demande et récupéré les six rapports matériels.
+
+Les 18 tests du jeu et les 11 tests du relais passent. Avec les réglages d’origine, les 38 400 pas de simulation comparés donnent les mêmes trajectoires et régimes moteur. La reconnexion des profils a été vérifiée sur des manettes SDL virtuelles.
+
+Les bordures de chaussée et les marquages gagnent en précision à Paris. Les reflets ponctuels et les ombres sont plus stables à Paris et Perth. Sur six vues de contrôle, la proportion de pixels présentant des pics ou des creux de couleur passe de 0,237 % à 0,127 %. Les six vols de contrôle sur la Radeon 780M donnent 80,40 FPS à Rivoli et 97,22 FPS sur la Seine en médiane. Le test de bordure à 256 positions rejoint `verifier.sh`.
+
+[Réglages et résultats](v16/README.md) · [Transition vers Eiffel](v16/transition-780m.html) · [Comparatif visuel](v16/comparatif.html) · [Routes et reflets](v16/voirie.html)
+
+## 20 décembre 2026 · IKAROS 0.15.0-dev
+
+En caméra FPV et qualité Élevé, Paris et Perth utilisent un anticrénelage temporel après le MSAA. Les bordures, le revêtement des rues et les joints de trottoir changent dans les deux villes. Paris reçoit aussi un traitement des vitrages, des joints de pierre et des ombres de proximité. Pour conserver ces traitements en désactivant le filtre temporel, lance `IKAROS_TAA=0 ./jouer.sh --rivoli`.
+
+Sur 11 séquences hors écran à 672 × 378, les pics et creux de couleur diminuent de 54,6 % avec une baisse de 2,9 % du contraste local. Les six vols de contrôle sur la Radeon 780M donnent 77,65 FPS à Rivoli et 95,76 FPS sur la Seine en médiane. Le 1 % bas à Rivoli tombe à 57,32 FPS.
+
+[Comparaison interactive](v19/comparatif.html) · [Mesures, limites et reproduction](v19/README.md)
+
+## 20 décembre 2026 · IKAROS 0.15.1-dev
+
+Révision du Panthéon, du Dôme des Invalides, de la façade ouest de Notre-Dame et du Sacré-Cœur. Contrôle du calage sur les grilles IGN et des collisions dans les galeries du Panthéon. En qualité Élevé à 100 %, l’anticrénelage temporel couvre désormais la Poursuite à Paris et Perth en excluant le drone et les hélices.
+
+Devant le Panthéon, la fréquence des pics et creux de couleur diminue de 53,0 % sur la séquence de contrôle hors écran. Les parcours FPV de la 780M donnent 73,00 FPS à Rivoli et 89,53 FPS sur la Seine, en retrait de 6,0 % et 6,5 %. Le test ne mesure pas le débit en Poursuite.
+
+[Comparaison interactive](v20/comparatif.html) · [Sources, mesures et limites](v20/README.md)
+
+## 20 décembre 2026 · IKAROS 0.16.0-dev
+
+Paris reçoit trois monuments retravaillés, le Louvre, le Palais Garnier et la Conciergerie. Les contrôles couvrent les passages Sully et Richelieu. Un fil CPU prépare les animations des piétons, les véhicules, les vedettes touristiques et les précipitations. F5 ou L1 + Bas sur DualSense et LB + Bas sur Xbox changent la météo. Les piétons sont décoratifs et la météo ne modifie pas la physique de vol.
+
+Le test paris_life vérifie 19 723 positions de marche et les 14 circuits sur la Seine. Les six passages FPV par temps dégagé sur la Radeon 780M donnent 67,94 FPS à Rivoli et 85,28 FPS sur la Seine, en baisse de 6,9 % et 4,8 % par rapport à la 0.15.1. À Rivoli, 23,7 % des images dépassent le budget de 16,67 ms. Le débit graphique sous la pluie et la neige reste à mesurer.
+
+[Galerie interactive](v21/paris.html) · [Données, contrôles et crédits](v21/README.md) · [Mesures Radeon](v21/mesures-780m.csv)
+
+## 20 décembre 2026 · IKAROS 0.17.0-dev · SDL GPU
+
+Le lanceur accepte `--sdl-gpu` en première position pour compiler et exécuter un second programme FPV sur Vulkan. Le jeu par défaut reste en OpenGL. Les deux programmes partagent les trajectoires, la physique de vol, les cartes, les profils Acro et les matériaux. Les shaders du nouveau programme sont compilés en SPIR-V. Les ressources et leurs licences restent inchangées.
+
+Le premier test sur le ThinkPad a rencontré une fenêtre de 956 × 1 161 sous Wayland et s’est arrêté avant le chronométrage. La demande de plein écran intervient désormais après la première présentation. Le contrôle refuse toute taille différente de 1 920 × 1 200. Les rapports Vulkan restent séparés de ceux d’OpenGL.
+
+La 780M a produit les quatre mêmes captures avant et après réduction de la zone de reflet. Sur trois passages par trajet, les médianes atteignent 62,08 FPS à Rivoli et 85,05 FPS sur la Seine. À Rivoli, 33,9 % des intervalles dépassent encore 16,67 ms. La priorité est de mesurer séparément le coût GPU des façades et du reflet, puis de rétablir le filtrage temporel avant d’envisager un changement de moteur par défaut.
+
+[Essayer la variante et voir les captures](v22/README.md) · [Données de la Radeon](v22/mesures-780m.csv) · [Intervalles par seconde](v22/par-seconde.csv)
+
+## 20 décembre 2026 · IKAROS 0.17.1-dev · Paris dynamique
+
+Le profil `./jouer.sh --sdl-gpu --medium --rivoli` limite le jeu à 60 FPS. Il adapte les détails du trafic, des piétons, des oiseaux, des ombres et des précipitations à la durée du rendu. Le filtre temporel est actif au démarrage. Le trafic continue après un atterrissage et pendant les animations d’impact. Les pas de vol restent à 480 Hz.
+
+Sur le ThinkPad sous Wayland, les deux parcours donnent 59,99 FPS en médiane avec le filtre temporel, le MSAA 4× et un cycle météo complet en 30 secondes. Les trois premières mesures de la transition vers la tour Eiffel dépassaient 20,83 ms. Après préchargement des dalles sur GPU et ajout des ombres de contact des véhicules, la médiane de cette image passe de 22,18 à 18,64 ms. Aucune des 10 800 images finales ne dépasse 20,83 ms. Les résultats concernent les parcours automatiques à Paris.
+
+[Guide et captures](v23/README.md) · [Données par passage](v23/mesures-780m.csv) · [Temps par seconde](v23/temps.svg)
+
+## 20 décembre 2026 · IKAROS 0.17.1-dev · Noël à Paris
+
+Avec `./jouer.sh --vulkan --noel --rivoli`, la démo commence à l’heure bleue sous la neige. Le profil moyen parisien ajoute 821 circuits, 8 789 véhicules en circulation, 4 565 en stationnement et 104 guirlandes. À Rivoli, 58 cyclistes et 53 promeneurs supplémentaires suivent la piste et le trottoir du jardin. **F6** masque les décorations. **Entrée** permet de piloter.
+
+Le calcul hors ligne reprend le cache BD TOPO® © IGN et les collisions de la carte. Sur 15 206 tronçons examinés, 6 132 ont leur milieu à 5 m ou moins d’un trajet, contre 963 auparavant. Le stationnement est exclu de ce décompte. Les routes sans retour ou sans dégagement suffisant peuvent rester vides.
+
+Les 32 tests du jeu et les 19 tests du relais et des rapports passent. Lors des trois passages par parcours sous Vulkan sur la Radeon 780M, les médianes atteignent 59,85 FPS à Rivoli et 59,98 FPS sur la Seine. Aucun des 10 792 intervalles ne dépasse 20,83 ms. Le profil moyen utilise le cycle météo de jour, avec MSAA 4× et filtre temporel. Les captures de Noël sont prises après la mesure.
+
+[Guide et vues du jeu](v24/README.md) · [Carte comparative](v24/paris.svg) · [Mesures](v24/mesures-780m.csv)
+
+## 20 décembre 2026 · Bastille
+
+Les marches de la colonne de Juillet étaient enfouies dans le sol. Le socle
+suit désormais le niveau du parvis indépendamment de l’Opéra. Le Génie de la
+Liberté reçoit une dorure. Les volumes des ateliers sud et des terrasses est
+ont été repris dans les deux niveaux de détail. Les contrôles portent sur la
+géométrie et les collisions, sans nouvelle mesure de performances.
+
+[Comparaison à caméra fixe](v24/bastille.webp) · [Données et limites](v24/bastille.md)
+
+## 20 décembre 2026 · Paris à Noël et Sacré-Cœur
+
+À Montmartre, lancer `./jouer.sh --vulkan --noel --paris 15`. La façade, le porche, les marches, les dômes et le campanile ont été revus dans les deux niveaux de détail. Les trois entrées du portique restent ouvertes. Le circuit piéton s’écarte de 85 cm des marches. Sur 3 780 points communs du modèle, l’écart absolu moyen de hauteur avec les données IGN passe de 1,882 à 1,544 m.
+
+Les 24 sapins, 3 690 guirlandes supplémentaires et 10 552 étoiles sur les lampadaires sont visibles en profil dynamique Vulkan. F6 coupe aussi la lueur au sol, les éclairages de fête des bâtiments et les motifs lumineux dans les fenêtres. L’inventaire est associé à la carte par une empreinte des positions des lampadaires. Les 32 tests du jeu, les 19 tests du relais et la validation SPIR-V passent.
+
+Le relais de la Radeon 780M mesure désormais trois passages sous la neige à l’heure bleue, en dehors du chronométrage habituel sur la Seine. [Vues du jeu et résultats](v25/README.md) · [Carte](v25/illuminations.svg) · [Sacré-Cœur avant et après](v25/sacre-coeur.webp).
+
+## 20 décembre 2026 · Arbres de Paris sous Vulkan
+
+Les feuillus reçoivent des troncs effilés, des branches animées et un feuillage ajouré. Les rameaux restent visibles sous la neige. Les 24 sapins de Noël ont des branches étagées et des pointes irrégulières. Les collisions restent celles de la carte d’origine.
+
+La lecture des genres latins de Paris Data corrige l’attribution des platanes, marronniers et tilleuls. Les trois vues de contrôle aux Tuileries et sur les Champs-Élysées complètent le parcours de la Seine. [Comparaison et bilan sur la Radeon 780M](v26/README.md).
+
+## 20 décembre 2026 · Perth et le Val d’Or sous Vulkan
+
+La [variante SDL3 GPU](v27/README.md) couvre maintenant les trois cartes et 27 départs. Perth ajoute une traversée du centre après le huit, les passants du quai, les mouettes, le ferry, les voiliers, les illuminations et les feuillus ajourés. Lors de l’essai initial, la première trame après la coupe en ville passe de 38,75 à 23,07 ms grâce au préchargement des quartiers et des huit dalles de chaussée.
+
+Le Val d’Or dispose de deux pontons, d’un slalom en vol libre, de sapins à trois niveaux de détail et d’une météo avec pluie et neige. Le vent agit sur les manches à air et la fumée. Les 36 tests CPU et les 21 tests du relais passent. [Mesures sur Radeon 780M](v27/mesures-780m.csv).
+
+## 20 décembre 2026 · Vol au ras de l’eau
+
+Le [souffle des hélices](v28/README.md) perturbe les reflets de la Seine, de la Swan River et du lac. Le régime, la hauteur, le vent, la vitesse et l’inclinaison modulent les rides. OpenGL et Vulkan partagent le même calcul. La version Vulkan gagne une caméra verticale sur les trois cartes, accessible avec **V**, **L1 + Triangle** ou **LB + Y**.
+
+Le contrôle matériel isole les reflets à 55 cm, vérifie la vue verticale à 1,15 m et mesure séparément 150 images de descente par carte. Les [temps de rendu](v28/survols-780m.csv) concernent le profil Moyen sur la Radeon 780M.
+
+## 20 décembre 2026 · Identité sonore
+
+Le [mixage dynamique](v29/README.md) réunit les bruits de vol, les sons de proximité et les 19 premières mesures du prélude en do majeur BWV 846/1 de Bach, adaptées pour piano électrique. Les deux moteurs proposent **Maj + M**, **L1 + R3** ou **LB + RS** pour régler la musique. Le [scénario d’écoute](v29/IKAROS.mp3) traverse le Val d’Or, Perth et Paris. La partition et les ressources sont indiquées dans les [crédits](../CREDITS.md).
+
+## 20 décembre 2026 · Collisions avec la circulation
+
+Le drone peut heurter les passants et les cyclistes, y compris les promeneurs de Perth lorsque leur couche est active. Les hélices peuvent toucher un parapluie ouvert. Les voitures en mouvement déclenchent aussi un choc lorsque le drone est posé. Le départ 18, rue du Louvre, a été décalé de quatre mètres vers l’est pour libérer la voie. Le trafic reste figé en pause. Le chronomètre de vol exclut les arrêts au sol.
+
+Le ferry, les voiliers, les kayaks et la bouée suivent les mêmes positions dans le rendu et la physique. Les volumes sont approximatifs. Les deux coques du ferry sont séparées. La vitesse relative intervient dans les dégâts, le son, la vibration et le rebond. Seul le drone réagit au choc. Les trajets de démonstration et les oiseaux restent hors du calcul.
+
+La Blackbox OpenGL conserve l’horloge de la circulation et la météo par échantillon urbain, ainsi que la vitesse de l’obstacle au contact. Les anciens journaux restent lisibles. Voir les [contrôles des contacts](../tests/actor_contacts.cpp) et de la [relecture](../tests/actor_replay.cpp).
+
+## 20 décembre 2026 · Musique de survol et de pilotage sportif
+
+La boucle de piano du BWV 846 a quitté le jeu. [Huit adaptations électroniques](v29/IKAROS-Selection.mp3) se répartissent entre le survol et le pilotage Sport ou Acro. La sélection suit le mode après trois secondes, indépendamment de la caméra. **Maj + N**, **L1 + L3** et **LB + LS** permettent de passer à la piste suivante en vol. [Écouter les transitions et les sons de vol](v29/IKAROS-Vol.mp3).
+
+Les huit interprétations isolées durent au total 23 min 43, réverbérations comprises. Après ajustement des gains, leur niveau intégré mesuré à 48 kHz avec le filtre EBU R128 de FFmpeg est compris entre −22,1 et −21,9 LUFS avant le mixage adaptatif. Le contrôle utilise le rendu audio sur CPU. Les [crédits](../CREDITS.md) précisent les éditions et les transcriptions des partitions.
+
+## 20 décembre 2026 · Lanceur bilingue
+
+Le [nouveau lanceur](v32/README.md) s’ouvre avec `./jouer.sh`. Six onglets regroupent la préparation du vol, l’affichage, l’environnement, l’audio, les commandes et les outils. Les vues de Paris, Perth et du Val d’Or viennent du jeu. La session se ferme et rend la main au lanceur quand le pilote revient au menu.
+
+La langue française ou anglaise suit le vol et les outils. Le moteur, les options de départ et les réglages audio sont mémorisés dans `local/launcher.cfg`. Les démonstrations, les tests de performances et les exports lancés directement restent indépendants. La préécoute de 15 secondes est facultative.
+
+Le lanceur pouvait s’arrêter avec `Window framebuffer support not available` quand SDL ne fournissait pas de surface de fenêtre accessible directement. Le processeur prépare désormais l’image et SDL l’affiche à l’aide d’une texture. La commande `./jouer.sh --menu --check-display` teste le menu sans lancer de vol ni enregistrer de réglages. Le test de régression reproduit la panne sur CPU avec un pilote SDL factice.
+
+## 20 décembre 2026 · Retour au vol, circulation et reflets
+
+Le lanceur applique le plein écran dès la création de la fenêtre, y compris au retour d’un vol. F11 permet de changer de mode d’affichage. En vol Vulkan démarré par le lanceur, Échap met en pause ou reprend le vol. B pendant la pause revient au lanceur.
+
+À Perth, 2 776 circuits de véhicules et 3 200 parcours piétons complètent les environs du quai. Les quartiers extérieurs gagnent des arbres détaillés et le Val d’Or des conifères dont les branches s’affinent à l’approche du drone. Les deux moteurs filtrent les reflets. Vulkan réutilise aussi une courte séquence d’images en tenant compte du déplacement de la caméra au-dessus de l’eau.
+
+La [galerie et les mesures](v34/README.md) regroupent les cinq quartiers autour des départs secondaires, le lac et quatre parcours Vulkan sur la Radeon 780M. La comparaison de stabilité porte sur le filtre temporel activé et désactivé dans la même version.
+
+## 20 décembre 2026 · Caméras en vol sous Vulkan
+
+La [comparaison des caméras](v35/README.md) montre le même instant en poursuite et en cinéma sur chaque parcours. Le lanceur permet de choisir les quatre vues sur les trois cartes. En vol libre et en démo, C, Triangle ou Y fait défiler les vues principales. V, L1 + Triangle ou LB + Y ouvre la verticale puis rend la caméra précédente. Le choix reste indépendant du mode de pilotage.
+
+Les deux moteurs partagent le calcul de la position des caméras et les mouvements après un choc. Vulkan dessine le châssis et les hélices dans les vues extérieures. Lors d’un changement de vue, il écarte les images de l’ancienne caméra du filtre temporel. Un vol Vulkan lancé depuis le menu mémorise la caméra en se fermant. Le lancement direct et les mesures de performances laissent les préférences intactes.
+
+## 20 décembre 2026 · Vulkan 0.18 et campagne Radeon 780M
+
+Le rendu Moyen anticipe les blocs de ville, prépare les ombres des changements de plan et soumet le reflet avant la vue principale. Le filtre temporel suit les véhicules proches. Une surcharge persistante réduit d’abord les reflets, puis la scène, en conservant les instruments natifs.
+
+Le [bilan des quatre trajets et des seize vues](v36/README.md) réunit une référence et trois passages sur la Radeon 780M. Les vols FPV comptent trois images au-dessus de 20,83 ms sur 21 600. Deux séquences distinctes au lac montrent des ralentissements en Poursuite et en Cinéma, absents du troisième passage et du contrôle complémentaire. Le rapport HTML de `tools/campagne_780m.py` affiche les captures, les courbes et le pire intervalle de chaque vue.
+
+## 20 décembre 2026 · IKAROS 0.19.0-dev et sélection automatique
+
+Sur PC, le [lanceur bilingue](v32/README.md) propose Auto avec Vulkan Moyen dynamique. Le premier lancement sur Steam Deck conserve OpenGL en plein écran. Les anciens profils gardent leur sélection manuelle. Le moteur prévu apparaît sur le bouton de décollage. Les profils Balade, Sport, Acro et Démo préparent le vol sans le lancer. Le jeu mémorise le dernier départ libre de chaque carte.
+
+Le mode Auto ouvre le défi Rivoli, le parcours du lac et les outils avec OpenGL. Quand Vulkan ne démarre pas, le lanceur essaie OpenGL une fois. Le processus Vulkan signale un échec de démarrage avant la première image par le code 75. Un exécutable manquant ou une erreur du chargeur peuvent aussi déclencher le secours. Le lanceur ne redémarre jamais une partie sur une sortie normale, un signal ou une erreur en plein vol. Les sélections manuelles et les mesures de performances restent strictes.
+
+Le test `launch_startup` provoque un échec du pilote vidéo avec les vrais exécutables sans accéder au GPU. Le test `menu_window` vérifie les arguments et l’ordre des processus avec des exécutables de test, une manette virtuelle et une fenêtre SDL factice. Les captures du lanceur sont produites en mémoire sur CPU.
+
+Le relais du ThinkPad a validé un passage Vulkan RADV par trajet en 1 920 × 1 200 sous Wayland sur la Radeon 780M, en profil Moyen limité à 60 FPS. Les [vols FPV](v37/vols-780m.csv) comptent une seule image au-delà de 20,83 ms sur 7 200, à Perth. Les [quatre caméras par trajet](v37/cameras-780m.csv) restent sous ce seuil sur 4 800 images. Les intervalles entre images incluent l’attente du limiteur. Le contrôle ultérieur du départ 17 dans le menu ne change aucun des deux exécutables de vol.
+
+### 0.19.0-rc.1 · Préversion Linux du 20 décembre 2026
+
+L’AppImage et le Flatpak ouvrent le lanceur bilingue. Sur PC, le mode Auto essaie Vulkan en premier et bascule sur OpenGL si le démarrage échoue avant la première image. Sur Steam Deck, le premier lancement privilégie OpenGL. Les deux moteurs restent accessibles manuellement.
+
+En vol Vulkan, Échap met en pause. B au clavier, Carré sur DualSense ou X sur Xbox permettent alors de revenir aux paramètres. L’onglet Audio propose de couper la musique indépendamment des bruitages. Les outils de mesure reconnaissent aussi les rapports archivés de la 0.19.0-dev.

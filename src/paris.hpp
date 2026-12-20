@@ -12,20 +12,20 @@ constexpr std::array<LaunchSite, 19> parisSites{{{"PONT D’IÉNA", seinePad, ei
                                                  {"TROCADÉRO", {-116, 390, -602}, eiffel},
                                                  {"TOUR EIFFEL", {337, 44, -156}, ienaPier},
                                                  {"BIR-HAKEIM", {-202, 12, 72}, eiffel},
-                                                 {"ÎLE AUX CYGNES", {-644, 370, 630}, eiffel},
+                                                 {"ÎLE AUX CYGNES", {-644.15, 370, 630.15}, eiffel},
                                                  {"INVALIDES", {1658, 390, 108}, {1657, 0, 212}},
                                                  {"GRAND PALAIS", {1761, 390, -1012}, {1648, 0, -1021}},
                                                  {"CONCORDE", {2262, 390, -882}, {2297, 0, -941}},
                                                  {"MUSÉE D’ORSAY", {2627, 390, -397}, {2686, 0, -323}},
                                                  {"LOUVRE", {3305, 390, -461}, {3374, 0, -436}},
-                                                 {"PONT NEUF", {3754, 390, -22}, {4036, 0, 83}},
+                                                 {"PONT NEUF", {3753.85, 390, -21.85}, {4036, 0, 83}},
                                                  {"NOTRE-DAME", {4266, 390, 411}, {4392, 0, 474}},
                                                  {"PANTHÉON", {4009, 390, 1195}, {4110, 0, 1217}},
                                                  {"OPÉRA GARNIER", {3076, 390, -1555}, {3079, 0, -1664}},
                                                  {"SACRÉ-CŒUR", {3920, 390, -3228}, {3923, 0, -3298}},
                                                  {"MONTPARNASSE", {2337, 390, 1656}, eiffel},
                                                  {"RIVOLI · TUILERIES", {2848, 390, -865}, {2813, 17, -897}},
-                                                 {"RUE DU LOUVRE", {3745, 390, -434}, {3758, 20, -492}},
+                                                 {"RUE DU LOUVRE", {3749, 390, -434}, {3758, 20, -492}},
                                                  {"RIVOLI · CHÂTELET", {4128, 390, -223}, {4169, 20, -202}}}};
 // One lap around the pier separating spans two and three. The wide turns
 // clear the masonry noses and give the pilot a view of the next opening.

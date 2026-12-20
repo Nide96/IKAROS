@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="510" viewBox="0 0 1120 510" role="img" aria-labelledby="titre texte">
+<title id="titre">Part des intervalles de plus de 16,67 ms sur les deux vols parisiens</title>
+<desc id="texte">Pour chaque seconde de trajet, les barres montrent le pourcentage de trames au-dessus du budget de 60 images par seconde, sur trois passages. Plus bas est préférable.</desc>
+<rect width="1120" height="510" rx="18" fill="#0c1a28"/>
+<g font-family="DejaVu Sans,sans-serif" fill="#f3f6fa">
+<text x="42" y="46" font-weight="bold" font-size="26">Où le rendu dépasse-t-il 16,67 ms par image ?</text>
+<text x="42" y="77" font-size="17" fill="#b0c5d6">Radeon 780M  ·  Vulkan  ·  1 920 × 1 200  ·  3 passages cumulés  ·  Plus bas est préférable</text>
+<text x="42" y="128" font-size="21" font-weight="bold" fill="#ffb56f">Rue de Rivoli</text><text x="1074" y="128" font-size="19" text-anchor="end">33,9 % des images</text>
+<path d="M104 235.0H1074" stroke="#334858"/><text x="87" y="240.0" font-size="15" text-anchor="end" fill="#adc4d4">0 %</text>
+<path d="M104 191.0H1074" stroke="#334858"/><text x="87" y="196.0" font-size="15" text-anchor="end" fill="#adc4d4">50 %</text>
+<path d="M104 147.0H1074" stroke="#334858"/><text x="87" y="152.0" font-size="15" text-anchor="end" fill="#adc4d4">100 %</text>
+<text x="104.00" y="260" font-size="15" fill="#c6d4e4">0 s</text>
+<rect x="106.50" y="173.30" width="27" height="61.70" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 0 à 1 s · 70,1 % (122/174)</title></rect>
+<rect x="138.83" y="177.54" width="27" height="57.46" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 1 à 2 s · 65,3 % (111/170)</title></rect>
+<rect x="171.17" y="197.51" width="27" height="37.49" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 2 à 3 s · 42,6 % (72/169)</title></rect>
+<rect x="203.50" y="203.57" width="27" height="31.43" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 3 à 4 s · 35,7 % (60/168)</title></rect>
+<rect x="235.83" y="200.61" width="27" height="34.39" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 4 à 5 s · 39,1 % (68/174)</title></rect>
+<text x="265.67" y="260" font-size="15" fill="#c6d4e4">5 s</text>
+<rect x="268.17" y="203.36" width="27" height="31.64" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 5 à 6 s · 36,0 % (64/178)</title></rect>
+<rect x="300.50" y="204.86" width="27" height="30.14" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 6 à 7 s · 34,3 % (62/181)</title></rect>
+<rect x="332.83" y="202.26" width="27" height="32.74" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 7 à 8 s · 37,2 % (64/172)</title></rect>
+<rect x="365.17" y="208.03" width="27" height="26.97" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 8 à 9 s · 30,6 % (57/186)</title></rect>
+<rect x="397.50" y="212.46" width="27" height="22.54" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 9 à 10 s · 25,6 % (52/203)</title></rect>
+<text x="427.33" y="260" font-size="15" fill="#c6d4e4">10 s</text>
+<rect x="429.83" y="213.43" width="27" height="21.57" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 10 à 11 s · 24,5 % (50/204)</title></rect>
+<rect x="462.17" y="210.92" width="27" height="24.08" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 11 à 12 s · 27,4 % (55/201)</title></rect>
+<rect x="494.50" y="209.54" width="27" height="25.46" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 12 à 13 s · 28,9 % (57/197)</title></rect>
+<rect x="526.83" y="208.96" width="27" height="26.04" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 13 à 14 s · 29,6 % (58/196)</title></rect>
+<rect x="559.17" y="209.86" width="27" height="25.14" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 14 à 15 s · 28,6 % (56/196)</title></rect>
+<text x="589.00" y="260" font-size="15" fill="#c6d4e4">15 s</text>
+<rect x="591.50" y="208.14" width="27" height="26.86" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 15 à 16 s · 30,5 % (58/190)</title></rect>
+<rect x="623.83" y="208.14" width="27" height="26.86" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 16 à 17 s · 30,5 % (58/190)</title></rect>
+<rect x="656.17" y="207.09" width="27" height="27.91" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 17 à 18 s · 31,7 % (59/186)</title></rect>
+<rect x="688.50" y="205.98" width="27" height="29.02" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 18 à 19 s · 33,0 % (61/185)</title></rect>
+<rect x="720.83" y="207.06" width="27" height="27.94" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 19 à 20 s · 31,7 % (60/189)</title></rect>
+<text x="750.67" y="260" font-size="15" fill="#c6d4e4">20 s</text>
+<rect x="753.17" y="207.53" width="27" height="27.47" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 20 à 21 s · 31,2 % (59/189)</title></rect>
+<rect x="785.50" y="205.51" width="27" height="29.49" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 21 à 22 s · 33,5 % (62/185)</title></rect>
+<rect x="817.83" y="206.61" width="27" height="28.39" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 22 à 23 s · 32,3 % (60/186)</title></rect>
+<rect x="850.17" y="206.61" width="27" height="28.39" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 23 à 24 s · 32,3 % (60/186)</title></rect>
+<rect x="882.50" y="205.34" width="27" height="29.66" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 24 à 25 s · 33,7 % (60/178)</title></rect>
+<text x="912.33" y="260" font-size="15" fill="#c6d4e4">25 s</text>
+<rect x="914.83" y="205.18" width="27" height="29.82" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 25 à 26 s · 33,9 % (61/180)</title></rect>
+<rect x="947.17" y="208.28" width="27" height="26.72" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 26 à 27 s · 30,4 % (58/191)</title></rect>
+<rect x="979.50" y="209.14" width="27" height="25.86" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 27 à 28 s · 29,4 % (57/194)</title></rect>
+<rect x="1011.83" y="209.06" width="27" height="25.94" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 28 à 29 s · 29,5 % (56/190)</title></rect>
+<rect x="1044.17" y="209.01" width="27" height="25.99" fill="#ffb56f" rx="2"><title>Rue de Rivoli · 29 à 30 s · 29,5 % (57/193)</title></rect>
+<text x="1074" y="260" font-size="15" text-anchor="end" fill="#c6d4e4">30 s</text>
+<text x="42" y="312" font-size="21" font-weight="bold" fill="#61e4cf">Seine</text><text x="1074" y="312" font-size="19" text-anchor="end">8,9 % des images</text>
+<path d="M104 419.0H1074" stroke="#334858"/><text x="87" y="424.0" font-size="15" text-anchor="end" fill="#adc4d4">0 %</text>
+<path d="M104 375.0H1074" stroke="#334858"/><text x="87" y="380.0" font-size="15" text-anchor="end" fill="#adc4d4">50 %</text>
+<path d="M104 331.0H1074" stroke="#334858"/><text x="87" y="336.0" font-size="15" text-anchor="end" fill="#adc4d4">100 %</text>
+<text x="104.00" y="444" font-size="15" fill="#c6d4e4">0 s</text>
+<rect x="106.50" y="418.66" width="27" height="0.34" fill="#61e4cf" rx="2"><title>Seine · 0 à 1 s · 0,4 % (1/261)</title></rect>
+<rect x="138.83" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 1 à 2 s · 0,0 % (0/277)</title></rect>
+<rect x="171.17" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 2 à 3 s · 0,0 % (0/287)</title></rect>
+<rect x="203.50" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 3 à 4 s · 0,0 % (0/293)</title></rect>
+<rect x="235.83" y="418.68" width="27" height="0.32" fill="#61e4cf" rx="2"><title>Seine · 4 à 5 s · 0,4 % (1/278)</title></rect>
+<text x="265.67" y="444" font-size="15" fill="#c6d4e4">5 s</text>
+<rect x="268.17" y="414.72" width="27" height="4.28" fill="#61e4cf" rx="2"><title>Seine · 5 à 6 s · 4,9 % (12/247)</title></rect>
+<rect x="300.50" y="412.89" width="27" height="6.11" fill="#61e4cf" rx="2"><title>Seine · 6 à 7 s · 6,9 % (17/245)</title></rect>
+<rect x="332.83" y="418.67" width="27" height="0.33" fill="#61e4cf" rx="2"><title>Seine · 7 à 8 s · 0,4 % (1/266)</title></rect>
+<rect x="365.17" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 8 à 9 s · 0,0 % (0/288)</title></rect>
+<rect x="397.50" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 9 à 10 s · 0,0 % (0/311)</title></rect>
+<text x="427.33" y="444" font-size="15" fill="#c6d4e4">10 s</text>
+<rect x="429.83" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 10 à 11 s · 0,0 % (0/335)</title></rect>
+<rect x="462.17" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 11 à 12 s · 0,0 % (0/319)</title></rect>
+<rect x="494.50" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 12 à 13 s · 0,0 % (0/324)</title></rect>
+<rect x="526.83" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 13 à 14 s · 0,0 % (0/322)</title></rect>
+<rect x="559.17" y="419.00" width="27" height="0.00" fill="#61e4cf" rx="2"><title>Seine · 14 à 15 s · 0,0 % (0/287)</title></rect>
+<text x="589.00" y="444" font-size="15" fill="#c6d4e4">15 s</text>
+<rect x="591.50" y="405.80" width="27" height="13.20" fill="#61e4cf" rx="2"><title>Seine · 15 à 16 s · 15,0 % (36/240)</title></rect>
+<rect x="623.83" y="404.08" width="27" height="14.92" fill="#61e4cf" rx="2"><title>Seine · 16 à 17 s · 16,9 % (40/236)</title></rect>
+<rect x="656.17" y="405.38" width="27" height="13.62" fill="#61e4cf" rx="2"><title>Seine · 17 à 18 s · 15,5 % (37/239)</title></rect>
+<rect x="688.50" y="415.07" width="27" height="3.93" fill="#61e4cf" rx="2"><title>Seine · 18 à 19 s · 4,5 % (11/246)</title></rect>
+<rect x="720.83" y="403.75" width="27" height="15.25" fill="#61e4cf" rx="2"><title>Seine · 19 à 20 s · 17,3 % (39/225)</title></rect>
+<text x="750.67" y="444" font-size="15" fill="#c6d4e4">20 s</text>
+<rect x="753.17" y="391.19" width="27" height="27.81" fill="#61e4cf" rx="2"><title>Seine · 20 à 21 s · 31,6 % (61/193)</title></rect>
+<rect x="785.50" y="392.83" width="27" height="26.17" fill="#61e4cf" rx="2"><title>Seine · 21 à 22 s · 29,7 % (58/195)</title></rect>
+<rect x="817.83" y="393.98" width="27" height="25.02" fill="#61e4cf" rx="2"><title>Seine · 22 à 23 s · 28,4 % (56/197)</title></rect>
+<rect x="850.17" y="395.68" width="27" height="23.32" fill="#61e4cf" rx="2"><title>Seine · 23 à 24 s · 26,5 % (53/200)</title></rect>
+<rect x="882.50" y="400.74" width="27" height="18.26" fill="#61e4cf" rx="2"><title>Seine · 24 à 25 s · 20,8 % (44/212)</title></rect>
+<text x="912.33" y="444" font-size="15" fill="#c6d4e4">25 s</text>
+<rect x="914.83" y="400.09" width="27" height="18.91" fill="#61e4cf" rx="2"><title>Seine · 25 à 26 s · 21,5 % (49/228)</title></rect>
+<rect x="947.17" y="403.63" width="27" height="15.37" fill="#61e4cf" rx="2"><title>Seine · 26 à 27 s · 17,5 % (40/229)</title></rect>
+<rect x="979.50" y="404.65" width="27" height="14.35" fill="#61e4cf" rx="2"><title>Seine · 27 à 28 s · 16,3 % (38/233)</title></rect>
+<rect x="1011.83" y="402.31" width="27" height="16.69" fill="#61e4cf" rx="2"><title>Seine · 28 à 29 s · 19,0 % (44/232)</title></rect>
+<rect x="1044.17" y="401.56" width="27" height="17.44" fill="#61e4cf" rx="2"><title>Seine · 29 à 30 s · 19,8 % (44/222)</title></rect>
+<text x="1074" y="444" font-size="15" text-anchor="end" fill="#c6d4e4">30 s</text>
+<path d="M751 322v101" stroke="#fff" stroke-dasharray="4 4"/><text x="762" y="325" font-size="15">Vue sur la tour Eiffel</text>
+<text x="42" y="484" font-size="15" fill="#abc2d7">Chaque barre couvre une seconde de vol. La dernière inclut l’attente des commandes GPU restantes.</text></g></svg>

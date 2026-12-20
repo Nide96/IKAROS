@@ -1,0 +1,4 @@
+site,variant,width,height,peak_dip_10_pct,rest_changed_pixels,mean_luma_gradient,mean_abs_change_rgb,change_16_pct
+poursuite,old,880,495,0.078206,0,5.60896,0.54752,0.439738
+poursuite,off,880,495,0.082645,0,5.84858,0.58941,0.502984
+poursuite,new,880,495,0.036731,0,5.70918,0.47764,0.205521

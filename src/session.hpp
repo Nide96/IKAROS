@@ -1,6 +1,8 @@
 #pragma once
 #include "blackbox.hpp"
+#include "city_routes.hpp"
 #include "clock.hpp"
+#include "i18n.hpp"
 #include "performance.hpp"
 #include "instructor.hpp"
 #include "radio.hpp"
@@ -34,13 +36,19 @@ struct Session {
     int subject = 0;
     Radio radio;
     Sound sound;
+    bool audioFocused = true;
     Renderer r;
     UI ui;
     Page page = Page::Title, back = Page::Title, returnPage = Page::Result;
     bool run = true, autoFly = false, hud = true, fullscreen = false, showFps = false, saved = false,
          captureRequested = false, muted = false;
+    bool fromLauncher = false, adaptiveRequested = false;
+    bool returningToLauncher() const { return fromLauncher && page == Page::Title; }
     static constexpr std::array<int, 9> titleOrder{0, 1, 7, 8, 2, 3, 4, 5, 6};
     int chosen = 0, setting = 0, camera = 0, previousCamera = 0, beforeVertical = 0;
+    bool acroTab = false;
+    int acroRow = 0;
+    std::string acroStatus;
     double timer = 0, acc = 0, volume = .72, fps = 0, lastGate = -100;
     Sticks u{};
     std::string note;
@@ -49,6 +57,7 @@ struct Session {
     int benchRestarts = 0;
     PhysicsClock clock;
     Pacing pacing;
+    double bestRivoli = 0;
     // The automatic urban preset leaves explicit command-line and menu choices intact.
     bool preferHighPerth = false;
     int cityPercent = 100;
@@ -76,7 +85,7 @@ struct Session {
     double delay = -1, rate = 1, boxTime = 0;
     double solarTime = 0;
     double sequenceTime = 0;
-    bool sequenceFirst = false;
+    bool sequenceFirst = false, replayWeatherOverride = false;
     WaterView immersion() {
         Page source = page == Page::Photo ? photoFrom : page;
         if (source == Page::Replay)
@@ -221,16 +230,19 @@ struct Session {
             selected.landing = f.landing;
             selected.score = f.score();
             selected.exercise = school.id + 1;
-            selected.result = f.crashed         ? "crash"
-                              : school.finished ? "passed"
-                              : f.done          ? "landed"
-                                                : "stopped";
+            selected.result = f.crashed                 ? "crash"
+                              : f.rush.active && f.done ? "passed"
+                              : school.finished         ? "passed"
+                              : f.done                  ? "landed"
+                                                        : "stopped";
             selected.cause = f.cause;
             selected.assisted = log.assisted;
             selected.free = f.freeFly;
             selected.unlimited = f.unlimited;
             selected.perth = f.perth;
             selected.paris = f.paris;
+            selected.rivoli = f.rush.active;
+            selected.raceSeconds = f.rush.elapsed(f.flying);
             selected.beacons = f.beacon;
             selected.stops = f.stops;
             selected.resting = f.perth && f.grounded && f.started ? f.resting : Site::None;
@@ -263,12 +275,46 @@ struct Session {
         log.assisted = true;
     }
     V drillOffset{0};
+    void startRivoli(int sector = 0) {
+        if (page != Page::Title)
+            record();
+        reset(true, false, -1, true, true);
+        f.launchRivoli(sector);
+        log.assisted = sector > 0;
+        hud = true;
+        camera = 1;
+    }
+    // Both alpine piers can be used in free flight. Aim back at the gates
+    // from the far pier, just like the Vulkan pilot. Set the controller
+    // mode last so that its position hold uses the new takeoff point.
+    void chooseDeparture(unsigned site, Mode mode) {
+        clock.stop();
+        if (f.perth)
+            f.launchCity(f.paris, site);
+        else {
+            const auto &pad = alpineSites.at(site);
+            const auto to = pad.target - pad.probe;
+            f.departure = site;
+            f.a.p = pad.probe + foot * up;
+            f.a.q = glm::angleAxis(atan2(-to.x, -to.z), up);
+            f.resting = Site::Pad;
+        }
+        f.select(mode);
+        r.temporal.invalidate();
+        noteUntil = 0;
+    }
     void restart() {
+        if (f.rush.active)
+            return startRivoli(f.done ? 0 : f.rush.cleared());
+        const auto departure = f.departure;
+        const auto mode = f.mode;
         auto focus = school.focus;
         bool landing = school.soft;
         double tolerance = school.tolerance;
         record();
         reset(f.freeFly, autoFly, school.id, f.perth, f.paris);
+        if (fromLauncher && f.unlimited && !autoFly)
+            chooseDeparture(departure, mode);
         if (focus >= 0 || landing) {
             school.soft = landing;
             school.focus = focus;
@@ -355,6 +401,7 @@ struct Session {
         if (cfg && !f.c.load(cfg))
             throw std::runtime_error("Paramètres flight.cfg invalides");
         tuning = initial = f.c;
+        radio.readAcro();
         restoreWorkshop();
         bestScore = loadBest(listLogs(), bestLog);
         r.init();
@@ -362,6 +409,8 @@ struct Session {
         school.load();
     }
     void reset(bool free = false, bool demo = false, int course = -1, bool city = false, bool paris = false) {
+        if(sound.stream) sound.silence();
+        r.temporal.invalidate();
         clock.stop();
         if (camera == 4)
             camera = beforeVertical;
@@ -396,6 +445,7 @@ struct Session {
         if (demo)
             statusInput("départ");
         school.setup(f, course);
+        f.acro = !demo && !testing && course < 0 ? radio.acro() : AcroProfile{};
         f.unlimited = f.freeFly && course < 0 && !testing;
         if (demo)
             f.select(GPS);
@@ -423,6 +473,11 @@ struct Session {
     }
     void finishFlight() {
         clock.stop();
+        if (f.rush.active && f.done && !log.assisted && !f.rush.first) {
+            double seconds = f.rush.elapsed(f.flying);
+            if (bestRivoli == 0 || seconds < bestRivoli)
+                bestRivoli = seconds;
+        }
         if (f.done && school.id >= 0 && !log.assisted)
             school.complete(school.course() ? f.score() : 1000);
         // A collision on the very first physics tick may precede the first sample.
@@ -462,6 +517,7 @@ struct Session {
         previousCamera = camera;
         returnPage = page;
         page = Page::Replay;
+        replayWeatherOverride = false;
         delay = -1;
         playback().play = returnPage == Page::Archive ? max(0., boxTime - 3) : 0;
         rate = returnPage == Page::Archive ? .5 : 1;
@@ -477,6 +533,8 @@ struct Session {
         back = page;
         page = to;
         setting = 0;
+        acroTab = false;
+        acroStatus.clear();
         radio.stage = 0;
         radio.feedback.clear();
     }
@@ -499,7 +557,37 @@ struct Session {
         f.reset();
         f.select(GPS);
     }
+    void adjustAcro(int sign, bool invert = false) {
+        auto &p = radio.acro();
+        const auto &rigParams = back == Page::Pause ? f.c : tuning;
+        int i = (acroRow - 2) / 2;
+        if (invert) {
+            if (acroRow < 2 || acroRow > 7)
+                return;
+            p.inverted[i] = !p.inverted[i];
+        } else if (acroRow == 0) {
+            p.tilt = sign ? std::clamp(int(std::lround(glm::degrees(p.angle()))) + sign, 0, 60) : -1;
+        } else if (acroRow == 1) {
+            p.fov = sign ? std::clamp(p.fov + sign, 55, 110) : 79;
+        } else if (acroRow == 8) {
+            p.throttle = sign ? (p.throttle + 4 + sign) % 3 - 1 : -1;
+        } else if (acroRow % 2 == 0) {
+            int current = int(std::lround(p.limit(i, rigParams.rates) / 20.)) * 20;
+            p.rate[i] = sign ? std::clamp(current + sign * 20, 60, 1000) : 0;
+            if (!sign)
+                p.inverted[i] = false;
+        } else {
+            int inherited = radio.dev ? int(std::lround(radio.cal.expo * 100)) : 0;
+            int current = p.expo[i] < 0 ? inherited : p.expo[i];
+            p.expo[i] = sign ? std::clamp(int(std::lround(current / 5.)) * 5 + sign * 5, 0, 90) : -1;
+        }
+        acroStatus = radio.saveAcro() ? "Profil enregistré" : "Écriture impossible • réglage temporaire";
+    }
+    // Rivoli suppresses wind without changing the pilot's free-flight preference.
+    bool windEnabled() const { return !f.rush.active && f.env.breeze; }
     void apply(int sign) {
+        if (acroTab)
+            return adjustAcro(sign);
         auto &c = radio.cal;
         switch (setting) {
         case 0:
@@ -509,7 +597,9 @@ struct Session {
             r.scale = clamp(r.scale + .05f * sign, .5f, 1.25f);
             break;
         case 2:
-            if (school.id < 0)
+            if (f.rush.active)
+                flash("Rivoli   /   Sport sans vent");
+            else if (school.id < 0)
                 f.env.breeze = !f.env.breeze;
             else
                 flash("Vent imposé par l’exercice");
@@ -529,7 +619,7 @@ struct Session {
             break;
         case 7:
             if (radio.sony) {
-                radio.adaptive = !radio.adaptive;
+                adaptiveRequested = radio.adaptive = !radio.adaptive;
                 if (!radio.adaptive)
                     radio.resistance(0);
                 else
@@ -627,6 +717,8 @@ struct Session {
             page = Page::Fly;
         else if (page == Page::Config)
             apply(1);
+        else if (page == Page::Result && f.rush.active)
+            startRivoli();
         else if (page == Page::Result)
             restart();
         else if (page == Page::Help)
@@ -682,7 +774,7 @@ struct Session {
             r.cityLight = (r.cityLight + 1) % 3;
         else
             r.alpineLight = !r.alpineLight;
-        flash(std::string("Lumière   /   ") + lightName(perth));
+        flash(std::string(tr("Lumière   /   ", "Light   /   ")) + glText(lightName(perth)));
     }
     void photoKeys(SDL_Keycode k) {
         auto &photo = r.cam.photo;
@@ -708,6 +800,10 @@ struct Session {
             photo.orbit(0, 0, -.17f);
     }
     void escape() {
+        if (page == Page::Config && acroTab) {
+            acroTab = false;
+            return;
+        }
         if (page == Page::Workshop)
             storeWorkshop();
         switch (page) {
@@ -748,7 +844,58 @@ struct Session {
             break;
         }
     }
+    void changeMusic() {
+        if (testing)
+            return;
+        sound.track.cycleMusic();
+        flash(std::string(tr("Musique   /   ", "Music   /   ")) + glText(musicLabel(sound.track.music)));
+    }
+    void announceTrack() {
+        flash(std::string(tr("Musique  /  ", "Music  /  ")) + sound.track.trackName());
+    }
+    void nextTrack() {
+        if (testing)
+            return;
+        if (muted || sound.track.music == Music::Off)
+            return flash(muted ? "Son coupé" : "Musique coupée");
+        sound.track.nextTrack();
+        announceTrack();
+    }
     void key(SDL_Keycode k) {
+        if (k == SDLK_M && !testing) {
+            muted = !muted;
+            if (muted)
+                sound.silence();
+            flash(muted ? "Son coupé" : "Son activé");
+            return;
+        }
+        if (k == SDLK_F4 && !testing && !autoFly) {
+            if (page == Page::Title && chosen == 8)
+                return startRivoli();
+            if (f.paris && (page == Page::Fly || page == Page::Result || inSequence(page))) {
+                if (!f.rush.active)
+                    return startRivoli();
+                record();
+                reset(true, false, -1, true, true);
+                f.launchParis(16);
+                return;
+            }
+        }
+        if (k == SDLK_F5 && !testing && (page == Page::Fly || page == Page::Replay || page == Page::Photo)) {
+            Page source = page == Page::Photo ? photoFrom : page;
+            bool paris = source == Page::Replay && !playback().frames.empty() ? playback().paris : f.paris;
+            if (paris) {
+                if (source == Page::Replay && !replayWeatherOverride) {
+                    r.weather = playback().at(f).actorWeather;
+                    replayWeatherOverride = true;
+                }
+                r.weather = (r.weather + 1) % 4;
+                r.temporal.invalidate();
+                constexpr const char *names[]{"Dégagé", "Pluie", "Neige", "Variable"};
+                flash(std::string(tr("Météo   /   ", "Weather   /   ")) + glText(names[r.weather]));
+            }
+            return;
+        }
         if (k == SDLK_L && !testing && (page == Page::Fly || page == Page::Replay || page == Page::Photo))
             return switchLighting();
         if (page == Page::Photo)
@@ -833,11 +980,6 @@ struct Session {
             open(Page::Help);
             return;
         }
-        if (k == SDLK_M) {
-            muted = !muted;
-            flash(muted ? "Son coupé" : "Son activé");
-            return;
-        }
         int dy = k == SDLK_DOWN ? 1 : k == SDLK_UP ? -1 : 0;
         if (page == Page::Workshop) {
             dial = (dial + 19 + dy) % 19;
@@ -885,6 +1027,21 @@ struct Session {
             return;
         }
         if (page == Page::Config) {
+            if (k == SDLK_TAB && !radio.stage) {
+                acroTab = !acroTab;
+                acroStatus.clear();
+                return;
+            }
+            if (acroTab) {
+                acroRow = (acroRow + 9 + dy) % 9;
+                if (k == SDLK_RIGHT || k == SDLK_LEFT)
+                    adjustAcro(k == SDLK_RIGHT ? 1 : -1);
+                if (k == SDLK_K || k == SDLK_BACKSPACE)
+                    adjustAcro(0);
+                if (k == SDLK_V)
+                    adjustAcro(0, true);
+                return;
+            }
             if (!radio.stage)
                 setting = (setting + 9 + dy) % 9;
             if (k == SDLK_RIGHT || k == SDLK_LEFT)
@@ -902,11 +1059,14 @@ struct Session {
         }
         if (page == Page::Help)
             return;
+        if (k == SDLK_N && page == Page::Fly && !autoFly && !testing && !f.started && f.grounded &&
+            (f.perth || (fromLauncher && f.unlimited))) {
+            const auto count = f.perth ? f.sites().size() : alpineSites.size();
+            return chooseDeparture((f.departure + 1) % count, fromLauncher ? f.mode : GPS);
+        }
         if (page == Page::Fly && f.perth) {
-            if (k == SDLK_N && !autoFly && !testing && !f.started && f.grounded) {
-                clock.stop();
-                f.launchCity(f.paris, (f.departure + 1) % f.sites().size());
-                noteUntil = 0;
+            if (f.rush.active && (k == SDLK_G || k == SDLK_B || k == SDLK_F || k == SDLK_T)) {
+                flash("Rivoli   /   Sport sans vent");
                 return;
             }
             if (k == SDLK_V || (k == SDLK_C && camera == 4)) {
@@ -942,6 +1102,15 @@ struct Session {
                 r.scale = pacing.ceiling = finer ? 1.25f : 1.f;
                 pacing.reset();
                 flash(finer ? "125 %   /   Reflets pleine définition" : "100 %   /   Natif");
+                return;
+            }
+            if (k == SDLK_F6) {
+                pacing.city60 = !pacing.city60;
+                pacing.riverAuto = true;
+                r.scale = pacing.ceiling;
+                pacing.reset();
+                flash(pacing.city60 ? "Cible 60 FPS   /   Reflets adaptatifs"
+                                    : "Cible 25 FPS   /   Économie");
                 return;
             }
             if (k == SDLK_F7) {
@@ -1001,12 +1170,28 @@ struct Session {
             finishFlight();
     }
     void padKey(SDL_GamepadButton b) {
+        if (b == SDL_GAMEPAD_BUTTON_LEFT_STICK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+            return nextTrack();
+        if (b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+            return changeMusic();
+        if (page == Page::Config && b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
+            return key(SDLK_TAB);
+        if (b == SDL_GAMEPAD_BUTTON_WEST && !autoFly &&
+            ((page == Page::Title && chosen == 8) ||
+             (page == Page::Fly && f.paris && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))))
+            return key(SDLK_F4);
         // Xbox has no clickable touchpad. Keep RB available for settings in pause.
         if (radio.xbox && b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
             (page == Page::Fly || page == Page::Photo || page == Page::Replay || inSequence(page)))
             return key(SDLK_O);
         if (radio.xbox && page == Page::Replay && b == SDL_GAMEPAD_BUTTON_SOUTH)
             return key(SDLK_SPACE);
+        if (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+            (page == Page::Fly || page == Page::Replay || page == Page::Photo)) {
+            Page source = page == Page::Photo ? photoFrom : page;
+            if (source == Page::Replay && !playback().frames.empty() ? playback().paris : f.paris)
+                return key(SDLK_F5);
+        }
         if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
             (page == Page::Fly || page == Page::Replay || page == Page::Photo))
             return key(SDLK_L);
@@ -1072,8 +1257,8 @@ struct Session {
             key(page == Page::Fly ? SDLK_F2 : SDLK_UP);
         if (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN)
             key(page == Page::Fly ? SDLK_T : SDLK_DOWN);
-        if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT && page == Page::Fly && f.perth && !f.started &&
-            radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+        if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT && page == Page::Fly && !f.started &&
+            (f.perth || (fromLauncher && f.unlimited)) && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
             return key(SDLK_N);
         if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
             key(page == Page::Fly ? SDLK_F : SDLK_RIGHT);
@@ -1097,6 +1282,9 @@ struct Session {
         if (testing)
             return;
         float mx = x - ui.w * .5f, my = y - ui.h * .5f;
+        if (page == Page::Config && !radio.stage && click && mx >= 240 && mx <= 480 &&
+            my >= -264 && my < -210)
+            return key(SDLK_TAB);
         if (page == Page::Workshop) {
             if (mx >= -492 && mx < -48 && my >= -210 && my < 190) {
                 dial = int((my + 210) / 40);
@@ -1162,7 +1350,7 @@ struct Session {
         } else if (page == Page::Config && x > ui.w / 2 - 482 && x < ui.w / 2 + 17 && !radio.stage) {
             int i = int(floor((y - ui.h / 2 + 182) / 46));
             if (i >= 0 && i < 9) {
-                setting = i;
+                (acroTab ? acroRow : setting) = i;
                 if (click)
                     apply(x > ui.w / 2 - 164 ? 1 : -1);
             }
@@ -1190,8 +1378,12 @@ struct Session {
         if (delay >= 0 && (page == Page::Result || page == Page::Impact) && timer >= delay)
             recover();
         if (page == Page::Fly) {
-            if (live && !autoFly)
-                u = radio.sticks(dt, f.mode);
+            f.actorWeather = r.weather;
+            if (live && !autoFly) {
+                bool customAcro = !testing && school.id < 0;
+                f.acro = customAcro ? radio.acro() : AcroProfile{};
+                u = radio.sticks(dt, f.mode, customAcro);
+            }
             if (!clock.enabled) {
                 acc += dt;
                 while (acc >= step) {
@@ -1242,9 +1434,34 @@ struct Session {
                 radio.effects(f, page == Page::Fly, timer, impactPending,
                               page == Page::Splash ? sequenceTime : -1.);
             impactPending = false;
-            Flight a = page == Page::Replay ? playback().at(f) : f;
-            sound.pump(a, page == Page::Fly || page == Page::Replay, camera == 1, muted ? 0. : volume,
-                       camera == 2 ? .54f * sinf(timer * .29f) : 0.f);
+            if (sound.stream && !testing) {
+                const bool replay = page == Page::Replay;
+                if (!audioFocused || muted || !volume || page == Page::Pause || page == Page::Photo ||
+                    (replay && rate == 0.)) {
+                    if (sound.vol > 0.)
+                        sound.silence();
+                } else {
+                    Flight a = replay ? playback().at(f) : f;
+                    if (page == Page::Title && (chosen == 7 || chosen == 8))
+                        a.launchCity(chosen == 8);
+                    const bool crash = inSequence(page) || (replay && (immersion() || collision()));
+                    Listening scene = crash               ? Listening::Crash
+                                      : replay            ? Listening::Replay
+                                      : page == Page::Fly ? (autoFly ? Listening::Demo : Listening::Pilot)
+                                                          : Listening::Menu;
+                    int focus = page == Page::Title      ? chosen
+                                : page == Page::Config   ? (acroTab ? 20 + acroRow : setting)
+                                : page == Page::Workshop ? dial
+                                : page == Page::Archive  ? listIndex
+                                : page == Page::School   ? subject
+                                                         : 0;
+                    int weather = replay && !replayWeatherOverride ? a.actorWeather : r.weather;
+                    F2 sky = a.paris ? parisForecast(weather, a.streetTime()) : F2(0);
+                    sound.track.prepare(a, scene, sky, int(page), focus);
+                    sound.pump(a, !crash && (page == Page::Fly || replay), camera == 1, volume,
+                               camera == 2 ? .54f * sinf(timer * .29f) : 0.f);
+                }
+            }
         }
     }
     bool instruments = false;
@@ -1256,12 +1473,15 @@ struct Session {
     void trainingHud(const Flight &);
     void title();
     void config();
+    void acroConfig();
     void help();
     void display(const Flight &a);
+    void rivoliHud(const Flight &a);
     void result();
     void photoPanel();
     void sequencePanel(WaterView, ImpactView);
     void draw(int w, int h) {
+        r.economyMirror = pacing.riverAuto && pacing.economyMirror;
         auto wet = immersion();
         auto hit = collision();
         // A Perth replay and its photo mode share the same temporary quality preset.
@@ -1270,7 +1490,11 @@ struct Session {
             float originalScale = r.scale;
             if (previewHigh(a.perth))
                 r.profile(2, cityPercent);
+            int currentWeather = r.weather;
+            if (!replayWeatherOverride && (page == Page::Replay || (page == Page::Photo && photoFrom == Page::Replay)))
+                r.weather = a.actorWeather;
             r.render(w, h, a, time, menu, view, look, wet, hit);
+            r.weather = currentWeather;
             r.quality = originalQuality;
             r.scale = originalScale;
         };

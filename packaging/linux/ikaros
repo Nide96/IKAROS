@@ -11,10 +11,29 @@ cd "$data"
 if [ ! -e flight.cfg ]; then
     cp -n "$IKAROS_RESOURCES/flight.cfg" flight.cfg
 fi
+bin="$prefix/lib/ikaros"
+case "${1:-}" in
+    '') exec "$bin/ikaros_menu" ;;
+    --menu) shift; exec "$bin/ikaros_menu" "$@" ;;
+    --deck)
+        if [ "$#" -eq 1 ]; then exec "$bin/ikaros_menu" --deck; fi
+        if [ "$2" = --menu ]; then
+            shift 2
+            exec "$bin/ikaros_menu" --deck "$@"
+        fi ;;
+    --opengl) shift ;;
+    --sdl-gpu|--vulkan)
+        shift
+        if [ ! -x "$bin/ikaros_gpu" ]; then
+            echo "Vulkan unavailable in this build / Vulkan absent de cette version." >&2
+            exit 1
+        fi
+        exec "$bin/ikaros_gpu" "$@" ;;
+esac
 mode=${1:-}
 if [ "$mode" = --deck ]; then mode=${2:-}; fi
 case "$mode" in
     --smoke) export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=true ;;
     --check-maps|--gallery|--*-gallery|--film) export EGL_PLATFORM=surfaceless ;;
 esac
-exec "$prefix/lib/ikaros/ikaros" "$@"
+exec "$bin/ikaros" "$@"

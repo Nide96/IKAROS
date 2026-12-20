@@ -25,6 +25,8 @@ jobs:
         run: |
           xargs apt-get install -y --no-install-recommends < packaging/linux/bookworm.txt
           packaging/linux/build.sh
+          test -x build/linux/AppDir/usr/lib/ikaros/ikaros_gpu
+          test -s build/linux/AppDir/usr/lib/ikaros/gpu/city.vert.spv
       - name: Test the AppImage without FUSE
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/test game"
@@ -88,6 +90,7 @@ jobs:
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/desktop" XDG_DATA_HOME="$RUNNER_TEMP/saves"
           install -d -m700 "$XDG_RUNTIME_DIR"
           export LIBGL_ALWAYS_SOFTWARE=true SDL_AUDIO_DRIVER=dummy
+          xvfb-run -a -s '-screen 0 1280x800x24' env SDL_VIDEO_DRIVER=x11 timeout 30s squashfs-root/AppRun --menu --check-display
           xvfb-run -a -s '-screen 0 1280x800x24' env SDL_VIDEO_DRIVER=x11 squashfs-root/AppRun --diagnostic
           export WAYLAND_DISPLAY=ikaros-ci
           weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" --idle-time=0 --width=1280 --height=800 &
@@ -97,6 +100,7 @@ jobs:
             if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then break; fi
             sleep 0.1
           done
+          SDL_VIDEO_DRIVER=wayland timeout 30s squashfs-root/AppRun --menu --check-display
           SDL_VIDEO_DRIVER=wayland squashfs-root/AppRun --deck --diagnostic
 
   flatpak:
@@ -159,12 +163,16 @@ jobs:
           version=${version%-x86_64.AppImage}
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
           stem="IKAROS-$version-x86_64"
-          sha256sum "$stem.AppImage" "$stem.flatpak" > SHA256SUMS
+          sha256sum "$stem.AppImage" "$stem.flatpak" | tee SHA256SUMS
           if gh release view "v$version" >/dev/null 2>&1; then
             echo "v$version already exists. No files replaced."
             exit 0
           fi
           gh release create "v$version" --target "$GITHUB_SHA" --prerelease \
             --title "IKAROS $version · Linux x86-64" \
-            --notes "Val d’Or, Perth, Paris. OpenGL 3.3 + EGL. AppImage (glibc 2.36+) or Flatpak (Freedesktop 25.08). Experimental Steam Deck profile. [Install & controls](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.en.md) · [Français](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) · [Credits and licenses](https://github.com/$GH_REPO/blob/$GITHUB_SHA/CREDITS.md)." \
+            --notes "Experimental Linux build · Paris, Perth and Val d’Or. Choose your flight mode, camera, weather and audio in the French or English launcher. On desktop, Auto tries SDL3 GPU / Vulkan first and falls back to OpenGL 3.3 if Vulkan reports a startup failure before the first frame. Manual renderer selection is available. The experimental Steam Deck profile starts with OpenGL.
+
+          Préversion Linux · Lanceur FR/EN, choix du moteur, de la caméra, de la météo et du son. En vol Vulkan, ouvrez la pause avec Échap puis appuyez sur B pour revenir aux paramètres.
+
+          AppImage (glibc 2.36+) or Flatpak (Freedesktop 25.08). [Install & controls](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.en.md) · [Français](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) · [Credits and licenses](https://github.com/$GH_REPO/blob/$GITHUB_SHA/CREDITS.md)." \
             "$stem.AppImage" "$stem.flatpak" SHA256SUMS

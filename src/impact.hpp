@@ -9,17 +9,19 @@ struct Impact {
     std::vector<Pose> poses;
     Immersion water;
     double waterAt = length;
-    V origin{0}, normal{up};
+    V origin{0}, normal{up}, obstacleVelocity{0};
     double intensity = 0, arm = .084;
     bool soft = false;
     bool valid() const { return poses.size() == ticks + 1; }
     double duration() const { return water.valid() ? waterAt + Immersion::length : length; }
 
     void start(Pose p, V omega, double mass, double radius, double incoming, V n, bool foliage,
-               bool city = false, bool paris = false) {
+               bool city = false, bool paris = false, V velocity = V(0), double streetTime = -1.,
+               bool network = false) {
         *this = {};
         if (!std::isfinite(glm::length(p.p) + glm::length(p.v) + glm::length(omega) + glm::length(p.q) +
                            mass + radius + incoming + glm::length(n)) ||
+            !std::isfinite(glm::length(velocity)) || glm::length(velocity) > 150. ||
             mass < .2 || mass > 2 || radius < .065 || radius > .15 || incoming < 0 || incoming > 50000 ||
             abs(glm::length(n) - 1) > .001 || abs(glm::length(p.q) - 1) > .001 || glm::length(p.v) > 150 ||
             glm::length(omega) > 200 || glm::length(p.p) > 12000)
@@ -38,6 +40,10 @@ struct Impact {
             return -lowerPoint(turn * p.q, arm).y;
         };
         origin = p.p - normal * extent(normal);
+        // The first impulse is in the obstacle's frame. All subsequent
+        // bounces use the stationary world. Preserve the recorded entry pose.
+        obstacleVelocity = velocity;
+        p.v -= velocity;
         const double approach = max(0., -glm::dot(p.v, normal));
         const V slide = p.v + normal * approach;
         intensity = sat((approach + .27 * glm::length(slide) + .000052 * incoming) * sqrt(mass / .665) / 15.);
@@ -64,7 +70,11 @@ struct Impact {
                 spin = .47 * spin + glm::cross(tangent, axis) * .28;
         };
         bounce(normal, true);
+        p.v += velocity;
         const Perth *map = city ? &perthMap(paris) : nullptr;
+        const double rim = max(hull, sqrt(2.) * arm + .063);
+        const bool onVehicle = map && streetTime >= 0. &&
+                               vehicleAt(p.p, V(rim), streetTime, paris, network).cause;
         bool onGround = false;
         for (int j = 0; j < ticks; ++j) {
             V prev = p.p;
@@ -103,13 +113,29 @@ struct Impact {
             };
             // Only keep the initial tangent locally. A gate, the corner of a
             // roof or a tree must not generate an infinite invisible floor.
-            if (glm::distance(p.p, poses.front().p) < .3)
-                resolve(origin, normal);
+            const double elapsed = (j + 1) * step;
+            V travel = velocity * elapsed;
+            if (!onVehicle && glm::distance(p.p, poses.front().p + travel) < .3) {
+                p.v -= velocity;
+                resolve(origin + travel, normal);
+                p.v += velocity;
+            }
             if (map) {
                 Surface surface;
                 V axis = p.q * up;
-                double rim = sqrt(2.) * arm + .063;
                 V radius = glm::sqrt(V(sq(rim)) + (sq(foot) - sq(rim)) * axis * axis);
+                // Recheck the actual moving volume after the first impulse.
+                // A car can carry the wreck on its roof, turn or drive away.
+                if (onVehicle) {
+                    auto contact = vehicleAt(p.p, V(rim, radius.y, rim), streetTime + elapsed, paris, network);
+                    if (contact.cause) {
+                        V n = contact.normal;
+                        V support = p.p + n * (contact.depth - extent(n));
+                        p.v -= contact.velocity;
+                        resolve(support, n);
+                        p.v += contact.velocity;
+                    }
+                }
                 if (map->intersects(prev, p.p, radius, nullptr, &surface) &&
                     glm::length(surface.normal) > .99 && glm::dot(surface.normal, p.p - surface.point) > 0)
                     resolve(surface.point, surface.normal);
@@ -159,7 +185,7 @@ struct Impact {
     }
     void start(const Flight &f) {
         start(f.a, f.w, f.c.totalMass(), f.c.arm, f.impactRpm, f.impactNormal, f.cause == "Sapin", f.perth,
-              f.paris);
+              f.paris, f.impactVelocity, f.streetTime(), f.liveTraffic);
     }
     Pose at(double t) const {
         if (!valid() || !std::isfinite(t))

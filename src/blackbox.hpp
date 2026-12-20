@@ -14,6 +14,8 @@ struct Sample {
     std::array<double, 4> rpm;
     int passed;
     Mode mode;
+    double streetOffset = 0;
+    int actorWeather = -1; // Older logs follow the current weather preset.
 };
 struct Log {
     std::deque<Sample> frames;
@@ -31,14 +33,20 @@ struct Log {
         assisted = perth = paris = unlimited = false;
     }
     void push(const Flight &f, Sticks u, bool sampled = false) {
-        if (!frames.empty() && f.flying <= frames.back().t)
-            return;
+        if (!frames.empty() && f.flying <= frames.back().t) {
+            // A moving vehicle can hit a parked aircraft. Flying time
+            // stopped at touchdown, but the road clock kept advancing.
+            if (!f.crashed || f.flying < frames.back().t || f.streetOffset <= frames.back().streetOffset)
+                return;
+            frames.pop_back();
+        }
         if (!sampled && ticks++ % 16 && !f.grounded && !f.crashed && !f.done)
             return;
         perth = f.perth;
         paris = f.paris;
         unlimited = f.unlimited;
-        frames.push_back({f.a, u, f.w, f.wind, f.flying, f.mah, f.amps, f.volts, f.rpm, f.passed, f.mode});
+        frames.push_back({f.a, u, f.w, f.wind, f.flying, f.mah, f.amps, f.volts, f.rpm, f.passed, f.mode,
+                          f.streetOffset, f.actorWeather});
         if (f.inWater())
             water.start(f.a, f.w, f.c.totalMass(), f.c.arm, f.waterRpm, f.perth);
         else if (f.crashed && f.impactRpm >= 0)
@@ -59,6 +67,10 @@ struct Log {
     WaterView immersion() const { return immersionAt(play - duration()); }
     ImpactView collision() const { return {&impact, play - duration()}; }
     size_t cursor(double seconds) const {
+        if (frames.empty())
+            return 0;
+        if (seconds >= duration())
+            return frames.size() - 1;
         auto it = std::upper_bound(frames.begin(), frames.end(), seconds + frames.front().t,
                                    [](double t, const Sample &s) { return t < s.t; });
         return it == frames.begin() ? 0 : size_t(it - frames.begin() - 1);
@@ -72,6 +84,11 @@ struct Log {
         Flight r = f;
         r.perth = perth;
         r.paris = paris;
+        // Waiting on the ground is skipped on the flight timeline. Apply
+        // that jump only at the next sample, never across the approach.
+        r.streetOffset = a.streetOffset;
+        if (a.actorWeather >= 0)
+            r.actorWeather = a.actorWeather;
         r.unlimited = unlimited;
         if (perth)
             r.freeFly = true;
@@ -93,6 +110,7 @@ struct Log {
         r.waterRpm = -1;
         r.impactRpm = -1;
         r.impactNormal = V(0);
+        r.impactVelocity = V(0);
         if (auto wet = immersion()) {
             r.a = wet.pose();
             r.rpm.fill(r.a.rpm);
@@ -113,8 +131,10 @@ struct Log {
             base = "runs/vol-" + std::to_string(stamp++);
         } while (std::filesystem::exists(base + ".csv") || std::filesystem::exists(base + ".json"));
         std::ofstream out(base + ".csv");
+        const bool withClock = perth && frames.front().actorWeather >= 0;
         out << "t_s,x_m,y_m,z_m,vx,vy,vz,qw,qx,qy,qz,wx,wy,wz,gas,yaw,roll,pitch,fl_rpm,fr_rpm,rr_rpm,rl_rpm,"
-               "V,A,mAh,wind_x,wind_y,wind_z,gates,mode\n";
+               "V,A,mAh,wind_x,wind_y,wind_z,gates,mode"
+            << (withClock ? ",street_offset_s,actor_weather\n" : "\n");
         out << std::setprecision(9);
         for (auto &x : frames) {
             if (&x == &frames.back() && impact.valid())
@@ -127,16 +147,31 @@ struct Log {
             for (auto n : x.rpm)
                 out << ',' << n;
             out << ',' << x.volts << ',' << x.amps << ',' << x.mah << ',' << x.wind.x << ',' << x.wind.y
-                << ',' << x.wind.z << ',' << x.passed << ',' << modes[x.mode] << "\n";
+                << ',' << x.wind.z << ',' << x.passed << ',' << modes[x.mode];
+            if (withClock)
+                out << ',' << std::setprecision(17) << x.streetOffset << ',' << x.actorWeather
+                    << std::setprecision(9);
+            out << '\n';
         }
         std::ofstream json(base + ".json");
         json << "{\n  \"schema\": \"ikaros.flight.v1\",\n";
+        if (perth)
+            json << std::setprecision(12) << "  \"street_offset_s\": " << frames.front().streetOffset << ",\n";
+        if (f.rush.active) {
+            const auto &s = f.rush.split;
+            json << std::setprecision(10)
+                 << "  \"course\": \"rivoli-v1\",\n  \"start_sector\": " << f.rush.first + 1
+                 << ",\n  \"race_seconds\": " << f.rush.elapsed(f.flying) << ",\n  \"sector_seconds\": ["
+                 << s[0] << ", " << s[1] << ", " << s[2] << "],\n";
+        }
         if (impact.valid())
             json << std::setprecision(17) << "  \"impact_rpm\": " << f.impactRpm
                  << ",\n  \"impact_normal\": [" << f.impactNormal.x << ", " << f.impactNormal.y << ", "
-                 << f.impactNormal.z << "],\n";
+                 << f.impactNormal.z << "],\n  \"impact_velocity_mps\": [" << f.impactVelocity.x << ", "
+                 << f.impactVelocity.y << ", " << f.impactVelocity.z << "],\n";
         json << "  \"assisted\": " << (assisted ? "true" : "false") << ",\n  \"result\": \""
              << (school.id >= 0 && school.finished ? "passed"
+                 : f.rush.active && f.done         ? "passed"
                  : f.done                          ? "landed"
                  : f.crashed                       ? "crash"
                                                    : "stopped")
@@ -170,12 +205,14 @@ inline std::string strval(json_object *j) {
 }
 struct Record {
     std::string base, result, cause;
+    bool rivoli = false;
+    double raceSeconds = 0, streetOffset = 0;
     bool assisted = false, free = false, perth = false, paris = false, unlimited = false;
     int score = 0, exercise = 0, beacons = 0, stops = 0;
     Site resting = Site::None;
     double landing = 0, mass = .665, arm = .084, waterRpm = -1;
     double impactRpm = -1;
-    V impactNormal{0};
+    V impactNormal{0}, impactVelocity{0};
     bool validGhost() const {
         return !assisted && !free && (result == "landed" || result == "passed") &&
                (exercise == 0 || exercise == 6 || exercise == 8);
@@ -205,6 +242,14 @@ inline std::vector<Record> listLogs(const std::filesystem::path &dir = "runs") {
         item.beacons = clamp(json_object_get_int(val("beacons")), 0, Flight::totalBeacons);
         item.paris = strval(val("map")) == "paris-seine-v1";
         item.perth = item.paris || strval(val("map")) == "perth-quay-v1";
+        double offset = json_object_get_double(val("street_offset_s"));
+        if (item.perth && std::isfinite(offset) && offset >= 0. && offset <= 31536000.)
+            item.streetOffset = offset;
+        item.rivoli = item.paris && strval(val("course")) == "rivoli-v1";
+        if (item.rivoli) {
+            double seconds = json_object_get_double(val("race_seconds"));
+            item.raceSeconds = std::isfinite(seconds) && seconds >= 0. ? seconds : 0.;
+        }
         item.stops = max(0, json_object_get_int(val("urban_stops")));
         if (item.perth) {
             auto name = strval(val("resting_site"));
@@ -229,6 +274,14 @@ inline std::vector<Record> listLogs(const std::filesystem::path &dir = "runs") {
             item.impactRpm = json_object_get_double(val("impact_rpm"));
             for (int i = 0; i < 3; ++i)
                 item.impactNormal[i] = json_object_get_double(json_object_array_get_idx(normal, i));
+            auto velocity = val("impact_velocity_mps");
+            if (json_object_is_type(velocity, json_type_array) && json_object_array_length(velocity) == 3) {
+                V v;
+                for (int i = 0; i < 3; ++i)
+                    v[i] = json_object_get_double(json_object_array_get_idx(velocity, i));
+                if (glm::length(v) <= 150.)
+                    item.impactVelocity = v;
+            }
         }
         if (std::isfinite(item.landing) && item.exercise >= 0 && item.exercise <= 10)
             entries.push_back(item);
@@ -242,6 +295,7 @@ inline bool readLog(const Record &item, Log &dest) {
     std::string line;
     if (!std::getline(in, line) || !line.starts_with("t_s,x_m,y_m,z_m,"))
         return false;
+    const bool withClock = line.ends_with(",mode,street_offset_s,actor_weather");
     while (std::getline(in, line)) {
         if (log.frames.size() >= 36000 || line.size() > 2048)
             return false;
@@ -255,8 +309,23 @@ inline bool readLog(const Record &item, Log &dest) {
                 return false;
             p = next + 1;
         }
+        std::string_view name(p);
+        s.streetOffset = item.streetOffset;
+        if (withClock) {
+            auto sep = name.find(',');
+            if (sep == std::string_view::npos)
+                return false;
+            name = name.substr(0, sep);
+            const char *offset = p + sep + 1;
+            char *end = nullptr;
+            s.streetOffset = std::strtod(offset, &end);
+            if (offset == end || *end != ',' || !std::isfinite(s.streetOffset) || s.streetOffset < 0 ||
+                s.streetOffset > 31536000. || end[1] < '0' || end[1] > '3' || end[2])
+                return false;
+            s.actorWeather = end[1] - '0';
+        }
         int mode = 0;
-        while (mode < modeCount && std::string_view(p) != modes[mode])
+        while (mode < modeCount && name != modes[mode])
             ++mode;
         if (mode >= modeCount || n[28] < 0 || n[28] > 3 || n[0] < 0 ||
             (!log.frames.empty() && n[0] <= log.frames.back().t))
@@ -291,7 +360,8 @@ inline bool readLog(const Record &item, Log &dest) {
     } else if (item.result == "crash" && item.impactRpm >= 0) {
         auto &last = log.frames.back();
         log.impact.start(last.a, last.w, item.mass, item.arm, item.impactRpm, item.impactNormal,
-                         item.cause == "Sapin", item.perth, item.paris);
+                         item.cause == "Sapin", item.perth, item.paris, item.impactVelocity,
+                         last.t + last.streetOffset);
     }
     log.assisted = item.assisted;
     log.perth = item.perth;
@@ -346,76 +416,109 @@ struct Review {
         }
         if (r.perth) {
             next = 4;
+            if (r.rivoli) {
+                headline = r.result == "passed"
+                               ? (r.assisted ? tr("Rivoli · Entraînement", "Rivoli · Practice")
+                                             : tr("Rivoli · Arrivée", "Rivoli · Finish"))
+                               : (r.cause.empty() ? tr("Rivoli · Interruption", "Rivoli · Interrupted")
+                                                  : causeText(r.cause));
+                std::ostringstream result;
+                result << tr("Arcades de Rivoli   /   ", "Rivoli arcades   /   ") << std::fixed
+                       << std::setprecision(3) << r.raceSeconds << " s";
+                tip = result.str();
+                return;
+            }
             if (r.cause == "Amerrissage") {
-                headline = r.paris ? "Immersion dans la Seine" : "Immersion dans la Swan";
-                tip = "Stabilise la hauteur à 2 m avant de passer sous le pont.";
+                headline = r.paris ? tr("Immersion dans la Seine", "Splashdown in the Seine")
+                                   : tr("Immersion dans la Swan", "Splashdown in the Swan");
+                tip = tr("Stabilise la hauteur à 2 m avant de passer sous le pont.",
+                         "Hold your altitude at 2 m before flying under the bridge.");
                 next = 1;
             } else if (r.result == "crash") {
-                headline = r.cause;
-                tip = r.cause == "Atterrissage brutal" ? "Freine et descends avec Maj + Ctrl ou L2."
+                headline = causeText(r.cause);
+                tip = r.cause == "Atterrissage brutal" ? tr("Freine et descends avec Maj + Ctrl ou L2.",
+                                                            "Brake, then descend with Shift + Ctrl or L2.")
                       : r.cause == "Appui insuffisant"
-                          ? "Vise une zone dégagée avec quatre appuis loin du bord."
-                          : "Anticipe la sortie du virage et réduis la vitesse avant de changer de cap.";
+                          ? tr("Vise une zone dégagée avec quatre appuis loin du bord.",
+                               "Aim for a clear area where all four feet can land away from the edge.")
+                          : tr("Anticipe la sortie du virage et réduis la vitesse avant de changer de cap.",
+                               "Look ahead to the exit of the turn and slow down before changing direction.");
             } else if (r.result == "landed") {
-                headline = r.paris ? "Circuit d’Iéna réussi" : "Huit réussi à Perth";
-                tip = "Répète le parcours avec la caméra FPV.";
+                headline = r.paris ? tr("Circuit d’Iéna réussi", "Iéna circuit complete")
+                                   : tr("Huit réussi à Perth", "Perth figure eight complete");
+                tip = tr("Répète le parcours avec la caméra FPV.", "Fly the route again in FPV.");
                 next = 7;
             } else if (r.resting != Site::None) {
-                headline = std::string("Posé réussi   /   ") + siteName(r.resting);
-                tip = "Posés hors ponton pendant ce vol   " + std::to_string(r.stops);
-            } else {
                 headline =
-                    (r.paris ? "Paris  /  " : "Perth  /  ") + std::to_string(r.beacons) + " balises sur 37";
-                tip = "Rejoins le cercle doré à 2 m de hauteur pour poursuivre le parcours.";
+                    std::string(tr("Posé réussi   /   ", "Landed   /   ")) + siteText(siteName(r.resting));
+                tip = tr("Posés hors ponton pendant ce vol   ", "Landings away from the pier   ") +
+                      std::to_string(r.stops);
+            } else {
+                headline = (r.paris ? "Paris  /  " : "Perth  /  ") + std::to_string(r.beacons) +
+                           tr(" balises sur 37", " of 37 beacons");
+                tip = tr("Rejoins le cercle doré à 2 m de hauteur pour poursuivre le parcours.",
+                         "Fly to the gold ring at 2 m to continue the course.");
             }
             return;
         }
         if (r.result == "crash") {
             if (r.cause == "Amerrissage") {
                 descent = max(0., -end.a.v.y);
-                headline = lateral > 4 ? "Impact oblique sur le lac" : "Immersion dans le lac";
-                tip = lateral > 4 ? "Freine avant de descendre. Garde une marge au-dessus du lac."
+                headline = lateral > 4 ? tr("Impact oblique sur le lac", "Glancing impact on the lake")
+                                       : tr("Immersion dans le lac", "Lake splashdown");
+                tip = lateral > 4 ? tr("Freine avant de descendre. Garde une marge au-dessus du lac.",
+                                       "Brake before descending. Leave some room above the water.")
                       : end.mode == GPS || end.mode == SPORT
-                          ? "Repasse au neutre plus tôt et stabilise-toi à 2 m du lac."
-                          : "Compense ta descente avant de raser la surface.";
+                          ? tr("Repasse au neutre plus tôt et stabilise-toi à 2 m du lac.",
+                               "Centre the sticks earlier and level off 2 m above the lake.")
+                          : tr("Compense ta descente avant de raser la surface.",
+                               "Stop descending before skimming the water.");
                 next = 1;
             } else if (descent > 1.65) {
-                headline = "Descente trop rapide";
-                tip = "Relâche les gaz plus tôt. Vise moins de 1 m/s au contact.";
+                headline = tr("Descente trop rapide", "Descending too fast");
+                tip = tr("Relâche les gaz plus tôt. Vise moins de 1 m/s au contact.",
+                         "Ease off the throttle sooner. Aim for less than 1 m/s at touchdown.");
             } else if (r.cause == "Impact sur la plateforme" && lateral > 2.25) {
-                headline = "Trop de vitesse horizontale";
-                tip = "Stabilise le drone au-dessus du H avant de descendre.";
+                headline = tr("Trop de vitesse horizontale", "Too much horizontal speed");
+                tip = tr("Stabilise le drone au-dessus du H avant de descendre.",
+                         "Hover over the H before descending.");
                 next = 1;
             } else {
-                headline = r.cause.empty() ? "Contact" : r.cause;
-                tip = "Ralentis en amont et corrige un axe à la fois.";
+                headline = r.cause.empty() ? "Contact" : causeText(r.cause);
+                tip = tr("Ralentis en amont et corrige un axe à la fois.",
+                         "Slow down earlier and correct one axis at a time.");
                 next = r.exercise > 0 ? r.exercise - 1 : 3;
                 if (r.cause == "Sapin") {
-                    tip = "Prends de la hauteur avant de virer et garde la cime en vue.";
+                    tip = tr("Prends de la hauteur avant de virer et garde la cime en vue.",
+                             "Climb before turning and keep the treetop in sight.");
                     next = 3;
                 }
             }
         } else if (r.exercise > 0 && r.exercise != 6 && r.exercise != 8) {
             next = r.result == "passed" ? min(9, r.exercise) : r.exercise - 1;
-            headline = r.result == "passed" ? "Objectif atteint" : "Exercice à reprendre";
-            tip = lessons[next].tip;
+            headline = r.result == "passed" ? tr("Objectif atteint", "Goal reached")
+                                            : tr("Exercice à reprendre", "Try the lesson again");
+            tip = lesson(next).tip;
         } else if (weak >= 0 && offset[weak] > .95) {
             riskAt = time[weak];
             next = 5;
-            headline = "Précision au cercle " + std::to_string(weak + 1);
+            headline = tr("Précision au cercle ", "Accuracy at ring ") + std::to_string(weak + 1);
             auto m = miss[weak];
-            tip =
-                std::string("À l’approche, ") +
-                (abs(m.x) > abs(m.y) ? (m.x > 0 ? "décale-toi vers la gauche." : "décale-toi vers la droite.")
-                                     : (m.y > 0 ? "descends légèrement." : "monte légèrement."));
+            tip = std::string(tr("À l’approche, ", "On approach, ")) +
+                  (abs(m.x) > abs(m.y) ? (m.x > 0 ? tr("décale-toi vers la gauche.", "move left.")
+                                                  : tr("décale-toi vers la droite.", "move right."))
+                                       : (m.y > 0 ? tr("descends légèrement.", "descend slightly.")
+                                                  : tr("monte légèrement.", "climb slightly.")));
         } else if (r.result == "landed" || r.result == "passed") {
             next = descent > .95 ? 0 : 7;
-            headline = next ? "Trajectoire maîtrisée" : "Adoucir le posé";
-            tip = lessons[next].tip;
+            headline = next ? tr("Trajectoire maîtrisée", "Course mastered")
+                            : tr("Adoucir le posé", "Soften the landing");
+            tip = lesson(next).tip;
         } else {
             next = r.free ? 9 : 0;
-            headline = r.free ? "Vol libre" : "Approche à terminer";
-            tip = lessons[next].tip;
+            headline =
+                r.free ? tr("Vol libre", "Free flight") : tr("Approche à terminer", "Complete the approach");
+            tip = lesson(next).tip;
         }
     }
 };

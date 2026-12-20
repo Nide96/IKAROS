@@ -1,0 +1,111 @@
+#version 450
+layout(set=2,binding=0) uniform sampler2D presentImage;
+layout(set=2,binding=1) uniform sampler2D previousImage;
+struct VehicleSample {
+    vec4 flow;
+    vec4 bounds;
+};
+layout(std140,set=3,binding=0) uniform TemporalFrame {
+    mat4 previousClip;
+    vec4 extent; // width, height, reciprocal width, reciprocal height
+    vec4 filterState; // enabled, weight, elapsed time, reserved
+    vec4 waterPlane;
+    VehicleSample vehicles[6];
+};
+layout(location=0) out vec4 displayed;
+layout(location=1) out vec4 history;
+
+// Only tracked body pixels take this path. The estimate is valid near the
+// projected centre and only when the old pixel belonged to the matching
+// vehicle. Resolve can mix tags at a silhouette, so check both limits.
+vec3 vehicleHistory(vec2 uv, vec4 now, int slot) {
+    vec4 motion=vehicles[slot].flow;
+    if(motion.w<=0.) return now.rgb;
+    vec4 bounds=vehicles[slot].bounds;
+    vec2 offset=(uv-bounds.xy)*extent.xy;
+    if(dot(offset,offset)>bounds.z) return now.rgb;
+    vec2 prev=uv+motion.xy;
+    if(any(greaterThan(abs(prev-.5),.5-.5*extent.zw))) return now.rgb;
+    vec4 past=textureLod(previousImage,prev,0.);
+    if(abs(past.a*255.-motion.z)>.2) return now.rgb;
+    vec3 delta=abs(now.rgb-past.rgb);
+    float change=max(delta.x,max(delta.y,delta.z));
+    if(change>=.18) return now.rgb;
+    vec3 a=textureLodOffset(presentImage,uv,0.,ivec2(1,0)).rgb;
+    vec3 b=textureLodOffset(presentImage,uv,0.,ivec2(-1,0)).rgb;
+    vec3 c=textureLodOffset(presentImage,uv,0.,ivec2(0,1)).rgb;
+    vec3 d=textureLodOffset(presentImage,uv,0.,ivec2(0,-1)).rgb;
+    vec3 lo=min(now.rgb,min(min(a,b),min(c,d)));
+    vec3 hi=max(now.rgb,max(max(a,b),max(c,d)));
+    float w=min(.56,exp(-37.*filterState.z))*motion.w*(1.-smoothstep(.035,.18,change));
+    return mix(now.rgb,clamp(past.rgb,lo,hi),w);
+}
+
+// SDL GPU does not resolve multisample depth. RGBA8 alpha code 1 is the
+// water plane, 249..254 are tracked cars and 0/255 exclude other actors
+// and the sky. The remaining range carries logarithmic eye depth.
+vec3 resolve(vec2 uv, vec4 now) {
+    if(filterState.x==0. || now.a>=254.5/255. || now.a<=.5/255.) return now.rgb;
+    if(now.a>=248.5/255.) return vehicleHistory(uv,now,int(now.a*255.+.5)-249);
+    vec2 ndc=(uv-vec2(.5))*vec2(2.,-2.);
+    bool water=now.a<1.5/255.;
+    float d;
+    if(water) {
+        float dy=dot(waterPlane.xyz,vec3(ndc,1.));
+        if(abs(dy)<1.e-6 || filterState.z>.065) return now.rgb;
+        d=waterPlane.w/dy;
+        if(d<=.038) return now.rgb;
+    } else d=exp2(18.*now.a-5.);
+    vec4 clip=previousClip*vec4(ndc*d,d,1.);
+    if(clip.w<=.038) return now.rgb;
+    vec2 prev=clip.xy/clip.w*vec2(.5,-.5)+.5;
+    if(any(greaterThan(abs(prev-.5),.5-.5*extent.zw))) return now.rgb;
+    vec2 travel=(prev-uv)*extent.xy;
+    float speed2=dot(travel,travel);
+    if(speed2>=2304.) return now.rgb;
+
+    vec4 past=textureLod(previousImage,prev,0.);
+    // One quantisation step corresponds to about 5% in eye distance.
+    // Avoid reusing a surface that has become visible behind an occluder.
+    float error=0.;
+    if(water) {
+        // Never pull a bank, boat or newly occluded surface into the water.
+        if(abs(past.a*255.-1.)>.2 || speed2>=144.) return now.rgb;
+    } else {
+        error=abs(exp2(18.*past.a-5.)/clip.w-1.);
+        if(error>.081 || past.a<=1.5/255. || past.a>=248.5/255.) return now.rgb;
+    }
+    vec3 delta=abs(now.rgb-past.rgb);
+    float change=max(delta.x,max(delta.y,delta.z));
+    if(change>=.36) return now.rgb;
+
+    vec3 a=textureLodOffset(presentImage,uv,0.,ivec2(1,0)).rgb;
+    vec3 b=textureLodOffset(presentImage,uv,0.,ivec2(-1,0)).rgb;
+    vec3 c=textureLodOffset(presentImage,uv,0.,ivec2(0,1)).rgb;
+    vec3 e=textureLodOffset(presentImage,uv,0.,ivec2(0,-1)).rgb;
+    vec3 lo=min(now.rgb,min(min(a,b),min(c,e)));
+    vec3 hi=max(now.rgb,max(max(a,b),max(c,e)));
+    if(water) {
+        // Short, clamped history and no sharpening for animated normals.
+        // At speed a reflected skyline moves independently of the surface.
+        float w=min(.68,exp(-29.*max(filterState.z,0.)));
+        w*=(1.-smoothstep(.75,12.,sqrt(speed2)))*(1.-smoothstep(.065,.30,change));
+        return mix(now.rgb,clamp(past.rgb,lo,hi),w);
+    }
+    float weight=filterState.y*(1.-smoothstep(.028,.081,error));
+    weight*=1.-smoothstep(.085,.36,change);
+    weight*=1.-smoothstep(2.,48.,sqrt(speed2));
+    // Compensate only for fractional-pixel resampling and clamp both
+    // history and sharpening to the present colour neighbourhood.
+    vec2 phase=fract(travel);
+    vec2 loss=phase*(1.-phase);
+    vec3 detail=loss.x*(2.*now.rgb-a-b)+loss.y*(2.*now.rgb-c-e);
+    return clamp(mix(now.rgb,clamp(past.rgb,lo,hi),weight)+.27*weight*detail,lo,hi);
+}
+
+void main() {
+    vec4 now=texelFetch(presentImage,ivec2(gl_FragCoord.xy),0);
+    vec3 rgb=resolve(gl_FragCoord.xy*extent.zw,now);
+    displayed=vec4(rgb,1.);
+    history=vec4(rgb,now.a);
+}

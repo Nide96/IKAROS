@@ -12,6 +12,20 @@ int main() {
     // or on the subset of city blocks visible during the scripted lap.
     Metro metro("assets/paris/metro.iks");
     verify(metro.paris && metro.lampPositions.size() > 25000, "Éclairage parisien absent");
+    MonumentAtlas atlas;
+    for (unsigned site = 0; site < atlas.layers; ++site) {
+        bool excluded = site == 17 || site == 27 || site == 28;
+        unsigned active = 0, contrast = 0;
+        for (unsigned k = 0; k < atlas.side * atlas.side; ++k) {
+            const auto *c = &atlas.rgba[4 * (site * atlas.side * atlas.side + k)];
+            active += c[3] > 12;
+            contrast += c[0] > 130 || c[0] < 126;
+            if (!c[3])
+                verify(c[0] == 128 && c[1] == 128 && c[2] == 128, "Bord de projection coloré");
+        }
+        verify(excluded ? (!active && !contrast) : (active > 200 && contrast > 10),
+               "Masque de photographie aérienne inattendu");
+    }
     FacadeArchive elevations;
     std::vector<unsigned> seen(elevations.count);
     size_t awnings = 0, gables = 0, brick = 0, shops = 0;
@@ -25,6 +39,7 @@ int main() {
     std::array<size_t, 5> spray{};
     std::array<size_t, 10> highRise{};
     size_t planted = 0, deck = 0;
+    std::vector<std::array<float, 6>> seams;
     size_t surveyed = 0, pitched = 0;
     size_t pools = 0, lawns = 0;
     for (unsigned i = 0; i < metro.blocks.size(); ++i) {
@@ -33,6 +48,23 @@ int main() {
             trees += b.count;
         auto vertices = metro.load(i);
         verify(!vertices.empty() && vertices.size() % 3 == 0, "Bloc invalide");
+        // Each dry edge on an interior 128 m boundary must have an exact
+        // counterpart. Matching heights alone would miss T junctions.
+        if (b.layer == 0) {
+            for (size_t t = 0; t < vertices.size(); t += 3)
+                for (int j = 0; j < 3; ++j) {
+                    auto a = vertices[t + j].p, c = vertices[t + (j + 1) % 3].p;
+                    if (a.y <= 0 || c.y <= 0)
+                        continue;
+                    bool x = a.x == c.x && a.x > -2048 && a.x < 6144 && fmod(a.x, 128.) == 0.;
+                    bool z = a.z == c.z && abs(a.z) < 4096 && fmod(a.z, 128.) == 0.;
+                    if (!x && !z)
+                        continue;
+                    if (a.x > c.x || (a.x == c.x && a.z > c.z))
+                        std::swap(a, c);
+                    seams.push_back({a.x, a.y, a.z, c.x, c.y, c.z});
+                }
+        }
         for (auto &v : vertices) {
             verify(b.overlaps({v.p, v.p}), "Géométrie hors des limites du bloc");
             auto blended = [](uint8_t id) { return id == 24 || id == 30; };
@@ -75,6 +107,11 @@ int main() {
             bulbs += v.id == 7;
         }
     }
+    std::sort(seams.begin(), seams.end());
+    verify(!seams.empty() && seams.size() % 2 == 0, "Raccords de terrain incomplets");
+    for (size_t i = 0; i < seams.size(); i += 2)
+        verify(seams[i] == seams[i + 1], "Fissure entre deux dalles de terrain");
+    std::cout << seams.size() / 2 << " arêtes partagées du terrain vérifiées\n";
     verify(surveyed > 300000 && pitched > surveyed / 3, "Pans de toiture LiDAR absents ou aplatis");
     std::cout << surveyed / 3 << " triangles de toiture LiDAR\n";
     verify(std::all_of(highRise.begin(), highRise.end(), [](auto n) { return n >= 6; }) && planted && deck,

@@ -1,5 +1,5 @@
-IKAROS 0.13.0-dev • Paris / La Seine
-Données extraites et adaptées les 18 et 19 décembre 2026.
+IKAROS 0.14.0-dev • Paris / La Seine
+Données extraites et adaptées du 18 au 20 décembre 2026.
 
 Territoire
 © IGN, Géoplateforme. Licence Ouverte / Open Licence 2.0, Etalab.
@@ -18,6 +18,15 @@ véhicules, leurs trajets et les façades hors relevé sont des interprétations
 graphiques. Lorsqu’ils sont renseignés, les matériaux des murs et du toit,
 la date d’apparition et le nombre d’étages de la BD TOPO orientent le rendu.
 La date d'extraction ne correspond pas nécessairement à celle des prises de vue.
+
+Relief et ouvrages de Paris, adaptation du 20 décembre 2026
+© IGN, LiDAR HD (MNT et MNH à 1 m), BD TOPO® et orthophotographies,
+Licence Ouverte 2.0. Contrôle complémentaire du sol sur les cinq dalles
+de points indiquées ci-dessous. Maillage adaptatif, profils de chaussée,
+tabliers, passages inférieurs et escaliers reconstruits par IKAROS.
+Les surfaces cachées sous les ouvrages sont interpolées depuis les accès.
+Le pont de la Concorde adapte le modèle Codriver crédité plus bas.
+Détails et limites dans docs/v18/README.md.
 
 Toitures de Rivoli, du Louvre, des Tuileries et des quartiers voisins
 © IGN, LiDAR HD, Licence Ouverte 2.0, Etalab. Extraction le 19 décembre 2026.
@@ -62,6 +71,11 @@ Mobilier et végétation
 © Ville de Paris / Paris Data, ODbL 1.0, extraction le 18 décembre 2026.
 Les arbres, Direction des espaces verts et de l’environnement.
 https://opendata.paris.fr/explore/assets/les-arbres/
+essences.ike, base dérivée sous ODbL 1.0, contient les points reprojetés,
+la circonférence renseignée et un code pour trois genres reconnus.
+Génération par tools/paris_essences.py. Les géométries, textures de rameaux
+et variantes hivernales sont des créations procédurales pour IKAROS.
+
 Éclairage public, Direction de la voirie et des déplacements.
 https://opendata.paris.fr/explore/assets/eclairage-public/
 Reprojection, filtrage, dédoublonnage et sélection des supports. Hauteurs,
@@ -94,6 +108,18 @@ Chaque variante proche et lointaine a été décodée, reprojetée, ajustée au
 relief, convertie en triangles IKAROS et dotée de matériaux adaptés.
 Les ponts sont des approximations architecturales. Les raccords et la hauteur
 des arches dans le jeu n'ont pas valeur de mesure réelle.
+
+Révision du 20 décembre 2026 • Monuments et ponts
+Les 33 modèles ci-dessus ont reçu une nouvelle palette, des coordonnées de
+texture, un calcul d’occlusion et des adaptations ponctuelles des volumes
+et des ornements. Les deux niveaux visuels sont recalés ensemble.
+© IGN, BD ORTHO® et LiDAR HD, Licence Ouverte 2.0. Les grilles de terrain
+et de hauteur et les cinq nuages de points cités plus haut sont réutilisés
+dans le contrôle des hauteurs et le masque des vues aériennes. Extraits
+filtrés et reprojetés dans monuments.ikm, avec couverture dans monuments.json.
+Pas de projection aérienne sur Notre-Dame, la tour Eiffel et l’obélisque.
+Les parements, menuiseries, cadrans et sculptures sont des interprétations.
+Références visuelles et méthode dans docs/v17/README.md.
 
 Implantation des modèles et axes des ponts © OpenStreetMap contributors.
 https://www.openstreetmap.org/copyright
@@ -161,3 +187,49 @@ Outil de préparation uniquement
 meshoptimizer v0.22, Arseny Kapoulkine, MIT.
 https://github.com/zeux/meshoptimizer/tree/v0.22
 Aucun code de ce décodeur dans les archives de la scène.
+
+Révision du 20 décembre 2026 • Quatre silhouettes de Paris, IKAROS 0.15.1-dev
+Le Panthéon et le Sacré-Cœur sont remodélisés dans les repères des modèles
+Codriver cités plus haut. La chapelle royale remplace le corps du Dôme des
+Invalides en préservant la nef de Saint-Louis. Les tours et la façade ouest
+de Notre-Dame sont adaptées. Grilles MNT et MNH du LiDAR HD et BD ORTHO®
+© IGN, Licence Ouverte 2.0. Les vues des institutions ont servi de références
+visuelles, sans incorporation de leurs photographies. Architecture, sculptures
+et décors interprétés. Sources et mesures dans docs/v20/README.md.
+
+Révision du 20 décembre 2026 • Paris en mouvement, IKAROS 0.16.0-dev
+Le Louvre, le Palais Garnier et la Conciergerie sont retravaillés dans les
+repères des modèles Codriver crédités plus haut. La pyramide est conservée.
+Emprises, altitudes, hydrographie et voirie selon la BD TOPO®, le LiDAR HD
+et la BD ORTHO® © IGN, Licence Ouverte 2.0. Les photographies de référence
+sont citées dans docs/v21/README.md et ne sont pas redistribuées.
+Voitures, vedettes touristiques et piétons créés pour IKAROS par géométrie
+procédurale. Les itinéraires et fréquences de passage sont simulés.
+
+Révision du 20 décembre 2026 • Paris en hiver, IKAROS 0.17.1-dev
+traffic.ikt contient des circuits calculés à partir des axes, largeurs,
+restrictions et sens de circulation de la BD TOPO® © IGN, extraction du
+18 décembre 2026, Licence Ouverte 2.0. Tracés lissés, ajustés au terrain
+et vérifiés sur les maillages de la carte. Horaires, stationnement,
+véhicules de service et lignes de navettes fictifs.
+Les décorations utilisent les positions des lampadaires © Ville de Paris
+créditées plus haut. Les cyclistes, promeneurs, ornements et véhicules
+sont des modèles procéduraux créés pour IKAROS.
+
+Révision du 20 décembre 2026 • Place de la Bastille
+Adaptation du modèle opera-bastille de Codriver / 9570-6198 Québec inc.
+(CC BY 4.0, sources et licence ci-dessus). Calage séparé de la colonne
+de Juillet, dallage, dorures, volumes est et sud et verrières des ateliers.
+MNT et MNH LiDAR HD à 1 m et BD ORTHO® © IGN, Licence Ouverte 2.0.
+Les profils et matériaux ont été interprétés pour le simulateur.
+
+Révision du 20 décembre 2026 • Illuminations et Montmartre
+hiver.ikx référence les candélabres de lamps.ikl, © Ville de Paris
+(inventaire et licence cités ci-dessus). L’implantation des guirlandes,
+les étoiles, les sapins et les lumières des logements sont imaginés pour
+IKAROS et ne représentent pas le programme municipal d’illuminations.
+Adaptation du Sacré-Cœur de Codriver / 9570-6198 Québec inc. (CC BY 4.0,
+voir Architecture) à partir des modèles numériques de terrain et de hauteur
+du LiDAR HD © IGN, Licence Ouverte 2.0. Façade, portique, dômes, marches
+et campanile retravaillés. Photographies de la basilique consultées comme
+références sans incorporation dans le jeu. Sources dans docs/v25/README.md.

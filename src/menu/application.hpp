@@ -1,0 +1,350 @@
+#pragma once
+#include "control.hpp"
+#include "gamepad_identity.hpp"
+#include <iostream>
+
+namespace ik::menu {
+namespace fs = std::filesystem;
+inline bool vulkanBuild(const fs::path &dir) {
+#ifdef IKAROS_MENU_VULKAN
+    return !SDL_GetHintBoolean("IKAROS_DISABLE_VULKAN", false) &&
+           access((dir / "ikaros_gpu").c_str(), X_OK) == 0 &&
+           access((dir / "gpu/city.vert.spv").c_str(), R_OK) == 0;
+#else
+    (void)dir;
+    return false;
+#endif
+}
+
+// Run only a sibling binary and pass fixed arguments, never a shell command.
+// The menu releases the window, audio device and pad before spawning it.
+enum class Outcome { Normal, Recovered, Failed, BothFailed };
+inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int action) {
+    const bool gpu = config.engine && action == Launch;
+    const auto tool = std::to_string(action);
+    auto run = [&](bool vk, bool retry) {
+        const auto binary = dir / (vk ? "ikaros_gpu" : "ikaros");
+        const char *args[5]{};
+        int i = 0;
+        args[i++] = binary.c_str();
+        if (deck && !vk)
+            args[i++] = "--deck";
+        args[i++] = retry ? "--fallback-gl" : "--configured";
+        if (action >= FirstTool)
+            args[i++] = tool.c_str();
+        SDL_Process *game = SDL_CreateProcess(args, false);
+        if (!game) {
+            std::cerr << binary << " • " << SDL_GetError() << '\n';
+            return Settings::startupFailure;
+        }
+        int code = -1;
+        const bool done = SDL_WaitProcess(game, true, &code);
+        SDL_DestroyProcess(game);
+        if (!done || code)
+            std::cerr << binary << " • exit " << code << '\n';
+        return done ? code : -1;
+    };
+    // The launcher saved the entire plan before spawning the game. Reload the
+    // same snapshot as the camera so a later save from a second launcher is
+    // not silently overwritten when this window is closed.
+    auto returned = [&](Outcome result) {
+        if (std::ifstream(Settings::file))
+            config = Settings::load();
+        return result;
+    };
+    const int code = run(gpu, false);
+    if (!code)
+        return returned(Outcome::Normal);
+    // 126/127 are executable and loader failures. Never retry a signal,
+    // a wait error, a tool or a game error after the first image.
+    if (!gpu || config.renderer != Settings::automatic ||
+        (code != Settings::startupFailure && code != 126 && code != 127))
+        return returned(Outcome::Failed);
+    std::cerr << tr("IKAROS • Vulkan indisponible, démarrage avec OpenGL.",
+                    "IKAROS • Vulkan unavailable, starting OpenGL.")
+              << '\n';
+    return returned(run(false, true) == 0 ? Outcome::Recovered : Outcome::BothFailed);
+}
+
+struct Desktop {
+    Desktop() {
+        SDL_SetAppMetadata("IKAROS", nullptr, "io.github.Nide96.IKAROS");
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
+            throw std::runtime_error(SDL_GetError());
+        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    }
+    ~Desktop() { SDL_Quit(); }
+    Desktop(const Desktop &) = delete;
+};
+struct Window : Controls {
+    Desktop desktop;
+    Artwork art;
+    SDL_Window *window = nullptr;
+    SDL_Renderer *renderer = nullptr;
+    SDL_Texture *texture = nullptr;
+    SDL_Gamepad *controller = nullptr;
+    std::vector<Hit> hits;
+    float mouseX = -1, mouseY = -1, ux = 1, uy = 1;
+    int stick[2]{};
+    bool dirty = true, padHints = false, deckHost;
+    GamepadIdentity identity{};
+    Window(Settings config, bool vk, bool deck = false) : Controls(config, vk), deckHost(deck) {
+        SDL_Rect area{};
+        float size = 1;
+        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area))
+            size = std::clamp(std::min((area.w - 24) / 1280.f, (area.h - 56) / 800.f), .60f, 1.f);
+        // Wayland need not expose a writable window framebuffer. Let SDL choose
+        // a presentation backend instead of requiring a native CPU surface.
+        // Request fullscreen before Wayland maps the window. Otherwise a
+        // tiling compositor can put the menu next to the launching terminal.
+        const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                           (m.s.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+        if (!SDL_CreateWindowAndRenderer("IKAROS", int(1280 * size), int(800 * size), flags, &window,
+                                         &renderer))
+            throw std::runtime_error(std::string("SDL · ") + SDL_GetCurrentVideoDriver() + " · " +
+                                     SDL_GetError());
+        SDL_SetWindowMinimumSize(window, std::min(880, int(1280 * size)), std::min(540, int(800 * size)));
+        findPad();
+    }
+    ~Window() {
+        preview.stop();
+        if (controller)
+            SDL_CloseGamepad(controller);
+        if (texture)
+            SDL_DestroyTexture(texture);
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+    }
+    void findPad() {
+        if (controller || !SDL_WasInit(SDL_INIT_GAMEPAD))
+            return;
+        int n = 0;
+        auto *ids = SDL_GetGamepads(&n);
+        for (int i = 0; i < n && !controller; ++i)
+            controller = SDL_OpenGamepad(ids[i]);
+        SDL_free(ids);
+        padHints = controller != nullptr;
+        identity = identifyGamepad(controller, deckHost);
+        dirty = true;
+    }
+    void paint() {
+        dirty = false;
+        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
+            return;
+        int w = 0, h = 0, pw = 0, ph = 0;
+        if (!SDL_GetWindowSize(window, &w, &h) || !SDL_GetRenderOutputSize(renderer, &pw, &ph))
+            throw std::runtime_error(SDL_GetError());
+        if (w < 1 || h < 1 || pw < 1 || ph < 1)
+            return;
+        if (!texture || texture->w != pw || texture->h != ph) {
+            if (texture)
+                SDL_DestroyTexture(texture);
+            texture =
+                SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, pw, ph);
+            if (!texture || !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE))
+                throw std::runtime_error(SDL_GetError());
+        }
+        Canvas c{art, pw, ph};
+        ux = c.w / w;
+        uy = c.h / h;
+        View v{m, c};
+        v.mouseX = mouseX;
+        v.mouseY = mouseY;
+        v.controllerConnected = controller != nullptr;
+        v.pad = padHints;
+        v.sony = controller && !identity.xbox;
+        v.dualSense = identity.dualSense;
+        v.notice = notice;
+        if (preview.player)
+            v.previewName = preview.player->name();
+        v.draw();
+        hits = std::move(v.hits);
+        c.makeOpaque();
+        if (!SDL_UpdateTexture(texture, nullptr, c.pixels.data(), pw * int(sizeof(Color))) ||
+            !SDL_RenderClear(renderer) || !SDL_RenderTexture(renderer, texture, nullptr, nullptr) ||
+            !SDL_RenderPresent(renderer))
+            throw std::runtime_error(SDL_GetError());
+    }
+    int hover(float x, float y) const {
+        for (int i = int(hits.size()) - 1; i >= 0; --i)
+            if (hits[i].rect.contains(x, y))
+                return i;
+        return -1;
+    }
+    void pointer(float x, float y) {
+        const int before = hover(mouseX, mouseY);
+        mouseX = x * ux;
+        mouseY = y * uy;
+        if (drag >= 0)
+            slide(mouseX);
+        dirty |= drag >= 0 || before != hover(mouseX, mouseY);
+    }
+    void event(const SDL_Event &e) {
+        const int wasFullscreen = m.s.fullscreen;
+        switch (e.type) {
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            result = Leave;
+            return;
+        case SDL_EVENT_RENDER_DEVICE_RESET:
+            if (texture) {
+                SDL_DestroyTexture(texture);
+                texture = nullptr;
+            }
+            dirty = true;
+            return;
+        case SDL_EVENT_RENDER_TARGETS_RESET:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            dirty = true;
+            return;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            drag = -1;
+            stick[0] = stick[1] = 0;
+            return;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            if (drag < 0)
+                pointer(-1, -1);
+            return;
+        case SDL_EVENT_MOUSE_MOTION:
+            pointer(e.motion.x, e.motion.y);
+            return;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            drag = -1;
+            return;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+            if (e.button.button == SDL_BUTTON_RIGHT) {
+                key(SDLK_ESCAPE);
+                break;
+            }
+            if (e.button.button != SDL_BUTTON_LEFT)
+                return;
+            if (dirty)
+                paint();
+            pointer(e.button.x, e.button.y);
+            int i = hover(mouseX, mouseY);
+            if (i >= 0)
+                click(hits[i], mouseX);
+            break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+            if (!e.wheel.y)
+                return;
+            if (dirty)
+                paint();
+            // Keyboard and controller navigation hide the hover cursor. SDL
+            // still provides the current position even without a motion event.
+            if (drag >= 0)
+                return;
+            pointer(e.wheel.mouse_x, e.wheel.mouse_y);
+            int delta = e.wheel.y < 0 ? 1 : -1;
+            if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+                delta = -delta;
+            if (m.popup >= 0)
+                m.move(delta);
+            else {
+                const int i = hover(mouseX, mouseY);
+                if (i < 0)
+                    return;
+                const auto &h = hits[i];
+                if (h.kind != RowBody && h.kind != Decrease && h.kind != Increase && h.kind != Scale &&
+                    h.kind != SetEngine)
+                    return;
+                m.row = h.kind == SetEngine ? 0 : h.index;
+                m.change(m.rows[m.row].slider() ? -delta : delta);
+                syncAudio();
+            }
+            notice.clear();
+            break;
+        }
+        case SDL_EVENT_GAMEPAD_ADDED:
+            findPad();
+            return;
+        case SDL_EVENT_GAMEPAD_REMAPPED:
+            if (controller && e.gdevice.which == SDL_GetGamepadID(controller)) {
+                identity = identifyGamepad(controller, deckHost);
+                dirty = true;
+            }
+            return;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            if (controller && e.gdevice.which == SDL_GetGamepadID(controller)) {
+                SDL_CloseGamepad(controller);
+                controller = nullptr;
+                stick[0] = stick[1] = 0;
+                findPad();
+            }
+            return;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+            if (!controller || e.gaxis.which != SDL_GetGamepadID(controller) ||
+                e.gaxis.axis > SDL_GAMEPAD_AXIS_LEFTY)
+                return;
+            const int a = e.gaxis.axis, v = e.gaxis.value;
+            if (std::abs(v) < 10500)
+                stick[a] = 0;
+            // Fast reversals can jump across the centre between two samples.
+            const int direction = v < 0 ? -1 : 1;
+            if (std::abs(v) < 20500 || stick[a] == direction)
+                return;
+            stick[a] = direction;
+            key(a == SDL_GAMEPAD_AXIS_LEFTY ? (v < 0 ? SDLK_UP : SDLK_DOWN)
+                                            : (v < 0 ? SDLK_LEFT : SDLK_RIGHT));
+            break;
+        }
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            if (!controller || e.gbutton.which != SDL_GetGamepadID(controller))
+                return;
+            pad(e.gbutton.button);
+            break;
+        case SDL_EVENT_KEY_DOWN:
+            if (e.key.key == SDLK_F11 && !e.key.repeat)
+                m.s.fullscreen = !m.s.fullscreen;
+            // Same physical number row on French AZERTY and English QWERTY.
+            else if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode <= SDL_SCANCODE_4)
+                key(SDLK_1 + e.key.scancode - SDL_SCANCODE_1, false, e.key.repeat);
+            else
+                key(e.key.key, (e.key.mod & SDL_KMOD_SHIFT) != 0, e.key.repeat);
+            break;
+        default:
+            return;
+        }
+        if (wasFullscreen != m.s.fullscreen) {
+            if (!SDL_SetWindowFullscreen(window, m.s.fullscreen)) {
+                m.s.fullscreen = wasFullscreen;
+                notice = tr("Changement de fenêtre impossible.", "Could not change window mode.");
+            }
+            drag = -1;
+            mouseX = mouseY = -1;
+        }
+        if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+            e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+            padHints = e.type != SDL_EVENT_KEY_DOWN;
+            drag = -1;
+            mouseX = mouseY = -1;
+        } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_WHEEL)
+            padHints = false;
+        dirty = true;
+    }
+    int run() {
+        while (result == Stay) {
+            if (dirty)
+                paint();
+            SDL_Event e{};
+            if (m.playing ? SDL_WaitEventTimeout(&e, 12) : SDL_WaitEvent(&e)) {
+                event(e);
+                while (result == Stay && SDL_PollEvent(&e))
+                    event(e);
+            }
+            if (m.playing && !preview.fill(m.s)) {
+                preview.stop();
+                m.playing = false;
+                m.rebuild();
+                dirty = true;
+            }
+        }
+        return result;
+    }
+};
+} // namespace ik::menu

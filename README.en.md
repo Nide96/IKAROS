@@ -1,10 +1,14 @@
 # IKAROS · The First Flight
 
-[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
+[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [What’s new](#20-december-2026) · [Vulkan](#vulkan-controls) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
-**FPV drone simulator for Linux** · [0.13.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.13.0-rc.1) · C++20 · OpenGL · SDL3
+**FPV drone simulator for Linux** · C++20 · SDL3 · OpenGL · Experimental Vulkan
 
 Fly the gates over Val d’Or, skim the water under Elizabeth Quay Bridge in Perth or follow the Seine to the Louvre. All three maps run offline with a keyboard or controller. The simulator is experimental, especially the Paris map.
+
+**IKAROS 0.19.0-rc.1** · Linux x86-64 pre-release · [AppImage or Flatpak](#play-without-compiling) · [Build from source](#build-from-source)
+
+In the [bilingual launcher](#bilingual-launcher), keep **Auto**, choose a map and press **Space** to fly. From a source checkout, open the launcher with `./jouer.sh`.
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4">
@@ -17,46 +21,123 @@ Fly the gates over Val d’Or, skim the water under Elizabeth Quay Bridge in Per
 
 **[▶ Two-minute gameplay tour](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4)** · MP4, 540p, 30 fps, 9.9 MB · [Full HD cover image](docs/media/perth-blue-hour.jpg)
 
+## 20 December 2026
+
+**What’s new in the 0.19.0-rc.1 pre-release** · The launcher lets you choose between [OpenGL](docs/v21/README.md) and [SDL3 GPU / Vulkan](docs/v36/README.md). Both renderers share three maps, five flight modes and the same 480 Hz flight simulation.
+
+| What you want to do | Which renderer to choose |
+|---|---|
+| Fly FPV through traffic, change the weather or switch on the Christmas lights | **Vulkan · Dynamic medium** targets 48 to 60 FPS on the Radeon 780M. [Results by camera](docs/v36/README.md) |
+| Race the Rivoli clock, fly the lake course, train or replay a flight | **Auto** routes both courses to OpenGL. Open **Tools** for flight school, the workshop, calibration and Blackbox replays. |
+
+- **Launcher 0.19** · The launch button shows the active renderer and quality. Pick a preset with the mouse, keyboard or controller.
+- **Vulkan 0.18** · Medium preloads nearby streets along the flight path and tracks nearby vehicles to reduce ghosting. Sustained load lowers reflection resolution first. The HUD stays at native resolution.
+- **Paris** · Updates to [25 landmark groups and eight bridges](docs/v17/README.md) include [terrain and underpass fixes](docs/v18/README.md). Take a closer look at [Bastille](docs/v24/bastille.md), [Sacré-Cœur and the Christmas lights](docs/v25/README.md) and [the new trees](docs/v26/README.md). [Temporal antialiasing](docs/v19/README.md) reduces road shimmer in Paris and Perth.
+- **Perth and Val d’Or** · At [Elizabeth Quay](docs/v27/README.md#perth), follow the ferry under the bridge or head downtown. At the [lake](docs/v27/README.md#lac-alpin), start at the south pier for the slalom, then look for kayaks by the chalet.
+- **Low flight** · [Collisions](#collisions) account for moving pedestrians, vehicles and boats. [Rotor wash](docs/v28/README.md) ripples the reflections as you approach the water on all three maps.
+- **Sound** · Motors, wind, rain and nearby traffic blend with eight electronic adaptations of public-domain scores. [Preview all eight tracks](docs/v29/IKAROS-Selection.mp3) · [Hear the in-flight mix](docs/v29/IKAROS-Vol.mp3)
+
 ### Explore the three maps
+
+[Five Perth districts, Val d’Or and reflection stability tests (French)](docs/v34/README.md)
 
 | [Val d’Or](#your-first-15-minutes) | [Perth](#flying-in-perth) | [Paris](#flying-in-paris) |
 |:---:|:---:|:---:|
 | [![Close-up of the quadcopter flying over a mountain lake](docs/media/val-d-or.jpg)](docs/media/val-d-or.jpg) | [![Aerial view of Elizabeth Quay and the Perth skyline](docs/media/perth-skyline.jpg)](docs/media/perth-skyline.jpg) | [![Flying through the Trocadéro fountains toward the Eiffel Tower](docs/media/paris-trocadero.jpg)](docs/media/paris-trocadero.jpg) |
 | [![Slalom through the gates above the lake](docs/media/val-d-or-gates.jpg)](docs/media/val-d-or-gates.jpg) | [![Elizabeth Quay Bridge arches reflected in the Swan River](docs/media/perth-elizabeth-quay.jpg)](docs/media/perth-elizabeth-quay.jpg) | [![Banking past the illuminated Eiffel Tower at dusk](docs/media/paris-eiffel.jpg)](docs/media/paris-eiffel.jpg) |
-| Flight school and slalom | 113 km² and 6 launch sites | 50.27 km² and 19 launch sites |
+| [![Kayak and wake by the chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry approaching Elizabeth Quay Bridge](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur at blue hour in the snow](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
+| 2 piers and 3 gates | 113 km² and 6 launch sites | 50.27 km² and 19 launch sites |
 
-Select a screenshot to open it at 1920 × 1080. The video follows 18 in-game sequences from the lake to the final plunge into the Seine. The original uses scripted controls and was rendered frame by frame on a Radeon 780M. [Render the tour at 1080p60](#recording-the-three-map-tour) · [Music and map credits](CREDITS.md)
+Select a screenshot for full size. The last row shows Vulkan at 1920 × 1200. The video follows 18 in-game sequences from the lake to the final plunge into the Seine. The original uses scripted controls and was rendered frame by frame on a Radeon 780M. [Render the tour at 1080p60](#recording-the-three-map-tour) · [Music and map credits](CREDITS.md)
+
+<details>
+<summary>Six flights to try from the terminal</summary>
+
+| Flight | Command from the project root |
+|---|---|
+| Paris, the Seine and the Eiffel Tower | `./jouer.sh --vulkan --medium --paris --demo` |
+| Perth, under the bridge and into the city | `./jouer.sh --vulkan --medium --perth --demo` |
+| Val d’Or, through three gates and over the lake | `./jouer.sh --vulkan --medium --lac --demo` |
+| Free flight by Sacré-Cœur in the snow | `./jouer.sh --vulkan --noel --paris 15` |
+| Rivoli demo at blue hour | `./jouer.sh --vulkan --noel --rivoli` |
+| Sport time trial under the arcades | `./jouer.sh --rivoli` |
+
+During a Vulkan demo, press **Enter**, **Cross** or **A** to take control on the ground. Omit `--demo` to start in free flight. The 30-second `--vulkan --rivoli` demo puts you at site 17 when you take control. The time trial runs in OpenGL.
+
+The `--vulkan` and `--sdl-gpu` flags are equivalent. `--medium` enables changing weather, temporal antialiasing and a 60 FPS cap. `--noel` starts at blue hour with snow in Paris and the Alps or clear skies in Perth. [Vulkan guide](docs/v24/README.md) · [Paris in motion with OpenGL](docs/v21/README.md) · [Local gallery](docs/v21/paris.html)
+
+</details>
 
 ## Quick start
 
+### Bilingual launcher
+
+The [AppImage and Flatpak](#play-without-compiling) open the launcher by default. From a [source checkout](#build-from-source), run **`./jouer.sh`** or **`./jouer.sh --deck`** on Steam Deck. On first launch the script builds the game. Press **L** or click **EN** to switch to English. Your language choice carries over to the flight displays and pilot tools.
+
+The initial plan is **Paris, Pont d’Iéna, GPS, FPV**. On desktop, **Auto** starts with **Vulkan · Dynamic medium**. If Vulkan is missing or reports a startup failure before the first frame, the launcher tries OpenGL once. Selecting **Vulkan** or **OpenGL** manually locks the renderer. Steam Deck starts with OpenGL in fullscreen. The three map thumbnails open a total of **27 launch sites**. Click the site name to see the list for your map.
+
+[![English flight plan with the Sport preset in Perth](docs/v32/flight.png)](docs/v32/README.md#plan-a-flight)
+
+In **Flight**, use **1 to 4** for **Explore** (GPS and FPV), **Sport** (Chase), **Acro** (unassisted FPV) or **Demo** (Cinema). **Square** on DualSense and **X** on Xbox cycle through the presets. Confirm when ready to fly.
+
+1. In **Flight**, select the renderer, quality, map, activity and launch site. In free flight, select a flight mode and a camera. Vulkan offers **Chase**, **FPV**, **Cinema** and **Top-down** on all three maps. Try **Vulkan → Paris → Free flight → 12** to start at Notre-Dame. With **Auto**, the Rivoli challenge and lake course use OpenGL. Return to free flight to use Vulkan again when available.
+2. In **Graphics**, select quality and fullscreen settings. In Vulkan, **Dynamic medium** targets 60 FPS. **Standard** keeps the animations and Christmas lights without the Medium frame cap. In **Environment**, adjust lighting, weather and wind. Available options depend on the renderer, map and preset.
+3. In **Audio**, set music to **Adaptive**, **Constant** or **Off**. Adjust music and master volume separately. Choose an **Opening track** and select **Play preview** to hear a 15-second sample.
+4. **Controls** covers language, rumble and DualSense triggers. **Tools** opens OpenGL tools including flight school, the workshop, Blackbox, calibration and the Acro profile.
+
+| Launcher action | Keyboard | DualSense | Xbox |
+|---|---|---|---|
+| Choose flight preset | 1 to 4 | Square | X |
+| Switch tabs | Shift + Tab / Tab | L1 / R1 | LB / RB |
+| Navigate and adjust | Arrow keys | D-pad or left stick | D-pad or left stick |
+| Select / go back | Enter / Esc | Cross / Circle | A / B |
+| Switch language | L | Triangle | Y |
+| Start flight or confirm an open list | Space | Options | Start |
+| End the flight and return to launcher settings | Esc then **B** | Options then **Square** | Start then **X** |
+
+**Pause first.** In flight, **B** on the keyboard toggles Sport and GPS, and **Square** or **X** restarts the flight. While paused, these controls return you to launcher settings in both Vulkan and OpenGL. To resume the same flight from pause, press **Esc** again.
+
+**F11** toggles fullscreen in the launcher. **Graphics → Fullscreen** also applies when you return from a flight. On Hyprland the first launch defaults to fullscreen. Open the **IKAROS** shortcut to play without a terminal.
+
+The launcher saves choices to `local/launcher.cfg` when you start a session or close the menu. When you exit a Vulkan flight, the launcher remembers your last camera choice. Other in-flight changes are temporary. Opening an OpenGL tool keeps your chosen renderer for the next flight. The launcher remembers your last free-flight site on each map. If your previous profile locks the renderer, select **Auto** to enable fallback. [Fallback and camera details](docs/v32/README.md#automatic-fallback).
+
+**Direct launch** · These commands bypass the launcher settings. **`./jouer.sh --opengl`** opens the classic menu, **`./jouer.sh --paris`** starts on the Seine with OpenGL and **`./jouer.sh --vulkan --medium --paris 12`** starts at Notre-Dame with Vulkan.
+
+**Optional shortcut** · After the first launch, run `./packaging/linux/raccourci.sh` to add **IKAROS** to your user account’s applications menu. The shortcut points to this checkout. Run the script again if you move the folder, or use `./packaging/linux/raccourci.sh --remove` to remove the shortcut.
+
+For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`. The resulting `IKAROS.desktop` file points to this checkout.
+
+**If the launcher fails to open** · Run `./jouer.sh --menu --check-display` from a terminal. It briefly opens the launcher, reports the SDL video driver and 2D renderer, then exits without saving preferences. The fix for `Window framebuffer support not available` uses an SDL texture to present the menu. To bypass it, run `./jouer.sh --opengl` or `./jouer.sh --vulkan --medium --paris`.
+
 ### Play without compiling
 
-Choose **one package** from the 0.13.0-rc.1 pre-release for Linux x86-64. Both include Val d’Or, Perth, Paris and the fonts. Your graphics driver must provide OpenGL 3.3 and EGL.
+Downloads appear on the [0.19.0-rc.1 pre-release page](https://github.com/Nide96/IKAROS/releases/tag/v0.19.0-rc.1) once the [automated Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) pass.
+
+Choose **one package** for Linux x86-64. Both include the bilingual launcher, all three maps and both renderers. The **Dynamic medium** preset needs a Vulkan driver. The OpenGL renderer requires OpenGL 3.3 and EGL.
 
 | Download | Requirements |
 |---|---|
-| [AppImage · 471 MiB](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/IKAROS-0.13.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
-| [Flatpak · 455 MiB](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/IKAROS-0.13.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.19.0-rc.1/IKAROS-0.19.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.19.0-rc.1/IKAROS-0.19.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
 
-Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.13.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.19.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-**AppImage** · Make the file executable and start a flight in Paris.
+**AppImage** · Make the file executable and open the launcher.
 
 ```bash
-chmod +x IKAROS-0.13.0-rc.1-x86_64.AppImage
-./IKAROS-0.13.0-rc.1-x86_64.AppImage --paris
+chmod +x IKAROS-0.19.0-rc.1-x86_64.AppImage
+./IKAROS-0.19.0-rc.1-x86_64.AppImage
 ```
-
-Without FUSE, insert `--appimage-extract-and-run` before `--paris`. Omit `--paris` to open the main menu.
+Without FUSE, add `--appimage-extract-and-run` after the AppImage filename.
 
 **Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.13.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.19.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
@@ -68,7 +149,7 @@ Run with `--diagnostic` to print the SDL driver, GPU and preset, or `--check-map
 
 1. In Desktop Mode, save the [AppImage](#play-without-compiling) in a permanent folder. Verify the checksum and make it executable with the `chmod` command above.
 2. In Steam, open [Games → Add a Non-Steam Game to My Library](https://help.steampowered.com/en/faqs/view/4B8B-9697-2338-40EC). Select **Browse**, choose the AppImage and add it. IKAROS runs natively on Linux. Leave Proton disabled.
-3. Return to Gaming Mode. Choose the **Gamepad** template for IKAROS in Steam Input. Launch the game and open **Manette et réglages** (controller settings). Check that both sticks and triggers respond, then release them before takeoff.
+3. Return to Gaming Mode. Choose the **Gamepad** template for IKAROS in Steam Input. Launch the game and open **Controls → Calibration & Acro profile**. Check that both sticks and triggers respond, then release them before takeoff.
 
 | Flying in GPS or Sport | Steam Deck control | In-game prompt |
 |---|---|---|
@@ -86,7 +167,7 @@ On first launch, the Deck profile targets 1280 × 800 in fullscreen with the **B
 
 ### Linux compatibility
 
-The [0.13.0-rc.1 release tests](https://github.com/Nide96/IKAROS/actions/runs/50508494392) use Mesa software rendering. The map check renders the menu, Val d’Or, Perth and Paris. These checks do not measure GPU frame rates.
+**Historical results** · The table below covers the [0.13.0-rc.1 pre-release](https://github.com/Nide96/IKAROS/actions/runs/50508494392). The automated tests used Mesa software rendering to check the menu and all three maps. They did not measure GPU frame rates.
 
 | x86-64 environment | Passing checks |
 |---|---|
@@ -98,7 +179,7 @@ The [0.13.0-rc.1 release tests](https://github.com/Nide96/IKAROS/actions/runs/50
 
 ### Build from source
 
-Install the [build dependencies](#running-the-game) on x86-64 Linux, then run these commands in a terminal.
+Install the [build dependencies](#running-the-game) on x86-64 Linux. If you already have the repository, run `./jouer.sh` at its root. To fetch the public branch, run these commands in a terminal.
 
 ```bash
 git clone --depth 1 https://github.com/Nide96/IKAROS.git
@@ -106,11 +187,13 @@ cd IKAROS
 ./jouer.sh
 ```
 
+The [bilingual launcher](#bilingual-launcher) requires a revision containing `src/menu/`. The build enables Vulkan when it finds **SDL 3.4 or newer** and **`glslc`** (Shaderc). Playing with that renderer requires a Vulkan driver. If the dependencies are missing, **Auto** uses OpenGL. If Vulkan compilation fails, `./jouer.sh` tries building the launcher and OpenGL alone.
+
 On first launch, the build reassembles the city data from `assets/parts/` and checks each file against its SHA-256 digest. Allow about 2 GB for the repository, assembled maps and build. You can play without Git LFS, Blender or a separate map download.
 
 To try the flight on the cover, run `./jouer.sh --perth 2 100`. On High, press **L** for blue hour, **C** for the FPV camera and **Space** to lift off. To start on the Seine, run `./jouer.sh --paris`.
 
-The flight simulation runs at **480 Hz**. Pick one of [five flight modes](#flight-modes), switch cameras in flight and review your path in the [Blackbox](#second-wind). The game interface is in French. This guide keeps the on-screen labels so you can find them in the [main menu](docs/v14/menu.png).
+The flight simulation runs at **480 Hz**. Pick one of [five flight modes](#flight-modes), switch cameras in flight and review your path in the [Blackbox](#second-wind). This guide includes the French labels used in the [classic OpenGL menu](docs/v14/menu.png).
 
 [Collision video](docs/v13/collisions.mp4) · [Tests and benchmarks](#tests-and-benchmarks) · [Development log in French](docs/JOURNAL.md)
 
@@ -130,50 +213,66 @@ IKAROS is [Nide96](https://github.com/Nide96)’s fourth challenge with Astra 6.
 
 - **Paris** · © IGN and © Immergis for the City of Paris via Panoramax IGN, Open Licence 2.0. City of Paris data and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Adapted models © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Paris attribution](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) by elcronos and contributors. Adapted database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Additional data from the City of Perth, Microsoft, Copernicus and Poly Haven. [Perth attribution](assets/perth/NOTICE.txt).
+- **In-flight music** · Eight adaptations of public-domain scores transcribed by contributors to The Mutopia Project. [Works, editions and credits](CREDITS.md#musique-et-bruitages-du-jeu)
 - **Tour music** · Edvard Grieg, *In the Hall of the Mountain King*, Peer Gynt Suite No. 1, Op. 46, IV. [Instrumental adaptation for IKAROS](tools/grieg.py) from the public-domain Peters piano edition, plate 9563.
 
 ## Free flight
 
-In Paris, Perth, and Val d’Or, the drone has full power for as long as you fly. The HUD shows elapsed time and distance traveled in place of the battery gauge. The Blackbox still records estimated energy use and keeps the last 36,000 samples, about 20 minutes of replay. Battery drain, temperature and voltage sag under load still apply on the first course and in training exercises.
+In Paris, Perth, and Val d’Or, the drone has full power for as long as you fly. The HUD shows elapsed time and distance traveled in place of the battery gauge. In OpenGL, the Blackbox records estimated energy use and keeps the last 36,000 samples, about 20 minutes of replay. Battery drain, temperature and voltage sag under load still apply on the first course and in training exercises.
 
 The drone brakes as it approaches the map boundary or altitude limit. You can fly along the edge or turn back. In Paris the flight area has a 4 km radius, centered east of the Pont d’Iéna. You can travel much farther than 4 km in total. Distance alone never cuts the radio link. You can still hit obstacles or end up underwater, and the game pauses if its window loses focus.
 
 ## Flying in Paris
 
-Run `./jouer.sh --paris` or select **04 · Paris / La Seine**. This offline map covers **50.27 km²** along the Seine, from the Trocadéro to central Paris. Its 19 launch sites include the Louvre, Notre-Dame, Sacré-Cœur, and the roof of the Tour Montparnasse.
+[Panthéon, Invalides and Notre-Dame](docs/v20/README.md) · [Louvre, Palais Garnier and Conciergerie](docs/v21/README.md)
+
+**Paris in motion** · Choose site **17** on Vulkan Medium to follow bikes and taxis along Rue de Rivoli. Sites **10**, **11** and **14** take you to the Louvre, Conciergerie and Palais Garnier. In Paris, **F5** cycles through clear skies, rain, snow and variable weather in both renderers. The variable cycle takes three minutes in manual flight and 30 seconds in the Vulkan demo.
+
+[Compare 33 landmarks and bridges](docs/v17/monuments.html) · [Flight routes, IGN survey data and limitations (in French)](docs/v17/README.md)
+
+[Compare the terrain, bridges and underpasses](docs/v18/relief.html) · [LiDAR checks and limitations (in French)](docs/v18/README.md)
+
+**Rivoli · 135 m time trial** · Choose **Flight → Auto → Paris → Rivoli challenge** in the launcher. In the classic menu, highlight Paris and press **F4**, **Square** or **X on Xbox**. In Paris free flight, use **F4**, **L1 + Square** or **LB + X** to enter or leave the challenge. Fly through the turquoise start gate in Sport mode, then clear three 45 m sectors. Descend for the second gold gate and climb for the last. **R**, **Square** or **X on Xbox** retries a missed sector. Only full runs count towards the session record. Press **Enter**, **Cross** or **A** on the results screen for a fresh attempt.
+
+Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to open the map directly in OpenGL. This offline map covers **50.27 km²** along the Seine, from the Trocadéro to central Paris. Its 19 launch sites include the Louvre, Notre-Dame, Sacré-Cœur, and the roof of the Tour Montparnasse.
 
 - **Beaugrenelle** · Run `./jouer.sh --paris 2 100 5` to start on the Île aux Cygnes. Turn toward the riverbank lined with high-rises. [Compare the Front de Seine façades](docs/v12/comparatif.html) or [check the Sport mode measurements](docs/v12/README.md).
 - **Fontaine de Varsovie** · Run `./jouer.sh --paris 2 100 2` and press **Space** to take off. Fly from the Trocadéro toward the Eiffel Tower. You can fly through the jets, but hitting the water in the pools or the stone rims ends the flight. Launch site **8** takes you to the two fountains on the Place de la Concorde.
 - **Tuileries arcades** · Run `./jouer.sh --paris 2 100 17`. The upper floors of 58 buildings on Rue de Rivoli and Rue du Louvre use photographs taken by Immergis for the City of Paris and published through Panoramax IGN. Elsewhere, façades reflect the available BD TOPO data. You can fly through the arcades on Rue de Rivoli. Watch out for the columns.
 - **Paris rooftops** · From site 17, climb to 35 m above the Seine, follow the cornices, then turn right towards the Vendôme Column. In the Rivoli, Louvre and Châtelet area, 4,001 roofs use slopes reconstructed from IGN LiDAR HD. You can land on clear, gently sloping sections. Attic windows and ornaments are approximate. [Before-and-after screenshots and measurements in French](docs/v15/README.md) · [Open the interactive comparison locally](docs/v15/comparatif.html)
 
-**Demo and time trial**
+[Rivoli challenge screenshots](docs/v16/README.md) · [Compare roads before and after](docs/v16/comparatif.html) · [Set up an Acro profile](#in-game-acro-profile)
+
+**OpenGL · Seine demo and time trial**
 
 - Press **C** then **Enter** to watch the demo in FPV. On a DualSense, press **Triangle** then **Cross**. Press **Enter** or **Cross** again to take control.
 - Press **Space** to take off for the time trial. Follow 37 checkpoints through two arches of the Pont d’Iéna, then land back on the H. Press **G** to hide the guidance markers.
 - Before takeoff, press **N** or **L1 + D-pad right** to cycle through launch sites. Choose **10** for the Louvre Pyramid, **17** for Rue de Rivoli facing the Tuileries, **18** for Rue du Louvre, or **19** for the Châtelet end of Rue de Rivoli. Press **B** for Sport mode. On the High preset (**Élevé**), press **L** to change the lighting.
+- On a Radeon 780M at 1920 × 1200, run `python3 tools/mesurer_780m.py` in your desktop session to measure both Paris routes three times at fixed High settings. Use `--passes 1` for a single pass per route. Results go to `runs/bilan-780m-*.txt`.
 - Press **F9** to see the frame rate. Run `./jouer.sh --benchmark-rivoli 2 100 1` for a 30-second flight close to the façades or `./jouer.sh --benchmark-paris 2 100 1` for the Pont d’Iéna route.
 
 [Trocadéro and Concorde before and after](docs/v11/comparatif.html) · [Rendering and flicker tests](docs/v11/README.md) · [Compare façades](docs/v10/comparatif.html) · [Preparing the façades](docs/v10/README.md) · [Landmarks and Seine course](docs/v09/README.md) · [Credits](assets/paris/NOTICE.txt)
 
 ## Flying in Perth
 
-Select **03 · Perth / Elizabeth Quay** or run the command below. You start on the pontoon facing the white bridge. Takeoff is manual by default. The game loads the surrounding district from disk the first time you enter Perth. No downloads are required at launch.
+Try **Rive Sud (4)** or **Horizon Est (6)** to explore beyond the waterfront. Cars and pedestrians follow [simulated routes](tools/perth_traffic.py) based on Perth’s road map. They keep moving while the drone is on the ground. **Parc Ouest (2)** is in a grove over 120 m from the road. Nearby trees gain branches and leaves in Vulkan and on OpenGL High. [Data and limitations](assets/perth/NOTICE.txt)
+
+Choose **Flight → Perth → Free flight** and the first launch site, **Elizabeth Quay**, or run the OpenGL command below. You start on the pontoon facing the white bridge. Takeoff is manual by default. The game loads the surrounding district from disk the first time you enter Perth. No downloads are required at launch.
 
 ```bash
 ./jouer.sh --perth
 ```
 
-On a Radeon 780M at 1920 × 1200, Perth defaults to **Élevé** (High) at **100%** with **Soleil** (Sunlight). Press **F11** to use the full screen, for example on a 1920 × 1200 display. At 100%, the game renders city reflections at the same resolution as the main view. The preset includes up to 4× MSAA, contact shadows, detailed windows, and trees. A preset you explicitly choose at launch or in settings takes precedence.
+With automatic OpenGL settings on a Radeon 780M at 1920 × 1200, Perth defaults to **Élevé** (High) at **100%** with **Soleil** (Sunlight). Press **F11** to use the full screen, for example on a 1920 × 1200 display. At 100%, reflections start at the same resolution as the main view. The 60 FPS target can temporarily reduce reflection resolution first. The preset includes up to 4× MSAA, contact shadows, detailed windows, and trees. A preset you explicitly choose at launch or in settings takes precedence.
 
 - **Lighting** · On High, press **L** or **L1 + D-pad left** to cycle through **Soleil** (Sunlight), **Heure bleue** (Blue hour), and **Classique** (Classic). Press once from the default to see the bridge light up. On a controller, hold L1, press left on the D-pad, and release both. [Compare the lighting presets](docs/v07/comparatif.html).
-- **Launch sites** · Before takeoff, press **N** or **L1 + D-pad right** to cycle through six sites. Try **03 · Terrasse Est** for a view of the downtown towers or **06 · Horizon Est** to start 5.24 km from the bridge. Starting the demo or resetting the flight takes you back to Elizabeth Quay.
+- **Launch sites** · Before takeoff, press **N** or **L1 + D-pad right** to cycle through six sites. Try **03 · Terrasse Est** for a view of the downtown towers or **06 · Horizon Est** to start 5.24 km from the bridge. The OpenGL demo starts at Elizabeth Quay. In OpenGL free flight from the launcher, **R** keeps the current site and flight mode.
 - **Bridge course** · In GPS mode, press **Space** or push the left stick up to take off. Aim for 2 m above the Swan River. The gold ring marks the next checkpoint. Turquoise dots show the way out of the turn. Fly the figure eight through 37 checkpoints under the bridge, then land on the H. The course is worth 900 points and the landing another 100.
 - **Speed** · In manual flight, press **B** or **L1 + D-pad up** to enter [Sport mode](#sport-mode). Repeat to switch back to GPS. Release L1 after switching to exit precision mode.
 - **Demo** · At the start, press **Enter** or **Cross**. Press again to take over immediately. The autopilot uses all four control axes. The Blackbox flags assisted flights.
 - **Exploration** · Press **G** to toggle guidance. You can fly within 6 km of the bridge and up to 1,500 m above the Swan. Landing on a roof, lawn, or quay preserves your checkpoint progress.
 - **Cameras and replay** · Press **C** or **Triangle** to cycle through chase, FPV, and cinematic views. **R** or **Square** resets the flight. **X** or **L3** ends it. On the results screen, **J** opens the Blackbox and **P** starts the replay.
-- **Performance** · Press **F9**, **Fn + F9**, **I**, or **R3** to display FPS. **Shift + I** shows a 240-frame graph with a 40 ms reference line. **F7** toggles adaptive resolution, which starts enabled in Perth. Val d’Or has a separate setting.
+- **Performance** · Press **F9**, **Fn + F9**, **I**, or **R3** to display FPS. **Shift + I** shows the last 240 frames. In Paris and Perth, **F6** switches between the 60 FPS and 25 FPS targets and enables adaptation. **F7** switches between adaptive and fixed resolution. The graph shows `A60`, `A60/R` (reduced reflections), `A25` or `FIXE`. Val d’Or has a separate setting.
 
 The [Perth 0.4.0 guide](docs/v04/README.md) covers the 113 km² flight area, six launch sites, moving traffic, and limitations of the source data. The game streams terrain and buildings in outer districts from local storage as you fly. Switching to a distant launch site may cause a brief pause. Chase, FPV, and top-down views show warnings within 180 m of the map boundary or 80 m of the altitude limit.
 
@@ -196,7 +295,7 @@ Press **Y** during a flight in Perth to compare simple and detailed textures. Ba
 
 On High, press **U** on the pontoon to switch between 100% and 125%. The first switch loads an extra ground texture and compiles the shader. To start at 125%, run `./jouer.sh --perth 2 125`.
 
-At 125% on a 1920 × 1200 full-screen display, the engine renders the scene and reflections at 2400 × 1500. This improves ground detail, distant vegetation, and light scattering between towers. The final image uses the display’s native resolution. If adaptive resolution drops to 100% or lower, rendering returns to native resolution or below. **Shift + I** shows the current scale.
+At a fixed 125% on a 1920 × 1200 full-screen display, the engine renders the scene and reflections at 2400 × 1500. This improves ground detail, distant vegetation, and light scattering between towers. The final image uses the display’s native resolution. If adaptive resolution drops to 100% or lower, rendering returns to native resolution or below. **Shift + I** shows the current scale.
 
 ### Measuring district streaming
 
@@ -220,13 +319,15 @@ This 30-second graphics benchmark runs full-screen on the local desktop. After w
 
 The game saves a screenshot to `captures/perth-test-*.png` during warm-up. If the driver supports OpenGL timer queries, the `gl_ms` column isolates rendering time. Run `python3 -B tools/analyse_perth.py` to check the latest data and separate the two passes. Use the `ms` column to compare frame times with the 40 ms target.
 
-If frame times regularly exceed 40 ms, try `./jouer.sh --perth 1 85` for Balanced, then `./jouer.sh --perth 0 67` for Economy. During flight the engine checks groups of 15 frames. Three frames over 35 ms reduce the scale by 5 percentage points, and ten reduce it by 10 points. Six fast groups restore 2.5 points. Internal resolution never drops below 50%. The HUD stays at native resolution.
+If frame times regularly exceed 40 ms, try `./jouer.sh --perth 1 85` for Balanced, then `./jouer.sh --perth 0 67` for Economy. With the 25 FPS target active, the engine checks groups of 15 frames. Three frames over 35 ms reduce the scale by 5 percentage points, and ten reduce it by 10 points. Six fast groups restore 2.5 points. Internal resolution never drops below 50%. The HUD stays at native resolution.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Database adapted from [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) under ODbL 1.0. See the [attributions](assets/perth/NOTICE.txt) and [technical notes and results](docs/v03/README.md).
 
 ## Collisions
 
-On all three maps, hitting a solid obstacle triggers a **1.45-second** sequence before the results screen. The impact angle, speed, propeller RPM, and mass affect how the drone bounces and spins and where debris lands. The external camera follows the airframe. In FPV, hard hits crack the lens cover for the rest of the sequence. If the drone falls into water during that time, the immersion sequence takes over.
+**In manual flight**, a car can hit the drone even when it is on the ground. Watch for cyclists, umbrellas and tour boats in Paris. On Vulkan Medium or Standard, look out for the ferry and sailboats in Perth, and kayak paddles and a buoy in Val d’Or. Relative speed affects damage, vibration and rebound. Only the drone reacts to the impact. Collision shapes are approximate. Scripted demos skip [traffic collisions](tests/actor_contacts.cpp). You can fly through birds and decorations.
+
+**In OpenGL**, [replays](tests/actor_replay.cpp) account for the obstacle’s motion. On all three maps, hitting a solid obstacle triggers a **1.45-second** sequence before the results screen. The impact angle, speed, propeller RPM, and mass affect how the drone bounces and spins and where debris lands. The external camera follows the airframe. In FPV, hard hits crack the lens cover for the rest of the sequence. If the drone falls into water during that time, the immersion sequence takes over.
 
 Press **R** or **Square** to restart immediately, **Enter** or **Cross** to skip to the results, or **C** or **Triangle** to change cameras. Press **O** or click the touchpad to freeze the scene for a photo. **P** or **Create** opens the replay. **J** or **L1** opens the Blackbox.
 
@@ -236,7 +337,9 @@ For new flights the Blackbox records the surface normal and the propeller RPM ju
 
 ## Water landings
 
-The first contact with water cuts thrust and stops the flight timer. Over the next 2.2 seconds the drone slows and sinks as its propellers spin down. The external camera follows the spray and ripples. In FPV, the waterline moves across the lens, the sound becomes muffled, and **IMMERSION** appears on screen. The flight summary lists descent rate and horizontal speed separately.
+**In either renderer**, hover in GPS about a metre above the water and press **V**. Watch the ripples shift with the wind. With the drone level, the effect fades out at 3.5 m. [Compare reflections with and without rotor wash](docs/v28/comparaison.html)
+
+**In OpenGL**, the first contact with water cuts thrust and stops the flight timer. Over the next 2.2 seconds the drone slows and sinks as its propellers spin down. The external camera follows the spray and ripples. In FPV, the waterline moves across the lens, the sound becomes muffled, and **IMMERSION** appears on screen. The flight summary lists descent rate and horizontal speed separately.
 
 Press **C** or **Triangle** to change cameras, **O** or click the touchpad to freeze the action, **Enter** or **Cross** to skip to the results, or **R** or **Square** to restart. If there is enough flight history, **Backspace** rewinds up to five seconds before impact and pauses. Resuming marks the flight as assisted.
 
@@ -244,7 +347,7 @@ Older flights ending in **Amerrissage** (water landing) still work. Open the Bla
 
 ## Photo mode
 
-During a flight, demo, or replay, press **O** or **F8**. The simulation and the sun freeze while you frame the shot at window resolution. PNG captures omit the grid, instruments, ghost drone, and flight path. Closing photo mode restores the previous render scale. Photo mode is unavailable during benchmarks.
+**OpenGL** · During a flight, demo, or replay, press **O** or **F8**. The simulation and the sun freeze while you frame the shot at window resolution. PNG captures omit the grid, instruments, ghost drone, and flight path. Closing photo mode restores the previous render scale. Photo mode is unavailable during benchmarks.
 
 | Action | Keyboard and mouse | DualSense | Xbox (experimental) | [Steam Deck](#steam-deck) (experimental) |
 |---|---|---|---|---|
@@ -253,7 +356,8 @@ During a flight, demo, or replay, press **O** or **F8**. The simulation and the 
 | Zoom | Mouse wheel or Page Up and Page Down | Left stick up/down | Left stick up/down | Left stick up/down |
 | Cycle through full course, drone only, and landscape | V | Square | X | X |
 | Val d’Or lighting, flight time, 05:47, 06:20, or 07:00 | T | Triangle | Y | Y |
-| Perth lighting on High, Sunlight, Blue hour, or Classic | T or L | Triangle or L1 + D-pad left | Y or LB + D-pad left | Y or L1 + D-pad left |
+| Perth and Paris lighting on High, Sunlight, Blue hour, or Classic | T or L | Triangle or L1 + D-pad left | Y or LB + D-pad left | Y or L1 + D-pad left |
+| Paris weather in 0.16.0-dev | F5 | L1 + D-pad Down | LB + D-pad Down | L1 + D-pad Down |
 | Toggle grid and guides | H | D-pad left | D-pad left | D-pad left |
 | Focus on the drone (except on Economy) | C | D-pad right | D-pad right | D-pad right |
 | Save to `captures/` | Enter or F12 | Cross | A | A |
@@ -263,28 +367,31 @@ In Val d’Or, both lakeside cabins on stilts are obstacles. The turquoise platf
 
 ## Second Wind
 
-**Review a flight.** Press **J** on the main menu to open the Blackbox. Select a flight with Up and Down or the mouse wheel, then click anywhere on the graph to inspect that moment. Altitude, speed and charge used each have their own scale. The readings below the graph show the actual values. Vertical markers indicate rings. The gold line shows the reference route and the green line shows your flight path. The Blackbox interpolates your distance from each ring's center between recorded samples. The game calculates your score at each simulation step.
+**OpenGL** · **Review a flight.** Select **Tools → Blackbox** or press **J** on the classic menu. Select a flight with Up and Down or the mouse wheel, then click anywhere on the graph to inspect that moment. Altitude, speed and charge used each have their own scale. The readings below the graph show the actual values. Vertical markers indicate rings. The gold line shows the reference route and the green line shows your flight path. The Blackbox interpolates your distance from each ring's center between recorded samples. The game calculates your score at each simulation step.
 
 **Replay a tricky section.** Press **P** to start playback three seconds before the selected moment. The two stick indicators at the bottom show Mode 2 inputs. Use Up and Down to change speed from 0.25× to 2×, Space to pause or resume at 1× and C to switch cameras. During a live run, a turquoise ghost follows your best unassisted flight, timed from takeoff. Only a successful landing counts toward a record.
 
 **Practice a weak spot.** Press **N** to start the suggested drill. If you flew too far off center, you start 13 m before that ring with the same offset. Aim to reduce it to 65% of your previous offset. The target tolerance ranges from 0.55 to 1.70 m. A hard landing can trigger a drill to touch down below 1 m/s. Press **R** to retry. Assisted drills never change your records.
 
-**Tune the drone.** Press **Tab** from the main menu or while paused to open the workshop (*Atelier*). Use Up and Down to select a parameter and Left and Right to adjust it. The airframe preset, nine PID gains, battery mass and temperature take effect on your next manual flight. The game saves changes to `local/atelier.cfg` when you leave the workshop. **R** restores the selected preset and repairs the propellers. You can choose whether damage carries over to your next free flight. With the default start time, the sun rises over Val d’Or from 05:47 to 07:00 in 7 minutes and 18 seconds of flight.
+**Tune the drone.** Select **Tools → Drone workshop** or press **Tab** in the classic menu or while paused. Use Up and Down to select a parameter and Left and Right to adjust it. The airframe preset, nine PID gains, battery mass and temperature take effect on your next manual flight. The game saves changes to `local/atelier.cfg` when you leave the workshop. **R** restores the selected preset and repairs the propellers. You can choose whether damage carries over to your next free flight. With the default start time, the sun rises over Val d’Or from 05:47 to 07:00 in 7 minutes and 18 seconds of flight.
 
 **Recover after a crash.** In flight school, automatic recovery rewinds up to five seconds and pauses until you confirm. The snapshot includes the flight controllers, wind, battery, motors and lesson progress. The original flight stays in `runs/`. The game marks the resumed flight as assisted. Press **J** on the results screen to inspect the crash before resuming. **Backspace** restores an available snapshot after a crash, even outside flight school.
 
 ## Running the game
 
-For AppImage or Flatpak, follow the [package instructions](#play-without-compiling). For a source checkout, run `./jouer.sh` from the repository root. The script builds the game in `build/` on first launch. To force a rebuild after editing the sources, run `IKAROS_REBUILD=1 ./jouer.sh`.
+For AppImage or Flatpak, follow the [package instructions](#play-without-compiling). From a source checkout, `./jouer.sh` and `./jouer.sh --menu` open the [bilingual launcher](#bilingual-launcher). The script builds the game in `build/` on first launch. To force a rebuild after editing the sources, run `IKAROS_REBUILD=1 ./jouer.sh`.
 
-IKAROS runs offline without an account or administrator privileges. The development ThinkPad already had these dependencies installed.
+IKAROS runs offline without an account or administrator privileges.
 
 - **Runtime** · OpenGL 3.3, SDL 3.2 or later, libepoxy, EGL, FreeType, libpng, libjpeg-turbo, zlib, libcurl and json-c.
 - **Fonts** · Open Sans and Fira Code are bundled.
 - **Build** · GCC or Clang with C++20 support, GLM, pkg-config, CMake 3.20 or later and Ninja.
+- **Optional Vulkan** · SDL 3.4 or newer and `glslc` at build time, a Vulkan driver at runtime.
 - **Video export only** · FFmpeg.
 
 ## Your first 15 minutes
+
+To follow this walkthrough, select **Tools → Classic menu** in the launcher or run `./jouer.sh --opengl`.
 
 1. Select **Vol de démonstration** (demo flight). Switch cameras with **C**, **Triangle** on DualSense or **Y** on Xbox. Take over mid-flight with **Enter**, **Cross** on DualSense or **A** on Xbox. You can also click the prompt. The banner changes to **PILOTAGE MANUEL** (manual control) and two gauges show your inputs. If prompted, release both sticks and triggers. The demo uses the same flight controller as manual flight.
 2. Open **École de pilotage** (flight school). The first lesson asks you to reach 6 m and land back on the dock. The next lesson sets a hover target 7 m above the lake. The dock is already 3 m above the water.
@@ -294,6 +401,45 @@ IKAROS runs offline without an account or administrator privileges. The developm
 At touchdown, keep your descent rate at or below **1.65 m/s**, horizontal speed at or below **2.25 m/s** and tilt below about **29°**. The course is worth 1,000 points. Each centered ring earns up to 230 points, a soft touchdown up to 210 and a precise landing on the dock up to 100.
 
 ## Controls
+
+In the [launcher](#bilingual-launcher), **Tab** switches tabs and **L** changes language. In both renderers, the left stick controls throttle and yaw, the right stick controls pitch and roll. On a QWERTY keyboard, use **Space / Ctrl** for throttle, **Q / E** for yaw and the **arrow keys** to tilt the drone.
+
+### In-flight music
+
+GPS, Altitude and Angle share four tracks. Sport and Acro have four more. Stay in the other group for three seconds to crossfade to its playlist. Switching cameras keeps the current track. **Adaptive** music gets quieter at speed so you can hear the rotors. In manual flight you get fifteen seconds of ambient sound between tracks while airborne. [Playlists and durations](docs/v29/README.md)
+
+| Both renderers | Keyboard | DualSense | Xbox |
+|---|---|---|---|
+| Next track | Shift + N | L1 + L3 | LB + LS |
+| Cycle adaptive, off and constant music | Shift + M | L1 + R3 | LB + RS |
+| Mute or unmute all sound | M | | |
+
+### Vulkan controls
+
+[Compare Chase and Cinema views on all three maps](docs/v35/README.md)
+
+| In flight | Keyboard | DualSense | Xbox |
+|---|---|---|---|
+| Pause / resume when launched from the menu | Esc or P | Options | Start |
+| End the flight and return to launcher settings | Esc then B | Options then Square | Start then X |
+| Switch between demo and manual flight on the ground | Enter | Cross | A |
+| Next site before takeoff | N | L1 + Right | LB + Right |
+| Restart at the current site | R | Square in flight | X in flight |
+| Cycle modes / toggle Sport and GPS | F / B | Right / L1 + Up | Right / LB + Up |
+| Chase → FPV → Cinema | C | Triangle | Y |
+| Top-down / return to previous view | V | L1 + Triangle | LB + Y |
+| Weather / lighting | F5 / L | L1 + Down / L1 + Left | LB + Down / LB + Left |
+| Toggle instruments | H | Left | Left |
+
+You can switch cameras in free flight and in demos. In top-down view, **C**, **Triangle** or **Y** also restores the previous camera. Switching cameras keeps the current flight mode.
+
+If you started the flight from the launcher, **Circle** on DualSense and **B** on Xbox also return to launcher settings while paused in Vulkan. **R** on the keyboard restarts the flight even when paused.
+
+When starting a flight directly from the terminal, **P** pauses and **Esc** exits the game. **F6** toggles Christmas decorations on Medium and Standard. **T** toggles temporal antialiasing. **F9** shows FPS when the instruments are visible. **F11** toggles fullscreen and **F12** saves a PNG screenshot. In Perth, weather cycles straight from rain to variable conditions. [Vulkan flight guide in French](docs/v27/README.md#décoller)
+
+### OpenGL controls
+
+In OpenGL, **Esc** opens the pause menu. **T** changes the wind and **F6** changes the city frame rate target.
 
 Flight controls follow physical key positions. The keyboard column uses a US QWERTY layout. On a French AZERTY keyboard, use **Z/S** for pitch, **Q/D** for roll and **A/E** for yaw. Keyboard throttle inputs are smoothed to avoid sudden jumps.
 
@@ -311,10 +457,11 @@ On Steam Deck, the game uses Xbox button prompts. The last column gives the phys
 | Brake in GPS or Sport | Release direction keys | Center right stick or hold R2 fully | Center right stick or hold RT fully | Center right stick or hold R2 fully |
 | Gentle descent in GPS, Sport or Altitude | Left Shift + Ctrl | L2 with throttle centered | LT with throttle centered | L2 with throttle centered |
 | Cycle chase, FPV and cinematic cameras | C | Triangle | Y | Y |
-| Next city launch site before takeoff | N | L1 + D-pad Right | LB + D-pad Right | L1 + D-pad Right |
+| Next launch site before takeoff | N | L1 + D-pad Right | LB + D-pad Right | L1 + D-pad Right |
 | Top-down view in a city | V | L1 + Triangle | LB + Y | L1 + Y |
 | Toggle city textures on Balanced or High | Y | Keyboard | Keyboard | Keyboard |
 | Change lighting on High during flight or replay | L | L1 + D-pad Left | LB + D-pad Left | L1 + D-pad Left |
+| Paris weather in 0.16.0-dev during flight or replay | F5 | L1 + D-pad Down | LB + D-pad Down | L1 + D-pad Down |
 | Look around in FPV | Unavailable | Touchpad or hold R1 and use the gyro | Unavailable | Unavailable |
 | [Cycle flight modes](#flight-modes) | F | D-pad Right | D-pad Right | D-pad Right |
 | Toggle wind | T | D-pad Down | D-pad Down | D-pad Down |
@@ -324,7 +471,7 @@ On Steam Deck, the game uses Xbox button prompts. The last column gives the phys
 | Restart in flight | R | Square | X | X |
 | End free flight | X | L3 | Press left stick | L3 |
 | Replay while paused, during a crash or on the results screen | P | Create | View | View |
-| Return to the main menu while paused | B | Square | X | X |
+| While paused, return to launcher settings or the classic menu, depending on how you started | B | Square | X | X |
 | Help in flight | F1 | Create | View | View |
 | Settings | K on main menu or while paused | R1 while paused | RB while paused | R1 while paused |
 | Toggle FPS and average frame time | F9, I or F3 | R3 | Press right stick | R3 |
@@ -369,7 +516,7 @@ The top left of the HUD shows the flight mode first and the camera second. **SPO
 **ACRO / FPV works in free flight in Val d’Or, Perth and Paris.** The FPV camera works with [all five modes](#flight-modes). In Acro the drone does not self-level or hold position or altitude. The **Freestyle** preset in the workshop changes how the airframe responds. You can keep the **École** (training) preset while learning.
 
 1. Take off in GPS over the lake in Val d’Or. Climb to about 30 m and let the drone settle.
-2. Select **FPV** with **Triangle** on DualSense, **Y** on Xbox or Steam Deck, or **C** on the keyboard. If the HUD already shows FPV, keep that view.
+2. In either renderer, select **FPV** with **Triangle** on DualSense, **Y** on Xbox or Steam Deck, or **C** on the keyboard. If the HUD already shows FPV, keep that view.
 3. Release L1 or LB and press **D-pad Right three times** or **F three times**. From GPS you cycle through Altitude and Angle to Acro. From Sport it takes **four presses**. Check for **ACRO / FPV** at the top left.
 
 **Level out.** Nudge the right stick to the right, then center it. The horizon stays tilted. Briefly push left to level out, then center the stick. Adjust the throttle with the left stick to hold altitude. The brake and gentle descent triggers are inactive in Acro.
@@ -378,7 +525,23 @@ The top left of the HUD shows the flight mode first and the camera second. **SPO
 
 In **École de pilotage** (flight school), lesson 8 **Immersion FPV** uses GPS. Lesson 9 **Premiers pas en Acro** asks you to stay level for five seconds between 5 and 12 m. You can switch to FPV in that lesson. Each lesson locks the flight mode.
 
+#### In-game Acro profile
+
+In the launcher, select **Controls → Calibration & Acro profile**, then press **Tab**. Both renderers use this profile. In OpenGL you can also open the Acro settings from the pause menu. Adjust the FPV camera tilt and vertical field of view, then set the maximum rate and response curve for roll, pitch and yaw. The graph follows your stick position. Flight school keeps its own settings.
+
+| From pause | Keyboard | DualSense | Xbox or Steam Deck |
+|---|---|---|---|
+| Open settings, then Acro | K then Tab | R1 twice | RB twice |
+| Select and adjust a row | Arrow keys | D-pad | D-pad |
+| Invert the selected axis | V | Triangle | Y |
+| Reset the selected row | K | Square | X |
+| Back to settings | Esc | Circle | B |
+
+Try a 20° camera tilt with centered throttle. Increase expo on any axis that feels too sensitive near the center. A rate marked **châssis** follows the airframe selected in the workshop. The game saves one profile for the keyboard and one per SDL gamepad GUID. Controllers with the same GUID share a profile. [Camera preview](docs/v16/acro-camera.png) · [Response curve](docs/v16/acro-courbe.png).
+
 #### Throttle settings for Angle and Acro
+
+In 0.16.0-dev, **Gaz en Acro** lets you select centered throttle (**Centrés**), raw throttle (**Bruts**) or the value from the configuration file (**fichier**). This override only affects Acro. Angle and the default Acro profile still use the setting below.
 
 - **`raw_throttle = 0`** is the default. Keep it for DualSense, Xbox and Steam Deck. Centered throttle balances the drone’s weight in level flight. Once you tilt, adjust throttle to hold altitude.
 - **`raw_throttle = 1`** enables experimental raw throttle for an RC transmitter with a non-centering throttle stick. Mid-stick no longer automatically matches hover thrust. SDL must recognize the transmitter as a gamepad.
@@ -451,6 +614,37 @@ If the Radeon is unavailable, the default export stops before saving the MP4. Ru
 
 ## Tests and benchmarks
 
+Build the available targets and run CTest to check the game without flying.
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure
+```
+
+`menu_window` simulates controls and the return to the launcher. `menu_display` checks presentation with SDL’s dummy driver. Run `./jouer.sh --menu --check-display` to check your desktop. This 2D menu check does not measure 3D performance.
+
+### Vulkan benchmarks
+
+**0.19.0-dev check on Radeon 780M** · One run per route with Vulkan RADV on Wayland at 1920 × 1200, Medium capped at 60 FPS. The [four FPV flights](docs/v37/vols-780m.csv) averaged 59.98 to 59.99 FPS. One frame out of 7,200 exceeded 20.83 ms, in Perth. All 4,800 frames from the [16 separate camera sequences](docs/v37/cameras-780m.csv) stayed below this threshold. These measurements cover flight rendering.
+
+[Radeon 780M benchmark results for 0.18](docs/v36/README.md) · Paris, Perth and Val d’Or across four routes and four cameras. Medium caps the frame rate at 60 FPS. Compare work time before the frame limiter as well.
+
+With the [ThinkPad Codex relay](docs/v16/relais-780m.md) running, use `python3 tools/campagne_780m.py` for three passes per route or add `--passes 1` for a quick check. Open `runs/campagne-780m-*.html` to see the frame time charts and all 16 screenshots.
+
+Without the relay, run the two commands below from a Wayland desktop session on a Radeon 780M. Keep the game in focus.
+
+```bash
+python3 tools/mesurer_780m.py --sdl-gpu --medium --passes 1
+python3 tools/mesurer_780m.py --sdl-gpu --medium --mondes --passes 1
+```
+
+Earlier builds · [Route results](docs/v27/mesures-780m.csv) · [Low passes over water](docs/v28/survols-780m.csv)
+
+### OpenGL benchmarks
+
+Before each benchmark, including **F10**, IKAROS checks the active OpenGL context and rejects software rendering such as `llvmpipe`, `softpipe` and `Lavapipe`. To require a specific GPU, write its name on one line in `local/benchmark-gpu.txt`. Use the name shown by `./jouer.sh --diagnostic` without the driver details in parentheses, for example `AMD Radeon 780M Graphics`. The Perth report analyzer also honors this setting. Reports identify the active renderer, game version and SDL video driver.
+
 ```bash
 ./verifier.sh
 ./jouer.sh --benchmark 1
@@ -461,7 +655,7 @@ If the Radeon is unavailable, the default export stops before saving the MP4. Ru
 ./jouer.sh --film
 ```
 
-`./verifier.sh` builds the project, runs all 15 CTest suites, simulates menu navigation through SDL, renders the galleries offscreen, and checks the reference flight log. Test captures stay in `.work/qa/`. To reproduce the speed and braking measurements after building, run `ctest --test-dir build -V -R '^sport$'`.
+`./verifier.sh` builds the project, runs the available CTest suites and Python relay tests, simulates menu navigation through SDL, renders the galleries offscreen, and checks the reference flight log. Test captures stay in `.work/qa/`. To reproduce the speed and braking measurements after building, run `ctest --test-dir build -V -R '^sport$'`.
 
 **Render scale.** Both `--profile` and `--benchmark` accept an optional second number from 50 to 125 for the render scale on each axis. On a 1920 × 1200 display in fullscreen mode, `--profile 2 85` renders High (Élevé) effects at 1632 × 1020 while keeping the HUD at native resolution. The GPU and display size determine the default preset. On the 780M at 1920 × 1200, Val d’Or uses Balanced at 85% and both cities open on High at 100%. Press **K** in the main menu to adjust the first two settings. For a fair comparison, run profiles 1 and 2 at 85% on the same power source with the same applications open.
 

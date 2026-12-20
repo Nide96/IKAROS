@@ -2,8 +2,13 @@
 
 import csv
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
+
+if __package__:
+    from .renderer_check import check_renderer
+else:
+    from renderer_check import check_renderer
 
 
 def analyse(path):
@@ -12,6 +17,8 @@ def analyse(path):
         for line in path.with_suffix(".txt").read_text().splitlines()
         if " = " in line
     )
+    pin = Path(__file__).resolve().parents[1] / "local" / "benchmark-gpu.txt"
+    check_renderer(report["Renderer"], pin.read_text().strip() if pin.exists() else None)
     if not report.get("Map", "").startswith("Perth"):
         raise ValueError(f"{path} is not a Perth run")
     samples, river, skyline = [], [], []

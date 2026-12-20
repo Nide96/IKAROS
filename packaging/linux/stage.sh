@@ -2,6 +2,7 @@
 # Usage: stage.sh <game executable> <new AppDir> <download directory>
 set -euo pipefail
 binary=$(realpath "$1")
+build=$(dirname "$binary")
 app=$(realpath -m "$2")
 deps=$(realpath "$3")
 cd -- "$(dirname -- "$0")/../.."
@@ -26,7 +27,14 @@ ln -s "usr/share/applications/$id.desktop" "$app/$id.desktop"
 ln -s "usr/share/icons/hicolor/128x128/apps/$id.png" "$app/$id.png"
 ln -s "$id.png" "$app/.DirIcon"
 install -m755 "$binary" "$libs/ikaros"
-strip --strip-unneeded "$libs/ikaros"
+install -m755 "$build/ikaros_menu" "$libs/"
+apps=("$libs/ikaros" "$libs/ikaros_menu")
+if [[ -x "$build/ikaros_gpu" ]]; then
+    install -m755 "$build/ikaros_gpu" "$libs/"
+    apps+=("$libs/ikaros_gpu")
+    mkdir "$libs/gpu"
+    install -m644 "$build"/gpu/*.spv "$libs/gpu/"
+fi
 install -m755 "$prefix/lib/libSDL3.so.0" "$libs/"
 for name in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libturbojpeg.so.0 libjson-c.so.5 \
             libbrotlidec.so.1 libbrotlicommon.so.1 libz.so.1; do
@@ -34,13 +42,18 @@ for name in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libturbojpeg.so.0 libj
     if [[ ! -e "$file" ]]; then file="$sys/lib/x86_64-linux-gnu/$name"; fi
     install -m755 "$file" "$libs/"
 done
-# Only this executable uses our libraries. Let SDL and the OpenGL driver use the host stack.
-patchelf --force-rpath --set-rpath '$ORIGIN' "$libs/ikaros"
-if patchelf --print-needed "$libs/ikaros" | grep -q '^libcurl'; then
-    echo 'Expected static libcurl' >&2
-    exit 1
-fi
+# Only our executables use private libraries. SDL loads the host graphics stack.
+for exe in "${apps[@]}"; do
+    strip --strip-unneeded "$exe"
+    patchelf --force-rpath --set-rpath '$ORIGIN' "$exe"
+    if patchelf --print-needed "$exe" | grep -q '^libcurl'; then
+        echo "Expected static libcurl in $exe" >&2
+        exit 1
+    fi
+done
 install -m644 flight.cfg LICENSE CREDITS.md "$game/"
+mkdir -p "$game/docs/media"
+install -m644 docs/media/{paris-eiffel,perth-blue-hour,val-d-or}.jpg "$game/docs/media/"
 cp -R fonts "$game/"
 cp -R assets/{IK04.mesh,paris,perth} "$game/assets/"
 find "$game/assets" -type f -name '*.sha256' -delete

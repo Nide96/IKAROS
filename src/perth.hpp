@@ -1,6 +1,7 @@
 #pragma once
 #include "resources.hpp"
 #include "world.hpp"
+#include "actor_probe.hpp"
 #include <zlib.h>
 #include <memory>
 #include <mutex>
@@ -178,25 +179,17 @@ class CollisionMesh {
                abs(glm::dot(face, floor.point - a)) < .008 * length &&
                abs(glm::dot(face, floor.normal)) > .995 * length;
     }
-    static V closestEdge(V a, V b) {
-        V ab = b - a;
-        return a + ab * sat(-glm::dot(a, ab) / max(1e-22, glm::dot(ab, ab)));
-    }
     // Squared distance from the origin to a segment, also handles zero area faces.
     static double edge(V a, V b) {
-        V h = closestEdge(a, b);
+        V h = ActorProbe::closestEdge(a, b);
         return glm::dot(h, h);
-    }
-    static bool inside(V a, V b, V c, V n) {
-        return glm::dot(glm::cross(a, b), n) >= 0 && glm::dot(glm::cross(b, c), n) >= 0 &&
-               glm::dot(glm::cross(c, a), n) >= 0;
     }
     static bool touches(V a, V b, V c) {
         V n = glm::cross(b - a, c - a);
         double nn = glm::dot(n, n);
         if (sq(glm::dot(n, a)) > nn)
             return false;
-        if (nn > 1e-18 && inside(a, b, c, n))
+        if (nn > 1e-18 && ActorProbe::inside(a, b, c, n))
             return true;
         return min({edge(a, b), edge(b, c), edge(c, a)}) <= 1.;
     }
@@ -204,16 +197,8 @@ class CollisionMesh {
     // in scaled coordinates, so the normal transforms by inverse transpose.
     static Surface contactSurface(const QuayVertex *v, V p, V inv) {
         V a = (V(v[0].p) - p) * inv, b = (V(v[1].p) - p) * inv, c = (V(v[2].p) - p) * inv;
-        V n = glm::cross(b - a, c - a), q;
-        double nn = glm::dot(n, n);
-        if (nn > 1.e-18 && inside(a, b, c, n))
-            q = n * (glm::dot(n, a) / nn);
-        else {
-            q = closestEdge(a, b);
-            for (V t : {closestEdge(b, c), closestEdge(c, a)})
-                if (glm::dot(t, t) < glm::dot(q, q))
-                    q = t;
-        }
+        V n = glm::cross(b - a, c - a);
+        V q = ActorProbe::closestFace(a, b, c, n);
         V outward = (glm::dot(q, q) > 1.e-18 ? -q : n) * inv;
         return {site(v), p + q / inv, outward / max(1.e-12, glm::length(outward))};
     }

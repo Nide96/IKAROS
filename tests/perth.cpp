@@ -85,5 +85,25 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 250; i++)
         perf.sample(75., true, scale, true);
     verify(scale == .5f, "Plancher 50 %");
+    perf.reset();
+    scale = perf.ceiling = 1.f;
+    perf.city60 = true;
+    auto frames = [&](int n, double ms, bool active = true) {
+        for (int i = 0; i < n; ++i)
+            perf.sample(ms, active, scale, true, true);
+    };
+    frames(1, 49.66);
+    frames(59, 12.);
+    frames(90, 45., false);
+    verify(scale == 1.f && !perf.economyMirror, "Pause ou retard ponctuel");
+    frames(60, 22.);
+    verify(scale == 1.f && perf.economyMirror, "Réduire les reflets en premier");
+    frames(60, 22.);
+    verify(abs(scale - .925f) < .001f, "Surcharge persistante");
+    frames(30 * 12 * 5, 1000. / 60.);
+    verify(scale == 1.f && !perf.economyMirror, "Retour progressif à la qualité native en VSync");
+    perf.riverAuto = false;
+    frames(90, 66.);
+    verify(scale == 1.f && !perf.economyMirror, "Échelle fixe à 60 FPS");
     std::cout << "Perth • décollage, posé, huit, pilier, eau, retour aux Alpes OK\n";
 }

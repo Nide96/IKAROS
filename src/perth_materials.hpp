@@ -5,6 +5,7 @@
 #include <cstring>
 #include <cstdint>
 #include <fstream>
+#include <memory>
 #include <png.h>
 #include <turbojpeg.h>
 #include <stdexcept>
@@ -70,6 +71,86 @@ template <bool photo> struct TileMap {
 using StreetMap = TileMap<false>;
 using AerialMap = TileMap<true>;
 
+// The border lives outside the visible atlas. Each ready tile owns either a
+// CPU copy or a layer of the staging texture, never both.
+template <int width, int rings = 1> struct TileMargin {
+    static_assert(width > 0 && width % 2 == 0 && rings > 0);
+    static constexpr int capacity = 4 * rings * (width + rings);
+    struct Tile {
+        int x, z;
+        std::vector<uint8_t> pixels;
+        int layer = -1;
+    };
+    std::vector<Tile> ring;
+    size_t cursor = 0;
+    const Tile *ready(int x, int z) const {
+        for (auto &t : ring)
+            if (t.x == x && t.z == z && (t.layer >= 0 || !t.pixels.empty()))
+                return &t;
+        return nullptr;
+    }
+    const uint8_t *find(int x, int z) const {
+        auto *tile = ready(x, z);
+        return tile && !tile->pixels.empty() ? tile->pixels.data() : nullptr;
+    }
+    int freeLayer() const {
+        std::array<bool, capacity> used{};
+        for (auto &t : ring)
+            if (t.layer >= 0)
+                used[t.layer] = true;
+        auto it = std::find(used.begin(), used.end(), false);
+        if (it == used.end())
+            throw std::logic_error("Réserve des dalles pleine");
+        return int(it - used.begin());
+    }
+    void center(int x, int z) {
+        std::vector<Tile> next;
+        next.reserve(capacity);
+        auto add = [&](int i, int j) {
+            if (i < 0 || j < 0 || i >= 32 || j >= 32)
+                return;
+            auto &tile = next.emplace_back(Tile{i, j, {}});
+            for (auto &old : ring)
+                if (old.x == i && old.z == j) {
+                    tile = std::move(old);
+                    break;
+                }
+        };
+        // Visit the nearest border first so a crossing during prefetch
+        // still benefits from the layers already populated.
+        for (int r = 1; r <= rings; ++r) {
+            int left = x - width / 2 - r, top = z - width / 2 - r;
+            int edge = width + 2 * r - 1;
+            for (int k = 0; k <= edge; ++k) {
+                add(left + k, top);
+                add(left + k, top + edge);
+                if (k && k < edge) {
+                    add(left, top + k);
+                    add(left + edge, top + k);
+                }
+            }
+        }
+        ring.swap(next);
+        cursor = 0;
+    }
+    Tile *nextTile() {
+        while (cursor < ring.size()) {
+            auto &tile = ring[cursor++];
+            if (tile.layer < 0 && tile.pixels.empty())
+                return &tile;
+        }
+        return nullptr;
+    }
+    bool prepareOne(auto &archive) {
+        auto *tile = nextTile();
+        if (!tile)
+            return false;
+        auto *p = archive.read(tile->x, tile->z);
+        tile->pixels.assign(p, p + archive.bytes);
+        return true;
+    }
+};
+
 // CPU and GPU validation share the same bounded decoder. IKF1 stores
 // independent, perspective-correct, square elevations with a top-left origin.
 struct FacadeArchive {
@@ -77,7 +158,8 @@ struct FacadeArchive {
     std::ifstream file;
     unsigned count = 0, next = 0;
     std::vector<uint8_t> rgb, packed;
-    explicit FacadeArchive(const char *path = "assets/paris/facades.ikf") : file(resource(path), std::ios::binary) {
+    explicit FacadeArchive(const char *path = "assets/paris/facades.ikf")
+        : file(resource(path), std::ios::binary) {
         char magic[4];
         uint32_t size;
         if (!file.read(magic, 4) || std::memcmp(magic, "IKF1", 4) ||
@@ -107,6 +189,24 @@ struct FacadeArchive {
             throw std::runtime_error("Paris • texture de façade illisible");
         ++next;
         return rgb.data();
+    }
+};
+
+// Resident Lambert-projected monument textures. The last channel stores
+// confidence in the survey match, the neutral RGB value is 128.
+struct MonumentAtlas {
+    static constexpr unsigned side = 256, layers = 33;
+    std::vector<uint8_t> rgba;
+    explicit MonumentAtlas(const char *path = "assets/paris/monuments.ikm") {
+        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(resource(path).c_str(), "rb"), gzclose);
+        std::array<uint32_t, 3> header{};
+        if (!f || gzread(f.get(), header.data(), sizeof(header)) != sizeof(header) ||
+            std::memcmp(header.data(), "IKM1", 4) || header[1] != side || header[2] != layers)
+            throw std::runtime_error("Paris • index des monuments invalide");
+        rgba.resize(side * side * layers * 4);
+        if (gzread(f.get(), rgba.data(), unsigned(rgba.size())) != int(rgba.size()) || gzgetc(f.get()) != -1 ||
+            !gzeof(f.get()))
+            throw std::runtime_error("Paris • textures de monuments incomplètes");
     }
 };
 

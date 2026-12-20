@@ -1,5 +1,6 @@
 #pragma once
 #include "perth_materials.hpp"
+#include "paris_rameaux.hpp"
 #include "hardware.hpp"
 
 namespace ik {
@@ -7,13 +8,19 @@ namespace ik {
 // Keep mipmaps and trilinear filtering on CPU renderers, including the map check.
 inline bool cityAnisotropy() {
     const auto *gpu = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
-    return gpu && !softwareRenderer(gpu) && (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
-                                             epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic"));
+    return gpu && !softwareRenderer(gpu) &&
+           (epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") ||
+            epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic"));
 }
 
 struct CitySurfaces {
     StreetMap streets;
     AerialMap air;
+    TileMargin<8> roadMargin;
+    TileMargin<4> airMargin;
+    int hits = 0, misses = 0, copies = 0;
+    bool warming = false, copySupported = false;
+    GLuint roadReserve = 0, airReserve = 0;
     GLuint aerial = 0;
     GLuint surfaces = 0, roads = 0;
     bool enabled = true;
@@ -21,6 +28,7 @@ struct CitySurfaces {
     void init(bool paris = false) {
         streets.open(paris ? "assets/paris/streets.iks" : "assets/perth/streets.iks");
         if (paris) {
+            copySupported = epoxy_gl_version() >= 43 || epoxy_has_gl_extension("GL_ARB_copy_image");
             air.open("assets/paris/ortho.ikt");
             glGenTextures(1, &aerial);
             bindTexture(aerial, 9);
@@ -34,10 +42,18 @@ struct CitySurfaces {
             }
         }
         SurfaceMaps maps;
+        int layers = 2 * maps.layers;
+        if (!paris) {
+            // Same premultiplied leaf and twig masks as the Vulkan renderer.
+            constexpr size_t stride = SurfaceMaps::pixels * 4;
+            maps.data.resize((layers + 3) * stride);
+            parisRameaux(maps.data.data() + layers * stride, maps.side);
+            layers += 3;
+        }
         glGenTextures(1, &surfaces);
         glActiveTexture(GL_TEXTURE14);
         glBindTexture(GL_TEXTURE_2D_ARRAY, surfaces);
-        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, maps.side, maps.side, 2 * maps.layers, 0, GL_RGBA,
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, maps.side, maps.side, layers, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, maps.data.data());
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
@@ -53,36 +69,92 @@ struct CitySurfaces {
                      GL_UNSIGNED_BYTE, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     }
+    // Stage at most one tile per frame. Use a separate layer so a change of
+    // neighbourhood never overwrites a road or aerial tile still on screen.
+    bool stage(auto &archive, auto &margin, GLuint &reserve, GLenum format) {
+        if (!copySupported)
+            return margin.prepareOne(archive);
+        auto *tile = margin.nextTile();
+        if (!tile)
+            return false;
+        auto *pixels = archive.read(tile->x, tile->z);
+        glActiveTexture(GL_TEXTURE9);
+        if (!reserve) {
+            glGenTextures(1, &reserve);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, reserve);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, format == GL_RGB ? GL_RGB8 : GL_RGBA8, archive.side,
+                         archive.side, margin.capacity, 0, format, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        } else
+            glBindTexture(GL_TEXTURE_2D_ARRAY, reserve);
+        tile->layer = margin.freeLayer();
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, tile->layer, archive.side, archive.side, 1, format,
+                        GL_UNSIGNED_BYTE, pixels);
+        return true;
+    }
+    void clearMargin() {
+        if (!warming)
+            return;
+        roadMargin = {};
+        airMargin = {};
+        glDeleteTextures(1, &roadReserve);
+        glDeleteTextures(1, &airReserve);
+        roadReserve = airReserve = 0;
+        warming = false;
+    }
     // Two toroidal caches centred on the same geographic tile. Keep a margin
     // of 3.5 road tiles and 1.5 aerial tiles before the first missing sample.
-    void update(F eye, bool paris = false) {
+    void update(F eye, bool paris, bool anticipate) {
+        hits = misses = copies = 0;
         if (!surfaces)
             init(paris);
         float pitch = paris ? 256.f : streets.metres;
         int x = int(floor(eye.x / pitch + (paris ? 8.5f : 16.5f)));
         int z = int(floor(eye.z / pitch + 16.5f));
-        if (x == originX && z == originZ)
+        // Do this only once per frame, outside the two drawing passes. On a
+        // cache miss (cold start, teleport) always load the correct map now.
+        if (x == originX && z == originZ && anticipate == warming) {
+            if (warming && !stage(air, airMargin, airReserve, GL_RGB))
+                stage(streets, roadMargin, roadReserve, GL_RGBA);
             return;
-        auto fill = [&](auto &archive, int count, GLenum format) {
+        }
+        auto fill = [&](auto &archive, auto &margin, int count, GLenum format, GLuint reserve, GLuint atlas) {
             int half = count / 2;
             for (int j = z - half; j < z + half; ++j)
                 for (int i = x - half; i < x + half; ++i) {
                     if (i >= originX - half && i < originX + half && j >= originZ - half &&
                         j < originZ + half)
                         continue;
-                    auto pixels = archive.read(std::clamp(i, 0, 31), std::clamp(j, 0, 31));
-                    glTexSubImage2D(GL_TEXTURE_2D, 0, (i & (count - 1)) * archive.side,
-                                    (j & (count - 1)) * archive.side, archive.side, archive.side, format,
+                    int dx = (i & (count - 1)) * archive.side, dz = (j & (count - 1)) * archive.side;
+                    auto *tile = margin.ready(i, j);
+                    if (tile && tile->layer >= 0) {
+                        glCopyImageSubData(reserve, GL_TEXTURE_2D_ARRAY, 0, 0, 0, tile->layer, atlas,
+                                           GL_TEXTURE_2D, 0, dx, dz, 0, archive.side, archive.side, 1);
+                        ++hits;
+                        ++copies;
+                        continue;
+                    }
+                    auto pixels =
+                        tile ? tile->pixels.data() : archive.read(std::clamp(i, 0, 31), std::clamp(j, 0, 31));
+                    tile ? ++hits : ++misses;
+                    glTexSubImage2D(GL_TEXTURE_2D, 0, dx, dz, archive.side, archive.side, format,
                                     GL_UNSIGNED_BYTE, pixels);
                 }
         };
         bindTexture(roads, 15);
-        fill(streets, paris ? 8 : 4, GL_RGBA);
+        fill(streets, roadMargin, paris ? 8 : 4, GL_RGBA, roadReserve, roads);
         if (paris) {
             bindTexture(aerial, 9);
-            fill(air, 4, GL_RGB);
-            glGenerateMipmap(GL_TEXTURE_2D);
+            fill(air, airMargin, 4, GL_RGB, airReserve, aerial);
+            if (hits || misses)
+                glGenerateMipmap(GL_TEXTURE_2D);
         }
+        if (anticipate) {
+            warming = true;
+            roadMargin.center(x, z);
+            airMargin.center(x, z);
+        } else
+            clearMargin();
         originX = x;
         originZ = z;
     }
@@ -90,17 +162,27 @@ struct CitySurfaces {
     // rebuilds of the static shadow map. Only nearby cars affect the ground.
     static void traffic(const Shader &program, F eye, double elapsed, bool paris = false) {
         std::array<glm::vec4, 12> nearby;
+        std::array<float, 12> distances;
         int n = 0;
         for (auto &car : perthMap(paris).metro.cars) {
             if (car.barge())
                 continue;
-            F center = car.center + car.shift(elapsed);
+            F center = car.motion(elapsed, paris).position;
             F delta = eye - center;
-            if (glm::dot(delta, delta) > sq(75.f))
+            float d = glm::dot(delta, delta);
+            if (d > sq(75.f))
                 continue;
-            nearby[n++] = {center.x, center.z, car.direction.x, car.direction.z};
-            if (n == int(nearby.size()))
-                break;
+            // File order follows the road network, not distance from the FPV
+            // lens. Never drop the car under the drone in dense traffic.
+            int slot = n;
+            if (n == int(nearby.size())) {
+                slot = int(std::max_element(distances.begin(), distances.end()) - distances.begin());
+                if (distances[slot] <= d)
+                    continue;
+            } else
+                ++n;
+            nearby[slot] = {center.x, center.z, car.direction.x, car.direction.z};
+            distances[slot] = d;
         }
         program.set("cars", n);
         if (n)
@@ -136,22 +218,93 @@ float band(float x,float halfWidth,float aa) {
     float a=max(aa,.0001);
     return clamp((halfWidth+a-abs(x))/(2.*a),0.,min(1.,halfWidth/a));
 }
+// Integrate a periodic stripe over the pixel, including fractional periods.
+// Drop the integer part first to retain precision kilometres from the origin.
+float stripeCoverage(float x,float width,float footprint) {
+    float w=clamp(footprint,.0002,16.);
+    vec2 e=fract(x)+width*.5+vec2(-.5,.5)*w;
+    vec2 area=floor(e)*width+min(fract(e),vec2(width));
+    return clamp((area.y-area.x)/w,0.,1.);
+}
 float slab(vec2 p,vec2 size,float width,float aa) {
     vec2 inset=abs(fract(p/size+.5)-.5)*size;
     return band(min(inset.x,inset.y),width,aa);
 }
-vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int quality,inout float gloss,inout vec3 localLight) {
+// In Paris a unit of R represents 6.25 cm. Rounding the result of a
+// hardware RGBA8 lookup can move a 12 cm line by half its width. Interpolate
+// the four source samples in float instead, even across a rolling atlas seam.
+vec4 parisRoad(vec2 p,out vec2 across,out float axisConfidence) {
+    vec2 grid=p-.5;
+    ivec2 cell=ivec2(floor(grid)), wrap=textureSize(streets,0)-1;
+    vec2 t=fract(grid);
+    vec4 a=texelFetch(streets,cell&wrap,0)*255.;
+    vec4 b=texelFetch(streets,(cell+ivec2(1,0))&wrap,0)*255.;
+    vec4 c=texelFetch(streets,(cell+ivec2(0,1))&wrap,0)*255.;
+    vec4 d=texelFetch(streets,(cell+ivec2(1,1))&wrap,0)*255.;
+    vec4 r=mix(mix(a,b,t.x),mix(c,d,t.x),t.y);
+    // On a straight segment the offset gradient is the projection onto
+    // the road normal. Ignore its tangential quantisation error. Suppress
+    // invented wheel tracks between unrelated segments at intersections.
+    vec2 dx=((b.gb-a.gb)+(d.gb-c.gb))/32.;
+    vec2 dz=((c.gb-a.gb)+(d.gb-b.gb))/32.;
+    across=dot(dx,dx)>dot(dz,dz)?dx:dz;
+    float len=length(across);
+    across/=max(len,.001);
+    axisConfidence=smoothstep(.24,.57,len)*(1.-smoothstep(1.21,1.83,len));
+    // At a narrow median the samples belong to opposite kerbs. Project both
+    // onto their common normal instead of interpolating through that crease.
+    // The difference cancels the quantisation bias of the offset channels.
+    // Values below 43 use GB for trees and walls, not distances.
+    if(len>1.3 && abs(r.r-64.)<16. && min(min(a.r,b.r),min(c.r,d.r))>=43.) {
+        vec4 side=sign(vec4(dot(a.gb-126.,across),dot(b.gb-126.,across),
+                            dot(c.gb-126.,across),dot(d.gb-126.,across)));
+        vec4 delta=dot(t,across)-vec4(0.,across.x,across.y,across.x+across.y);
+        vec4 plane=vec4(a.r,b.r,c.r,d.r)-16.*side*delta;
+        float e=max(max(plane.x,plane.y),max(plane.z,plane.w));
+        r.r-=max(0.,r.r-e)*smoothstep(1.3,1.8,len)*(1.-smoothstep(10.,16.,abs(r.r-64.)));
+    }
+    return r;
+}
+// Use the existing mip-filtered samples for both cities and the surveyed
+// stretch of Rivoli. Edge is positive on the carriageway, in metres.
+void streetFinish(inout vec3 road,inout vec3 sidewalk,float edge,float aa,
+                  float grit,float grain,float wear,float patina,float paint,float dist,float footprint) {
+    float close=1.-smoothstep(42.,75.,dist);
+    float fine=close*(1.-smoothstep(.028,.16,footprint));
+    // The stone flecks showing through tar and the voids in the paint
+    // share the aggregate underneath. Keep large stains when grit recedes.
+    float aggregate=grit-.028;
+    float age=wear-.028;
+    float exposed=smoothstep(.026,.21,-aggregate-.55*age);
+    road*=1.+fine*(.49*aggregate*(1.-paint)-paint*(.034+.21*exposed));
+    road+=close*age*vec3(.081,.042,.016)*(1.-paint);
+    // A dressed stone lip catches the light above the dark contact line.
+    // The drainage strip collects warmer dust in irregular patches.
+    float lip=band(edge+.047,.028,aa);
+    float contactLine=band(edge-.035,.039,aa);
+    float channel=band(edge-.145,.109,aa);
+    float dust=clamp(.42+3.1*patina-1.6*age,0.,1.);
+    road*=1.-close*(.41*contactLine+.12*channel);
+    road+=close*channel*dust*vec3(.114,.083,.051);
+    sidewalk*=1.+close*(.15*lip-.16*band(edge+.246,.016,aa))+.48*fine*grain;
+    sidewalk+=close*patina*vec3(.14,.062,.015);
+}
+vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int quality,inout float gloss,inout vec3 localLight,inout float carShade) {
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
+    vec2 pavingSpan=fwidth(p);
     float aa=clamp(.67*footprint,.012,2.1);
-    vec4 route=texture(streets,paris==1?p/2048.:p/1950.)*255.;
+    vec2 across=vec2(0.);
+    float axisConfidence=1.;
+    vec4 route=paris==1?parisRoad(p,across,axisConfidence):texture(streets,p/1950.)*255.;
     float edge=(route.r-64.)/16.;
-    float lateral=length((route.gb-128.)/16.);
-    float confidence=smoothstep(105.,206.,route.a);
+    float lateral=paris==1?abs(dot(route.gb-126.,across))/16.:length((route.gb-128.)/16.);
+    float kerbAA=clamp(max(.62*fwidth(edge),.13*footprint),.016,2.1);
+    float confidence=axisConfidence*smoothstep(105.,206.,route.a);
     float around=1.-smoothstep(545.,715.,dist);
-    float asphalt=smoothstep(-aa,aa,edge);
-    float pavement=smoothstep(-1.72-aa,-1.47+aa,edge);
+    float asphalt=smoothstep(-kerbAA,kerbAA,edge);
+    float pavement=smoothstep(-1.72-kerbAA,-1.47+kerbAA,edge);
     // Away from the kerb, GB encodes proximity to walls and tree roots.
-    vec2 proximity=route.gb*(1.-smoothstep(-2.,-.36,edge))*(around/255.);
+    vec2 proximity=route.gb*(1.-smoothstep(paris==1?-2.65:-2.,paris==1?-1.35:-.36,edge))*(around/255.);
     float lawn=smoothstep(.016,.073,base.g-.5*(base.r+base.b));
     lawn=max(lawn,.64*smoothstep(.045,.65,proximity.y));
     float reach=1.-smoothstep(210.,430.,dist);
@@ -178,22 +331,42 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
     vec3 ground=mix(slabs,turf,lawn);
     ground=mix(base,ground,reach);
     ground*=1.-.49*proximity.x-.32*proximity.y;
-    float kerb=band(edge+.13,.118,aa);
-    float gutter=band(edge-.105,.115,aa);
-    float gutterShade=band(edge-.08,.31,aa);
-    vec3 concrete=mix(base,vec3(.555,.534,.498),.77)*(.97+1.28*(paving-.69)+patch);
-    concrete*=1.-.33*slab(p,vec2(1.42,.82),.012,aa);
-    concrete+=kerb*(.12+(.13*noise21(floor(p*1.6))));
-    float middle=band(lateral,.087,aa)*confidence*smoothstep(1.3,2.5,edge);
-    float dash=band(fract((p.x+p.y)/9.)-.5,.157,aa/9.);
-    float stripe=band(edge-.42,.06,aa)*smoothstep(82.,156.,route.a);
-    float paint=max(stripe,middle*dash);
+    float kerb=band(edge+.13,.118,kerbAA);
+    float gutter=band(edge-.105,.115,kerbAA);
+    float gutterShade=band(edge-.08,.31,kerbAA);
+    vec3 concrete=mix(base,vec3(.555,.534,.498),paris==1?.91:.77)*(.97+1.28*(paving-.69)+patch);
+    // Integrate each direction independently, so a long grazing footprint
+    // blurs the transverse joints without erasing seams along the flight.
+    vec2 tile=vec2(1.42,.82);
+    vec2 joint=.024/tile;
+    if(dist<116. && pavement>0. && asphalt<1.){
+        vec2 coverage=vec2(stripeCoverage(p.x/tile.x,joint.x,pavingSpan.x/tile.x),
+                           stripeCoverage(p.y/tile.y,joint.y,pavingSpan.y/tile.y));
+        joint=mix(joint,coverage,micro);
+    }
+    concrete*=1.-.33*(joint.x+joint.y-joint.x*joint.y)*(1.-kerb);
+    concrete+=kerb*(.16+.065*patch);
+    // Filter across a line separately from its length. At grazing angles a
+    // pixel can span metres along a road and only centimetres across it.
+    float span=abs(dot(across,dFdx(p)))+abs(dot(across,dFdy(p)));
+    float laneAA=paris==1?clamp(max(.62*span,.13*footprint),.03,2.1):aa;
+    float middle=band(lateral,.087,laneAA)*confidence*smoothstep(2.4,2.96,edge);
+    float dash=stripeCoverage((p.x+p.y)/9.-.5,.314,fwidth(p.x+p.y)/9.);
+    if(paris==1){
+        float other=stripeCoverage((p.x-p.y)/9.-.5,.314,fwidth(p.x-p.y)/9.);
+        dash=mix(dash,other,smoothstep(.22,.38,across.x*across.y));
+    }
+    float stripe=band(edge-.42,.06,kerbAA)*smoothstep(82.,156.,route.a);
+    float paint=max(stripe,middle*dash)*(1.-smoothstep(.8,2.6,footprint));
     float ruts=band(lateral-1.,.165,aa+.22)+band(lateral-2.55,.18,aa+.22);
+    ruts*=smoothstep(.58,1.38,edge);
     vec3 bitumen=vec3(.258,.261,.265)*(.965+1.05*(chip-.308)+.64*wear+.68*patch);
     bitumen*=1.-.24*ruts*confidence-.16*gutterShade-.28*gutter;
     float glint=pow(max(0.,dot(reflect(viewDir,vec3(0.,1.,0.)),solar)),32.);
     bitumen+=vec3(.18,.123,.07)*lit*glint*(.62+chip+.9*wear);
     bitumen=mix(bitumen,vec3(.84,.823,.747)*(.93+wear*1.5+(chip-.31)*.39),paint*.92);
+    if(dist<75. && pavement>0.)
+        streetFinish(bitumen,concrete,edge,kerbAA,chip-.31,paving-.69,wear,patch,paint,dist,footprint);
     vec3 road=mix(concrete,bitumen,asphalt);
     if(quality==1 && dist<75.){
         vec2 bumps=mix(slope(pavingUV,1.),slope(turfUV,2.),lawn*(1.-pavement));
@@ -209,7 +382,7 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
         if(paris==1 && lighting!=2)water*=.31+.14*gutterShade;
         float sheen=(lighting==2?.91:.58)*water*asphalt*micro*(1.-.65*paint);
         float fresnel=pow(1.-clamp(-viewDir.y,0.,1.),3.);
-        gloss=sheen*(.27+.62*fresnel);
+        gloss=sheen*(.16+.37*fresnel)*(1.-smoothstep(.18,.94,footprint));
         result*=1.-.35*sheen;
         result+=vec3(.113,.173,.235)*gloss;
     }
@@ -221,7 +394,9 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
             vec2 t=contact[i].zw;
             vec2 q=vec2(dot(t,r),dot(vec2(t.y,-t.x),r));
             vec2 outside=max(abs(q)-vec2(1.61,.64),vec2(0.));
-            shade=max(shade,1.-smoothstep(.0,.68,dot(outside,outside)));
+            vec2 wheel=abs(q)-vec2(1.33,.79);
+            shade=max(shade,.85*(1.-smoothstep(.0,.68,dot(outside,outside)))+
+                           .15*(1.-smoothstep(.0,.096,dot(wheel,wheel))));
             if(lighting==2 && abs(q.x)<17. && abs(q.y)<6.){
                 float radius=.21+.235*max(0.,q.x);
                 float lateral=abs(abs(q.y)-.66);
@@ -231,7 +406,7 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
             }
         }
         float visible=1.-smoothstep(52.,72.,dist);
-        result*=1.-.71*shade*visible;
+        carShade=1.-.76*shade*visible;
         // Headlights illuminate the road independently of the blue skylight.
         localLight+=lamps*visible*pavement*min(1.48,.29+result.g*3.5);
     }
@@ -300,7 +475,7 @@ vec3 windowFinish(vec3 wall,vec3 glass,vec2 tile,vec2 aa,vec3 n,vec3 d,float lit
     float reveal=smoothstep(.28,.50,max(abs(inner.x),abs(inner.y)*1.24));
     float curtain=(1.-smoothstep(-.31,.37,inner.x))*.53;
     float blind=smoothstep(.22-.55*random,.24-.55*random,inner.y)*step(.38,offices);
-    float slat=band(fract(inner.y*22.)-.5,.36,aa.y*22.);
+    float slat=stripeCoverage(inner.y*22.-.5,.72,aa.y*39.);
     float column=band(inner.x-.18,.036,aa.x);
     vec3 room=mix(vec3(.062,.075,.092),vec3(.42,.33,.23),random*.45+curtain*.52);
     room*=1.-.48*reveal-.3*column;

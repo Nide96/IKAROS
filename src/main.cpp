@@ -1,10 +1,12 @@
 #include "screens.hpp"
 #include "hardware.hpp"
+#include "launch_gl.hpp"
 namespace ik {
 struct Window {
     SDL_Window *window = nullptr;
     SDL_GLContext context = nullptr;
-    void init(bool silent) {
+    void init(bool silent, bool fullscreen = false) {
+        SDL_SetAppMetadata("IKAROS", nullptr, "io.github.Nide96.IKAROS");
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "auto");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
@@ -23,13 +25,36 @@ struct Window {
         SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area);
         int w = silent ? 960 : clamp(int(min(area.w * .83, area.h * 1.38)), 800, 1600);
         window = SDL_CreateWindow("IKAROS  /  The First Flight", w, w * 5 / 8,
-                                  SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                                  SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                      (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         if (!window)
             throw std::runtime_error(SDL_GetError());
         SDL_SetWindowMinimumSize(window, 800, 500);
         context = SDL_GL_CreateContext(window);
         if (!context)
             throw std::runtime_error(SDL_GetError());
+    }
+    void requireBenchmarkGpu() const {
+        if (!context || SDL_GL_GetCurrentContext() != context || SDL_GL_GetCurrentWindow() != window)
+            throw std::runtime_error("Benchmark refusé • contexte OpenGL inactif");
+        const auto *gpu = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+        const auto *vendor = reinterpret_cast<const char *>(glGetString(GL_VENDOR));
+        if (!gpu || !*gpu || !vendor || !*vendor)
+            throw std::runtime_error("Benchmark refusé • moteur OpenGL inconnu");
+        std::cout << "Contrôle OpenGL • " << SDL_GetCurrentVideoDriver() << " • " << vendor << " • " << gpu
+                  << std::endl;
+        constexpr auto path = "local/benchmark-gpu.txt";
+        std::string expected;
+        if (std::filesystem::exists(path)) {
+            std::ifstream input(path);
+            if (!std::getline(input, expected) || expected.empty())
+                throw std::runtime_error("Benchmark refusé • local/benchmark-gpu.txt invalide");
+        }
+        if (!benchmarkRendererAllowed(gpu, expected)) {
+            if (softwareRenderer(gpu))
+                throw std::runtime_error("Benchmark refusé • rendu logiciel");
+            throw std::runtime_error("Benchmark refusé • ce test exige " + expected);
+        }
     }
     ~Window() {
         if (context)
@@ -296,6 +321,9 @@ void event(Session &g, Window &win, const SDL_Event &e, bool quiet) {
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WINDOW_MINIMIZED:
+        g.audioFocused = false;
+        if (g.sound.stream)
+            g.sound.silence();
         // Wayland peut rendre le focus pendant la bascule plein écran.
         if (g.testing)
             g.benchBlur = true;
@@ -303,12 +331,21 @@ void event(Session &g, Window &win, const SDL_Event &e, bool quiet) {
             g.page = Page::Pause;
         break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        g.audioFocused = true;
         if (g.testing)
             g.benchBlur = false;
         break;
     case SDL_EVENT_KEY_DOWN:
         if (e.key.repeat)
             break;
+        if (e.key.key == SDLK_M && (e.key.mod & SDL_KMOD_SHIFT)) {
+            g.changeMusic();
+            break;
+        }
+        if (e.key.key == SDLK_N && (e.key.mod & SDL_KMOD_SHIFT)) {
+            g.nextTrack();
+            break;
+        }
         if (e.key.scancode == SDL_SCANCODE_F8) {
             g.key(SDLK_F8);
             break;
@@ -330,8 +367,12 @@ void event(Session &g, Window &win, const SDL_Event &e, bool quiet) {
             g.key(e.key.key);
         break;
     case SDL_EVENT_GAMEPAD_ADDED:
-        if (!quiet)
+        if (!quiet) {
+            const bool connected = g.radio.dev && SDL_GamepadConnected(g.radio.dev);
             g.radio.scan();
+            if (!connected)
+                g.radio.adaptive = g.adaptiveRequested && g.radio.sony;
+        }
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (g.radio.dev && SDL_GetGamepadID(g.radio.dev) == e.gdevice.which) {
@@ -451,7 +492,8 @@ void checkFpsInputs(Session &g, Window &win) {
     g.home();
 }
 void metrics(const std::vector<double> &frameTimes, int w, int h, const Session &g,
-             const std::vector<double> &drawTimes = {}, bool metro = false, bool rivoli = false) {
+             const std::vector<double> &drawTimes = {}, bool metro = false, bool rivoli = false,
+             const std::vector<Renderer::StreamStats> &stream = {}) {
     if (frameTimes.empty())
         return;
     auto sorted = frameTimes;
@@ -459,7 +501,8 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nWindow = " << w << " x " << h
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.19.0-rc.1"
+      << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
       << "\nMean FPS = " << 1000. * sorted.size() / std::accumulate(sorted.begin(), sorted.end(), 0.)
@@ -468,6 +511,21 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
       << 100. * std::count_if(sorted.begin(), sorted.end(), [](double x) { return x > 1000. / 60; }) /
              sorted.size()
       << "\n";
+    s << "Frames >33.33 ms = "
+      << std::count_if(sorted.begin(), sorted.end(), [](double ms) { return ms > 1000. / 30; }) << "\n";
+    if (!stream.empty()) {
+        check(stream.size() == frameTimes.size(), "Mesures de chargement incomplètes");
+        auto worst = std::max_element(frameTimes.begin(), frameTimes.end()) - frameTimes.begin();
+        const auto &detail = stream[worst];
+        s << "Worst frame index = " << worst
+          << "\nStream + shadow submission at worst frame (wall ms) = " << detail.ms
+          << "\nBlocks uploaded = " << detail.blocks << "\nTiles prefetched / synchronous = " << detail.ready
+          << " / " << detail.decoded << "\nBlocks warmed / reused = " << detail.warmed << " / "
+          << detail.reused << "\nLamp field refreshed = " << (detail.lamps ? "YES" : "NO")
+          << "\nTiles copied on GPU = " << detail.tileCopies
+          << "\nGeometry / tiles / shadows (wall ms) = " << detail.geometryMs << " / " << detail.tilesMs
+          << " / " << detail.shadowsMs << "\n";
+    }
     if (g.f.perth) {
         size_t late = std::count_if(sorted.begin(), sorted.end(), [](double ms) { return ms > 40.; });
         const auto &city = g.f.paris ? g.r.parisCity : g.r.city;
@@ -478,6 +536,8 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
           << "\n";
         s << "Lighting = " << g.r.lighting(true) << "\n";
         s << "MSAA = " << (g.r.quality == 2 && g.r.scale >= .80f ? city.aa.samples : 0)
+          << "\nTemporal AA = " << (g.r.temporal.active ? "on" : "off")
+          << "\nTemporal history frames = " << g.r.temporal.accumulated
           << "\nReflection = " << g.r.refl.w << " x " << g.r.refl.h << "\n";
         int interval = -1;
         if (SDL_GL_GetSwapInterval(&interval))
@@ -510,11 +570,20 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     std::ofstream out(base + ".txt");
     out << s.str();
     std::ofstream csv(base + ".csv");
-    csv << (drawTimes.empty() ? "frame,ms\n" : "frame,ms,gl_ms\n");
+    csv << (drawTimes.empty() ? "frame,ms" : "frame,ms,gl_ms");
+    if (!stream.empty())
+        csv << ",stream_wall_ms,blocks_uploaded,tiles_prefetched,tiles_synchronous,blocks_warmed,"
+               "blocks_reused,lamp_refresh,tiles_gpu,geometry_wall_ms,tiles_wall_ms,shadows_wall_ms";
+    csv << "\n";
     for (size_t i = 0; i < frameTimes.size(); ++i) {
         csv << i << "," << frameTimes[i];
         if (!drawTimes.empty())
             csv << "," << drawTimes[i];
+        if (!stream.empty())
+            csv << "," << stream[i].ms << "," << stream[i].blocks << "," << stream[i].ready << ","
+                << stream[i].decoded << "," << stream[i].warmed << "," << stream[i].reused << ","
+                << stream[i].lamps << "," << stream[i].tileCopies << "," << stream[i].geometryMs << ","
+                << stream[i].tilesMs << "," << stream[i].shadowsMs;
         csv << "\n";
     }
     check(out.flush().good() && csv.flush().good(), "Écriture du benchmark");
@@ -529,7 +598,7 @@ DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.13.0-rc.1 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.19.0-rc.1 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)
@@ -565,9 +634,11 @@ void checkMaps(bool deck) {
 }
 
 void interactive(bool smoke, bool bench, int quality, int percent, bool perth, bool paris, unsigned site,
-                 bool deck, bool diagnostic) {
+                 bool deck, bool diagnostic, bool rivoli, const LaunchSettings *launch = nullptr) {
     Window win;
-    win.init(smoke || diagnostic);
+    win.init(smoke || diagnostic, launch && launch->fullscreen);
+    if (bench || (launch && std::filesystem::exists("local/benchmark-gpu.txt")))
+        win.requireBenchmarkGpu();
     const auto plan = devicePlan(deck, quality, percent);
     if (diagnostic)
         return;
@@ -578,6 +649,8 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
     if (plan.deck && quality < 0 && !std::filesystem::exists("local/atelier.cfg"))
         g.pacing.automatic = true;
     g.preferHighPerth = plan.highCityPercent > 0;
+    const auto *gpu = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+    g.pacing.city60 = g.preferHighPerth || (!plan.deck && quality == 2 && gpu && !softwareRenderer(gpu));
     if (g.preferHighPerth)
         g.cityPercent = plan.highCityPercent;
     g.r.profile(plan.quality, plan.percent);
@@ -592,12 +665,17 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             g.sound.init();
         g.radio.scan();
     }
-    if (perth || paris)
+    if (launch)
+        launchOpenGL(g, *launch);
+    else if (rivoli)
+        g.startRivoli();
+    else if (perth || paris)
         g.reset(true, false, -1, true, paris);
     if (paris && site)
         g.f.launchParis(site);
-    bool full = false;
-    SDL_GL_SetSwapInterval(bench || smoke ? 0 : 1);
+    bool full = (SDL_GetWindowFlags(win.window) & SDL_WINDOW_FULLSCREEN) != 0;
+    const int syncInterval = launch ? launch->vsync : 1;
+    SDL_GL_SetSwapInterval(bench || smoke ? 0 : syncInterval);
     if (bench) {
         g.testing = true;
         g.fullscreen = true;
@@ -625,7 +703,8 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
         }
         g.sync();
         if (i > 0)
-            g.pacing.sample(raw * 1000., g.page == Page::Fly && !bench, g.r.scale, g.f.perth);
+            g.pacing.sample(raw * 1000., g.page == Page::Fly && !bench, g.r.scale, g.f.perth,
+                            g.r.quality == 2 && (g.r.cityLight || g.r.scale > 1.001f));
 
         if (smoke) {
             constexpr SDL_Keycode seq[] = {0,           SDLK_RETURN, SDLK_C,      SDLK_F,  SDLK_ESCAPE,
@@ -642,9 +721,9 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             }
         }
         SDL_Event e;
-        while (SDL_PollEvent(&e))
+        while (!g.returningToLauncher() && SDL_PollEvent(&e))
             event(g, win, e, smoke);
-        if (!g.run)
+        if (!g.run || g.returningToLauncher())
             break;
         if (bench && g.benchTaken) {
             g.benchTaken = false;
@@ -656,11 +735,18 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             fromMenu = false;
             ft.clear();
             g.pacing.reset();
-            SDL_GL_SetSwapInterval(1);
+            SDL_GL_SetSwapInterval(syncInterval);
             std::cout << "Benchmark arrêté à la demande du pilote. Vol manuel, hors classement." << std::endl;
         }
         if (g.wantBench && !bench) {
             g.wantBench = false;
+            try {
+                win.requireBenchmarkGpu();
+            } catch (const std::runtime_error &e) {
+                std::cerr << e.what() << '\n';
+                g.flash(e.what());
+                continue;
+            }
             prevAuto = g.pacing.automatic;
             prevFull = full;
             prevScale = g.r.scale;
@@ -699,6 +785,7 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
                 waiting = true;
                 elapsed = 0;
             } else if (waiting) {
+                win.requireBenchmarkGpu();
                 waiting = false;
                 ++g.benchRestarts;
                 elapsed = 0;
@@ -756,7 +843,7 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             g.pacing.automatic = prevAuto;
             g.pacing.reset();
             bench = fromMenu = g.testing = false;
-            SDL_GL_SetSwapInterval(1);
+            SDL_GL_SetSwapInterval(syncInterval);
             g.flash(valid ? fmt("%.1f FPS   /   1 %% bas %.1f",
                                 1000. * ft.size() / std::accumulate(ft.begin(), ft.end(), 0.), lowOne(ft))
                           : "Mesure interrompue");
@@ -788,7 +875,27 @@ int main(int argc, char **argv) {
             --argc;
         }
         std::string cmd = argc > 1 ? argv[1] : "";
-        if (cmd == "--check-maps")
+        if (cmd == "--configured" || cmd == "--fallback-gl") {
+            auto s = ik::LaunchSettings::load();
+            ik::english = s.language == 1;
+            // Tools are a one-off visit. Keep the saved flight and renderer intact.
+            if (cmd == "--configured" && argc == 3 && argv[2][0] >= '5' && argv[2][0] <= '9' &&
+                argv[2][1] == '\0') {
+                s.renderer = s.engine = ik::LaunchSettings::gl;
+                s.activity = argv[2][0] - '0';
+                s.normalize();
+            } else if (argc != 2 ||
+                       (cmd == "--fallback-gl" ? s.renderer != ik::LaunchSettings::automatic || !s.engine
+                                               : s.engine != ik::LaunchSettings::gl))
+                throw std::runtime_error(
+                    ik::tr("Configuration OpenGL invalide", "Invalid OpenGL configuration"));
+            // TemporalAA reads its switch while creating the shaders. Set it
+            // before starting SDL or any worker threads in this process.
+            if (SDL_setenv_unsafe("IKAROS_TAA", s.taa ? "1" : "0", 1) != 0)
+                throw std::runtime_error(SDL_GetError());
+            ik::interactive(false, false, s.glQuality == 3 ? -1 : s.glQuality, s.scale, false, false, 0,
+                            deck, false, false, &s);
+        } else if (cmd == "--check-maps")
             ik::checkMaps(deck);
         else if (cmd == "--film") {
             std::filesystem::create_directories(".work");
@@ -811,7 +918,9 @@ int main(int argc, char **argv) {
             ik::gallery(w, w * 5 / 8);
         } else if (cmd == "--help")
             std::cout
-                << "ikaros [--deck] [--diagnostic | --check-maps | --paris [0-2] [50-125] [site 1-19] | --paris-gallery [largeur] | "
+                << "ikaros [--deck] [--configured | --fallback-gl | --diagnostic | --check-maps | "
+                   "--rivoli [0-2] [50-125] | "
+                   "--paris [0-2] [50-125] [site 1-19] | --paris-gallery [largeur] | "
                    "--facades-gallery [largeur] | --benchmark-rivoli [0-2] [50-125] [0-2] | "
                    "--benchmark-paris [0-2] "
                    "[50-125] [0-2] | --perth [0-2] [50-125] | --benchmark-perth [0-2] [50-125] [0-2] | "
@@ -821,12 +930,16 @@ int main(int argc, char **argv) {
         else
             ik::interactive(cmd == "--smoke", cmd == "--benchmark",
                             argc > 2 ? std::clamp(std::atoi(argv[2]), 0, 2)
-                                     : (cmd.empty() || cmd == "--perth" || cmd == "--paris" || cmd == "--diagnostic" ? -1 : 1),
+                                     : (cmd.empty() || cmd == "--perth" || cmd == "--paris" ||
+                                                cmd == "--rivoli" || cmd == "--diagnostic"
+                                            ? -1
+                                            : 1),
                             argc > 3 ? std::clamp(std::atoi(argv[3]), 50, 125) : 0, cmd == "--perth",
                             cmd == "--paris",
                             cmd == "--paris" && argc > 4
                                 ? std::clamp(std::atoi(argv[4]), 1, int(ik::parisSites.size())) - 1
-                                : 0, deck, cmd == "--diagnostic");
+                                : 0,
+                            deck, cmd == "--diagnostic", cmd == "--rivoli");
     } catch (const std::exception &e) {
         std::cerr << "IKAROS: " << e.what() << "\n";
         return 1;
