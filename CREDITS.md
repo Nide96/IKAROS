@@ -73,6 +73,10 @@ Le moteur produit aussi les [effets de vol](src/flight_foley.hpp) et les [ambian
 
 ## Musique du film des trois cartes
 
+**[Du Val d’Or à la tour Eiffel](docs/media/flight-019/README.md) · 2 min 58.** Le montage de la version 0.19.0-rc.1 associe une composition électronique originale et les moteurs synthétisés par IKAROS. Les [crédits du film et des 25 captures](docs/media/flight-019/CREDITS.txt) accompagnent la galerie.
+
+### Visite originale de deux minutes
+
 **Edvard Grieg, *Dans l’antre du roi de la montagne*, Peer Gynt, suite n° 1, op. 46, IV.** La [partition pour piano](https://imslp.org/wiki/Peer_Gynt_Suite_No.1,_Op.46_(Grieg,_Edvard)#IMSLP66080) de Grieg est celle de l’édition Peters de Leipzig, cotage 9563, vers 1910, pages 16 à 20, IMSLP 66080, domaine public.
 
 Le [script de rendu](tools/grieg.py) adapte les 88 mesures aux deux minutes du film. Il réduit certaines voix intérieures, répartit les parties entre instruments synthétisés et cale le tempo sur les vols. Il ne contient aucun enregistrement tiers. Le jeu reste indépendant de cet export.

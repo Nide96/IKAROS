@@ -8,18 +8,21 @@ Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay 
 
 **IKAROS 0.19.0-rc.1** · Préversion Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
 
-Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, choisis une carte puis appuie sur **Espace** pour décoller. Depuis les sources, ouvre le lanceur avec `./jouer.sh`.
-
 <p align="center">
-  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4">
+  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/IKAROS-720p.mp4">
     <picture>
-      <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/perth-fpv.webp">
-      <img src="docs/media/perth-blue-hour.jpg" width="100%" alt="Passage en FPV au ras de la Swan sous la passerelle éclairée d’Elizabeth Quay à Perth. Ouvrir le film des trois cartes.">
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/images/val-or.webp">
+      <img src="docs/media/flight-019/vol.webp" width="100%" alt="Le drone survole le lac du Val d’Or, passe sous la passerelle de Perth et rejoint Paris. Télécharger le film de 2 min 58.">
     </picture>
   </a>
 </p>
 
-**[▶ Film des trois cartes · 2 min](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4)** · MP4, 540p, 30 images/s, 9,9 Mo · [Capture de couverture en Full HD](docs/media/perth-blue-hour.jpg)
+<p align="center">
+  <strong>Du Val d’Or à la tour Eiffel</strong> &nbsp;·&nbsp; FPV / Acro / Sport<br>
+  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/IKAROS-720p.mp4"><strong>↓ Télécharger le film · 2 min 58</strong></a> <sub>720p · 23,2 Mo</sub> &nbsp;·&nbsp; <a href="docs/media/flight-019/README.md">25 captures Full HD</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/vol.webp">Aperçu animé</a>
+</p>
+
+Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, choisis une carte puis appuie sur **Espace** pour décoller. Depuis les sources, ouvre le lanceur avec `./jouer.sh`.
 
 ## 20 décembre 2026
 
@@ -43,12 +46,12 @@ Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, ch
 
 | [Val d’Or](#le-premier-quart-dheure) | [Perth](#voler-à-perth) | [Paris](#voler-à-paris) |
 |:---:|:---:|:---:|
-| [![Drone en vue rapprochée au-dessus du lac de montagne](docs/media/val-d-or.jpg)](docs/media/val-d-or.jpg) | [![Vue aérienne de la baie et des tours de Perth](docs/media/perth-skyline.jpg)](docs/media/perth-skyline.jpg) | [![Vol entre les jets des fontaines du Trocadéro face à la tour Eiffel](docs/media/paris-trocadero.jpg)](docs/media/paris-trocadero.jpg) |
-| [![Slalom dans les anneaux au-dessus du lac](docs/media/val-d-or-gates.jpg)](docs/media/val-d-or-gates.jpg) | [![Reflets des arches d’Elizabeth Quay sur la Swan](docs/media/perth-elizabeth-quay.jpg)](docs/media/perth-elizabeth-quay.jpg) | [![Descente en virage le long de la tour Eiffel à l’heure bleue](docs/media/paris-eiffel.jpg)](docs/media/paris-eiffel.jpg) |
+| [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
+| [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
 | 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 19 départs |
 
-Clique sur une capture pour l’agrandir. La dernière rangée montre les trois cartes sous Vulkan en 1 920 × 1 200. Le film suit 18 séquences de jeu, du survol du lac au dernier plongeon. Les vols sont scriptés et le rendu original a été calculé image par image sur une Radeon 780M. [Reproduire le film en 1080p60](#filmer-les-trois-cartes) · [Musique et sources des cartes](CREDITS.md)
+Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
 <details>
 <summary>Six vols à essayer depuis le terminal</summary>
@@ -191,7 +194,7 @@ Le [lanceur bilingue](#lanceur-bilingue) nécessite une révision contenant `src
 
 Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Prévoir environ 2 Go d’espace libre pour le dépôt, les données assemblées et la compilation. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer.
 
-Pour retrouver la vue de couverture, lance `./jouer.sh --perth 2 100`. Avec le profil Élevé, appuie sur **L** pour passer à l’heure bleue, **C** pour la vue FPV et **Espace** pour décoller. Pour démarrer sur la Seine, lance `./jouer.sh --paris`.
+Pour retrouver [Elizabeth Quay à l’heure bleue](docs/media/perth-blue-hour.jpg), lance `./jouer.sh --perth 2 100`. Avec le profil Élevé, appuie sur **L** pour passer à l’heure bleue, **C** pour la vue FPV et **Espace** pour décoller. Pour démarrer sur la Seine, lance `./jouer.sh --paris`.
 
 Le moteur simule le vol à **480 Hz**. Choisis l’un des [cinq modes de pilotage](#modes), change de caméra en vol et retrouve ta trajectoire dans la [Blackbox](#second-wind).
 
@@ -216,7 +219,8 @@ Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, t
 - **Paris** · © IGN, © Immergis pour la Ville de Paris via Panoramax IGN, Licence Ouverte 2.0. Données de la Ville de Paris et © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Modèles © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Notice de Paris](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) par elcronos et ses contributeurs. Base adaptée © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Sources complémentaires de la City of Perth, de Microsoft, de Copernicus et de Poly Haven. [Notice de Perth](assets/perth/NOTICE.txt).
 - **Musique en vol** · Huit adaptations de partitions du domaine public transcrites par les contributeurs de The Mutopia Project. [Œuvres, éditions et crédits](CREDITS.md#musique-et-bruitages-du-jeu)
-- **Musique du film** · Edvard Grieg, *Dans l’antre du roi de la montagne*, Peer Gynt, suite n° 1, op. 46, IV. [Adaptation instrumentale pour IKAROS](tools/grieg.py) d’après la partition pour piano du domaine public, édition Peters, cotage 9563.
+- **[Du Val d’Or à la tour Eiffel](docs/media/flight-019/README.md) · 2 min 58** · Une composition électronique originale accompagne le son des moteurs du simulateur. [Crédits du film](docs/media/flight-019/CREDITS.txt)
+- **Visite originale · 2 min** · Edvard Grieg, *Dans l’antre du roi de la montagne*, Peer Gynt, suite n° 1, op. 46, IV. [Adaptation instrumentale pour IKAROS](tools/grieg.py) d’après la partition pour piano du domaine public, édition Peters, cotage 9563.
 
 ## Vol libre
 
@@ -573,7 +577,9 @@ Sport fonctionne aussi dans le Val d’Or. Le profil Racing reste un choix de ch
 
 ## Filmer les trois cartes
 
-[Le script de capture](tour.sh) produit **2 minutes de jeu** en plein cadre, sans menu, titre, HUD ni prise de vue du bureau. Les 18 chapitres du MP4 permettent de retrouver les vols dans un lecteur compatible. Les commandes du drone sont scriptées à 480 Hz. La vue FPV correspond à la caméra embarquée et peut se combiner avec les cinq modes.
+Le [film de 2 min 58 présenté en haut de page](docs/media/flight-019/README.md) alterne pilotage par script et mouvements de caméra autour des monuments. Les commandes ci-dessous reproduisent la [visite originale de 2 minutes](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4) sur la musique de Grieg.
+
+[Le script de capture](tour.sh) filme le jeu en plein cadre, sans menu, titre, HUD ni prise de vue du bureau. Les 18 chapitres du MP4 permettent de retrouver les vols dans un lecteur compatible. Les commandes du drone sont scriptées à 480 Hz. La vue FPV correspond à la caméra embarquée et peut se combiner avec les cinq modes.
 
 En plus des dépendances du jeu, prévoir FFmpeg avec libx264 et AAC, Python 3, NumPy et SciPy. Sur CachyOS, les paquets correspondants sont `ffmpeg`, `python`, `python-numpy` et `python-scipy`.
 

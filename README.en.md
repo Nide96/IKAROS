@@ -8,18 +8,21 @@ Fly the gates over Val d’Or, skim the water under Elizabeth Quay Bridge in Per
 
 **IKAROS 0.19.0-rc.1** · Linux x86-64 pre-release · [AppImage or Flatpak](#play-without-compiling) · [Build from source](#build-from-source)
 
-In the [bilingual launcher](#bilingual-launcher), keep **Auto**, choose a map and press **Space** to fly. From a source checkout, open the launcher with `./jouer.sh`.
-
 <p align="center">
-  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4">
+  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/IKAROS-720p.mp4">
     <picture>
-      <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/perth-fpv.webp">
-      <img src="docs/media/perth-blue-hour.jpg" width="100%" alt="FPV flight over the Swan River under the lights of Elizabeth Quay Bridge in Perth. Open the full three-map tour.">
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/images/val-or.webp">
+      <img src="docs/media/flight-019/vol.webp" width="100%" alt="The drone flies over Val d’Or lake, under Elizabeth Quay Bridge in Perth and on to Paris. Download the 2 min 58 sec film.">
     </picture>
   </a>
 </p>
 
-**[▶ Two-minute gameplay tour](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4)** · MP4, 540p, 30 fps, 9.9 MB · [Full HD cover image](docs/media/perth-blue-hour.jpg)
+<p align="center">
+  <strong>From Val d’Or to the Eiffel Tower</strong> &nbsp;·&nbsp; FPV / Acro / Sport<br>
+  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/IKAROS-720p.mp4"><strong>↓ Download the film · 2 min 58 sec</strong></a> <sub>720p · 23.2 MB</sub> &nbsp;·&nbsp; <a href="docs/media/flight-019/README.en.md">25 Full HD screenshots</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/vol.webp">Animated preview</a>
+</p>
+
+In the [bilingual launcher](#bilingual-launcher), keep **Auto**, choose a map and press **Space** to fly. From a source checkout, open the launcher with `./jouer.sh`.
 
 ## 20 December 2026
 
@@ -43,12 +46,12 @@ In the [bilingual launcher](#bilingual-launcher), keep **Auto**, choose a map an
 
 | [Val d’Or](#your-first-15-minutes) | [Perth](#flying-in-perth) | [Paris](#flying-in-paris) |
 |:---:|:---:|:---:|
-| [![Close-up of the quadcopter flying over a mountain lake](docs/media/val-d-or.jpg)](docs/media/val-d-or.jpg) | [![Aerial view of Elizabeth Quay and the Perth skyline](docs/media/perth-skyline.jpg)](docs/media/perth-skyline.jpg) | [![Flying through the Trocadéro fountains toward the Eiffel Tower](docs/media/paris-trocadero.jpg)](docs/media/paris-trocadero.jpg) |
-| [![Slalom through the gates above the lake](docs/media/val-d-or-gates.jpg)](docs/media/val-d-or-gates.jpg) | [![Elizabeth Quay Bridge arches reflected in the Swan River](docs/media/perth-elizabeth-quay.jpg)](docs/media/perth-elizabeth-quay.jpg) | [![Banking past the illuminated Eiffel Tower at dusk](docs/media/paris-eiffel.jpg)](docs/media/paris-eiffel.jpg) |
+| [![Drone over Val d’Or lake between two wooded shores](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![The Swan River and Perth skyline at sunset](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![The façade and dome of the Palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
+| [![A slalom gate framed by the FPV camera](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![Low approach to the illuminated Elizabeth Quay Bridge](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Banking past the Eiffel Tower at blue hour](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak and wake by the chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry approaching Elizabeth Quay Bridge](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur at blue hour in the snow](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
 | 2 piers and 3 gates | 113 km² and 6 launch sites | 50.27 km² and 19 launch sites |
 
-Select a screenshot for full size. The last row shows Vulkan at 1920 × 1200. The video follows 18 in-game sequences from the lake to the final plunge into the Seine. The original uses scripted controls and was rendered frame by frame on a Radeon 780M. [Render the tour at 1080p60](#recording-the-three-map-tour) · [Music and map credits](CREDITS.md)
+Select a screenshot for the full-size image. The first two rows come from the [original OpenGL footage](docs/media/flight-019/README.en.md). The last row shows all three maps in Vulkan at 1920 × 1200.
 
 <details>
 <summary>Six flights to try from the terminal</summary>
@@ -191,7 +194,7 @@ The [bilingual launcher](#bilingual-launcher) requires a revision containing `sr
 
 On first launch, the build reassembles the city data from `assets/parts/` and checks each file against its SHA-256 digest. Allow about 2 GB for the repository, assembled maps and build. You can play without Git LFS, Blender or a separate map download.
 
-To try the flight on the cover, run `./jouer.sh --perth 2 100`. On High, press **L** for blue hour, **C** for the FPV camera and **Space** to lift off. To start on the Seine, run `./jouer.sh --paris`.
+To fly over [Elizabeth Quay at blue hour](docs/media/perth-blue-hour.jpg), run `./jouer.sh --perth 2 100`. On High, press **L** for blue hour, **C** for the FPV camera and **Space** to lift off. To start on the Seine, run `./jouer.sh --paris`.
 
 The flight simulation runs at **480 Hz**. Pick one of [five flight modes](#flight-modes), switch cameras in flight and review your path in the [Blackbox](#second-wind). This guide includes the French labels used in the [classic OpenGL menu](docs/v14/menu.png).
 
@@ -216,7 +219,8 @@ The original code uses the [MIT license](LICENSE). The models, textures, photogr
 - **Paris** · © IGN and © Immergis for the City of Paris via Panoramax IGN, Open Licence 2.0. City of Paris data and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Adapted models © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Paris attribution](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) by elcronos and contributors. Adapted database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Additional data from the City of Perth, Microsoft, Copernicus and Poly Haven. [Perth attribution](assets/perth/NOTICE.txt).
 - **In-flight music** · Eight adaptations of public-domain scores transcribed by contributors to The Mutopia Project. [Works, editions and credits](CREDITS.md#musique-et-bruitages-du-jeu)
-- **Tour music** · Edvard Grieg, *In the Hall of the Mountain King*, Peer Gynt Suite No. 1, Op. 46, IV. [Instrumental adaptation for IKAROS](tools/grieg.py) from the public-domain Peters piano edition, plate 9563.
+- **[From Val d’Or to the Eiffel Tower](docs/media/flight-019/README.en.md) · 2 min 58 sec** · An original electronic score accompanies the simulator’s motor sounds. [Film credits](docs/media/flight-019/CREDITS.txt)
+- **Original two-minute tour** · Edvard Grieg, *In the Hall of the Mountain King*, Peer Gynt Suite No. 1, Op. 46, IV. [Instrumental adaptation for IKAROS](tools/grieg.py) from the public-domain Peters piano edition, plate 9563.
 
 ## Free flight
 
@@ -570,7 +574,9 @@ Sport also works in Val d’Or. Racing is an airframe preset in the workshop. Le
 
 ## Recording the three-map tour
 
-[The tour script](tour.sh) records **two minutes of gameplay** with no menus, titles, HUD, or desktop capture. You can jump between 18 chapters in any MP4 player that supports them. Scripted inputs drive the drone at 480 Hz. The onboard FPV camera works in all five flight modes.
+The [2 min 58 sec film at the top of this page](docs/media/flight-019/README.en.md) combines scripted flights with camera orbits around landmarks. The commands below recreate the [original two-minute tour](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4) set to Grieg’s music.
+
+[The tour script](tour.sh) records gameplay with no menus, titles, HUD, or desktop capture. You can jump between 18 chapters in any MP4 player that supports them. Scripted inputs drive the drone at 480 Hz. The onboard FPV camera works in all five flight modes.
 
 In addition to the game dependencies, install FFmpeg with libx264 and AAC support, Python 3, NumPy, and SciPy. On CachyOS, the packages are `ffmpeg`, `python`, `python-numpy`, and `python-scipy`.
 
