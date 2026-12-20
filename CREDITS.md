@@ -1,6 +1,11 @@
 # IKAROS · Crédits et licences des ressources
 
-**[Nide (Nide96)](https://github.com/Nide96)** a conçu le projet, défini les défis de pilotage et mené les essais en vol. Le simulateur est son quatrième challenge avec **Astra 6.3**. Il a été développé avec l’aide de **Codex** d’OpenAI.
+## Auteur et contributions
+
+- **[Nide (Nide96)](https://github.com/Nide96) · Auteur et pilote d’essai**. Nide a imaginé IKAROS, choisi les terrains de vol, défini les défis de pilotage et mené les essais sur son ThinkPad. IKAROS est son quatrième défi avec **Astra 6.3**.
+- **Codex (OpenAI) · Contributeur IA**. Sous la direction de Nide, Codex a contribué au code de simulation, à l’intégration des cartes de Perth et de Paris, aux moteurs de rendu OpenGL et Vulkan, aux tests automatisés et à la documentation bilingue.
+
+## Licences
 
 Le code original d’IKAROS est publié sous [licence MIT](LICENSE). Les données géographiques, modèles et photographies conservent leurs licences propres. Les crédits s’appliquent aussi aux cartes visibles dans les captures et les vidéos du projet.
 

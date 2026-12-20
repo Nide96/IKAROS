@@ -209,7 +209,9 @@ Automated tests cover three virtual Xbox controllers and a generic SDL controlle
 
 ## Credits and licenses
 
-IKAROS is [Nide96](https://github.com/Nide96)’s fourth challenge with Astra 6.3, developed with help from OpenAI Codex. The original code uses the [MIT license](LICENSE). The models, textures, photographs and geographic databases retain their own licenses. See the [full credits and data sources](CREDITS.md) before redistribution.
+**Author** · [Nide96](https://github.com/Nide96) designed and flight-tested IKAROS, his fourth challenge with Astra 6.3. **AI contributor** · Codex (OpenAI) contributed to development, testing and documentation. [Contribution details in French](CREDITS.md#auteur-et-contributions)
+
+The original code uses the [MIT license](LICENSE). The models, textures, photographs and geographic databases retain their own licenses. See the [full credits and data sources](CREDITS.md) before redistribution.
 
 - **Paris** · © IGN and © Immergis for the City of Paris via Panoramax IGN, Open Licence 2.0. City of Paris data and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Adapted models © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Paris attribution](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) by elcronos and contributors. Adapted database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Additional data from the City of Perth, Microsoft, Copernicus and Poly Haven. [Perth attribution](assets/perth/NOTICE.txt).

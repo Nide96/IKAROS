@@ -209,7 +209,9 @@ Les essais automatisés utilisent trois périphériques virtuels SDL et un témo
 
 ## Crédits et licences
 
-IKAROS est le quatrième challenge de [Nide96](https://github.com/Nide96) avec Astra 6.3, développé avec l’aide de Codex. Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, textures et bases géographiques gardent leurs conditions propres. Consulter les [crédits complets](CREDITS.md) avant de les redistribuer.
+**Auteur** · [Nide96](https://github.com/Nide96) a conçu et testé IKAROS, son quatrième défi avec Astra 6.3. **Contributeur IA** · Codex (OpenAI) a participé au développement, aux tests et à la documentation. [Détail des contributions](CREDITS.md#auteur-et-contributions)
+
+Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, textures et bases géographiques gardent leurs conditions propres. Consulter les [crédits complets](CREDITS.md) avant de les redistribuer.
 
 - **Paris** · © IGN, © Immergis pour la Ville de Paris via Panoramax IGN, Licence Ouverte 2.0. Données de la Ville de Paris et © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Modèles © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Notice de Paris](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) par elcronos et ses contributeurs. Base adaptée © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Sources complémentaires de la City of Perth, de Microsoft, de Copernicus et de Poly Haven. [Notice de Perth](assets/perth/NOTICE.txt).
