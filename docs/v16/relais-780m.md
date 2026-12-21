@@ -28,6 +28,11 @@ Ces commandes s’exécutent dans le dossier du jeu depuis la session de dévelo
 | Mesurer trois fois chaque trajet en Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --attendre` |
 | Mesurer les mêmes trajets avec le filtre temporel Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --taa --attendre` |
 | Tester [Perth et le lac alpin](../v27/README.md) une fois chacun | `python3 tools/codex_780m.py demander --sdl-gpu --medium --mondes --passes 1 --attendre` |
+| Voir et enregistrer le vol FPV Paris → Perth sur la 780M | `python3 tools/codex_780m.py demander --sdl-gpu --medium --freestyle --enregistrer --passes 1 --attendre` |
+| Comparer les phases 4 et 5 en [vol Acro](../v43/README.md) sur les trois cartes, profil Moyen | `python3 tools/codex_780m.py demander --sdl-gpu --acro --medium --passes 1 --attendre` |
+| Refaire cette série Acro en Standard sans limiteur | `python3 tools/codex_780m.py demander --sdl-gpu --acro --passes 1 --attendre` |
+| Tester le rendu Acro Moyen sur une texture Vulkan, sans présentation | `python3 tools/codex_780m.py demander --sdl-gpu --acro --hors-ecran --medium --passes 1 --attendre` |
+| Tester le rendu Acro Standard sur texture, sans limiteur | `python3 tools/codex_780m.py demander --sdl-gpu --acro --hors-ecran --passes 1 --attendre` |
 | Mesurer le [profil moyen dynamique](../v23/README.md) à 60 FPS | `python3 tools/codex_780m.py demander --sdl-gpu --medium --attendre` |
 | Relire une demande précise | `python3 tools/codex_780m.py attendre IDENTIFIANT` |
 | Annuler avant la prise en charge | `python3 tools/codex_780m.py annuler IDENTIFIANT` |
@@ -35,6 +40,16 @@ Ces commandes s’exécutent dans le dossier du jeu depuis la session de dévelo
 Avec `--attendre`, la commande exige une liaison confirmée, affiche l’identifiant et suit la même demande pendant dix minutes. Le délai de lecture n’annule aucune mesure. Sans cette option, une demande peut attendre le démarrage du relais pendant quinze minutes. Une demande identique déjà active reprend le même identifiant. Le relais ne renvoie pas un message dont la livraison reste incertaine.
 
 ## Contrôler le résultat
+
+Avec `--freestyle`, la session affiche un vol continu en plein écran de 9 480 images. Les deux cartes sont chargées avant le départ. Le changement de ville se fait caméra levée, sans relancer la physique. Une perte de focus suspend la lecture au maximum une minute, sans recommencer la figure. **Échap** interrompt le vol. Le bilan compare chaque pose affichée à la référence CPU et indique les pauses ainsi que le temps de présentation au changement de carte.
+
+L’option `--enregistrer` ajoute un MP4 dans `captures/` avec les images du jeu et le son synthétisé des moteurs et du vent. Elle demande FFmpeg avec libx264 et FFprobe. Le bilan vérifie les deux pistes et conserve l’empreinte du fichier. Omettre cette option pour voir le vol seul. La copie des images et l’encodage ajoutent du travail pendant le vol.
+
+Avec `--acro`, le parcours v3 alterne les phases 4, 5, 5 et 4. Le relais conserve son format de demande v2. Le champ `acro_course = 3` identifie les sept figures et les colonnes du sillage et du gyroscope. Après une simulation sur processeur, la session GPU vérifie 4 320 images par carte et une capture de contrôle hors chronométrage. Elle ajoute 480 images de flip à Paris en Moyen pour isoler l’effet du rendu à physique de phase 4 identique. Le bilan distingue ces quatre passages des vols principaux. Les anciens parcours v1 et v2 restent lisibles avec leurs propres références et leurs propres en-têtes.
+
+Par défaut, garder la fenêtre au premier plan. Une interruption fait reprendre la figure concernée depuis le début. Après 30 secondes sans fenêtre active, la tentative s’arrête sans publier de résultat. Le jeu peut placer sa fenêtre sur un écran déjà actif à 1 920 × 1 200. Il vérifie la définition obtenue à chaque image.
+
+Avec `--acro --hors-ecran`, le jeu crée directement une texture Vulkan de 1 920 × 1 200 sur la Radeon sélectionnée et attend la fin de chaque image, y compris en Standard. Ce mode explicite garde les mêmes contrôles de périphérique et de pilote. Il mesure le rendu sans l’acquisition et la présentation de l’image, sans fenêtre et sans interaction. Une demande plein écran ne peut jamais basculer automatiquement dans ce mode. Les bilans `bilan-acrotexture-780m-*.txt` restent séparés de `bilan-acro-780m-*.txt`. La relecture `attendre IDENTIFIANT` revérifie les données et le mode de présentation sans lancer le jeu.
 
 Codex reçoit une commande de mesure fixe avec un identifiant à usage unique. La session GPU doit obtenir l’autorisation d’exécution hors sandbox. Le jeu reste au premier plan pendant les passages de 30 secondes. Le profil de référence utilise la Radeon 780M en 1 920 × 1 200, qualité Élevé, Soleil, MSAA 4× et VSync désactivée.
 

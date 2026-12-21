@@ -813,7 +813,7 @@ class RelayTests(unittest.TestCase):
         out = self.sdl_fixtures([binary, "--benchmark-rivoli", "--medium"])
         report = self.root / out.split("Rapport • ")[1].strip()
         current = report.read_text()
-        for version in ("0.19.0-dev", "0.18.0-dev", "0.17.1-dev"):
+        for version in ("0.20.0-dev", "0.19.0-rc.1", "0.19.0-dev", "0.18.0-dev", "0.17.1-dev"):
             with self.subTest(version=version):
                 archived = current.replace(bench.sdl.VERSION, version)
                 if version == "0.17.1-dev":

@@ -400,6 +400,7 @@ static void archive(bool paris) {
     city::Decoder decoder(map.metro);
     std::vector<unsigned char> used(map.metro.blocks.size());
     std::array<bool, 4> decoded{};
+    size_t simplified = 0, wet = 0;
     for (auto &page : pages) {
         check(!page.parts.empty(), "Empty page");
         for (auto &part : page.parts) {
@@ -409,7 +410,9 @@ static void archive(bool paris) {
                       glm::all(glm::greaterThanEqual(page.hi, b.hi)),
                   "Page does not include its block");
         }
-        if (decoded[page.layer])
+        // Check the whole Paris ground layer. One sampled page can miss
+        // the river or contain no cells eligible for simplification.
+        if (decoded[page.layer] && !(paris && page.layer == 0))
             continue;
         decoder.submit(page);
         check(decoder.collect(true) == &page && !decoder.busy(), "Wrong prefetched district");
@@ -417,8 +420,8 @@ static void archive(bool paris) {
         if (decoder.cache.indices.empty())
             data = decoder.data;
         else
-            for (auto index : decoder.cache.indices)
-                data.push_back(decoder.data.at(index));
+            for (size_t i = 0; i < page.parts.back().vertices.first + page.parts.back().vertices.count; ++i)
+                data.push_back(decoder.data.at(decoder.cache.indices.at(i)));
         check(data.size() <= page.capacity, "Decoded page exceeds storage estimate");
         size_t cursor = 0;
         for (auto &part : page.parts) {
@@ -436,6 +439,37 @@ static void archive(bool paris) {
                       !std::memcmp(data.data() + cursor, original.data(), span.count * sizeof(QuayVertex)),
                   "Block packing changed vertices");
             cursor += span.count;
+            auto fan = part.distant;
+            const auto &block = map.metro.blocks[part.block];
+            if (paris && page.layer == 0 && block.lo.y <= .01f) {
+                ++wet;
+                check(!fan.count, "Changed a riverbank");
+            }
+            if (fan.count) {
+                ++simplified;
+                check(paris && page.layer == 0 && block.lo.y > .01f && block.hi.y - block.lo.y <= 16.f &&
+                          fan.first >= data.size() && fan.count < span.count && fan.count % 3 == 0,
+                      "Invalid terrain proxy");
+                auto point = [&](unsigned i) { return decoder.data.at(decoder.cache.indices.at(i)).p; };
+                double area = 0.;
+                for (unsigned i = fan.first; i < fan.first + fan.count; i += 3) {
+                    F a = point(i), b = point(i + 1), c = point(i + 2);
+                    double twice = glm::cross(b - a, c - a).y;
+                    check(twice > 0 && c == point(i + 3 == fan.first + fan.count ? fan.first + 1 : i + 4),
+                          "Distant terrain winding or seam");
+                    area += .5 * twice;
+                }
+                check(abs(area - 128 * 128) < .001, "Incomplete distant terrain");
+                for (auto &v : original) {
+                    F p = v.p;
+                    if (p.x != block.lo.x && p.x != block.hi.x && p.z != block.lo.z && p.z != block.hi.z)
+                        continue;
+                    bool found = false;
+                    for (unsigned i = fan.first + 1; i < fan.first + fan.count; i += 3)
+                        found |= point(i) == p;
+                    check(found, "Lost ground edge vertex");
+                }
+            }
         }
         check(cursor == data.size(), "Truncated page");
         decoded[page.layer] = true;
@@ -443,6 +477,7 @@ static void archive(bool paris) {
     check(std::find(used.begin(), used.end(), 0) == used.end(), "Missing district");
     check(std::all_of(decoded.begin(), decoded.end(), [](bool ok) { return ok; }), "Missing layer");
     if (paris) {
+        check(simplified && wet, "Missing distant terrain or river coverage");
         auto tagged = map.vertices;
         city::markMonuments(tagged);
         unsigned marked = 0;

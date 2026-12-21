@@ -57,7 +57,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.19.0-rc.1" : "LINUX  /  0.19.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.20.0-rc.1" : "LINUX  /  0.20.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -84,8 +84,8 @@ inline void Session::title() {
 }
 inline void Session::acroConfig() {
     auto &d = ui;
-    auto &p = radio.acro();
     const auto &c = back == Page::Pause ? f.c : tuning;
+    const auto p = c.controls(radio.acro());
     const bool raw = p.raw(c.raw);
     const float x = d.w / 2 - 480, y = d.h / 2, right = x + 546;
     d.label("RÉGLAGES    /    ACRO", x, y - 272, 13, gold, 2, 2);
@@ -118,6 +118,8 @@ inline void Session::acroConfig() {
                 value = fmt("%.0f°/s", p.limit(i, c.rates));
                 if (!p.rate[i])
                     value += glText("   châssis");
+                else if (!radio.acro().rate[i])
+                    value += c.acroTii == 1 ? "   TII 1" : "   TII 2";
             }
         }
         bool pick = row == acroRow;

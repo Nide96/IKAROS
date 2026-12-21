@@ -14,9 +14,9 @@ if __package__:
 else:
     from renderer_check import check_renderer
 
-VERSION = "0.19.0-rc.1"
+VERSION = "0.20.0-rc.1"
 # Chaque archive garde les contrôles de sa génération de mesures.
-CAMERA_VERSIONS = (VERSION, "0.19.0-dev", "0.18.0-dev")
+CAMERA_VERSIONS = (VERSION, "0.20.0-dev", "0.19.0-rc.1", "0.19.0-dev", "0.18.0-dev")
 FEATURE_VERSIONS = (*CAMERA_VERSIONS, "0.17.1-dev")
 CAMERAS = ("fpv", "poursuite", "cinema", "verticale")
 CAMERA_FRAMES = 300

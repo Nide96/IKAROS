@@ -9,6 +9,12 @@
 
 Le code original d’IKAROS est publié sous [licence MIT](LICENSE). Les données géographiques, modèles et photographies conservent leurs licences propres. Les crédits s’appliquent aussi aux cartes visibles dans les captures et les vidéos du projet.
 
+## Physique de vol Acro · 0.20
+
+- **TII Racing** · [Race Against the Machine, v3.0.0](https://github.com/tii-racing/drone-racing-dataset/releases/tag/v3.0.0), données sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). IKAROS a filtré et transformé six vols pilotés pour étudier la [traînée](docs/v38/README.md) et douze autres pour comparer les [commandes radio et vitesses de rotation](docs/v39/README.md). Le graphique de la phase 2 inclut un extrait interpolé du gyroscope du vol 17p. La [phase 3](docs/v40/README.md) réutilise les 18 vols pour étudier la poussée et la réponse moteur. Son graphique contient 1,4 s d’accéléromètre filtré du vol 17p. Les enregistrements bruts ne sont pas distribués avec le jeu. Voir les articles de Michael Bosello et coll. sur [le jeu de données](https://doi.org/10.1109/LRA.2024.3371288) et [l’extension de course](https://doi.org/10.1109/LRA.2026.3653405).
+- **RotorPy Authors** · [RotorPy](https://github.com/spencerfolk/rotorpy), MIT. Référence numérique hors ligne pour la traînée des rotors, le moment de lacet, la réponse moteur et la portance en translation.
+- **hammerill et les contributeurs de libfpv** · [libfpv](https://github.com/hammerill/libfpv). Étude de l’effet de sol par rotor. Le [module de collision](https://github.com/hammerill/libfpv/tree/bc376906a0cb136f6ba246015f56c2f83bfaddd2/src/shared/world) sous double licence GPL-3.0-or-later ou MIT est compilé pour la comparaison séparée de la phase 1. Le [contrôle de phase 3](tools/flight20/check_drive.py) utilise une copie externe du [correctif 0011](https://github.com/hammerill/libfpv/blob/bc376906a0cb136f6ba246015f56c2f83bfaddd2/patches/simitl/0011-rotor-drag-advance-ratio-thrust.patch) pour compiler la fonction de perte de poussée dans un programme temporaire indépendant. Le jeu ne contient pas cette fonction. Aucun de ces projets externes n’est requis pour jouer.
+
 ## Paris · La Seine
 
 | Source | Utilisation dans IKAROS | Licence |
@@ -70,6 +76,10 @@ Les huit pistes de vol adaptent des œuvres du domaine public. Le [générateur]
 Le moteur produit aussi les [effets de vol](src/flight_foley.hpp) et les [ambiances des cartes](src/soundscape.hpp) par synthèse.
 
 **Archives audio.** Les [premiers extraits du jeu](docs/v29/README.md) conservent l’ancienne adaptation au piano électrique du *Prélude en do majeur* de Bach, BWV 846/1, mesures 1 à 19. Ce morceau ne fait plus partie de la sélection en vol. Sources du domaine public · [manuscrit autographe de 1722, P 415](https://commons.wikimedia.org/wiki/File:Bach-wtc1-prelude1-ms.jpg) et [édition Franz Kroll, Bach-Gesellschaft, volume XIV](https://imslp.org/wiki/Prelude_and_Fugue_in_C_major,_BWV_846_(Bach,_Johann_Sebastian)#IMSLP2206), Breitkopf & Härtel, Leipzig, 1866, planche B.W. XIV, IMSLP 02206.
+
+## Paris → Perth · FPV Freestyle
+
+**[Vol et galerie de la 0.20](docs/media/freestyle-020/README.md) · 2 min 38 s.** IKAROS simule la trajectoire, les moteurs et le vent. La séquence passe d’une carte à l’autre dans le ciel. Les images du film, de l’aperçu animé et des 16 captures reprennent les données de Paris et de Perth détaillées ci-dessus. Joindre les [crédits du film](docs/media/freestyle-020/CREDITS.txt) au partage.
 
 ## Musique du film des trois cartes
 

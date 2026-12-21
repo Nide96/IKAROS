@@ -13,18 +13,35 @@ struct Budget {
     float cost = 0;
     unsigned slow = 0, fast = 0, settle = 0;
     double load = 0, lastMs = 0;
+    float sweep = 0.f;
+    bool rapidPitch = false;
 
-    // Two target sizes, shared between both views. Reduce the reflection
-    // first. The scene itself only shrinks if the overload persists.
+    // At 60 Hz a 540 deg/s pitch moves the view by nine degrees per
+    // frame. Anticipate the returning skyline before the cost EMA reacts.
+    // Restore distant detail over a few frames as the pilot levels out.
+    void pitchSweep(bool enabled, float degPerSecond) {
+        if (!enabled) {
+            sweep = 0.f;
+            rapidPitch = false;
+            return;
+        }
+        float rate = std::clamp((std::abs(degPerSecond) - 240.f) / 300.f, 0.f, 1.f);
+        sweep = std::max(sweep - .20f, rate * rate * (3.f - 2.f * rate));
+        // Hysteresis keeps TAA from alternating buffers near the threshold.
+        rapidPitch = sweep >= (rapidPitch ? .20f : .50f);
+    }
+
+    // Sustained load reduces the reflection first. A transient pitch
+    // override leaves the normal pressure counters and stage intact.
     struct Resolution {
-        static constexpr int reduced = 90;
+        static constexpr int reduced = 90, rotation = 70;
         int stage = 0, changes = 0;
         unsigned pressure = 0, headroom = 0;
 
         int scenePercent() const { return stage == 2 ? reduced : 100; }
         int mirrorPercent() const { return stage ? reduced : 100; }
-        static uint32_t extent(uint32_t size) {
-            return std::max(1u, uint32_t((uint64_t(size) * reduced + 50) / 100));
+        static uint32_t extent(uint32_t size, int percent = reduced) {
+            return std::max(1u, uint32_t((uint64_t(size) * percent + 50) / 100));
         }
 
         void observe(double ms, float cost) {

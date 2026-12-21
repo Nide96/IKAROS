@@ -99,6 +99,7 @@ struct Part {
     Range vertices{};
     bool inRange[2]{};
     bool castsShadow = true;
+    Range distant{};
 };
 
 struct Page : Bounds {
@@ -113,6 +114,7 @@ struct Page : Bounds {
         data.clear();
         data.reserve(capacity);
         for (auto &part : parts) {
+            part.distant = {};
             auto section = metro.load(part.block);
             part.vertices = {unsigned(data.size()), unsigned(section.size())};
             part.inRange[0] = part.inRange[1] = false;
@@ -127,6 +129,63 @@ struct Page : Bounds {
             for (auto &v : data)
                 if (v.id == 0)
                     v.params = 255;
+    }
+
+    // A fan reuses every edge vertex of the original triangulation. Neither
+    // neighbouring tiles nor the river can open a crack. Never approximate
+    // wet, incomplete, steep or non-terrain blocks.
+    static Range groundFan(const District &b, Range full, const std::vector<QuayVertex> &data,
+                           std::vector<uint16_t> &indices) {
+        if (b.layer || b.lo.y <= .01f || b.hi.y - b.lo.y > 16.f || b.hi.x - b.lo.x != 128.f ||
+            b.hi.z - b.lo.z != 128.f || !full.count)
+            return {};
+        const F2 centre(b.lo.x + 64.f, b.lo.z + 64.f);
+        float nearest = 16.f * 16.f;
+        uint16_t hub = 0;
+        std::vector<std::pair<float, uint16_t>> edge;
+        unsigned corners = 0;
+        for (unsigned i = full.first; i < full.first + full.count; ++i) {
+            auto k = indices[i];
+            const auto &v = data[k];
+            if (v.id != 5)
+                return {};
+            const float x = v.p.x - b.lo.x, z = v.p.z - b.lo.z;
+            if (x == 0 || z == 128 || x == 128 || z == 0) {
+                if ((x == 0 || x == 128) && (z == 0 || z == 128))
+                    corners |= 1u << (unsigned(x == 128) + 2 * unsigned(z == 128));
+                float t = x == 0 ? z : z == 128 ? 128 + x : x == 128 ? 384 - z : 512 - x;
+                edge.emplace_back(t, k);
+            } else {
+                F2 d = F2(v.p.x, v.p.z) - centre;
+                if (glm::dot(d, d) < nearest) {
+                    nearest = glm::dot(d, d);
+                    hub = k;
+                }
+            }
+        }
+        if (corners != 15 || nearest == 16.f * 16.f)
+            return {};
+        std::sort(edge.begin(), edge.end());
+        edge.erase(std::unique(edge.begin(), edge.end()), edge.end());
+        if (edge.size() * 3 >= full.count)
+            return {};
+        for (size_t i = 1; i < edge.size(); ++i)
+            if (edge[i].first == edge[i - 1].first)
+                return {};
+        Range fan{unsigned(indices.size()), unsigned(edge.size() * 3)};
+        auto prev = edge.back().second;
+        for (auto [t, cur] : edge) {
+            indices.insert(indices.end(), {hub, prev, cur});
+            prev = cur;
+        }
+        return fan;
+    }
+
+    void pack(const Metro &metro, std::vector<QuayVertex> &data, IndexCache &cache) {
+        cache.pack(data);
+        if (metro.paris && layer == 0 && !cache.indices.empty())
+            for (auto &part : parts)
+                part.distant = groundFan(metro.blocks[part.block], part.vertices, data, cache.indices);
     }
 };
 
@@ -199,7 +258,7 @@ class Decoder {
                       return;
                   try {
                       pending->decode(metro, data);
-                      cache.pack(data);
+                      pending->pack(metro, data, cache);
                   } catch (...) {
                       error = std::current_exception();
                   }
@@ -355,7 +414,7 @@ class City {
                 if (!page.loaded) {
                     ++stats.direct;
                     page.decode(map.metro, decoder.data);
-                    decoder.cache.pack(decoder.data);
+                    page.pack(map.metro, decoder.data, decoder.cache);
                     transfer(copy, page, decoder.data);
                 }
                 if (jump)
@@ -457,7 +516,7 @@ class City {
     }
     bool shadowReady(F eye) { return city::shadowPages(pages, eye, upcomingShadow); }
     enum class Draw { Opaque, Cutout, Occluders, Shadow, FutureShadow, Mirror };
-    void draw(SDL_GPURenderPass *pass, const M &vp, F eye, Draw mode) {
+    void draw(SDL_GPURenderPass *pass, const M &vp, F eye, Draw mode, float sweep = 0.f) {
         const bool mirror = mode == Draw::Mirror, depth = mode == Draw::Shadow || mode == Draw::FutureShadow;
         const bool mask = mode == Draw::Cutout, prepass = mode == Draw::Occluders;
         city::View view(vp, eye, mirror, depth);
@@ -485,8 +544,11 @@ class City {
                     if (!inRange)
                         continue;
                 }
-                if (view.visible(b))
-                    batch.append(page->buffer, part.vertices, page->indices);
+                if (view.visible(b)) {
+                    const bool distant = sweep > 0 && part.distant.count &&
+                                         b.distance2(eye) > sq(3250.f - 2350.f * sweep);
+                    batch.append(page->buffer, distant ? part.distant : part.vertices, page->indices);
+                }
             }
         }
         batch.flush();

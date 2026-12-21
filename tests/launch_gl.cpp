@@ -17,9 +17,14 @@ static void flights() {
         s.activity = 0;
         for (s.site = 0; s.site < count; ++s.site) {
             Session g;
+            g.tuning.acroAero = true;
+            g.tuning.acroTii = 1;
             s.mode = s.site % modeCount;
             launchOpenGL(g, s);
             check(g.page == Page::Fly && g.f.unlimited && !g.autoFly, "free flight");
+            check(g.f.acroAirActive() == (s.mode == ACRO && g.f.c.acroAero), "free Acro aerodynamics");
+            check(g.f.acro.rate[0] == 379 && g.f.acro.expo[2] == 67 && !g.radio.acro().rate[0],
+                  "TII stick defaults are not saved to the device");
             check(g.f.perth == (s.map != 2) && g.f.paris == (s.map == 0), "map");
             check(g.f.departure == unsigned(s.site) && g.f.mode == s.mode && g.camera == 2, "launch");
             check(g.f.anchor == g.f.a.p, "position hold at takeoff");

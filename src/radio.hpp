@@ -19,7 +19,7 @@ struct Calibration {
         double a = v - center[i], b = a > 0 ? hi[i] - center[i] : center[i] - lo[i];
         double x = sat((abs(a) / max(.01, b) - dead) / (1. - dead));
         const double e = curve < 0 ? expo : curve * .01;
-        return std::copysign(sat((x * (1. - e) + e * x * x * x) * gain), a);
+        return std::copysign(sat(AcroProfile::curve(x, e) * gain), a);
     }
     Sticks process(const Axes &axes) const {
         return {-value(axes[1], 1), value(axes[0], 0), value(axes[2], 2), -value(axes[3], 3)};
@@ -289,7 +289,7 @@ struct Radio {
              (trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) < .05 && trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) < .05)))
             needCentre = false;
     }
-    Sticks sticks(double dt, Mode mode, bool customAcro = true) {
+    Sticks sticks(double dt, Mode mode, bool customAcro = true, const AcroProfile *resolved = nullptr) {
         const bool *k = SDL_GetKeyboardState(nullptr);
         double smooth = 1 - exp(-dt * 11);
         auto key = [&](double &old, double value) {
@@ -314,9 +314,10 @@ struct Radio {
             ((k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) - (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN])) * gain);
         key(keyboard.yaw, (k[SDL_SCANCODE_E] - k[SDL_SCANCODE_Q]) * (precision ? .2 : .53));
         bool acroMode = mode == ACRO && customAcro;
+        const auto &profile = resolved ? *resolved : acro();
         Sticks u{};
         if (dev && !needCentre)
-            u = acroMode ? cal.acroSticks(raw, padAcro) : cal.process(raw);
+            u = acroMode ? cal.acroSticks(raw, profile) : cal.process(raw);
         double brake = trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
         if (mode == GPS || mode == SPORT) {
             u.roll *= 1. - brake;
@@ -336,7 +337,7 @@ struct Radio {
         };
         merge(u.gas, keyboard.gas);
         auto keyAxis = [&](double x, int axis) {
-            int amount = acroMode && !dev ? keyboardAcro.expo[axis] : -1;
+            int amount = acroMode && !dev ? profile.expo[axis] : -1;
             return amount < 0 ? x : x * (1. - amount * .01 * (1. - x * x));
         };
         merge(u.pitch, keyAxis(keyboard.pitch, 1));

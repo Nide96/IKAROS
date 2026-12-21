@@ -388,3 +388,41 @@ Le relais du ThinkPad a validé un passage Vulkan RADV par trajet en 1 920 × 1 
 L’AppImage et le Flatpak ouvrent le lanceur bilingue. Sur PC, le mode Auto essaie Vulkan en premier et bascule sur OpenGL si le démarrage échoue avant la première image. Sur Steam Deck, le premier lancement privilégie OpenGL. Les deux moteurs restent accessibles manuellement.
 
 En vol Vulkan, Échap met en pause. B au clavier, Carré sur DualSense ou X sur Xbox permettent alors de revenir aux paramètres. L’onglet Audio propose de couper la musique indépendamment des bruitages. Les outils de mesure reconnaissent aussi les rapports archivés de la 0.19.0-dev.
+
+### 0.20.0-dev · Physique Acro du 21 décembre 2026
+
+En vol libre Acro, chaque rotor contribue au freinage, au moment de lacet et à l’effet de sol. Le [bilan des essais](v38/README.md) décrit les contrôles avec RotorPy et libfpv ainsi que les six vols TII Racing. Sur les trois vols réservés au contrôle, l’erreur d’accélération dans le plan des hélices passe de 0,955 à 0,544 m/s² en moyenne par vol (RMSE). Ce résultat porte sur la traînée. La réponse aux manches reste à évaluer en vol.
+
+Les autres modes conservent leur comportement. Le réglage `acro_aero = 0` rétablit aussi la physique 0.19 en Acro. Les contrôles de cette étape ont tourné sur processeur, sans mesure graphique.
+
+### 0.20.0-dev · Phase 2 du vol libre Acro · 21 décembre 2026
+
+Le [contrôleur de phase 2](v39/README.md) compense une partie du couple de lacet dû à la traînée des rotors. Sur six vols TII réservés au contrôle, la moyenne par vol de l’erreur de vitesse de rotation passe de 20,39 à 9,06°/s. Le pic de lacet baisse dans les 216 essais de roulis en translation. Il augmente dans 23 des 72 essais démarrant du stationnaire, de 0,77°/s au maximum.
+
+Le contrôleur est actif en vol libre Acro. Les deux courbes TII restent facultatives. Dans `flight.cfg`, laisser `acro_tii = 0` pour garder son profil et choisir `acro_pid = 0` pour retrouver le contrôleur de phase 1. Les tests de cette étape sont des simulations sur processeur.
+
+### 0.20.0-dev · Phase 3 du vol libre Acro · 21 décembre 2026
+
+Les [moteurs et la poussée](v40/README.md) réagissent à la variation commune des gaz et à la vitesse de l’air à chaque hélice. Sur neuf vols TII de contrôle, l’erreur moyenne d’accélération axiale passe de 3,138 à 1,533 m/s² face à l’accéléromètre et de 3,209 à 2,060 m/s² face à la trajectoire optique. Ces enregistrements donnent une estimation de la réponse collective. Le régime réel des moteurs reste inconnu.
+
+La précision progresse surtout à grande vitesse. L’erreur de suivi des rotations passe de 9,49 à 9,59°/s. Les PID et le sillage en descente restent inchangés. Dans `flight.cfg`, `acro_drive = 0` retrouve la phase 2. La comparaison des 115 200 pas donne des états identiques avec cette option. Les essais ont été effectués sur processeur.
+
+### 0.20.0-dev · Essais Acro sur Radeon 780M · 21 décembre 2026
+
+Le [nouveau parcours FPV](v41/README.md) rejoue cinq figures avec les commandes de vol, à 480 Hz, dans les deux phases et sur les trois cartes. Les 18 720 images mesurées sous Vulkan concordent avec les états de référence sur processeur. En Moyen, les douze intervalles de plus de 20,83 ms arrivent aux mêmes instants du flip parisien, dans les deux phases.
+
+Le slalom rapide commence à 4,50 m au-dessus du lac. Il se termine à 13,32 m en phase 3 et 4,21 m en phase 2. Le test isolé relie l’écart à la portance en translation. Les enregistrements TII ne couvrent pas les conditions de départ à plat à cette vitesse. Les réglages du jeu restent inchangés.
+
+### 0.20.0-dev · Phase 4, portance et flips à Paris · 21 décembre 2026
+
+La [phase 4](v42/README.md) limite progressivement le supplément de portance à 20 % de la poussée statique de chaque rotor. Au lac, à 18 m/s et à gaz centrés, le drone prend 5,33 m en trois secondes contre 8,82 m en phase 3. Les erreurs sur l’accélération axiale diminuent de 15,2 % pour l’accéléromètre et de 4,8 % pour la trajectoire optique entre 16 et 20 m/s dans le plan des hélices. Les vols TII ne couvrent pas ce départ à plat. L’erreur moyenne sur les neuf vols, les reprises en descente et le pire cas de lacet en roulis augmentent. Le réglage `acro_lift = 0` restaure la physique de phase 3.
+
+À Paris, le profil Vulkan Moyen adapte la végétation, le maillage lointain et la définition interne pendant les flips rapides en FPV Acro. Sur la Radeon 780M, à physique et caméra identiques, les deux séries de flips témoins passent de 11 images au-dessus de 20,83 ms sur 480 à aucune. Le maximum passe de 29,32 à 20,61 ms. Les [mesures](v42/vols.csv) ont été effectuées sur texture Vulkan à 1 920 × 1 200, le jeu n’ayant pas reçu le focus en plein écran. La fluidité de la présentation et la latence des commandes restent à vérifier.
+
+### 0.20.0-dev · Phase 5, sillage en descente et lacet en tonneau · 21 décembre 2026
+
+En [Acro libre](v43/README.md), le sillage se forme et se dissipe avec une constante de 40 ms. Sur 8 830 échantillons de descente rapide des trois vols TII de contrôle concernés, l’erreur d’accélération axiale baisse de 2,36 % face à l’accéléromètre et de 0,44 % face à la trajectoire optique. Dans les passages à sillage marqué, l’erreur optique augmente de 2,76 %. Les descentes presque à plat restent peu représentées.
+
+Le contrôleur utilise le régime simulé de chaque rotor et prolonge brièvement l’amortissement du tangage au freinage. Sur 96 tonneaux simulés, le pic médian de lacet passe de 4,09 à 3,02°/s. Sur 560 instants de roulis rapide à manche de lacet proche du centre, l’écart au gyroscope TII baisse de 6,03 %. La moyenne sur les trois axes augmente de 0,009°/s. Mettre `acro_wash` et `acro_roll` à 0 dans `flight.cfg` reproduit les 115 200 états de phase 4.
+
+Le [parcours de sept figures](v43/vols.csv) ajoute une descente verticale et un tonneau gauche à gaz réduits. Sur la Radeon 780M, en Vulkan hors écran à 1 920 × 1 200, les 12 960 images de phase 5 restent sous 20,83 ms. Le profil Moyen atteint 59,98 à 59,99 FPS par carte. Les 8 dépassements parmi les 26 400 images mesurées concernent exclusivement les flips témoins de phase 4 sans adaptation graphique à Paris. La présentation et la latence des commandes restent à vérifier.

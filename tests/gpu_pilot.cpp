@@ -244,9 +244,15 @@ static void configuredFlight() {
     s.muted = 1;
     Pilot p(false, s.site, false, false, true, true);
     p.radio.keyboardAcro.fov = 98;
+    p.f.c.acroAero = true;
+    p.f.c.acroTii = 2;
+    p.radio.keyboardAcro.rate[1] = 460;
     p.configure(s);
     auto verify = [&] {
         check(p.f.mode == ACRO && p.fov == 98 && p.f.departure == 1 && p.f.grounded, "Mode Acro du lanceur");
+        check(p.f.acroAirActive() == p.f.c.acroAero, "Aérodynamique du vol libre Acro");
+        check(p.f.acro.rate == std::array<int, 3>{708, 460, 434} && !p.radio.keyboardAcro.rate[0],
+              "Profil TII et réglages personnels");
         check(!p.hud && !p.f.env.breeze && !p.christmas && !p.radio.enableRumble && p.lighting == 2 &&
                   p.weather == 2,
               "Réglages de vol du lanceur");

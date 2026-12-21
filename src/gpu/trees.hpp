@@ -239,13 +239,16 @@ class Trees {
             writable(SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, commandBytes);
         visible = writable(SDL_GPU_BUFFERUSAGE_VERTEX, Uint32(data.slots * sizeof(forest::Instance)));
     }
-    void cull(SDL_GPUCommandBuffer *cmd, const M &vp, F eye, bool mirror, bool depth = false) {
+    void cull(SDL_GPUCommandBuffer *cmd, const M &vp, F eye, bool mirror, bool depth = false,
+              float sweep = 0.f) {
         if (!enabled)
             return;
         params.planes = city::View(vp, eye, mirror, depth).planes;
         for (auto &p : params.planes)
             p /= max(1.e-12f, glm::length(F(p)));
         float outer = depth ? 1250.f : city::reach(3, 0) * (mirror ? .62f : 1.f);
+        if (paris && !depth)
+            outer *= 1.f - .55f * sweep;
         params.eyeRange = {eye, outer};
         params.thresholds = {depth ? 1250.f : mirror ? 420.f : 825.f, mirror ? 90.f : 215.f, radius, 0.f};
 

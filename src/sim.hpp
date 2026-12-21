@@ -5,6 +5,8 @@
 #include "water_contacts.hpp"
 #include "weather.hpp"
 #include "rivoli.hpp"
+#include "acro_air.hpp"
+#include "acro_drive.hpp"
 #include <span>
 namespace ik {
 enum Mode { GPS, ALT, ANGLE, ACRO, SPORT };
@@ -24,6 +26,7 @@ struct AcroProfile {
     std::array<bool, 3> inverted{};
     float angle() const { return tilt < 0 ? .113f : glm::radians(float(tilt)); }
     bool raw(bool fallback) const { return throttle < 0 ? fallback : throttle != 0; }
+    static double curve(double x, double e) { return x * (1. - e) + e * x * x * x; }
     double limit(int axis, double factor) const {
         return rate[axis] ? rate[axis] : glm::degrees((axis == 2 ? 5.25 : 9.3) * factor);
     }
@@ -62,7 +65,24 @@ struct Params {
     // mass comprend la batterie de référence de 220 g.
     double pack = .220, ambient = 20, rates = 1, speed = 9;
     double totalMass() const { return max(.23, mass + pack - .220); }
-    bool raw = false;
+    bool raw = false, acroAero = true, acroPid = true, acroDrive = true, acroLift = true;
+    bool acroWash = true, acroRoll = true;
+    int acroTii = 0;
+    AcroProfile controls(AcroProfile user) const {
+        // Defaults fitted on 02p/08p and 14p. Never write these into a saved profile.
+        if (!acroAero || !acroTii)
+            return user;
+        constexpr int ratesTii[2][3]{{379, 358, 376}, {708, 487, 434}};
+        constexpr int expoTii[2][3]{{66, 64, 67}, {72, 51, 51}};
+        const int row = acroTii == 2 ? 1 : 0;
+        for (int i = 0; i < 3; ++i) {
+            if (!user.rate[i])
+                user.rate[i] = ratesTii[row][i];
+            if (user.expo[i] < 0)
+                user.expo[i] = expoTii[row][i];
+        }
+        return user;
+    }
     bool load(std::istream &f) {
         Params p = *this;
         std::string line;
@@ -103,6 +123,20 @@ struct Params {
                 p.maxRPM = v;
             else if (k == "raw_throttle" && (v == 0 || v == 1))
                 p.raw = v != 0;
+            else if (k == "acro_aero" && (v == 0 || v == 1))
+                p.acroAero = v != 0;
+            else if (k == "acro_pid" && (v == 0 || v == 1))
+                p.acroPid = v != 0;
+            else if (k == "acro_drive" && (v == 0 || v == 1))
+                p.acroDrive = v != 0;
+            else if (k == "acro_lift" && (v == 0 || v == 1))
+                p.acroLift = v != 0;
+            else if (k == "acro_wash" && (v == 0 || v == 1))
+                p.acroWash = v != 0;
+            else if (k == "acro_roll" && (v == 0 || v == 1))
+                p.acroRoll = v != 0;
+            else if (k == "acro_tii" && (v == 0 || v == 1 || v == 2))
+                p.acroTii = int(v);
             else if (k == "inertia" && vec(p.inertia) && glm::all(glm::greaterThan(p.inertia, V(.00049)))) {
             } else if (k == "drag" && vec(p.drag)) {
             } else if (k == "kp" && vec(p.kp)) {
@@ -177,6 +211,7 @@ struct Flight {
     Pose a;
     V w{0}, integ{0}, filtered{0}, anchor = a.p, wind{0}, bodyTorque{0};
     std::array<double, 4> rpm{}, health{1, 1, 1, 1}, thrust{};
+    double wakeMemory = 0., rollBrake = 0.;
     double t = 0, flying = 0, mah = 0, volts = 25.2, amps = 0, propwash = 0, force = 0, maxSpeed = 0,
            maxHeight = 0, dist = 0;
     double temperature = 20;
@@ -281,12 +316,16 @@ struct Flight {
         freeFly = f;
     }
     void select(Mode m) {
+        if (mode != m)
+            wakeMemory = rollBrake = 0.;
         bool assisted = m == SPORT || (mode == SPORT && m == GPS);
         captureStop = assisted && horiz(a.v) > .5;
         captureHeight = assisted && abs(a.v.y) > .5;
         mode = m;
         anchor = a.p;
         integ = V(0);
+        if (acroAirActive() && c.acroPid)
+            filtered = w; // Avoid differentiating the previous mode's filter state.
         altI = 0;
     }
     double battery() const { return unlimited ? 1. : sat(1 - mah / (c.capacity * (1 - .23 * cold()))); }
@@ -403,6 +442,7 @@ struct Flight {
         rpm.fill(0);
         thrust.fill(0);
         a.rpm = force = amps = propwash = altI = 0;
+        wakeMemory = rollBrake = 0.;
         anchor = a.p;
     }
     // Resolve a support plane independently of visual detail. The hull still
@@ -518,6 +558,34 @@ struct Flight {
         hold.y = 0;
         return hold * min(1.75, 4. / max(.001, horiz(hold)));
     }
+    // For pads and water intersect the actual wash axis. For terrain and
+    // city meshes use the local surface under each hub, never the camera.
+    double rotorGround(V hub, V top) const {
+        if (top.y <= 0.)
+            return 1.;
+        double gain = acro_air::groundGain(hub.y, top.y);
+        auto platform = [&](V p) {
+            double gap = hub.y - p.y;
+            if (gap >= 0. && gap < acro_air::range * top.y && horiz(hub - top * (gap / top.y) - p) <= pad)
+                gain = max(gain, acro_air::groundGain(gap, top.y));
+        };
+        if (perth) {
+            platform(port());
+            const auto s = perthMap(paris).below(hub, acro_air::range);
+            if (s)
+                gain = max(gain, acro_air::groundGain(s.gap(hub), glm::dot(top, s.normal)));
+        } else {
+            platform(start);
+            platform(finish);
+            const double terrain = height(hub.x, hub.z);
+            if (terrain > 0.)
+                gain = max(gain, acro_air::groundGain(hub.y - terrain, top.y));
+        }
+        return gain;
+    }
+    bool freeAcroScope() const { return freeFly && unlimited && !rush.active; }
+    bool acroAirActive() const { return c.acroAero && mode == ACRO && freeAcroScope(); }
+    AcroProfile pilotProfile(AcroProfile user) const { return freeAcroScope() ? c.controls(user) : user; }
     void dynamics(Sticks u, double dt) {
         const double weight = c.totalMass() * gravity;
         V f = flatForward(a.q), r = glm::cross(f, up);
@@ -527,7 +595,7 @@ struct Flight {
         double collective = weight;
         wind = rush.active ? V(0) : env.wind(a.p, t, perth);
         V air = glm::conjugate(a.q) * (a.v - wind);
-        V aero = -c.drag * glm::abs(air) * air - .042 * air;
+        V aero = acro_air::baseline(air, c.drag);
         V sportUp = up;
         // A switch back to GPS at speed must stop ahead, not retrace the
         // braking distance to the position where the pilot pressed the key.
@@ -627,52 +695,123 @@ struct Flight {
             } else
                 desiredRate.y = -u.yaw * (mode == GPS ? 1.98 : 3.26) * c.rates;
         }
+        const bool acroAir = acroAirActive();
+        const bool rateControl = acroAir && c.acroPid;
+        const bool drive = rateControl && c.acroDrive;
+        const bool dynamicWake = drive && c.acroLift && c.acroWash;
+        const bool coupled = drive && c.acroLift && c.acroRoll;
+        const double rollHold = coupled ? acro_drive::rollWeight(desiredRate, w) : 0.;
+        rollBrake = coupled ? acro_drive::brakingWeight(rollBrake, rollHold, desiredRate, dt) : 0.;
+        if (drive)
+            aero.y = acro_drive::drag(air.y, c.drag.y);
         V error = desiredRate - w;
-        V deriv = (w - filtered) / (.014 + dt);
+        V deriv = (w - filtered) / ((rateControl ? .002 : .014) + dt);
         filtered += deriv * dt;
         V potential = glm::clamp(integ + error * dt, V(-.6), V(.6));
-        V tau = c.kp * error + c.ki * potential - c.kd * deriv;
+        const V proportionalIntegral = c.kp * error + c.ki * potential;
+        V tau;
+        double peak = c.maxN * sq(volts / 22.2), floorN = .043;
+        if (rateControl) {
+            // TII rate tracking, axes pitch/yaw/roll. Derivative on the gyro, not the setpoint.
+            // Scale down for nonstandard inertias or motors faster than our racing preset.
+            constexpr V piGain{10., 6., 10.}, dGain{12.5, 12., 12.5};
+            const V response = glm::min(V(1.), c.inertia / (Params{}.inertia * .87)) *
+                               min(1., c.motorTau / (.79 * Params{}.motorTau));
+            tau = response * (piGain * proportionalIntegral - dGain * c.kd * deriv);
+            if (rollBrake > 0.) {
+                // Add only P and filtered gyro D. Keep the existing integrator,
+                // desaturation and the pilot's full yaw and pitch commands.
+                const V pd = piGain * c.kp * error;
+                const V damping = dGain * c.kd * deriv;
+                tau.y += response.y * rollHold * (acro_drive::yawP * pd.y - acro_drive::yawD * damping.y);
+                const double hold = rollBrake * (1. - sm(.10, .60, abs(desiredRate.x)));
+                tau.x += response.x * hold * acro_drive::pitchHold * (pd.x - damping.x);
+            }
+            // Retain mixer authority for yaw while rolling or pitching hard.
+            const double limit = .90 * 2. * (peak - floorN) * c.arm;
+            tau.z = clamp(tau.z, -limit, limit);
+            tau.x = clamp(tau.x, -limit, limit);
+        } else
+            tau = proportionalIntegral - c.kd * deriv;
         // Mixage en X. Ordre avant gauche, avant droit, arrière droit, arrière gauche.
         constexpr int X[] = {-1, 1, 1, -1}, Z[] = {-1, -1, 1, 1};
-        double peak = c.maxN * sq(volts / 22.2), floorN = .043;
-        double delta[4];
-        for (int i = 0; i < 4; i++)
-            delta[i] = (-Z[i] * tau.x / c.arm + X[i] * tau.z / c.arm + X[i] * Z[i] * tau.y / c.kYaw) * .25;
-        double lo = *std::min_element(delta, delta + 4), hi = *std::max_element(delta, delta + 4);
-        double scale = min(1., (peak - floorN) / max(1e-8, hi - lo));
-        double base =
-            clamp(collective * .25, floorN - lo * scale, max(floorN - lo * scale, peak - hi * scale));
+        double delta[4], scale, base;
+        auto mix = [&] {
+            for (int i = 0; i < 4; i++)
+                delta[i] =
+                    (-Z[i] * tau.x / c.arm + X[i] * tau.z / c.arm + X[i] * Z[i] * tau.y / c.kYaw) * .25;
+            double lo = *std::min_element(delta, delta + 4), hi = *std::max_element(delta, delta + 4);
+            scale = min(1., (peak - floorN) / max(1e-8, hi - lo));
+            base = clamp(collective * .25, floorN - lo * scale, max(floorN - lo * scale, peak - hi * scale));
+        };
+        mix();
+        const double hoverRpm = acroAir ? c.maxRPM * sqrt(weight / (4. * c.maxN)) : 0.;
+        if (rateControl) {
+            // Predict only the yaw from unequal rotor drag in translation. Keep yaw damping.
+            // Apply the correction through the same bounded mixer, never to the state.
+            std::array<double, 4> demand;
+            for (int i = 0; i < 4; ++i)
+                demand[i] = c.maxRPM * sqrt(clamp(base + delta[i] * scale, 0., peak) / c.maxN);
+            const double twist = acro_air::planar(air, V(0), c.arm, c.drag, demand, hoverRpm).moment.y;
+            const double reserve = .20 * 2. * (peak - floorN) * c.kYaw;
+            double correction = .5 * twist;
+            if (rollHold > 0.) {
+                // Reduce the steady feed-forward once the motors catch up.
+                // During reversal the old RPM imbalance can have the opposite sign.
+                const double actual = acro_air::planar(air, V(0), c.arm, c.drag, rpm, hoverRpm).moment.y;
+                correction -= rollHold * acro_drive::rotorFeedback * actual;
+            }
+            tau.y -= clamp(correction, -reserve, reserve);
+            mix();
+        }
         if (scale > .999 && abs(base - collective * .25) < .08)
             integ = potential;
-        propwash = sm(1.25, 4.7, -air.y) * (1 - sm(1.2, 6., horiz(air)));
-        double surface = 0;
-        if (perth)
-            surface = groundBelow(2.5).point.y;
-        else
-            for (V p : {start, finish})
-                if (horiz(p - a.p) < pad)
-                    surface = p.y;
-        double ge = 1 + .13 * exp(-max(0., a.p.y - surface) / .19);
+        const double targetWake = acro_drive::wakeTarget(air.y, horiz(air));
+        wakeMemory = dynamicWake ? acro_drive::wakeStep(wakeMemory, targetWake, dt) : 0.;
+        propwash = dynamicWake ? wakeMemory : targetWake;
+        const double meanLoss = dynamicWake ? acro_drive::wakeLoss : .105;
+        double ge = 1.;
+        if (!acroAir) {
+            double surface = 0;
+            if (perth)
+                surface = groundBelow(2.5).point.y;
+            else
+                for (V p : {start, finish})
+                    if (horiz(p - a.p) < pad)
+                        surface = p.y;
+            ge = 1 + .13 * exp(-max(0., a.p.y - surface) / .19);
+        }
+        std::array<double, 4> goals{};
+        if (battery() > 0.)
+            for (int i = 0; i < 4; ++i)
+                goals[i] = c.maxRPM * sqrt(clamp(base + delta[i] * scale, 0., peak) / c.maxN);
+        acro_drive::advance(rpm, goals, dt, c.motorTau, drive);
         double power = 6.;
         force = 0;
         bodyTorque = V(0);
         a.rpm = 0;
         for (int i = 0; i < 4; i++) {
-            double value = clamp(base + delta[i] * scale, 0., peak);
-            double goal = c.maxRPM * sqrt(value / c.maxN);
-            if (battery() <= 0)
-                goal = 0;
-            rpm[i] += (goal - rpm[i]) * (1 - exp(-dt / (c.motorTau * (goal > rpm[i] ? 1. : 1.26))));
             double spin = rpm[i] / c.maxRPM;
             double wake =
-                1 - propwash * (.105 + .065 * sin(64 * t + 2.45 * i) + .055 * cos(79 * t - 1.6 * i));
-            double n = thrust[i] = c.maxN * sq(spin) * health[i] * ge * wake;
+                1 - propwash * (meanLoss + .065 * sin(64 * t + 2.45 * i) + .055 * cos(79 * t - 1.6 * i));
+            if (acroAir)
+                ge = rotorGround(a.p + a.q * (acro_air::hub(i, c.arm) + .02 * up), top);
+            double load = c.maxN * sq(spin);
+            if (drive)
+                load = acro_drive::thrust(load, air + glm::cross(w, acro_air::hub(i, c.arm)), c.acroLift);
+            double n = load * health[i] * ge * wake;
             n *= 1. + (1. - health[i]) * .09 * sin(2 * pi * (31 + i * 3) * t);
             thrust[i] = n;
             a.rpm += .25 * rpm[i];
             force += n;
             bodyTorque += V(-Z[i] * c.arm, X[i] * Z[i] * c.kYaw, X[i] * c.arm) * n;
             power += 537 * spin * spin * spin;
+        }
+        if (acroAir) {
+            const auto load = acro_air::planar(air, w, c.arm, c.drag, rpm, hoverRpm);
+            aero.x = load.force.x;
+            aero.z = load.force.z;
+            bodyTorque += load.moment;
         }
         amps = power / max(15., volts);
         if (!unlimited) {

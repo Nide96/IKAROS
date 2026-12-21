@@ -495,6 +495,18 @@ def summary_label(sdl_gpu, medium, mondes=False):
 
 def verified_summary(job):
     """Relire exclusivement les couples TXT/CSV créés pour cette demande."""
+    if job.get("freestyle"):
+        if __package__:
+            from . import mesurer_freestyle
+        else:
+            import mesurer_freestyle
+        return mesurer_freestyle.verify(ROOT, MODEL, job)
+    if job.get("acro"):
+        if __package__:
+            from . import mesurer_acro
+        else:
+            import mesurer_acro
+        return mesurer_acro.verify(ROOT, MODEL, job)
     sdl_gpu = job.get("backend") == "sdlgpu"
     taa = job.get("taa", False)
     medium = job.get("medium", False)
@@ -548,6 +560,18 @@ def verified_summary(job):
 
 def measure(passes, job=None, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
     if job is not None:
+        if job.get("freestyle"):
+            if __package__:
+                from . import mesurer_freestyle
+            else:
+                import mesurer_freestyle
+            return mesurer_freestyle.run(ROOT, MODEL, job, build)
+        if job.get("acro"):
+            if __package__:
+                from . import mesurer_acro
+            else:
+                import mesurer_acro
+            return mesurer_acro.run(ROOT, MODEL, job, build)
         sdl_gpu = job.get("backend") == "sdlgpu"
         taa = job.get("taa", False)
         medium = job.get("medium", False)

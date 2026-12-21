@@ -202,8 +202,8 @@ struct Pilot {
             bool hit = false;
             if (!f.crashed) {
                 f.actorWeather = weather;
-                f.acro = radio.acro();
-                const Sticks input = radio.sticks(dt, f.mode);
+                f.acro = f.pilotProfile(radio.acro());
+                const Sticks input = radio.sticks(dt, f.mode, true, &f.acro);
                 // Accumulate in ticks so an exact 1/60 s gives eight steps
                 // without losing the final tick to repeated subtraction.
                 fractionalTicks += dt / step;
@@ -258,7 +258,7 @@ struct Pilot {
 
     void setupManual() {
         f.select(startMode);
-        f.acro = radio.acro();
+        f.acro = f.pilotProfile(radio.acro());
         aim(f.a, F2(0));
     }
     void launch(unsigned site, bool automatic) {

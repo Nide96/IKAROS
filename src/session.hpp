@@ -445,8 +445,8 @@ struct Session {
         if (demo)
             statusInput("départ");
         school.setup(f, course);
-        f.acro = !demo && !testing && course < 0 ? radio.acro() : AcroProfile{};
         f.unlimited = f.freeFly && course < 0 && !testing;
+        f.acro = !demo && !testing && course < 0 ? f.pilotProfile(radio.acro()) : AcroProfile{};
         if (demo)
             f.select(GPS);
         log.clear();
@@ -560,6 +560,7 @@ struct Session {
     void adjustAcro(int sign, bool invert = false) {
         auto &p = radio.acro();
         const auto &rigParams = back == Page::Pause ? f.c : tuning;
+        const auto active = rigParams.controls(p);
         int i = (acroRow - 2) / 2;
         if (invert) {
             if (acroRow < 2 || acroRow > 7)
@@ -572,13 +573,13 @@ struct Session {
         } else if (acroRow == 8) {
             p.throttle = sign ? (p.throttle + 4 + sign) % 3 - 1 : -1;
         } else if (acroRow % 2 == 0) {
-            int current = int(std::lround(p.limit(i, rigParams.rates) / 20.)) * 20;
+            int current = int(std::lround(active.limit(i, rigParams.rates) / 20.)) * 20;
             p.rate[i] = sign ? std::clamp(current + sign * 20, 60, 1000) : 0;
             if (!sign)
                 p.inverted[i] = false;
         } else {
             int inherited = radio.dev ? int(std::lround(radio.cal.expo * 100)) : 0;
-            int current = p.expo[i] < 0 ? inherited : p.expo[i];
+            int current = active.expo[i] < 0 ? inherited : active.expo[i];
             p.expo[i] = sign ? std::clamp(int(std::lround(current / 5.)) * 5 + sign * 5, 0, 90) : -1;
         }
         acroStatus = radio.saveAcro() ? "Profil enregistré" : "Écriture impossible • réglage temporaire";
@@ -1381,8 +1382,8 @@ struct Session {
             f.actorWeather = r.weather;
             if (live && !autoFly) {
                 bool customAcro = !testing && school.id < 0;
-                f.acro = customAcro ? radio.acro() : AcroProfile{};
-                u = radio.sticks(dt, f.mode, customAcro);
+                f.acro = customAcro ? f.pilotProfile(radio.acro()) : AcroProfile{};
+                u = radio.sticks(dt, f.mode, customAcro, &f.acro);
             }
             if (!clock.enabled) {
                 acc += dt;

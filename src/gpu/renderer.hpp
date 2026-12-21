@@ -47,9 +47,11 @@ class Renderer {
         Uint32 width = 0, height = 0;
         SDL_GPUTexture *msaa = nullptr, *z = nullptr, *mirror = nullptr, *resolved = nullptr;
         Temporal history;
-    } native, reduced;
-    Budget::Resolution scale{};
-    Targets &mirrorTargets() { return scale.mirrorPercent() == 100 ? native : reduced; }
+    } native, reduced, turn;
+    int sceneScale = 100, mirrorScale = 100;
+    Targets &targetsFor(int percent) {
+        return percent == 100 ? native : (percent == Budget::Resolution::reduced ? reduced : turn);
+    }
     // Precaching uses separate texture arrays so pending uploads can
     // never replace a visible street or ortho tile before a boundary.
     SDL_GPUTexture *margin[2]{};
@@ -272,7 +274,7 @@ class Renderer {
               const Targets &frame, bool reflection, ReflectionBand band = {}) {
         const M culling = reflection ? band.frustum(s.vp, frame.height) : s.vp;
         const F eye = F(s.eyeTime);
-        trees.cull(cmd, culling, eye, reflection);
+        trees.cull(cmd, culling, eye, reflection, false, budget.sweep);
         auto *msaa = frame.msaa;
         SDL_GPUColorTargetInfo surface{};
         surface.texture = msaa ? msaa : dst;
@@ -303,7 +305,7 @@ class Renderer {
             lake->draw(cmd, pass, s, bindings[0], bindings[4]);
         else if (reflection) {
             bindCity(mirrorCity);
-            city->draw(pass, culling, eye, City::Draw::Mirror);
+            city->draw(pass, culling, eye, City::Draw::Mirror, budget.sweep);
         } else {
             // Write the nearest building and road depths before invoking
             // any surface shader. Same view and sample positions, no proxies.
@@ -311,7 +313,7 @@ class Renderer {
             SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
             city->draw(pass, culling, eye, City::Draw::Occluders);
             bindCity(opaque);
-            city->draw(pass, culling, eye, City::Draw::Opaque);
+            city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep);
             if (paris) {
                 bindCity(urban);
                 city->draw(pass, culling, eye, City::Draw::Cutout);
@@ -328,7 +330,8 @@ class Renderer {
         if (!alpine)
             actors.draw(cmd, pass, s, reflection);
         if (!reflection) {
-            SDL_GPUTextureSamplerBinding water[] = {{mirrorTargets().mirror, reflectionSampler}, bindings[0]};
+            SDL_GPUTextureSamplerBinding water[] = {{targetsFor(mirrorScale).mirror, reflectionSampler},
+                                                    bindings[0]};
             struct {
                 Scene scene;
                 std::array<glm::vec4, 4> wakes;
@@ -361,6 +364,7 @@ class Renderer {
 
   public:
     bool taa = false, medium = false;
+    bool adaptivePitch = true;
     ParisActivity::Stats activity() const { return actors.stats; }
     float washIntensity() const { return rotor.jet.w; }
     Budget budget;
@@ -371,10 +375,12 @@ class Renderer {
         bool shadowStaged = false, shadowReused = false;
     } tiles;
     bool treeCompute() const { return trees.enabled; }
-    uint64_t temporalCount() const { return native.history.accumulated + reduced.history.accumulated; }
+    uint64_t temporalCount() const {
+        return native.history.accumulated + reduced.history.accumulated + turn.history.accumulated;
+    }
     // The budget is updated after presenting. Report the sizes just drawn.
-    int renderPercent() const { return scale.scenePercent(); }
-    int reflectionPercent() const { return scale.mirrorPercent(); }
+    int renderPercent() const { return sceneScale; }
+    int reflectionPercent() const { return mirrorScale; }
     SDL_GPUSampleCount samples;
     Renderer(SDL_GPUDevice *device, bool isParis, SDL_GPUTextureFormat format, bool eco,
              bool isAlpine = false)
@@ -398,6 +404,7 @@ class Renderer {
         SDL_WaitForGPUIdle(dev);
         dropTargets(native);
         dropTargets(reduced);
+        dropTargets(turn);
         for (auto *pipe : {urban, mirrorCity, solar, river, sky, opaque, occluder, foliage, treeDepth})
             if (pipe)
                 SDL_ReleaseGPUGraphicsPipeline(dev, pipe);
@@ -442,6 +449,8 @@ class Renderer {
         native.history.init(dev, color);
         if (medium)
             reduced.history.init(dev, color);
+        if (medium && paris)
+            turn.history.init(dev, color);
         sky = pipeline(Pass::Sky, "sky.vert", "sky.frag", 1);
         river = pipeline(Pass::Water, "river.vert", "river.frag", 2);
         actors.init(dev, color, depth, samples);
@@ -519,26 +528,33 @@ class Renderer {
         const double tick = p.sceneTime();
         climate = worldForecast(paris, alpine, p.weather, tick * (p.traffic && p.demo ? 6. : 1.));
         const bool active = paris && p.traffic;
+        budget.pitchSweep(adaptivePitch && medium && paris && !p.demo && !p.paused && p.viewId() == 1 &&
+                              f.mode == ACRO && !f.crashed,
+                          float(glm::degrees(f.w.x)));
         const int detail = medium ? budget.level : 2;
         actors.begin({p.eye, p.dir, tick, climate, detail, false, paris, false, p.traffic,
                       active ? &parisTraffic() : nullptr,
                       active && p.christmas ? &perthMap(true).metro.lampPositions : nullptr, alpine,
                       p.christmas, f.env});
-        // Keep both sizes resident once used. A reflection-only change
+        // Keep each size resident once used. A reflection-only change
         // leaves the scene history intact. Never reuse a stale size's TAA.
-        scale = medium ? budget.resolution : Budget::Resolution{};
+        const auto scale = medium ? budget.resolution : Budget::Resolution{};
+        sceneScale = budget.rapidPitch ? Budget::Resolution::rotation : scale.scenePercent();
+        mirrorScale = budget.rapidPitch ? Budget::Resolution::rotation : scale.mirrorPercent();
         const bool upscale = renderPercent() < 100;
-        auto &frame = upscale ? reduced : native;
-        auto &reflected = mirrorTargets();
-        if (!upscale)
-            resize(native, w, h);
-        if (reflectionPercent() < 100)
-            resize(reduced, Budget::Resolution::extent(w), Budget::Resolution::extent(h));
-        if (upscale && !reduced.resolved)
-            reduced.resolved = texture(color, target | sampled, frame.width, frame.height);
-        auto *sceneTarget = upscale ? reduced.resolved : dst;
+        auto &frame = targetsFor(sceneScale);
+        auto &reflected = targetsFor(mirrorScale);
+        if (sceneScale != mirrorScale)
+            resize(frame, w, h);
+        resize(reflected, Budget::Resolution::extent(w, mirrorScale),
+               Budget::Resolution::extent(h, mirrorScale));
+        if (upscale && !frame.resolved)
+            frame.resolved = texture(color, target | sampled, frame.width, frame.height);
+        auto *sceneTarget = upscale ? frame.resolved : dst;
         auto &history = frame.history;
-        (upscale ? native : reduced).history.invalidate();
+        for (auto *other : {&native, &reduced, &turn})
+            if (other != &frame)
+                other->history.invalidate();
         // Submit the offscreen passes first. GPU work can overlap recording the
         // main view without queueing a second flight pose or waiting mid-frame.
         auto *cmd = medium ? requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Préparation de la scène")

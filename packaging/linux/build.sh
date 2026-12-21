@@ -9,7 +9,13 @@ jobs=${JOBS:-3}
 mkdir -p "$work/deps" "$work/prefix"
 cd "$work/deps"
 fetch() {
-    curl -fsSL --retry 4 -H 'Accept: application/octet-stream' "$2" -o "$1"
+    # A shared CI runner can hit the anonymous GitHub API quota. If the
+    # asset API is unavailable, try its public download URL. In both cases
+    # verify the pinned digest before using the executable.
+    if ! curl -fsSL --retry 4 -H 'Accept: application/octet-stream' "$2" -o "$1"; then
+        [[ -n ${4:-} ]] || return 1
+        curl -fsSL --retry 4 "$4" -o "$1"
+    fi
     printf '%s  %s\n' "$3" "$1" | sha256sum --check
 }
 fetch SDL.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz \
@@ -17,9 +23,11 @@ fetch SDL.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4
 fetch curl.tar.gz https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.gz \
     879678355aba249bff88332d297dae28c606dbd435720faa52d166c2abf15ef4
 fetch appimagetool https://api.github.com/repos/AppImage/appimagetool/releases/assets/715388534 \
-    e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
+    e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03 \
+    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 fetch runtime-x86_64 https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641 \
-    617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
+    617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46 \
+    https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
 chmod +x appimagetool runtime-x86_64
 tar xzf SDL.tar.gz
 tar xzf curl.tar.gz

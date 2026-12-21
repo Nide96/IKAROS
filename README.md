@@ -1,26 +1,61 @@
 # IKAROS · The First Flight
 
-**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Nouveautés](#20-décembre-2026) · [Vulkan](#commandes-vulkan) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
+**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Nouveautés 0.20](docs/v43/README.md) · [Vulkan](#commandes-vulkan) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
-
-**IKAROS 0.19.0-rc.1** · Préversion Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
+**[Préversion 0.20.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.20.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/IKAROS-720p.mp4">
+  <a href="https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/IKAROS-0.20.0-rc.1-FPV-Paris-Perth.mp4">
     <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/images/val-or.webp">
-      <img src="docs/media/flight-019/vol.webp" width="100%" alt="Le drone survole le lac du Val d’Or, passe sous la passerelle de Perth et rejoint Paris. Télécharger le film de 2 min 58.">
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/freestyle-020/images/perth-01-quay.webp">
+      <img src="docs/media/freestyle-020/freestyle.webp" width="100%" alt="Vol FPV au crépuscule. Du Split-S au-dessus de la Seine au Matty Flip à Elizabeth Quay. Télécharger le film.">
     </picture>
   </a>
 </p>
 
 <p align="center">
+  <strong>Paris → Perth &nbsp;·&nbsp; FPV Freestyle</strong><br>
+  <a href="https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/IKAROS-0.20.0-rc.1-FPV-Paris-Perth.mp4"><strong>↓ Télécharger le film · 2 min 38 s</strong></a> <sub>MP4 · 1920 × 1200 · 60 i/s · 301 Mo</sub><br>
+  <a href="docs/media/freestyle-020/README.md">Les 16 captures du vol</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/freestyle-020/freestyle.webp">Aperçu animé · 12 s</a> &nbsp;·&nbsp; <a href="#fpv-freestyle--acro">Rejouer le vol</a>
+</p>
+
+Un demi-tonneau au-dessus de la Seine, une boucle autour du pont d’Iéna, puis une plongée entre les façades. À Perth, le drone bascule face à la passerelle d’Elizabeth Quay et file entre les tours. La caméra reste à bord pendant tout le vol.
+
+| **Paris** | **Perth** |
+|:---:|:---:|
+| [![La tour Eiffel au ras de l’eau](docs/media/freestyle-020/images/paris-05-eiffel.webp)](docs/media/freestyle-020/images/paris-05-eiffel.webp) | [![La passerelle d’Elizabeth Quay](docs/media/freestyle-020/images/perth-01-quay.webp)](docs/media/freestyle-020/images/perth-01-quay.webp) |
+| `00:37` · La tour Eiffel au ras de l’eau | `01:14` · La passerelle d’Elizabeth Quay |
+| [![Sortie de plongée dans la rue](docs/media/freestyle-020/images/paris-08-street.webp)](docs/media/freestyle-020/images/paris-08-street.webp) | [![Plongée entre les tours](docs/media/freestyle-020/images/perth-06-dive.webp)](docs/media/freestyle-020/images/perth-06-dive.webp) |
+| `00:57` · Sortie de plongée dans la rue | `02:04` · Plongée entre les tours |
+
+<details>
+<summary>Du lac du Val d’Or à la tour Eiffel · Film 0.19</summary>
+
+<p align="center">
   <strong>Du Val d’Or à la tour Eiffel</strong> &nbsp;·&nbsp; FPV / Acro / Sport<br>
   <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/IKAROS-720p.mp4"><strong>↓ Télécharger le film · 2 min 58</strong></a> <sub>720p · 23,2 Mo</sub> &nbsp;·&nbsp; <a href="docs/media/flight-019/README.md">25 captures Full HD</a> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/flight-019/vol.webp">Aperçu animé</a>
 </p>
+
+</details>
+
+Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
+
+## Pilotage Acro en 0.20
+
+Le drone réagit plus progressivement à la reprise des gaz après une descente verticale. Sur [96 tonneaux simulés](docs/v43/README.md), le pic médian de lacet involontaire a baissé de **26,1 %** par rapport à la phase 4.
+
+Dans l’onglet **Vol** du lanceur, appuie sur **3** pour préparer un vol libre Acro en FPV. Compare une descente verticale et une descente en avançant, puis fais un tonneau devant un repère. OpenGL et Vulkan partagent la même physique. Ton profil de manches reste actif.
+
+<details>
+<summary>Comparer les réglages des cinq phases</summary>
+
+**Modèle de vol 0.20** · [Physique des rotors](docs/v38/README.md) · [Réponse aux manches et tenue du cap](docs/v39/README.md) · [Réponse moteur et poussée](docs/v40/README.md) · [Portance et flips à Paris](docs/v42/README.md) · [Sillage et tonneaux](docs/v43/README.md)
+
+Dans [flight.cfg](flight.cfg), mets `acro_wash = 0` et `acro_roll = 0` pour retrouver la phase 4. Chaque option peut être testée séparément. Le réglage `acro_lift = 0` rétablit la phase 3 et `acro_drive = 0` la phase 2. Les [deux courbes TII](docs/v39/README.md#essayer-les-réglages) restent facultatives. Relance le jeu après une modification.
+
+</details>
 
 Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, choisis une carte puis appuie sur **Espace** pour décoller. Depuis les sources, ouvre le lanceur avec `./jouer.sh`.
 
@@ -114,16 +149,16 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-Les téléchargements apparaissent sur la [page de la préversion 0.19.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.19.0-rc.1) une fois les [tests automatisés Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) réussis.
+Les téléchargements apparaissent sur la [page de la préversion 0.20.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.20.0-rc.1) une fois les [tests automatisés Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) réussis.
 
 Choisis **un seul paquet** pour Linux x86-64. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Le profil **Moyen dynamique** nécessite un pilote Vulkan. Le moteur OpenGL requiert OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.19.0-rc.1/IKAROS-0.19.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.19.0-rc.1/IKAROS-0.19.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/IKAROS-0.20.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/IKAROS-0.20.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.19.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -132,15 +167,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.19.0-rc.1-x86_64.AppImage
-./IKAROS-0.19.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.20.0-rc.1-x86_64.AppImage
+./IKAROS-0.20.0-rc.1-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.19.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.20.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
@@ -216,6 +251,7 @@ Les essais automatisés utilisent trois périphériques virtuels SDL et un témo
 
 Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, textures et bases géographiques gardent leurs conditions propres. Consulter les [crédits complets](CREDITS.md) avant de les redistribuer.
 
+- **Vol Acro** · Calibration et contrôle sur 18 vols de [TII Racing](https://github.com/tii-racing/drone-racing-dataset/releases/tag/v3.0.0), données [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Comparaisons avec RotorPy et libfpv](docs/v38/README.md).
 - **Paris** · © IGN, © Immergis pour la Ville de Paris via Panoramax IGN, Licence Ouverte 2.0. Données de la Ville de Paris et © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Modèles © 2026 Codriver / 9570-6198 Québec inc., CC BY 4.0. [Notice de Paris](assets/paris/NOTICE.txt).
 - **Perth** · [Perth Synthetic Reality](https://github.com/elcronos/perth-synthetic-reality) par elcronos et ses contributeurs. Base adaptée © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Sources complémentaires de la City of Perth, de Microsoft, de Copernicus et de Poly Haven. [Notice de Perth](assets/perth/NOTICE.txt).
 - **Musique en vol** · Huit adaptations de partitions du domaine public transcrites par les contributeurs de The Mutopia Project. [Œuvres, éditions et crédits](CREDITS.md#musique-et-bruitages-du-jeu)
@@ -522,6 +558,10 @@ En haut à gauche, le premier mot indique le mode de vol, le second la caméra. 
 
 ### FPV Freestyle & Acro
 
+**Voir le vol Paris → Perth sur Radeon 780M.** `./jouer.sh --vulkan --freestyle` lance 2 min 38 s en caméra embarquée. Le drone enchaîne Split-S, Power Loop, Matty Flip et plongée entre les façades dans chaque ville. Les deux cartes sont chargées avant le départ. Elles se relaient quand la caméra pointe vers le ciel, sans réinitialiser le drone.
+
+Sur le profil de test Wayland/RADV en plein écran 1 920 × 1 200, garde la fenêtre au premier plan. **Échap** arrête le vol. Ajoute `--record` pour enregistrer dans `captures/` un MP4 à 60 images/s avec le son des moteurs et du vent. Cette option utilise FFmpeg avec libx264.
+
 **ACRO / FPV fonctionne en vol libre dans le Val d’Or, à Perth et à Paris.** La caméra FPV est disponible dans les [cinq modes](#modes). En Acro, le drone ne se remet pas à plat et ne maintient ni sa position ni son altitude. Le profil **Freestyle** de l’atelier change la réponse du châssis. Tu peux garder le profil **École** pour apprendre.
 
 1. Décolle en GPS au-dessus du lac du Val d’Or. Monte à environ 30 m et laisse le drone se stabiliser.
@@ -636,6 +676,10 @@ ctest --test-dir build --output-on-failure
 `menu_window` simule les commandes et le retour au lanceur. `menu_display` teste l’affichage avec le pilote factice de SDL. Pour vérifier ton bureau, lance `./jouer.sh --menu --check-display`. Ce contrôle du menu 2D ne mesure pas les performances 3D.
 
 ### Mesures Vulkan
+
+**[Phase 5 sur Radeon 780M](docs/v43/README.md#mesure-sur-radeon-780m)** · En Moyen limité à 60 FPS, les sept figures Acro atteignent 59,98 à 59,99 FPS en moyenne selon la carte. Aucune des 6 480 images de phase 5 ne dépasse 20,83 ms. Le [détail par figure](docs/v43/vols.csv) couvre le Val d’Or, Perth et Paris en 1 920 × 1 200 hors écran.
+
+**[Phase 4 sur Radeon 780M](docs/v42/README.md)** · À Paris, en Moyen, le pire intervalle mesuré sur deux séries de flips passe de 29,32 à 20,61 ms. Aucune des 480 images avec adaptation ne dépasse 20,83 ms. La scène et les reflets passent brièvement à 70 % par dimension pendant la rotation. Le jeu reste en 1 920 × 1 200 en sortie. Ces mesures Vulkan ont été réalisées hors écran. Les [essais plein écran de phase 3](docs/v41/README.md) restent disponibles.
 
 **Contrôle 0.19.0-dev sur Radeon 780M** · Un passage par trajet avec Vulkan RADV sous Wayland, en 1 920 × 1 200, profil Moyen limité à 60 FPS. Les [quatre vols FPV](docs/v37/vols-780m.csv) atteignent 59,98 à 59,99 FPS en moyenne. Une image sur 7 200 dépasse 20,83 ms, à Perth. Les [16 séquences de caméra](docs/v37/cameras-780m.csv) restent sous ce seuil sur 4 800 images. Ces mesures concernent le jeu en vol.
 

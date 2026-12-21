@@ -1,0 +1,146 @@
+{
+  "1": {
+    "file": "flight-01p-ellipse_500hz_freq_sync.csv",
+    "part": 1,
+    "start": 1460787133,
+    "compressed": 42081926,
+    "bytes": 150129027,
+    "sha256": "e230d43a84d189534db189fcb12acd72d786ded2f2c8f31fc8fde5be6094e2e5"
+  },
+  "2": {
+    "file": "flight-02p-ellipse_500hz_freq_sync.csv",
+    "part": 3,
+    "start": 479472810,
+    "compressed": 38732667,
+    "bytes": 135714216,
+    "sha256": "0d6d6bf06fc9c96ae68cb3d15f5f793965432b7124f581cb5100f1069accc431"
+  },
+  "3": {
+    "file": "flight-03p-ellipse_500hz_freq_sync.csv",
+    "part": 3,
+    "start": 1402507568,
+    "compressed": 35601029,
+    "bytes": 128638982,
+    "sha256": "b7c9c37c739234e9ab6e3bcbab439e1691330237907b2a0e5850d740a7fbcd21"
+  },
+  "4": {
+    "file": "flight-04p-ellipse_500hz_freq_sync.csv",
+    "part": 6,
+    "start": 529045818,
+    "compressed": 41548086,
+    "bytes": 153322721,
+    "sha256": "b0e77d808298badaace9669c387a1c73799c043b3c9a5272497bf19d83a44c4e"
+  },
+  "5": {
+    "file": "flight-05p-ellipse_500hz_freq_sync.csv",
+    "part": 5,
+    "start": 1926541438,
+    "compressed": 34145944,
+    "bytes": 121538741,
+    "sha256": "0732158202087888e021f967a9c584a89b57e38841c1ad3f0b88ee52491f003d"
+  },
+  "6": {
+    "file": "flight-06p-ellipse_500hz_freq_sync.csv",
+    "part": 2,
+    "start": 495366985,
+    "compressed": 37770811,
+    "bytes": 134332880,
+    "sha256": "049a14a8ea2c0d61a83a490111453397240eee5164d322f0f36620b7e1b0b270"
+  },
+  "7": {
+    "file": "flight-07p-lemniscate_500hz_freq_sync.csv",
+    "part": 4,
+    "start": 538155704,
+    "compressed": 43342901,
+    "bytes": 153304897,
+    "sha256": "7c47604b7dbe63e724d42667c65e9aceb4790aafe3da85e9f9b19ffbf18a917c"
+  },
+  "8": {
+    "file": "flight-08p-lemniscate_500hz_freq_sync.csv",
+    "part": 6,
+    "start": 1368649328,
+    "compressed": 33676708,
+    "bytes": 124866615,
+    "sha256": "578f4755ea341ee7517d6926ba063692f66a035308c0abdea8da4141a1bc6b23"
+  },
+  "9": {
+    "file": "flight-09p-lemniscate_500hz_freq_sync.csv",
+    "part": 2,
+    "start": 535587645,
+    "compressed": 37399732,
+    "bytes": 134295897,
+    "sha256": "3612c6e5934a8ee4ed4d8bc64c4a8a2ad5db0e9beb0d08a623c6c49cb0f4a2ab"
+  },
+  "10": {
+    "file": "flight-10p-lemniscate_500hz_freq_sync.csv",
+    "part": 2,
+    "start": 1783468560,
+    "compressed": 37673188,
+    "bytes": 134197089,
+    "sha256": "e2d49fadb28e768d5dd3a78f0a228a1a899681ebbecf39d023aa93622a167535"
+  },
+  "11": {
+    "file": "flight-11p-lemniscate_500hz_freq_sync.csv",
+    "part": 5,
+    "start": 1557739823,
+    "compressed": 43773454,
+    "bytes": 155646228,
+    "sha256": "110caf614b862437d8ce79dd740a5452b7acb31d4a50d99604a9010b9b206a7c"
+  },
+  "12": {
+    "file": "flight-12p-lemniscate_500hz_freq_sync.csv",
+    "part": 5,
+    "start": 425386447,
+    "compressed": 41844113,
+    "bytes": 150847313,
+    "sha256": "fcf1eb522fd2c8a232972ed668c04cf29143d0bbca1332985ce339a259ee85e7"
+  },
+  "13": {
+    "file": "flight-13p-trackRATM_500hz_freq_sync.csv",
+    "part": 1,
+    "start": 4086616,
+    "compressed": 33584879,
+    "bytes": 101316067,
+    "sha256": "92f28e10a664735ce748e2bc39f8ef3e2cb2005fb8e4d523ebeb62ef687d97d3"
+  },
+  "14": {
+    "file": "flight-14p-trackRATM_500hz_freq_sync.csv",
+    "part": 2,
+    "start": 1346635806,
+    "compressed": 32557992,
+    "bytes": 100852653,
+    "sha256": "bace7d61197f03a81cedb3b3280de3ed25bf88ba599d3b5bfb629bef1475a5ba"
+  },
+  "15": {
+    "file": "flight-15p-trackRATM_500hz_freq_sync.csv",
+    "part": 5,
+    "start": 1605397010,
+    "compressed": 26140527,
+    "bytes": 78911337,
+    "sha256": "a8eab1398693586a5e2e1d7965c34bc2b070ec9dff84c3d478da1df32e4ba4ae"
+  },
+  "16": {
+    "file": "flight-16p-trackRATM_500hz_freq_sync.csv",
+    "part": 1,
+    "start": 1549457237,
+    "compressed": 24628229,
+    "bytes": 71140712,
+    "sha256": "12026f9798f796edd884f13088ec291fe3b54c3752bb1b704adfef75e0804b6e"
+  },
+  "17": {
+    "file": "flight-17p-trackRATM_500hz_freq_sync.csv",
+    "part": 4,
+    "start": 500294410,
+    "compressed": 31776243,
+    "bytes": 94559609,
+    "sha256": "3371f91e977a9dbd0c972547a79f5d8f6fb432bbc4019f9ddc488c2e09cc376b"
+  },
+  "18": {
+    "file": "flight-18p-trackRATM_500hz_freq_sync.csv",
+    "part": 5,
+    "start": 478566605,
+    "compressed": 31978709,
+    "bytes": 100220943,
+    "sha256": "91b1b3c8adf80b7d5b53baf5a58764baaaf61a49dda4f86155f9f4786f01c12f"
+  }
+}

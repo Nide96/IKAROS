@@ -79,6 +79,22 @@ def sdl_source_id():
     return digest.hexdigest()
 
 
+def acro_source_id():
+    # A running relay still checks the common and SDL signatures. The two
+    # endpoints additionally pin the Acro analyser and the CPU reference.
+    digest = hashlib.sha256()
+    for name in ("tools/mesurer_acro.py", "tests/acro_course.cpp", "flight.cfg"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def freestyle_source_id():
+    digest = hashlib.sha256()
+    for name in ("tools/mesurer_freestyle.py", "tests/freestyle.cpp", "flight.cfg"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def validate_id(key):
     if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{24}", key):
         raise ValueError("Identifiant de demande invalide.")
@@ -108,6 +124,40 @@ def load(key=None):
         or type(job.get("taa", False)) is not bool
         or type(job.get("medium", False)) is not bool
         or type(job.get("mondes", False)) is not bool
+        or type(job.get("acro", False)) is not bool
+        or type(job.get("freestyle", False)) is not bool
+        or type(job.get("record", False)) is not bool
+        or (job.get("record") and not job.get("freestyle"))
+        or job.get("freestyle", False) != ("freestyle_sources" in job)
+        or (
+            job.get("freestyle")
+            and (
+                job["passes"] != 1
+                or not job.get("medium")
+                or job.get("acro")
+                or job.get("mondes")
+                or job.get("offscreen")
+            )
+        )
+        or type(job.get("offscreen", False)) is not bool
+        or (
+            job.get("offscreen")
+            and (not job.get("acro") or job.get("acro_version") != 2)
+        )
+        or (
+            "acro_course" in job
+            and (
+                not job.get("acro")
+                or job.get("acro_version") != 2
+                or type(job["acro_course"]) is not int
+                or job["acro_course"] != 3
+            )
+        )
+        or job.get("acro", False) != ("acro_sources" in job)
+        or (
+            job.get("acro")
+            and (job["passes"] != 1 or job.get("mondes") or not job.get("taa"))
+        )
         or (job.get("mondes") and not job.get("medium"))
         or (job.get("medium") and not job.get("taa"))
         or (job.get("taa") and job.get("backend") != "sdlgpu")
@@ -118,20 +168,43 @@ def load(key=None):
     return job
 
 
-def request(passes, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
+def request(
+    passes,
+    *,
+    sdl_gpu=False,
+    taa=False,
+    medium=False,
+    mondes=False,
+    acro=False,
+    freestyle=False,
+    record=False,
+    offscreen=False,
+):
+    if type(record) is not bool or (record and not freestyle):
+        raise ValueError("--enregistrer nécessite --freestyle.")
+    if type(freestyle) is not bool or (
+        freestyle and (not sdl_gpu or not medium or passes != 1 or acro or mondes or offscreen)
+    ):
+        raise ValueError("--freestyle nécessite --sdl-gpu --medium --passes 1, en plein écran uniquement.")
+    if type(offscreen) is not bool or (offscreen and not acro):
+        raise ValueError("--hors-ecran nécessite --acro.")
+    if type(acro) is not bool or (acro and (not sdl_gpu or mondes or passes != 1)):
+        raise ValueError("--acro nécessite --sdl-gpu --passes 1, sans --mondes.")
     if type(mondes) is not bool or (mondes and not (sdl_gpu and medium)):
         raise ValueError("--mondes nécessite --sdl-gpu --medium.")
     if type(medium) is not bool or (medium and not sdl_gpu):
         raise ValueError("--medium nécessite --sdl-gpu.")
     if type(taa) is not bool or (taa and not sdl_gpu):
         raise ValueError("--taa nécessite --sdl-gpu.")
-    taa = taa or medium
+    taa = taa or medium or acro
     if type(passes) is not int or passes not in (1, 3):
         raise ValueError("Choisir 1 ou 3 passages par trajet.")
     with lock("etat"):
         last = load()
         signature = source_id()
         extra = sdl_source_id() if sdl_gpu else None
+        course = acro_source_id() if acro else None
+        flight = freestyle_source_id() if freestyle else None
         if last and last["etat"] in ACTIVE:
             if (
                 last["sources"] == signature
@@ -140,6 +213,10 @@ def request(passes, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
                 and last.get("taa", False) == taa
                 and last.get("medium", False) == medium
                 and last.get("mondes", False) == mondes
+                and last.get("acro_sources") == course
+                and last.get("freestyle_sources") == flight
+                and last.get("record", False) == record
+                and last.get("offscreen", False) == offscreen
             ):
                 return last
             raise ValueError(
@@ -154,6 +231,18 @@ def request(passes, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
         }
         if sdl_gpu:
             job.update(backend="sdlgpu", sdl_sources=extra)
+            if freestyle:
+                job.update(freestyle=True, freestyle_sources=flight, record=record)
+            if acro:
+                # The relay envelope remains v2 (including offscreen).
+                # The flight sequence and its CSV layout evolve separately.
+                job.update(
+                    acro=True,
+                    acro_sources=course,
+                    acro_version=2,
+                    acro_course=3,
+                    offscreen=offscreen,
+                )
             if taa:
                 job["taa"] = True
             if medium:
@@ -176,8 +265,11 @@ def cancel(key, *, refused=False):
 
 
 def check_sources(job):
-    if job["sources"] != source_id() or (
-        job.get("backend") == "sdlgpu" and job["sdl_sources"] != sdl_source_id()
+    if (
+        job["sources"] != source_id()
+        or (job.get("backend") == "sdlgpu" and job["sdl_sources"] != sdl_source_id())
+        or (job.get("acro") and job["acro_sources"] != acro_source_id())
+        or (job.get("freestyle") and job["freestyle_sources"] != freestyle_source_id())
     ):
         raise ValueError(
             "Sources modifiées depuis la demande. Nouvelle mesure nécessaire."
@@ -345,6 +437,20 @@ def describe(job):
         + ("• TAA actif " if job.get("taa") else "")
         + ("• Moyen dynamique limité à 60 FPS " if job.get("medium") else "")
         + ("• Perth et lac alpin " if job.get("mondes") else "")
+        + ("• Freestyle FPV Paris → Perth en plein écran " if job.get("freestyle") else "")
+        + ("• enregistrement MP4 " if job.get("record") else "")
+        + (
+            (
+                "• Acro 4/5/5/4 sur les trois cartes "
+                if job.get("acro_course") == 3
+                else "• Acro 3/4/4/3 sur les trois cartes "
+                if job.get("acro_version") == 2
+                else "• Acro 2/3/3/2 sur les trois cartes "
+            )
+            if job.get("acro")
+            else ""
+        )
+        + ("• hors écran " if job.get("offscreen") else "")
         + job.get("detail", "")
     )
 
@@ -391,6 +497,26 @@ def main():
     ask = sub.add_parser("demander", help="demander les deux parcours")
     ask.add_argument("--passes", type=int, choices=(1, 3), default=3)
     ask.add_argument(
+        "--hors-ecran",
+        action="store_true",
+        help="Acro Vulkan sur texture, sans présentation",
+    )
+    ask.add_argument(
+        "--enregistrer",
+        action="store_true",
+        help="avec --freestyle, enregistrer les images du jeu et ses sons dans captures/",
+    )
+    ask.add_argument(
+        "--freestyle",
+        action="store_true",
+        help="vol FPV Paris → Perth en plein écran, avec --sdl-gpu --medium --passes 1",
+    )
+    ask.add_argument(
+        "--acro",
+        action="store_true",
+        help="comparaison FPV 4/5/5/4 sur les trois cartes, avec --sdl-gpu --passes 1",
+    )
+    ask.add_argument(
         "--mondes",
         action="store_true",
         help="avec --sdl-gpu --medium, mesurer Perth et le lac alpin au lieu de Paris",
@@ -435,6 +561,10 @@ def main():
                 taa=opt.taa,
                 medium=opt.medium,
                 mondes=opt.mondes,
+                acro=opt.acro,
+                freestyle=opt.freestyle,
+                record=opt.enregistrer,
+                offscreen=opt.hors_ecran,
             )
             if opt.attendre:
                 wait_for(job["id"], 600)

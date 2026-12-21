@@ -1,21 +1,27 @@
 #include "gpu/renderer.hpp"
+#include "gpu/acro_benchmark.hpp"
+#include "gpu/freestyle.hpp"
 #include "hardware.hpp"
 #include "launch_settings.hpp"
 #include <charconv>
 #include <numeric>
 #include <iomanip>
 #include <optional>
+#include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.19.0-rc.1";
-constexpr auto usage = R"(IKAROS 0.19.0-rc.1 • SDL GPU / Vulkan
+constexpr auto version = "0.20.0-rc.1";
+constexpr auto usage = R"(IKAROS 0.20.0-rc.1 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..19] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
+  --freestyle [--record]   vol FPV Paris → Perth, plein écran 780M, Échap pour quitter
   --medium                 scène dynamique, limite de 60 FPS, météo variable, filtre temporel
   --noel                   heure bleue, neige à Paris et au lac, été à Perth, profil Moyen
   --eco                    désactiver le MSAA
   --taa                    filtre temporel (T pour basculer en vol)
+  --benchmark-acro-{alpine,perth,paris} --medium | --taa    essai FPV des phases 4 et 5
+  --offscreen              après le profil Acro, rendu Vulkan sans présentation
   --benchmark-rivoli       mesure sur Radeon 780M sous Wayland
   --benchmark-paris        mesure sur la Seine, même configuration
   --benchmark-perth --medium     Elizabeth Quay et Swan River
@@ -26,7 +32,7 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.19.0-rc.1 • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.20.0-rc.1 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..19] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually
@@ -34,6 +40,9 @@ constexpr auto englishUsage = R"(IKAROS 0.19.0-rc.1 • SDL GPU / Vulkan
   --noel                   blue hour, snow in Paris and at the lake, summer in Perth, Medium
   --eco                    disable MSAA
   --taa                    temporal AA (press T to toggle during flight)
+  --benchmark-acro-{alpine,perth,paris} --medium | --taa    phase 4 and 5 FPV test
+  --freestyle [--record]   fullscreen 780M FPV flight from Paris to Perth, Esc to exit
+  --offscreen              after the Acro profile, render to a Vulkan texture without presentation
   --benchmark-rivoli       Radeon 780M benchmark under Wayland
   --benchmark-paris        Seine benchmark with the same settings
   --benchmark-perth --medium     Elizabeth Quay and the Swan River
@@ -46,15 +55,23 @@ P  pause   H  HUD   M  mute   F9  FPS   F11  fullscreen   F12  screenshot   Esc 
 )";
 struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
-    bool noel = false, alpine = false;
+    bool noel = false, alpine = false, acroBench = false, offscreen = false;
+    bool freestyle = false, record = false;
     int site = 0;
     std::optional<LaunchSettings> configured;
     // Keep the original fixed benchmark comparable. A normal Standard
     // flight gets the same living world as Medium, without its 60 Hz cap.
     bool dynamicWorld() const {
-        return configured ? configured->dynamicWorld() : medium || (!bench && !eco);
+        return configured ? configured->dynamicWorld() : acroBench || medium || (!bench && !eco);
     }
     Options(int argc, char **argv) {
+        if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--freestyle") {
+            if (argc == 3 && std::string_view(argv[2]) != "--record")
+                throw std::invalid_argument(usage);
+            record = argc == 3;
+            freestyle = bench = medium = taa = true;
+            return;
+        }
         if (argc == 2 && std::string_view(argv[1]) == "--configured") {
             const auto &s = configured.emplace(LaunchSettings::load());
             english = s.language == 1;
@@ -68,6 +85,19 @@ struct Options {
             medium = s.vkQuality == 1;
             eco = s.vkQuality == 0;
             taa = s.taa;
+            return;
+        }
+        if ((argc == 3 || argc == 4) && std::string_view(argv[1]).starts_with("--benchmark-acro-")) {
+            if (argc == 4 && std::string_view(argv[3]) != "--offscreen")
+                throw std::invalid_argument(usage);
+            offscreen = argc == 4;
+            const std::string_view route(argv[1]), profile(argv[2]);
+            alpine = route == "--benchmark-acro-alpine";
+            paris = route == "--benchmark-acro-paris";
+            medium = profile == "--medium";
+            if ((!alpine && !paris && route != "--benchmark-acro-perth") || (!medium && profile != "--taa"))
+                throw std::invalid_argument(usage);
+            acroBench = bench = taa = true;
             return;
         }
         bool chosen = false;
@@ -129,6 +159,8 @@ inline std::string stamp() {
 struct Display {
     SDL_Window *window = nullptr;
     SDL_GPUDevice *dev = nullptr;
+    SDL_GPUTexture *offscreen = nullptr;
+    static constexpr Uint32 testWidth = 1920, testHeight = 1200;
     bool claimed = false;
     SDL_GPUTextureFormat color{};
     std::string renderer, driver, video;
@@ -165,7 +197,7 @@ struct Display {
             throw std::runtime_error("Mesure réservée à la Radeon 780M / RADV sous Wayland");
     }
 
-    void init(bool bench, bool medium, bool fullscreen) {
+    void init(bool bench, bool medium, bool fullscreen, bool renderOnly) {
         SDL_SetAppMetadata("IKAROS", nullptr, "io.github.Nide96.IKAROS");
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "auto");
@@ -188,6 +220,19 @@ struct Display {
         SDL_DestroyProperties(props);
         requireGPU(dev, tr("Création du périphérique SDL GPU / Vulkan", "Creating SDL GPU / Vulkan device"));
         verify(bench);
+        if (renderOnly) {
+            // Explicit Acro laboratory only. Same Vulkan device checks as
+            // fullscreen. A missing window can never trigger this implicitly.
+            SDL_GPUTextureCreateInfo ci{};
+            ci.type = SDL_GPU_TEXTURETYPE_2D;
+            ci.format = color = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+            ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            ci.width = testWidth;
+            ci.height = testHeight;
+            ci.layer_count_or_depth = ci.num_levels = 1;
+            offscreen = requireGPU(SDL_CreateGPUTexture(dev, &ci), "Cible de mesure hors écran");
+            return;
+        }
         SDL_Rect area{0, 0, 1680, 1050};
         SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area);
         int width = std::clamp(int(std::min(area.w * .83, area.h * 1.38)), 800, 1600);
@@ -239,6 +284,23 @@ struct Display {
                 requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Ouverture de la fenêtre");
                 if (i == 0 || i == 10) {
                     requireGPU(SDL_SetWindowFullscreen(window, true), "Plein écran");
+                    // A second output can own the initial surface. Request the
+                    // already active 16:10 desktop, never switch display modes.
+                    // The acquired swapchain extent remains authoritative.
+                    if (i == 10 && (w != 1920 || h != 1200)) {
+                        int count = 0;
+                        auto *ids = SDL_GetDisplays(&count);
+                        for (int j = 0; ids && j < count; ++j) {
+                            const auto *mode = SDL_GetCurrentDisplayMode(ids[j]);
+                            if (mode && std::lround(mode->w * mode->pixel_density) == 1920 &&
+                                std::lround(mode->h * mode->pixel_density) == 1200) {
+                                const int center = SDL_WINDOWPOS_CENTERED_DISPLAY(ids[j]);
+                                SDL_SetWindowPosition(window, center, center);
+                                break;
+                            }
+                        }
+                        SDL_free(ids);
+                    }
                     SDL_SyncWindow(window);
                 } else if (swap && w == 1920 && h == 1200 &&
                            (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN))
@@ -251,6 +313,8 @@ struct Display {
         }
     }
     ~Display() {
+        if (offscreen)
+            SDL_ReleaseGPUTexture(dev, offscreen);
         if (claimed)
             SDL_ReleaseWindowFromGPUDevice(dev, window);
         if (window)
@@ -356,14 +420,17 @@ struct Game {
         std::cout << tr("Capture • ", "Screenshot • ") << file << std::endl;
     }
     bool frame(bool bench, const std::string &shot = {}, bool withHud = false, Uint64 start = 0,
-               std::vector<Uint8> *water = nullptr) {
+               std::vector<Uint8> *water = nullptr, FlightCapture *record = nullptr) {
         auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(d.dev), tr("Commandes Vulkan", "Vulkan commands"));
-        SDL_GPUTexture *swap = nullptr;
-        Uint32 w = 0, h = 0;
-        const auto waiting = SDL_GetTicksNS();
-        requireGPU(SDL_WaitAndAcquireGPUSwapchainTexture(cmd, d.window, &swap, &w, &h),
-                   tr("Surface de présentation", "Presentation surface"));
-        const auto acquireTime = SDL_GetTicksNS() - waiting;
+        SDL_GPUTexture *swap = d.offscreen;
+        Uint32 w = Display::testWidth, h = Display::testHeight;
+        Uint64 acquireTime = 0;
+        if (!d.offscreen) {
+            const auto waiting = SDL_GetTicksNS();
+            requireGPU(SDL_WaitAndAcquireGPUSwapchainTexture(cmd, d.window, &swap, &w, &h),
+                       tr("Surface de présentation", "Presentation surface"));
+            acquireTime = SDL_GetTicksNS() - waiting;
+        }
         if (!swap || !w || !h) {
             requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Suspension");
             return false;
@@ -376,8 +443,10 @@ struct Game {
         if (!shot.empty() || water)
             capture(cmd, swap, w, h, shot, bench && !withHud, water);
         else {
-            draw.draw(cmd, swap, w, h, pilot, bench, showFps, fps);
-            if (draw.medium && start) {
+            draw.draw(cmd, record ? record->image : swap, w, h, pilot, bench, showFps, fps);
+            if (record)
+                record->copy(cmd, swap);
+            if ((draw.medium && start) || d.offscreen) {
                 // Finish one image before sampling input again. Keep the display
                 // wait in the frame interval but out of the adaptation signal.
                 auto *fence = requireGPU(SDL_SubmitGPUCommandBufferAndAcquireFence(cmd),
@@ -386,16 +455,24 @@ struct Game {
                 const bool ready = SDL_WaitForGPUFences(d.dev, true, &fence, 1);
                 SDL_ReleaseGPUFence(d.dev, fence);
                 requireGPU(ready, tr("Fin du rendu", "Waiting for rendering"));
+                if (record)
+                    record->send();
                 const auto rendered = SDL_GetTicksNS();
                 // Host intervals only. Queue execution can overlap recording.
                 lastCosts = {double(issued - start - acquireTime) * 1.e-6,
                              double(rendered - issued) * 1.e-6, double(acquireTime) * 1.e-6};
+                if (!draw.medium || !start)
+                    return true;
                 if (!pilot.paused && rendered >= start + acquireTime)
                     draw.budget.observe(double(rendered - start - acquireTime) * 1.e-6);
                 if (auto ns = Budget::delay(start, rendered))
                     SDL_DelayPrecise(ns);
-            } else
+            } else {
                 requireGPU(SDL_SubmitGPUCommandBuffer(cmd), tr("Image Vulkan", "Vulkan frame"));
+                if (bench && start)
+                    lastCosts = {double(SDL_GetTicksNS() - start - acquireTime) * 1.e-6, 0.,
+                                 double(acquireTime) * 1.e-6};
+            }
         }
         return true;
     }
@@ -958,10 +1035,25 @@ int main(int argc, char **argv) try {
     // Once airborne, a second process would silently reset the flight.
     bool starting = options.configured && options.configured->renderer == ik::LaunchSettings::automatic;
     try {
+        std::vector<ik::freestyle::Sample> course;
+        if (options.freestyle)
+            course = ik::freestyle::Course().run();
+        const auto flightId = options.freestyle ? stamp() : std::string{};
+        std::optional<FlightMovie> movie;
+        if (options.record)
+            movie.emplace(flightId, course);
         Display d;
-        d.init(options.bench, options.medium, options.configured && options.configured->fullscreen);
+        d.init(options.bench, options.medium, options.configured && options.configured->fullscreen,
+               options.offscreen);
         Game game(d, options);
-        if (options.bench)
+        if (options.freestyle) {
+            auto next = options;
+            next.paris = false;
+            auto perth = std::make_unique<Game>(d, next);
+            flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
+        } else if (options.acroBench)
+            benchmarkAcro(game, stamp(), version);
+        else if (options.bench)
             game.benchmark();
         else {
             game.play(starting);

@@ -8,6 +8,22 @@ int main() {
             throw std::runtime_error("Invalid adaptive rendering tier");
     };
     Budget q;
+    q.pitchSweep(true, -240.f);
+    check(q.sweep == 0.f);
+    q.pitchSweep(true, 390.f);
+    check(q.sweep == .5f && q.rapidPitch);
+    q.pitchSweep(true, 370.f);
+    check(q.rapidPitch);
+    q.pitchSweep(true, -720.f);
+    check(q.sweep == 1.f);
+    for (int i = 0; i < 6; ++i)
+        q.pitchSweep(true, 0.f);
+    check(q.sweep == 0.f && !q.rapidPitch);
+    q.pitchSweep(true, 370.f);
+    check(!q.rapidPitch);
+    q.pitchSweep(true, 720.f);
+    q.pitchSweep(false, 720.f);
+    check(q.sweep == 0.f && !q.rapidPitch);
     check(q.level == 1 && q.changes == 0);
     for (int i = 0; i < 120; i++)
         q.observe(16.3);
@@ -39,6 +55,8 @@ int main() {
 
     check(Budget::Resolution::extent(1920) == 1728 && Budget::Resolution::extent(1200) == 1080);
     check(Budget::Resolution::extent(1365) == 1229 && Budget::Resolution::extent(1) == 1);
+    check(Budget::Resolution::extent(1920, Budget::Resolution::rotation) == 1344 &&
+          Budget::Resolution::extent(1200, Budget::Resolution::rotation) == 840);
     q = {};
     auto scale = [&](int scene, int mirror, int changes) {
         check(q.resolution.scenePercent() == scene && q.resolution.mirrorPercent() == mirror &&

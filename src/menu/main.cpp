@@ -11,7 +11,7 @@ int main(int argc, char **argv) try {
         else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.19.0-rc.1 • ./jouer.sh [--menu] [--deck]\n"
+            std::cout << "IKAROS 0.20.0-rc.1 • ./jouer.sh [--menu] [--deck]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Auto   Vulkan → OpenGL  •  Profils / Presets   1-4\n"
                          "./jouer.sh --menu --check-display   •   Test écran / Display test\n"
