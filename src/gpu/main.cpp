@@ -11,8 +11,8 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.21.0-dev";
-constexpr auto usage = R"(IKAROS 0.21.0-dev • SDL GPU / Vulkan
+constexpr auto version = "0.21.0-rc.1";
+constexpr auto usage = R"(IKAROS 0.21.0-rc.1 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..20] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
@@ -33,7 +33,7 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.21.0-dev • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.21.0-rc.1 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..20] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually

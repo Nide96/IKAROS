@@ -14,9 +14,10 @@ if __package__:
 else:
     from renderer_check import check_renderer
 
-VERSION = "0.21.0-dev"
+VERSION = "0.21.0-rc.1"
 # Chaque archive garde les contrôles de sa génération de mesures.
-CAMERA_VERSIONS = (VERSION, "0.20.0-rc.1", "0.20.0-dev", "0.19.0-rc.1", "0.19.0-dev", "0.18.0-dev")
+PEDESTRIAN_VERSIONS = (VERSION, "0.21.0-dev")
+CAMERA_VERSIONS = (*PEDESTRIAN_VERSIONS, "0.20.0-rc.1", "0.20.0-dev", "0.19.0-rc.1", "0.19.0-dev", "0.18.0-dev")
 FEATURE_VERSIONS = (*CAMERA_VERSIONS, "0.17.1-dev")
 CAMERAS = ("fpv", "poursuite", "cinema", "verticale")
 CAMERA_FRAMES = 300
@@ -251,7 +252,7 @@ def check_files(path, start_ns, *, live=False, taa=False, medium=False):
                 suffixes.extend(("-bleu", "-vie"))
         if report.get("Paris activity") == "winter":
             suffixes.append("-noel")
-    if version == VERSION and medium and not path.stem.startswith("sdlgpu-alpine-"):
+    if version in PEDESTRIAN_VERSIONS and medium and not path.stem.startswith("sdlgpu-alpine-"):
         suffixes.append("-passants")
     hashes = {}
     for suffix in suffixes:

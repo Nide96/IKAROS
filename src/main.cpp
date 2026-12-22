@@ -501,7 +501,7 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.21.0-dev"
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.21.0-rc.1"
       << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
@@ -598,7 +598,7 @@ DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.21.0-dev • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.21.0-rc.1 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)

@@ -4,7 +4,7 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Binaire 0.20.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.20.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler la 0.21 en développement](#compiler-le-jeu)
+**[Préversion 0.21.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
 
 ## Paris à fleur de pierre · IKAROS 0.21
 
@@ -27,7 +27,7 @@ Le vol passe sous le pont d’Iéna, frôle la pyramide du Louvre et longe les a
 | [![L’Arc côté Champs-Élysées](docs/media/paris-021/images/arc.webp)](docs/media/paris-021/images/arc.webp) | [![La tour Eiffel à l’heure bleue](docs/media/paris-021/images/crepuscule.webp)](docs/media/paris-021/images/crepuscule.webp) |
 | `00:42` · L’Arc côté Champs-Élysées | `01:09` · La tour Eiffel à l’heure bleue |
 
-**Pour refaire la traversée**, lance `./jouer.sh` depuis les sources 0.21 et choisis **Vol → Auto → Paris → Défis chrono → Percée de l’Étoile**. Pour examiner les sculptures à ton rythme, passe en **Vol libre → 20 · Arc de triomphe**. [Les cinq chronos de Paris et Perth](#défis-chrono-à-paris-et-perth).
+**Pour refaire la traversée**, ouvre le lanceur 0.21 et choisis **Vol → Auto → Paris → Défis chrono → Percée de l’Étoile**. Pour examiner les sculptures à ton rythme, passe en **Vol libre → 20 · Arc de triomphe**. [Les cinq chronos de Paris et Perth](#défis-chrono-à-paris-et-perth).
 
 <details>
 <summary>Paris et Perth · Film freestyle et captures de la 0.20</summary>
@@ -70,7 +70,7 @@ Un demi-tonneau au-dessus de la Seine, une boucle autour du pont d’Iéna, puis
 
 Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
 
-## En développement · Les rues de la 0.21
+## Les rues de Paris et Perth en 0.21
 
 Survole la cour du Louvre ou longe la passerelle d’Elizabeth Quay. Les passants choisissent où faire halte, ralentissent derrière un groupe et se décalent pour se croiser. Les duos se mettent en file dans les virages. Reste en stationnaire à proximité pour attirer les regards, puis passe vite à basse hauteur pour les voir se baisser et lever un bras.
 
@@ -90,11 +90,11 @@ En **vol FPV**, longe les garde-corps de Rivoli puis approche des arbres de Pert
 
 À **Paris**, entre sous les arcades du Meurice, ressors par une rue transversale et remonte jusqu’aux balcons. Les ferronneries, les encadrements de vitrines et les fenêtres de toit ont du relief. Les mesures LiDAR de l’IGN et des photographies ont guidé le travail sur les toits, l’Arc de triomphe et la Madeleine. [Architecture de Paris, sources et contrôles](docs/v53/README.md).
 
-Pour approcher **l’Arc de triomphe**, choisis **Paris → Vol libre → 20 · Arc de triomphe** dans les sources 0.21 ou lance `./jouer.sh --vulkan --medium --paris 20`. Décolle face à la voûte, longe le pilier droit puis monte jusqu’à la frise. Les deux grandes façades combinent photos et LiDAR de l’IGN. [Reconstruction, limites et essais sur Radeon 780M](docs/v54/README.md).
+Pour approcher **l’Arc de triomphe**, choisis **Paris → Vol libre → 20 · Arc de triomphe** dans le lanceur ou, depuis les sources, lance `./jouer.sh --vulkan --medium --paris 20`. Décolle face à la voûte, longe le pilier droit puis monte jusqu’à la frise. Les deux grandes façades combinent photos et LiDAR de l’IGN. [Reconstruction, limites et essais sur Radeon 780M](docs/v54/README.md).
 
-Voir le [calcul en parallèle](docs/v44/README.md), les [réactions au drone](docs/v45/README.md), les [essais de circulation](docs/v46/README.md) et les [feux et priorités](docs/v47/README.md). Ces changements sont disponibles dans les sources de développement. Les téléchargements ci-dessus correspondent à la 0.20.
+Voir le [calcul en parallèle](docs/v44/README.md), les [réactions au drone](docs/v45/README.md), les [essais de circulation](docs/v46/README.md) et les [feux et priorités](docs/v47/README.md).
 
-## En développement · Physique FPV dans le lanceur
+## Physique FPV dans le lanceur
 
 Choisis une carte, ouvre **Physique FPV**, sélectionne **École**, **Freestyle**, **Racing** ou **Expert**, puis appuie sur **3** et **Espace**. Le profil s’applique en vol libre Acro sur les trois cartes. **Origine** conserve les réglages habituels.
 
@@ -144,7 +144,7 @@ Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, ch
 | [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 19 départs, 20 en 0.21 |
+| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 20 départs |
 
 Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
@@ -172,7 +172,7 @@ Les options `--vulkan` et `--sdl-gpu` sont équivalentes. `--medium` active la m
 
 L’[AppImage et le Flatpak](#jouer-sans-compiler) ouvrent le lanceur par défaut. Depuis les [sources](#compiler-le-jeu), lance **`./jouer.sh`** ou **`./jouer.sh --deck`** sur Steam Deck. Le script compile le jeu au premier démarrage. Appuie sur **L** ou clique sur **FR / EN** pour changer de langue. Le choix s’applique aussi aux instruments de vol et aux outils de pilotage.
 
-Le premier vol proposé part de **Paris, pont d’Iéna, en GPS avec la caméra FPV**. Sur PC, **Auto** privilégie **Vulkan · Moyen dynamique**. Si Vulkan manque ou signale un échec au démarrage avant la première image, le lanceur essaie OpenGL une fois. Les choix manuels **Vulkan** et **OpenGL** imposent le moteur. Sur Steam Deck, il privilégie OpenGL en plein écran. Les trois cartes offrent **28 départs** dans les sources 0.21 et **27** dans les versions précédentes avec 19 départs parisiens.
+Le premier vol proposé part de **Paris, pont d’Iéna, en GPS avec la caméra FPV**. Sur PC, **Auto** privilégie **Vulkan · Moyen dynamique**. Si Vulkan manque ou signale un échec au démarrage avant la première image, le lanceur essaie OpenGL une fois. Les choix manuels **Vulkan** et **OpenGL** imposent le moteur. Sur Steam Deck, il privilégie OpenGL en plein écran. Les trois cartes offrent **28 départs**, dont 20 à Paris, 6 à Perth et 2 au Val d’Or.
 
 En **vol libre** à Paris ou Perth, clique sur **Voir la carte** ou appuie sur **M** (clic sur le stick gauche à la manette). Survole un repère pour lire son nom. Clique dessus pour préparer le départ, puis sur **Décoller** pour lancer le vol. La touche **C** change de ville sans quitter la carte. [Cartes et commandes de la 0.21](docs/v55/README.md).
 
@@ -184,7 +184,7 @@ Dans **Vol**, utilise les touches **1 à 4** pour préparer une **Balade** (GPS 
 2. Dans **Image**, sélectionne la qualité et le plein écran. Avec Vulkan, **Moyen dynamique** vise 60 FPS. **Standard** conserve les animations et les illuminations sans le limiteur du profil Moyen. Dans **Environnement**, règle la lumière, la météo et le vent. Les options disponibles dépendent du moteur, de la carte et du profil.
 3. Dans **Audio**, choisis une musique adaptative, constante ou coupée. Règle son volume séparément du volume général. Choisis une **Première piste**, puis **Écouter un extrait** pour tester le mix pendant 15 secondes.
 4. **Commandes** regroupe la langue, les vibrations et les gâchettes DualSense. **Outils** ouvre les outils OpenGL, dont l’école, l’atelier, la Blackbox, la calibration des sticks et le profil Acro.
-5. Dans les sources 0.21, **Physique FPV** règle le comportement du drone en vol libre Acro. Choisis **Préparer un vol libre Acro / FPV** pour conserver la carte et le départ et passer au pilotage manuel.
+5. **Physique FPV** règle le comportement du drone en vol libre Acro. Choisis **Préparer un vol libre Acro / FPV** pour conserver la carte et le départ et passer au pilotage manuel.
 
 | Dans le lanceur | Clavier | DualSense | Xbox |
 |---|---|---|---|
@@ -212,16 +212,16 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-Les téléchargements apparaissent sur la [page de la préversion 0.20.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.20.0-rc.1) une fois les [tests automatisés Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) réussis.
+Les téléchargements apparaissent sur la [page de la préversion 0.21.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1) une fois les [tests automatisés Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) réussis.
 
 Choisis **un seul paquet** pour Linux x86-64. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Le profil **Moyen dynamique** nécessite un pilote Vulkan. Le moteur OpenGL requiert OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/IKAROS-0.20.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/IKAROS-0.20.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/IKAROS-0.21.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/IKAROS-0.21.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.20.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -230,15 +230,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.20.0-rc.1-x86_64.AppImage
-./IKAROS-0.20.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.21.0-rc.1-x86_64.AppImage
+./IKAROS-0.21.0-rc.1-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.20.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.21.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
@@ -329,7 +329,7 @@ Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la
 
 ## Défis chrono à Paris et Perth
 
-Dans les sources **0.21**, choisis **Vol → Auto → Paris ou Perth → Défis chrono → Parcours**. Le profil montre la hauteur et le décalage de chaque porte par rapport au départ. En vol libre, ouvre la carte avec **M** et clique sur l’anneau doré à droite du lieu, ou survole le lieu et appuie sur **X**. Valide avec **Démarrer**.
+Dans le lanceur **0.21**, choisis **Vol → Auto → Paris ou Perth → Défis chrono → Parcours**. Le profil montre la hauteur et le décalage de chaque porte par rapport au départ. En vol libre, ouvre la carte avec **M** et clique sur l’anneau doré à droite du lieu, ou survole le lieu et appuie sur **X**. Valide avec **Démarrer**.
 
 | Ville et repère | Parcours | Distance dans l’axe | Manœuvre |
 |---|---|---:|---|
@@ -355,7 +355,7 @@ Le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte t
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 20 départs des sources 0.21 donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 20 départs donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
 
 Pour rejoindre **Beaugrenelle**, lancer `./jouer.sh --paris 2 100 5` depuis l’île aux Cygnes et se tourner vers la rive bordée de tours. [Comparer les façades du Front de Seine](docs/v12/comparatif.html) et [consulter les mesures du mode Sport](docs/v12/README.md).
 
