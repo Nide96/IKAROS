@@ -33,7 +33,7 @@ if [[ -x "$build/ikaros_gpu" ]]; then
     install -m755 "$build/ikaros_gpu" "$libs/"
     apps+=("$libs/ikaros_gpu")
     mkdir "$libs/gpu"
-    install -m644 "$build"/gpu/*.spv "$libs/gpu/"
+    install -m644 "$build"/gpu/*.spv "$build"/gpu/*.ikb "$libs/gpu/"
 fi
 install -m755 "$prefix/lib/libSDL3.so.0" "$libs/"
 for name in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libturbojpeg.so.0 libjson-c.so.5 \

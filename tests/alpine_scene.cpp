@@ -20,6 +20,27 @@ static bool geometry(const gpu::alpine::Layout &layout, const Mesh &mesh) {
     for (int id : {1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})
         if (!materials[id])
             return false;
+    size_t blades = 0;
+    for (size_t i = 0; i < mesh.v.size(); ++i) {
+        if (mesh.v[i].mat != 7)
+            continue;
+        if (i + 4 >= mesh.v.size())
+            return false;
+        for (auto k : {i, i + 1}) {
+            F foot = mesh.v[k].p;
+            float buried = grassFloor(mesh, foot.x, foot.z) - foot.y;
+            if (mesh.v[k].n.y != 0.f || abs(buried - .009f) > .0001f)
+                return false;
+        }
+        float mid = mesh.v[i + 2].n.y, tip = mesh.v[i + 4].n.y;
+        if (mid <= 0 || mid != mesh.v[i + 3].n.y || tip <= mid || tip > 1.07f)
+            return false;
+        ++blades;
+        i += 4;
+    }
+    if (!blades || materials[7] != int(5 * blades))
+        return false;
+    std::cout << blades << " anchored blades with flexible tips\n";
     for (size_t i = 0; i < mesh.idx.size(); ++i) {
         if (mesh.idx[i] >= mesh.v.size())
             return false;

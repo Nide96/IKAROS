@@ -1,5 +1,6 @@
 #pragma once
 #include "rivoli.hpp"
+#include "rivoli_gallery.hpp"
 #include "paris_richelieu.hpp"
 // Included after CollisionMesh. The core stays resident. The archive is seekable
 // so a replay, a new launch site or a fast dive never depends on GPU residency.
@@ -7,6 +8,8 @@ namespace ik {
 struct District : Bounds {
     unsigned layer, count, bytes, part = 0;
     std::streamoff offset;
+    unsigned detail = 0; // IKA1 only, drawing radius in metres. Contacts use the full mesh.
+    float reach(float normal) const { return detail ? float(detail) : normal; }
     float distance2(F p) const {
         auto q = p - glm::clamp(p, lo, hi);
         return glm::dot(q, q);
@@ -154,11 +157,49 @@ class Metro {
         }
         vertices.resize(out);
     }
+    rivoli_gallery::Galleries galleries;
     // Rendering (including the camera probe) and the 480 Hz flight thread
     // share the block index. Only the short seek/read pair holds the file lock.
     mutable std::mutex cacheGuard, fileGuard;
     mutable std::ifstream file;
     mutable std::vector<std::ifstream> chunks;
+    // The architecture layer uses the same compressed triangles as IKS3.
+    // Append it after repairing the gallery, so trim/cap detection only
+    // sees the original walls. Both renderers and the BVH share these IDs.
+    void architecture(const std::filesystem::path &path) {
+        auto &stream = chunks.emplace_back(path, std::ios::binary);
+        auto readField = [&](auto &field) {
+            if (!stream.read(reinterpret_cast<char *>(&field), sizeof(field)))
+                throw std::runtime_error("Paris • archive de relief absente ou tronquée");
+        };
+        char magic[4];
+        unsigned count;
+        readField(magic);
+        readField(count);
+        if (memcmp(magic, "IKA1", 4) || !count || count > 4096)
+            throw std::runtime_error("Paris • index de relief invalide");
+        std::streamoff offset = 8 + 36 * count;
+        for (unsigned i = 0; i < count; ++i) {
+            auto &b = blocks.emplace_back();
+            readField(b.detail);
+            readField(b.count);
+            readField(b.bytes);
+            readField(b.lo);
+            readField(b.hi);
+            if (b.detail < 32 || b.detail > 300 || !b.count || b.count > 7000 || !b.bytes ||
+                b.bytes > 512 * 1024 || !glm::all(glm::lessThanEqual(b.lo, b.hi)) ||
+                !glm::all(glm::greaterThanEqual(b.lo, F(-8192))) ||
+                !glm::all(glm::lessThanEqual(b.hi, F(8192))))
+                throw std::runtime_error("Paris • secteur de relief invalide");
+            b.layer = 2;
+            b.part = chunks.size();
+            b.offset = offset;
+            offset += b.bytes;
+        }
+        stream.seekg(0, std::ios::end);
+        if (!stream || stream.tellg() != offset)
+            throw std::runtime_error("Paris • taille du relief incohérente");
+    }
     std::array<std::vector<QuayVertex>, 3> trees;
     void read(void *dst, size_t size) const {
         if (!file.read(static_cast<char *>(dst), size))
@@ -223,11 +264,11 @@ class Metro {
 
   public:
     bool paris = false;
+    const auto &rivoliGalleries() const { return galleries; }
     const auto &treeModels() const { return trees; }
     std::vector<District> blocks;
     std::vector<Car> cars;
     std::vector<F> lampPositions;
-    std::vector<QuayVertex> bodies;
     std::vector<unsigned char> atlas;
     explicit Metro(const std::filesystem::path &path) : file(path, std::ios::binary) {
         char magic[4];
@@ -251,13 +292,14 @@ class Metro {
             read(tree.data(), nv * sizeof(QuayVertex));
         }
         cars.resize(ncars);
-        bodies.resize(ncars * Car::size);
         for (unsigned i = 0; i < ncars; ++i) {
             read(&cars[i], sizeof(Car));
             if (!(cars[i].period > 30 && cars[i].period < 500 &&
                   (cars[i].speed > 0 || (paris && cars[i].barge())) && std::abs(cars[i].speed) <= 15))
                 throw std::runtime_error("Carte • voie invalide");
-            read(bodies.data() + i * Car::size, Car::size * sizeof(QuayVertex));
+            // The archive also contains a baked mesh for each old straight
+            // lane. Rendering uses shared instanced models, including OpenGL.
+            file.seekg(Car::size * sizeof(QuayVertex), std::ios::cur);
         }
         blocks.resize(count);
         for (auto &s : blocks) {
@@ -293,6 +335,18 @@ class Metro {
         }
         checkSize();
         if (paris) {
+            // The archive index is complete. Resolve the street corners
+            // once across block boundaries, before CPU/GPU work diverges.
+            rivoli_gallery::Blocks strip;
+            for (unsigned i = 0; i < blocks.size(); ++i)
+                if (blocks[i].layer == 1 && rivoli_gallery::candidate(blocks[i]))
+                    strip.emplace(i, load(i));
+            galleries.prepare(std::move(strip));
+            // These blocks now come from the repaired mesh. Keep allocation
+            // estimates in sync even when clipping adds a few triangles.
+            for (const auto &[id, section] : galleries.corrected)
+                blocks[id].count = unsigned(section.size() / 3);
+            architecture(path.parent_path() / "relief.ikd");
             std::ifstream lights(path.parent_path() / "lamps.ikl", std::ios::binary);
             unsigned n;
             if (!lights.read(magic, 4) || memcmp(magic, "IKL1", 4) ||
@@ -304,8 +358,8 @@ class Metro {
                 lights.peek() != EOF)
                 throw std::runtime_error("Paris • inventaire des lampadaires incomplet");
         }
-        std::cout << (paris ? "Paris" : "Perth") << " • " << count << " blocs à la demande, " << ncars
-                  << " véhicules animés\n";
+        std::cout << (paris ? "Paris" : "Perth") << " • " << blocks.size() << " blocs à la demande, " << ncars
+                  << " enregistrements de voies\n";
     }
     struct Tree {
         F pos;
@@ -331,9 +385,12 @@ class Metro {
         const auto &b = blocks.at(i);
 
         if (b.layer != 3) {
+            if (paris && b.layer == 1)
+                if (auto fix = galleries.corrected.find(i); fix != galleries.corrected.end())
+                    return fix->second;
             std::vector<QuayVertex> vertices(b.count * 3);
             inflateBlock(vertices.data(), vertices.size() * sizeof(QuayVertex), b.bytes, b.offset, b.part);
-            if (paris && b.overlaps({{2763, 10, -927}, {2898, 13.06f, -854}}))
+            if (paris && !b.detail && b.overlaps({{2763, 10, -927}, {2898, 13.06f, -854}}))
                 trimGallery(vertices);
             if (paris && b.layer == 1 && b.overlaps(Richelieu::pavilion))
                 Richelieu::trim(vertices);

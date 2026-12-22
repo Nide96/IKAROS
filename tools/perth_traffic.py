@@ -54,13 +54,14 @@ def original_lanes():
             np.dtype([("pos", "<f4", (9,)), ("body", "u1", (288 * 24,))]),
             count=ncars,
         )["pos"]
-    # Preserve the existing fleet including the wraparound of each lane.
-    return spatial.cKDTree(
+    # Keep the original corridor mask to preserve all existing IKT1 routes,
+    # their phases, the assigned drivers and the separate footpaths.
+    lanes = cars[cars[:, 6] == 0].astype(float)
+    return lanes, spatial.cKDTree(
         np.concatenate(
             [
                 c[[0, 2]] + np.arange(-5, c[7] + 5, 0.5)[:, None] * c[[3, 5]]
-                for c in cars
-                if c[6] == 0
+                for c in lanes
             ]
         )
     )
@@ -178,7 +179,67 @@ def nearest(paths):
     return len(paths), len(pts), np.round(spatial.cKDTree(pts).query(SITES)[0])
 
 
-def roads(probe, outer, cars):
+def extensions(probe, lanes):
+    # The archived straight lanes identify corridors, not valid loops. Probe
+    # a cross-section at each metre before fitting a return lane and turns.
+    centers = lanes[:, [0, 2]]
+    along = lanes[:, [3, 5]]
+    normal = np.c_[-along[:, 1], along[:, 0]]
+    span = np.arange(-125.0, np.ceil(lanes[:, 7].max()) + 126)
+    offsets = np.arange(-10.0, 10.1, 0.5)
+    survey = (
+        centers[:, None, None, :]
+        + span[None, :, None, None] * along[:, None, None, :]
+        + offsets[None, None, :, None] * normal[:, None, None, :]
+    )
+    samples = survey.reshape(-1, 2)
+    ok = field(samples) >= 79
+    ok[ok] = np.isfinite(measure(probe, samples[ok]))
+    ok = ok.reshape(survey.shape[:-1])
+    proposed = []
+    for i, mask in enumerate(ok):
+        candidates = []
+        for r in (5.0, 4.0, 3.0, 2.5, 2.0):
+            for shift in np.arange(-r - 1, r + 1.1, 1):
+                band = mask[:, abs(offsets - shift) <= r]
+                for sl in chunks(band.all(axis=1), 40):
+                    a, b = span[sl][[0, -1]]
+                    overlap = max(0, min(b, lanes[i, 7]) - max(0, a))
+                    if overlap < 18:
+                        continue
+                    score = overlap + 0.55 * (b - a) + 10 * r - 2 * abs(abs(shift) - r)
+                    candidates.append((score, a, b, shift, r))
+        for score, a, b, shift, r in sorted(candidates, reverse=True)[:10]:
+            # Keep both ends inside the measured section even at full lock.
+            t = np.linspace(a + r + 2, b - r - 2, int(b - a))
+            axis = centers[i] + shift * normal[i] + t[:, None] * along[i]
+            proposed.append((score, i, resample(loop(axis, r), 1.25)))
+    if not proposed:
+        return []
+    pts = np.concatenate([p for _, _, p in proposed])
+    height = measure(probe, pts)
+    ready = []
+    for (score, i, p), sl in zip(proposed, slices([p for _, _, p in proposed])):
+        a = animate(p, height[sl], False)
+        if a is not None:
+            ready.append((score, i, a.astype("<f4")))
+    if not ready:
+        return []
+    dense = [dense_path(q) for _, _, q in ready]
+    samples = np.concatenate(dense)
+    heights = measure(probe, samples[:, [0, 2]])
+    valid = (np.abs(heights + 0.8 - samples[:, 1]) < 0.08) & (
+        field(samples[:, [0, 2]]) >= 78
+    )
+    candidates = [
+        (score, i, q)
+        for (score, i, q), sl in zip(ready, slices(dense))
+        if valid[sl].all()
+    ]
+    return [(i, q) for score, i, q in sorted(candidates, key=lambda x: -x[0])]
+
+
+def roads(probe, outer, cars, corridors):
     whole = list(circuits(contours(1.15)))
     old = cars.query(np.concatenate(whole))[0]
     primary = [
@@ -246,7 +307,10 @@ def roads(probe, outer, cars):
     )
     curves = [(False, p) for p, sl in zip(ready, slices(dense)) if valid[sl].all()]
     print("Passed geometry", nearest([p[:, [0, 2]] for _, p in curves]), flush=True)
-    return list(schedule(curves))
+    extra = extensions(probe, corridors)
+    alternatives = [None] * len(curves) + [lane for lane, _ in extra]
+    curves.extend((False, path) for _, path in extra)
+    return list(schedule(curves, alternatives))
 
 
 def sidewalks(probe, outer, cars):
@@ -352,7 +416,7 @@ def save(path, routes):
 if __name__ == "__main__":
     data = atlas()
     grid = contourpy.contour_generator(z=data[864:-864, 864:-864, 0])
-    old = original_lanes()
+    lanes, old = original_lanes()
     strips_used = list(strips(contours(0.55)))
     with tempfile.TemporaryDirectory(dir=ASSETS) as run:
         tmp = Path(run)
@@ -372,7 +436,7 @@ if __name__ == "__main__":
             ],
             check=True,
         )
-        save(tmp / "traffic.ikt", roads(probe, strips_used, old))
+        save(tmp / "traffic.ikt", roads(probe, strips_used, old, lanes))
         save(tmp / "walks.ikt", sidewalks(probe, strips_used, old))
         for filename in ("traffic.ikt", "walks.ikt"):
             (tmp / filename).replace(ASSETS / filename)

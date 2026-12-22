@@ -111,7 +111,7 @@ class CityImages {
         }
         if (paris) {
             {
-                FacadeArchive walls;
+                ParisElevations walls;
                 constexpr size_t pixels = walls.side * walls.side;
                 std::vector<uint8_t> rgba(4 * pixels * walls.count);
                 for (unsigned i = 0; i < walls.count; ++i)

@@ -1,14 +1,22 @@
 #pragma once
 #include "canvas.hpp"
 #include "model.hpp"
+#include "chart.hpp"
 
 namespace ik::menu {
 enum Target {
+    ChartCity,
+    ChartTrial,
+    OpenChart,
+    ChartArea,
+    Marker,
+    Zoom,
     RowBody,
     Decrease,
     Increase,
     SetEngine,
     SetPreset,
+    SetPhysics,
     SetTab,
     SetMap,
     SetLang,
@@ -79,14 +87,14 @@ struct View {
     void header() {
         c.emblem(left + 22, top + 53);
         c.label("IKAROS", left + 62, top + 61, 24, text, Bold, 0, 4);
-        float x = left + 244;
+        float x = left + 218;
         for (int i = 0; i < TabCount; i++) {
             const char *name = tabName(i);
             float len = c.label(name, x, top + 59, 16, m.tab == i ? mint : muted, Bold);
             bool over = button({x - 12, top + 22, len + 24, 69}, SetTab, i);
             if (m.tab == i || over)
                 c.box({x, top + 89, len, 3}, m.tab == i ? mint : text);
-            x += len + 35;
+            x += len + 31;
         }
         c.rule(left, top + 92, right - left, .18);
         for (int i = 0; i < 2; i++) {
@@ -117,6 +125,392 @@ struct View {
                     chosen ? ink : text, Regular, .5);
         }
     }
+    const char *physicsTip() const {
+        const auto &s = m.s;
+        const auto *r = m.row < 0 ? nullptr : &m.rows[m.row];
+        if (r && r->action == PrepareAcro)
+            return tr("Conserve la carte et le départ. Valide ensuite le décollage.",
+                      "Keep map and site. Confirm takeoff separately.");
+        if (m.confirmReset)
+            return tr("Valide une seconde fois ou reviens en arrière pour annuler.",
+                      "Confirm again or go back to cancel.");
+        if (r && r->action == ResetExpert)
+            return tr("Restaure toutes les rubriques du profil Expert.", "Restore all Expert sections.");
+        if (r && (r->field == &Settings::fpvCurve || r->action == Calibration))
+            return tr("Tes réglages par axe restent prioritaires sur les courbes TII.",
+                      "Your own per-axis settings take priority over TII curves.");
+        if (s.fpvProfile == Settings::Original)
+            return tr("Origine conserve les réglages actuels du simulateur.",
+                      "Original keeps your current simulator settings.");
+        if (s.fpvProfile == Settings::Training)
+            return tr("Rotations plus douces. En Acro, le drone reste incliné.",
+                      "Gentler rotations. In Acro the drone stays tilted.");
+        if (s.fpvProfile == Settings::Freestyle)
+            return tr("Les moteurs réagissent plus vite pour enchaîner les figures.",
+                      "Faster motor response for consecutive tricks.");
+        if (s.fpvProfile == Settings::Racing)
+            return tr("Courbe TII de circuit et poussée maximale accrue.",
+                      "TII circuit curve with higher peak thrust.");
+        if (r && r->field == &Settings::fpvMotor)
+            return tr("Un temps plus court accélère la réponse des moteurs.",
+                      "A shorter time makes the motors respond faster.");
+        if (r && r->field == &Settings::fpvWash)
+            return tr("Le sillage s’installe peu à peu en descente verticale.",
+                      "Propwash builds gradually in a vertical descent.");
+        if (r && r->field == &Settings::fpvRoll)
+            return tr("Corrige le lacet parasite pendant les tonneaux.",
+                      "Counters unwanted yaw during rolls.");
+        if (r && r->field == &Settings::fpvAero)
+            return tr("Sans le modèle des rotors, le PID 0.20 et TII sont inactifs.",
+                      "Switching off the rotor model also disables 0.20 PID and TII.");
+        if (r && r->field == &Settings::fpvDrive)
+            return tr("Adapte la poussée au flux d’air autour de chaque rotor.",
+                      "Adjusts thrust to the airflow at each rotor.");
+        if (r && r->field == &Settings::fpvLift)
+            return tr("Limite le gain de portance à grande vitesse.",
+                      "Limits the extra lift at high speeds.");
+        if (s.fpvPage == Settings::Air)
+            return tr("La courbe montre le sillage en descente, puis à la sortie.",
+                      "The plot shows propwash during and after a descent.");
+        if (s.fpvPage == Settings::Gains && r) {
+            const auto &gain = Settings::gains[s.fpvAxis];
+            if (r->field == gain[0])
+                return tr("P corrige l’écart entre rotation demandée et mesurée.",
+                          "P corrects the difference between target and actual rates.");
+            if (r->field == gain[1])
+                return tr("I compense les petits écarts qui persistent.",
+                          "I compensates for small persistent errors.");
+            if (r->field == gain[2])
+                return tr("D amortit les changements brusques de rotation.",
+                          "D damps sudden changes in rotation rate.");
+        }
+        return tr("100 % reprend la valeur de flight.cfg. Ajuste par petits pas.",
+                  "100% uses the flight.cfg value. Adjust in small steps.");
+    }
+    static std::string fpvValue(double number, int precision, bool fixed = true) {
+        std::ostringstream out;
+        if (fixed)
+            out << std::fixed;
+        out << std::setprecision(precision) << number;
+        auto value = out.str();
+        if (!english)
+            std::replace(value.begin(), value.end(), '.', ',');
+        return value;
+    }
+    void physicsPanel(float x) {
+        const auto &s = m.s;
+        const float y = top + 224, w = right - x;
+        const bool ready = !s.activity && s.mode == ACRO;
+        c.box({x, y, w, 228}, ink, .91f, 9);
+        c.label(tr("VOL LIBRE ACRO", "ACRO FREE FLIGHT"), x + 20, y + 30, 14, mint, Mono, 0, 1.4);
+        c.label(ready ? tr("Profil actif", "Profile active")
+                : pad ? tr("En attente du mode Acro", "Awaiting Acro mode")
+                      : tr("3   Préparer Acro / FPV", "3   Set up Acro / FPV"),
+                right - 20, y + 30, 15, ready ? mint : amber, Bold, 1);
+        c.rule(x + 20, y + 46, w - 40);
+        const auto setup = launchFpv(s, m.flightDefaults);
+        if (!setup) {
+            const char *help[]{tr("Rotations douces", "Gentler rotation"),
+                               tr("Figures en chaîne", "Linked tricks"), tr("Circuit TII", "TII circuit"),
+                               tr("Réglages fins", "Fine tuning")};
+            const float size = (w - 48) / 2;
+            for (int i = 0; i < 4; ++i) {
+                Rect r{x + 20 + (size + 8) * (i % 2), y + 62 + 79 * (i / 2), size, 70};
+                const bool hot = button(r, SetPhysics, i + 1);
+                c.box(r, hot ? mint : text, hot ? .17f : .07f, 6);
+                c.label(fpvName(i + 1), r.x + 14, r.y + 28, 18, hot ? mint : text, Bold);
+                c.label(help[i], r.x + 14, r.y + 51, 15, muted);
+                c.chevron(r.x + r.w - 20, r.y + 35, 1, mint);
+            }
+            return;
+        }
+        const auto &p = *setup;
+        if (s.fpvProfile == Settings::Expert && s.fpvPage == Settings::Gains) {
+            const char *axes[]{tr("Roulis", "Roll"), tr("Tangage", "Pitch"), tr("Lacet", "Yaw")};
+            const V gains[]{p.kp, p.ki, p.kd};
+            const char *names[]{"P", "I", "D"};
+            const float col = (w - 160) / 3;
+            for (int i = 0; i < 3; ++i)
+                c.label(names[i], x + 140 + col * (i + .5f), y + 75, 15, muted, Mono, .5);
+            for (int axis = 0; axis < 3; ++axis) {
+                const float ty = y + 104 + 34 * axis;
+                const Color color = axis == s.fpvAxis ? mint : text;
+                if (axis == s.fpvAxis)
+                    c.box({x + 14, ty - 22, w - 28, 32}, mint, .1f, 4);
+                c.label(axes[axis], x + 24, ty, 16, color, Bold);
+                for (int i = 0; i < 3; ++i) {
+                    const auto value = fpvValue(gains[i][Settings::fpvComponent[axis]], 7, false);
+                    c.label(value, x + 140 + col * (i + .5f), ty, 16, color, Mono, .5, 0, col - 6);
+                }
+            }
+            c.label(tr("Gains de base avant compensation moteur", "Base gains before motor compensation"),
+                    x + 20, y + 208, 14, muted);
+            return;
+        }
+        const float gx = x + 22, gy = y + 178, gw = w - 260, gh = 103;
+        for (int j = 0; j <= 4; ++j) {
+            c.rule(gx, gy - gh * j / 4, gw);
+            c.box({gx + gw * j / 4, gy - gh, 1, gh}, text, .10f);
+        }
+        const bool air = s.fpvProfile == Settings::Expert && s.fpvPage == Settings::Air;
+        c.label(air ? tr("Intensité du sillage", "Propwash level") : tr("Régime moteur", "Motor speed"), gx,
+                gy - gh - 8, 14, muted);
+        c.label("100 %", gx + gw, gy - gh - 8, 13, muted, Mono, 1);
+        c.label("0", gx, gy + 23, 13, muted, Mono);
+        c.label(air ? "300 ms" : "150 ms", gx + gw, gy + 23, 13, muted, Mono, 1);
+        const float key = gx + gw + 32;
+        if (air) {
+            // 150 ms in a vertical sink, then 150 ms outside the wake.
+            c.box({gx, gy - gh, gw / 2, gh}, amber, .09f);
+            c.label("150", gx + gw / 2, gy + 23, 13, muted, Mono, .5);
+            double level = 0.;
+            for (int tick = 0; tick < 144; ++tick) {
+                const double target = acro_drive::wakeTarget(tick < 72 ? -5. : 0., 0.);
+                const double next = p.acroWash ? acro_drive::wakeStep(level, target, step) : target;
+                c.line(gx + gw * tick / 144, gy - gh * level, gx + gw * (tick + 1) / 144, gy - gh * next, 2,
+                       mint);
+                level = next;
+            }
+            c.label(tr("Descente à 5 m/s", "5 m/s descent"), key, y + 78, 16, amber, Bold);
+            c.label(tr("Puis vol stationnaire", "Then hover"), key, y + 104, 15, text);
+            c.label(tr("Sillage", "Propwash"), key, y + 156, 14, muted);
+            c.label(p.acroWash ? tr("Progressif", "Progressive") : tr("Instantané", "Instant"), key, y + 185,
+                    20, mint, Bold);
+            return;
+        }
+        // Step response of the actual motor model at 480 Hz. A single
+        // rising channel has no collective term in acro_drive::advance.
+        for (int series = 0; series < (p.acroDrive ? 2 : 1); ++series) {
+            const Color color = series ? mint : amber;
+            acro_drive::Quad rpm{}, goal{1., 0., 0., 0.};
+            if (series)
+                goal.fill(1.);
+            for (int tick = 0; tick < 72; ++tick) {
+                const float before = rpm[0];
+                acro_drive::advance(rpm, goal, step, p.motorTau, p.acroDrive);
+                c.line(gx + gw * tick / 72, gy - gh * before, gx + gw * (tick + 1) / 72, gy - gh * rpm[0], 2,
+                       color);
+            }
+            const float ty = y + 76 + 26 * series;
+            c.box({key, ty - 7, 17, 3}, color);
+            c.label(!p.acroDrive ? tr("Tous les moteurs", "All motors")
+                    : series     ? tr("Gaz collectifs", "Collective throttle")
+                                 : tr("Un moteur", "Single motor"),
+                    key + 26, ty, 15, text);
+        }
+        c.label(fpvValue(p.motorTau * 1000., 1) + " ms", key, y + 144, 21, text, Bold);
+        c.label(tr("Temps de réponse", "Response time"), key, y + 164, 14, muted);
+        c.label(fpvValue(p.maxN, 2) + " N", key, y + 202, 18, text, Bold);
+        c.label(tr("par moteur", "per motor"), right - 20, y + 202, 14, muted, Regular, 1);
+    }
+    void trialProfile(float x) {
+        const auto &track = cityTrials[m.s.trial];
+        const float y = top + 250, w = right - x;
+        c.box({x, y, w, 199}, ink, .91f, 9);
+        c.label(track.name(), x + 17, y + 32, 21, text, Bold, 0, 0, w - 208);
+        c.label(std::to_string(int(std::lround(track.length()))) + " m   /   SPORT FPV", right - 16, y + 31,
+                15, mint, Mono, 1);
+        c.label(tr("Écart par rapport au départ", "Offset from start"), x + 17, y + 55, 14, muted);
+        auto [low, high] =
+            std::minmax_element(track.gates.begin(), track.gates.end(), [](V a, V b) { return a.y < b.y; });
+        auto node = [&](V gate) {
+            double station = glm::dot(gate - track.gates.front(), track.forward) / track.length();
+            double drop = (high->y - gate.y) / std::max(1., high->y - low->y);
+            return F2(x + 54 + station * (w - 108), y + 80 + 45 * drop);
+        };
+        F2 prev = node(track.gates.front());
+        c.line(prev.x, prev.y, right - 54, prev.y, 1, quiet);
+        for (int i = 1; i < 4; ++i) {
+            F2 p = node(track.gates[i]);
+            c.line(prev.x, prev.y, p.x, p.y, 2.5f, amber);
+            prev = p;
+        }
+        for (int i = 0; i < 4; ++i) {
+            V gate = track.gates[i], delta = gate - track.gates.front();
+            F2 p = node(gate);
+            for (float row = p.y + 13; row < y + 139; row += 6)
+                c.box({p.x - 1, row, 2, 2}, muted, .5f);
+            Color tone = i ? amber : mint;
+            c.box({p.x - 8, p.y - 8, 16, 16}, tone, 1, 8);
+            c.box({p.x - 5, p.y - 5, 10, 10}, ink, 1, 5);
+            char level[32];
+            std::snprintf(level, sizeof(level), "%+.2f m", delta.y);
+            c.label(i ? level : tr("Départ", "Start"), p.x, y + 158, 15, tone, Mono, .5);
+            int side = int(std::lround(glm::dot(delta, track.right())));
+            std::string direction = side ? (side > 0 ? tr("Droite ", "Right ") : tr("Gauche ", "Left ")) +
+                                               std::to_string(std::abs(side)) + " m"
+                                         : tr("Dans l’axe", "On axis");
+            c.label(direction, p.x, y + 181, 14, text, Regular, .5);
+        }
+    }
+    void chartButton() {
+        Rect b{right - 235, top + 508, 235, 52};
+        bool hot = button(b, OpenChart);
+        c.box(b, hot ? mint : ink, .95, 9);
+        Color fg = hot ? ink : mint;
+        float x = b.x + 16, y = b.y + 16;
+        for (int i = 0; i < 4; i++)
+            c.line(x + 8 * i, y - 3 * (i % 2), x + 8 * i, y + 21 - 3 * (i % 2), 1.7, fg);
+        for (int i = 0; i < 3; i++)
+            for (int j : {0, 21})
+                c.line(x + 8 * i, y + j - 3 * (i % 2), x + 8 * i + 8, y + j - 3 * ((i + 1) % 2), 1.7, fg);
+        c.label(tr("Voir la carte", "View map"), x + 38, b.y + 33, 18, fg, Bold);
+        c.label(pad ? "L3" : "M", b.x + b.w - 18, b.y + 32, 15, hot ? ink : text, Mono, 1);
+    }
+    void launchChart() {
+        const int map = m.chartMap;
+        const auto pads = sites(map);
+        const int count = int(pads.size());
+        const float x = (c.w - 1120) / 2, y = top + 26;
+        Rect panel{x, y, 1120, 748}, area{x + 22, y + 83, 742, 600};
+        c.box({0, 0, c.w, c.h}, 0x030911, .83);
+        c.box(panel, 0x101f2e, 1, 14);
+        hits.clear();
+        button({0, 0, c.w, c.h}, Outside);
+        button(panel, Panel);
+        button(area, ChartArea);
+        const float lx = x + 783;
+        const float rowH = std::min(58.f, area.h / count);
+        const int focus = m.popup;
+        for (int i = 0; i < count; i++) {
+            Rect item{lx, area.y + rowH * i, 315, rowH};
+            button(item, Pick, i);
+        }
+        Chart chart(area, map, m.chartAnchor, m.zoom);
+        chart.paint(c, map);
+        for (int i = 0; i < count; i++) {
+            Rect pin = chart.pins[i];
+            if (chart.shown(pin))
+                button(pin, Marker, i);
+        }
+        c.label(tr("Carte des départs", "Launch map"), area.x, y + 52, 26, text, Bold, 0, -.5f, 235);
+        for (int i = 0; i < 2; ++i) {
+            Rect tab{x + 286 + 104.f * i, y + 20, 99, 44};
+            bool hot = button(tab, ChartCity, i);
+            c.box(tab, i == map ? mint : text, i == map ? 1.f : hot ? .17f : .07f, 7);
+            c.label(city(i), tab.x + tab.w / 2, tab.y + 28, 17, i == map ? ink : text, Bold, .5);
+        }
+        c.label(pad ? (sony ? "L1 / R1" : "LB / RB") : tr("C  Ville", "C  City"), x + 534, y + 48, 14, muted,
+                Mono, .5);
+        c.label(std::to_string(count) + tr(" lieux", " sites"), lx + 12, y + 52, 20, text, Bold);
+        Rect close{x + 1050, y + 18, 44, 44};
+        bool closing = button(close, Outside);
+        c.box(close, text, closing ? .18 : .06, 8);
+        for (int dir : {-1, 1})
+            c.line(close.x + 15, close.y + 22 + dir * 7, close.x + 29, close.y + 22 - dir * 7, 2, text);
+        // The game data is credited in full in assets/<city>/NOTICE.txt.
+        const float creditWidth = map ? 320 : 130;
+        const float corner = area.x + area.w - 10;
+        c.box({corner - creditWidth, area.y + area.h - 34, creditWidth, 24}, ink, .8f, 5);
+        c.label(map ? "© OpenStreetMap contributors · City of Perth" : "© IGN · BD TOPO", corner - 8,
+                area.y + area.h - 17, 13, muted, Regular, 1);
+        // North and metric scale stay fixed as the viewport follows a site.
+        const float nx = area.x + 29, ny = area.y + 30;
+        c.box({nx - 18, ny - 19, 36, 55}, ink, .86, 8);
+        c.label("N", nx, ny, 14, text, Bold, .5);
+        for (int dir : {-1, 1}) {
+            c.line(nx, ny + 7, nx + dir * 7, ny + 24, 2.4, mint);
+            c.line(nx, ny + 19, nx + dir * 7, ny + 24, 2.4, mint);
+        }
+        const float bottom = area.y + area.h;
+        int distance = chart.metres > 7 ? 1000 : chart.metres > 3.5 ? 500 : 250;
+        float bar = distance / chart.metres;
+        c.box({area.x + 10, bottom - 41, bar + 91, 31}, ink, .88, 6);
+        c.line(nx - 6, bottom - 23, nx - 6 + bar, bottom - 23, 2, text);
+        for (float end : {nx - 6, nx - 6 + bar})
+            c.line(end, bottom - 23, end, bottom - 29, 2, text);
+        c.label(distance == 1000 ? "1 km" : std::to_string(distance) + " m", nx + 4 + bar, bottom - 20, 14,
+                text, Mono);
+        for (int d : {-1, 1}) {
+            Rect z{x + 647 + 50.f * (d + 1) / 2, y + 20, 44, 44};
+            bool over = button(z, Zoom, d);
+            bool enabled = d < 0 ? m.zoom > 0 : m.zoom < 2;
+            auto color = enabled ? mint : quiet;
+            c.box(z, color, over && enabled ? .22 : .08, 7);
+            c.line(z.x + 14, z.y + 22, z.x + 30, z.y + 22, 2, color);
+            if (d > 0)
+                c.line(z.x + 22, z.y + 14, z.x + 22, z.y + 30, 2, color);
+        }
+        c.label(std::to_string(1 << m.zoom) + "×", x + 625, y + 48, 16, muted, Mono, 1);
+        for (int i = 0; i < count; i++) {
+            const bool highlighted = i == focus, current = i == m.chartSite();
+            float mid = area.y + rowH * (i + .5f);
+            if (highlighted)
+                c.box({lx, mid - rowH / 2, 315, rowH}, mint, .14f, 5);
+            else if (map)
+                c.rule(lx, mid + rowH / 2, 315);
+            Color tone = highlighted ? mint : current ? amber : text;
+            c.label((i < 9 ? "0" : "") + std::to_string(i + 1), lx + 12, mid + 5, 15,
+                    highlighted ? mint : quiet, Mono);
+            c.label(siteText(pads[i].name), lx + 51, mid + 5, 16, tone, highlighted ? Bold : Regular, 0, 0,
+                    232);
+            if (m.s.renderer != Settings::vulkan && trialAt(map, i) >= 0) {
+                // A gold ring marks a site that also offers a timed course.
+                button({lx + 259, mid - 14, 28, 28}, ChartTrial, i);
+                c.box({lx + 266, mid - 7, 14, 14}, amber, 1, 7);
+                c.box({lx + 269, mid - 4, 8, 8}, ink, 1, 4);
+            }
+            if (current)
+                c.box({lx + 294, mid - 4, 8, 8}, amber, 1, 4);
+            Rect pin = chart.pins[i];
+            if (chart.shown(pin) && !highlighted)
+                beacon(c, pin, i, false, current);
+        }
+        const auto &site = pads[focus];
+        auto pin = chart.pins[focus];
+        beacon(c, pin, focus, true, focus == m.chartSite());
+        // Keep the name off the pins. The city list remains reachable at any zoom.
+        const float fx = pin.x + 15, fy = pin.y + 15;
+        const float tagW =
+            std::clamp(35.f + float(std::string_view(siteText(site.name)).size()) * 9, 120.f, 235.f);
+        float tx = std::clamp(fx - tagW / 2, area.x + 5, area.x + area.w - tagW - 5);
+        for (Rect tag : {Rect{tx, fy - 62, tagW, 36}, Rect{tx, fy + 26, tagW, 36},
+                         Rect{fx - 26 - tagW, fy - 18, tagW, 36}, Rect{fx + 26, fy - 18, tagW, 36},
+                         Rect{tx, fy - 102, tagW, 36}, Rect{tx, fy + 66, tagW, 36}}) {
+            if (tag.x < area.x + 3 || tag.x + tag.w > area.x + area.w - 3 || tag.y < area.y + 3 ||
+                tag.y + tag.h > bottom - 3)
+                continue;
+            bool clear = true;
+            for (auto b : chart.pins) {
+                if (tag.x < b.x + 30 && tag.x + tag.w > b.x && tag.y < b.y + 30 && tag.y + tag.h > b.y)
+                    clear = false;
+            }
+            if (!clear)
+                continue;
+            if (std::abs(tag.y + 18 - fy) > 65) {
+                float end = tag.y < fy ? tag.y + 36 : tag.y;
+                c.line(fx, fy + std::copysign(19.f, end - fy), fx, end, 1, mint);
+            }
+            c.box(tag, ink, .96, 7);
+            c.label(siteText(site.name), tag.x + tagW / 2, tag.y + 24, 15, mint, Bold, .5, 0, tagW - 14);
+            break;
+        }
+        if (map) {
+            // The six launch sites leave enough space for a view of the city.
+            Rect photo{lx, area.y + 375, 315, 225};
+            c.image(map, photo, false);
+            c.label("PERTH   /   SWAN RIVER", lx + 15, bottom - 20, 14, text, Mono);
+        }
+        const float foot = bottom + 40;
+        c.label(siteText(site.name), area.x, foot, 19, mint, Bold, 0, 0, 256);
+        std::string keys = pad ? tr("Haut / Bas   Parcourir     Gauche / Droite   Zoom",
+                                    "Up / Down   Browse     Left / Right   Zoom")
+                               : tr("Haut / Bas   Parcourir     Gauche / Droite ou molette   Zoom",
+                                    "Up / Down   Browse     Left / Right or wheel   Zoom");
+        if (int course = m.chartTrial(); course >= 0) {
+            Rect b{x + 300, foot - 28, 430, 42};
+            bool hot = button(b, ChartTrial, focus);
+            c.box(b, amber, hot ? 1.f : .13f, 7);
+            std::string key = pad && sony ? tr("Carré", "Square") : "X";
+            c.label(key + tr("   Défi   /   ", "   Trial   /   ") + cityTrials[course].name(), b.x + 14, foot,
+                    16, hot ? ink : amber, Bold, 0, 0, b.w - 24);
+        } else
+            c.label(keys, x + 300, foot, 15, muted, Regular, 0, 0, 422);
+        c.label(std::string(confirmKey()) + tr("   Choisir", "   Select"), lx, foot, 16, mint, Bold);
+        c.label(pad ? (sony ? tr("Rond   Retour", "Circle   Back") : tr("B   Retour", "B   Back"))
+                    : tr("Échap   Retour", "Esc   Back"),
+                lx + 315, foot, 16, text, Regular, 1);
+    }
     void places() {
         const float base = left + width + 87, block = (right - base - 24) / 3;
         if (m.tab == FlightPlan)
@@ -128,13 +522,20 @@ struct View {
             const char *modes[]{"GPS", "Altitude", "Angle", "Acro", "Sport"};
             if (!m.s.activity || m.s.activity >= 3)
                 c.label(modes[m.s.activity == 3 ? 4 : m.s.mode], right - 18, y + 32, 17, text, Bold, 1);
-            c.label(siteText(sites(m.s.map)[m.s.departure()].name), base + 18, y + 60, 15, mint, Mono, 0, .7f,
-                    right - base - 168);
+            c.label(m.s.activity == 3 ? cityTrials[m.s.trial].name()
+                                      : siteText(sites(m.s.map)[m.s.departure()].name),
+                    base + 18, y + 60, 15, mint, Mono, 0, .7f, right - base - 168);
             c.label(cameraName(m.s.activity == 3 ? 1
                                : m.s.engine      ? m.s.camera
                                                  : m.s.openGLCamera()),
                     right - 18, y + 60, 16, text, Bold, 1);
         }
+        if (m.tab == Physics)
+            physicsPanel(base);
+        if (m.tab == FlightPlan && m.s.activity == 3)
+            trialProfile(base);
+        if (m.tab == FlightPlan && m.s.map < 2 && !m.s.activity)
+            chartButton();
         const char *country[] = {"FRANCE", tr("AUSTRALIE", "AUSTRALIA"), tr("ALPES", "ALPS")};
         c.box({base + 2, top + 480, 7, 7}, amber, 1, 3.5);
         std::string meta = country[m.s.map];
@@ -237,6 +638,9 @@ struct View {
             if (!m.canLaunch())
                 info = tr("Vulkan indisponible. Choisis Auto ou OpenGL.",
                           "Vulkan unavailable. Select Auto or OpenGL.");
+            else if (m.s.map < 2 && !m.s.activity && m.row >= 0 && m.rows[m.row].field == &Settings::site)
+                info = tr("Ouvre la carte pour choisir ton lieu de départ.",
+                          "Open the map to pick your launch site.");
             else if (!m.available && (m.row == 0 || (m.row < 0 && !m.s.activity)))
                 info = tr("OpenGL actif. Vulkan est absent de cette version.",
                           "Using OpenGL. This build has no Vulkan support.");
@@ -257,8 +661,7 @@ struct View {
                                             : tr("Standard conserve la résolution complète.",
                                                  "Standard keeps full resolution.");
             else if (m.s.activity == 3)
-                info = tr("Rivoli · Contre-la-montre en Sport, caméra FPV.",
-                          "Rivoli · Timed run in Sport with the FPV camera.");
+                info = cityTrials[m.s.trial].hint();
             else if (m.s.activity == 4)
                 info =
                     tr("Traverse les anneaux du lac dans l’ordre.", "Fly through the lake gates in order.");
@@ -277,8 +680,8 @@ struct View {
                        "Sport · Fast acceleration and assisted braking.")};
                 info = tips[m.s.mode];
             } else if (m.s.mode == 3)
-                info = tr("Acro · Contrôle manuel sans stabilisation.",
-                          "Acro · Manual controls without self-levelling.");
+                info = std::string(tabName(Physics)) + "   /   " + fpvName(m.s.fpvProfile) +
+                       tr("   ·   Sans stabilisation", "   ·   No self-levelling");
             else if (m.s.engine || m.s.map != 2) {
                 info = tr("En vol   ·   Caméra   ", "In flight   ·   Camera   ");
                 info += pad ? (sony ? "Triangle" : "Y") : "C";
@@ -331,6 +734,13 @@ struct View {
             else
                 info = tr("Ajuste les sticks et le profil Acro dans l’outil OpenGL.",
                           "Tune sticks and Acro rates with the OpenGL tool.");
+            break;
+        case Physics:
+            if (m.s.fpvProfile != Settings::Expert && m.s.fpvProfile != Settings::Original)
+                c.label(tr("Les vitesses affichées précèdent tes réglages personnels.",
+                           "Shown rates are defaults before your own adjustments."),
+                        left + 2, top + 545, 15, muted, Regular, 0, 0, width);
+            info = physicsTip();
             break;
         case Tools:
             info = tr("Ces outils s’ouvrent avec OpenGL.", "These tools open in OpenGL.");
@@ -418,6 +828,8 @@ struct View {
     }
     void draw() {
         std::fill(c.pixels.begin(), c.pixels.end(), ink);
+        if (m.chartOpen())
+            return launchChart();
         c.image(m.s.map, {left + 314, 0, c.w - left - 314, c.h}, true);
         header();
         places();

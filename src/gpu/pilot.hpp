@@ -4,7 +4,7 @@
 #include "radio.hpp"
 #include "sound.hpp"
 #include "weather.hpp"
-#include "launch_settings.hpp"
+#include "launch_fpv.hpp"
 #include <optional>
 
 namespace ik::gpu {
@@ -80,6 +80,7 @@ struct Pilot {
     // to manual controls restore the selected mode and Acro camera immediately.
     void configure(const LaunchSettings &s) {
         fromLauncher = true;
+        f.launchAcro = launchFpv(s, f.c);
         startMode = Mode(s.mode);
         preferredView = s.camera;
         camera = preferredView == LaunchSettings::topDown ? 1 : preferredView;

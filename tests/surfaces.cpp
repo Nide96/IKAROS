@@ -7,13 +7,22 @@ int main() {
     for (int layer = 0; layer < materials.layers; ++layer) {
         auto src = materials.data.data() + layer * materials.pixels * 4;
         auto normal = src + materials.layers * materials.pixels * 4;
+        unsigned smoothest = 255, roughest = 0, cavities = 0;
         unsigned low = 255, high = 0, relief = 0;
         for (int i = 0; i < materials.pixels; ++i) {
+            unsigned roughness = normal[4 * i + 2], cavity = normal[4 * i + 3];
+            if (roughness < 64 || roughness > 250 || cavity < 145)
+                throw std::runtime_error("Matière PBR hors limites");
+            smoothest = std::min(smoothest, roughness);
+            roughest = std::max(roughest, roughness);
+            cavities += cavity < 250;
             unsigned luma = src[4 * i + 3];
             low = std::min(low, luma);
             high = std::max(high, luma);
             relief += std::abs(int(normal[4 * i]) - 128) + std::abs(int(normal[4 * i + 1]) - 128);
         }
+        if (roughest - smoothest < 12 || cavities < materials.pixels / 100)
+            throw std::runtime_error("Rugosité ou occlusion uniforme");
         if (high - low < 54 || relief < 2 * materials.pixels)
             throw std::runtime_error("Matière sans relief ou vide");
     }

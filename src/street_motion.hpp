@@ -1,5 +1,13 @@
 #pragma once
-#include "world.hpp"
+#include "pedestrian.hpp"
+
+namespace ik {
+// Half-open interval in the original route or rider table. Keep the global
+// indices when partitioning so animation seeds and draw order never change.
+struct ActorRange {
+    unsigned first = 0, end = ~0u;
+};
+} // namespace ik
 
 // CPU poses shared by rendering and fixed-step contacts. Queries are local
 // to the camera or the aircraft. Animation time and identity are independent
@@ -14,6 +22,8 @@ struct Course {
     F2 start, axis;
     float length, radius;
     int people, first, count;
+    // Inward clearance in metres. Uneven paving limits the safe envelope.
+    float room = .80f, clearance = 5.f;
 };
 struct Knot {
     // Centimetres along the axis and heights at -radius and +radius.
@@ -22,14 +32,14 @@ struct Knot {
 // clang-format off
 inline constexpr Course courses[]{
     {{2779.5814302f, -916.7919777f}, {0.8940009f, 0.4480652f}, 123, 0.61f, 12, 0, 28}, // Arcades
-    {{2772.2784097f, -893.2933758f}, {0.8940009f, 0.4480652f}, 73, 1, 12, 28, 39}, // Rivoli
-    {{2748.2577691f, -887.7708017f}, {0.8940009f, 0.4480652f}, 122, 1.6f, 16, 67, 29}, // Tuileries
+    {{2772.2784097f, -893.2933758f}, {0.8940009f, 0.4480652f}, 73, 1, 12, 28, 39, .10f, 3.f}, // Rivoli
+    {{2748.2577691f, -887.7708017f}, {0.8940009f, 0.4480652f}, 122, 1.6f, 16, 67, 29, .34f}, // Tuileries
     {{3319.4268179f, -490.2518052f}, {0.9366731f, 0.350205f}, 42, 1.45f, 8, 96, 4}, // Cour Napoleon
     {{3329.9748635f, -475.6319989f}, {-0.350205f, 0.9366731f}, 48, 1.65f, 9, 100, 8}, // Cour Napoleon
     {{3343.4468702f, -463.1218017f}, {-0.350205f, 0.9366731f}, 37, 1.25f, 7, 108, 2}, // Cour Napoleon
     {{3291.7438619f, -433.3426324f}, {0.9366731f, 0.350205f}, 55, 1.4f, 8, 110, 4}, // Cour Napoleon
-    {{4261.8876906f, 393.5481936f}, {0.8933727f, 0.4493164f}, 56, 1.6f, 10, 114, 12}, // Notre Dame
-    {{4253.8105157f, 405.1567785f}, {0.8933727f, 0.4493164f}, 57, 1.25f, 10, 126, 16}, // Notre Dame
+    {{4261.8876906f, 393.5481936f}, {0.8933727f, 0.4493164f}, 56, 1.6f, 10, 114, 12, .34f}, // Notre Dame
+    {{4253.8105157f, 405.1567785f}, {0.8933727f, 0.4493164f}, 57, 1.25f, 10, 126, 16, .30f}, // Notre Dame
     {{4049.2170831f, 1170.0357013f}, {-0.3202563f, 0.9473309f}, 52, 1.6f, 10, 142, 9}, // Pantheon
     {{4009.0014241f, 1182.8302615f}, {0.9473309f, 0.3202563f}, 25, 1.4f, 5, 151, 3}, // Pantheon
     {{4057.1428627f, 1165.3259224f}, {-0.3202563f, 0.9473309f}, 68, 1.2f, 7, 154, 11}, // Pantheon
@@ -38,7 +48,7 @@ inline constexpr Course courses[]{
     {{319.3119147f, -129.8440898f}, {0.7073883f, -0.7068252f}, 62, 1.65f, 12, 171, 2}, // Eiffel
     {{298.1088486f, -155.3083782f}, {0.7073883f, -0.7068252f}, 56, 1.25f, 8, 173, 2}, // Eiffel
     {{339.8143497f, -120.6435376f}, {0.7073883f, -0.7068252f}, 46, 1.25f, 8, 175, 2}, // Eiffel
-    {{3909.5363770f, -3238.1408691f}, {0.9976204f, 0.0689453f}, 25, 1.15f, 6, 177, 10}, // Sacre
+    {{3909.5363770f, -3238.1408691f}, {0.9976204f, 0.0689453f}, 25, 1.15f, 6, 177, 10, .35f}, // Sacre
     {{1644.2025898f, 69.6903214f}, {0.9963897f, 0.0848977f}, 34, 1.25f, 6, 187, 4}, // Invalides
     {{1645.5833352f, 41.7065129f}, {0.9963897f, 0.0848977f}, 36, 1.25f, 7, 191, 4}, // Invalides
     {{3076.5656765f, -1580.3116576f}, {0.9925812f, -0.1215833f}, 16.7630546f, 0.87f, 4, 195, 4}, // Garnier
@@ -117,22 +127,11 @@ inline constexpr Knot ground[]{
 };
 // clang-format on
 
-struct Place {
-    F point, forward, gradient;
-    double speed = 0.;
-};
-inline Place locate(const Course &c, float d) {
-    // Follow the tangent continuously, including both turnarounds. The
-    // tangent is also the basis of the stride and the projected contact.
-    float half = c.length + float(pi) * c.radius;
-    float sign = d < half ? 1.f : -1.f;
-    float part = d < half ? d : d - half;
-    float angle = max(0.f, (part - c.length) / c.radius);
-    float co = sign * cosf(angle), si = sign * sinf(angle);
-    float along = .5f * c.length + sign * (min(part, c.length) - .5f * c.length) + c.radius * si;
+inline Place position(const Course &c, Track path) {
+    const float along = path.along, co = path.lane / c.radius;
     F2 side(-c.axis.y, c.axis.x);
-    F2 at = c.start + c.axis * along + side * (c.radius * co);
-    F2 facing = c.axis * co - side * si;
+    F2 at = c.start + c.axis * along + side * path.lane;
+    F2 facing = glm::normalize(c.axis * path.dx + side * path.dy);
     int first = c.first, end = c.first + c.count - 1;
     while (first + 1 < end && ground[first + 1].station < 100.f * along)
         ++first;
@@ -146,6 +145,10 @@ inline Place locate(const Course &c, float d) {
     return {{at.x, h, at.y}, {facing.x, 0, facing.y}, {rise.x, 0, rise.y}};
 }
 
+inline Place locate(const Course &c, float d) {
+    return position(c, track(c.length, c.radius, d));
+}
+
 inline float scaleFor(unsigned seed) {
     return .919f + .182f * float(unit(seed + 16));
 }
@@ -156,10 +159,18 @@ inline float phaseFor(double walk, unsigned seed) {
     double phase = walk / (scaleFor(seed) * strideFor(seed)) + unit(seed + 18);
     return float(phase - floor(phase));
 }
-inline F hipAt(float phase) {
+inline F hipAt(float phase, Manner pose = {}) {
+    if (pose.seated)
+        return {.023f * pose.gaze + .061f * pose.lean, .544f - .031f * pose.flinch, .032f * pose.gesture};
     float offset = .018f * sinf(2.f * float(pi) * (phase + .14f));
     float bob = .024f * cosf(4.f * float(pi) * (phase - .27f));
-    return {offset, .902f + bob, 0};
+    return {pose.moving * offset + .023f * pose.gaze + .061f * pose.lean,
+            .902f + pose.moving * bob - .139f * pose.flinch, 0};
+}
+inline F headAt(F hip, Manner pose) {
+    return hip + F(.024f * pose.gaze + .022f * pose.lean,
+                   .692f - .031f * pose.flinch - (pose.phone ? .037f * pose.gesture : 0.f),
+                   .07f + (pose.phone ? .052f * pose.gesture : 0.f));
 }
 inline bool hasUmbrella(unsigned seed, int weather, bool covered) {
     return weather == 1 && !covered && unit(seed + 5) < .59;
@@ -168,55 +179,87 @@ inline bool hasUmbrella(unsigned seed, int weather, bool covered) {
 struct Limbs {
     F socket, knee, ankle, shoulder, elbow, hand;
 };
-inline Limbs limbs(int i, F hip, float phase, float stride, F slope, bool umbrella) {
+inline Limbs limbs(int i, F hip, float phase, float stride, F slope, bool umbrella, Manner pose) {
     float sign = i ? 1.f : -1.f;
+    if (pose.seated) {
+        F socket = hip + F(.115f * sign, 0, 0);
+        F knee(.142f * sign, .509f, .438f), ankle(.145f * sign, .087f, .39f + .036f * sign);
+        F shoulder = hip + F(sign * .195f, .489f, .045f);
+        F hand(sign * .174f, .839f, .483f);
+        if (i)
+            hand = glm::mix(hand, headAt(hip, pose) + F(.063f, -.104f, .147f), pose.sip);
+        else
+            hand += pose.gesture * F(-.108f, .246f, -.087f);
+        // Keep the elbows bent as the cup rises to the mouth.
+        F axis = hand - shoulder;
+        F bend = glm::normalize(glm::cross(axis, F(1, 0, 0)));
+        F elbow = .5f * (hand + shoulder) - bend * sqrtf(max(0.f, .08f - .25f * glm::dot(axis, axis)));
+        return {socket, knee, ankle, shoulder, elbow, hand};
+    }
     float t = phase + i * .5f;
     t -= floorf(t);
     float swing = clamp((t - .57f) / .43f, 0.f, 1.f);
     float arc = sinf(float(pi) * swing);
     float advance = stride * (.285f - t + swing * swing * (3.f - 2.f * swing));
-    float lateral = sign * .092f;
+    // Feet settle parallel on the actual slope instead of freezing mid-stride.
+    advance = std::lerp(.047f * sign, advance, pose.moving);
+    arc *= pose.moving;
+    float lateral = sign * (.118f - .026f * pose.moving);
     float floor = slope.x * lateral + slope.z * advance + .118f * arc * arc;
     F ankle(lateral, .087f + floor, advance);
     F socket = hip + F(lateral, 0, 0);
     F axis = ankle - socket;
     float bend = sqrtf(max(.0009f, .446f * .446f - .25f * glm::dot(axis, axis)));
     F knee = .5f * (ankle + socket) + glm::normalize(glm::cross(axis, F(1, 0, 0))) * bend;
-    F shoulder = hip + F(sign * .195f, .489f, .045f - .17f * advance);
-    F elbow = shoulder + F(sign * .06f, -.292f, -.30f * advance - .028f);
-    F hand = elbow + F(-sign * .017f, -.254f, .115f - .36f * advance);
+    // The arm lags the opposite leg slightly. Keep segment lengths fixed
+    // through the swing, including the transition into a resting stance.
+    float pendulum = -pose.moving * pose.swing * cosf(2.f * float(pi) * (t - .05f));
+    F shoulder = hip + F(sign * .195f, .489f + .012f * pendulum, .045f + .052f * pendulum);
+    float upper = .114f * pendulum - .025f;
+    float forearm = .106f * pendulum + .087f;
+    F elbow = shoulder + F(sign * .06f, -sqrtf(.289f * .289f - upper * upper), upper);
+    F hand = elbow + F(-sign * .017f, -sqrtf(.278f * .278f - forearm * forearm), forearm);
+    float gesture = i ? 0.f : pose.gesture;
+    // The umbrella occupies the positive-side hand throughout the pass.
+    float shield = std::max(0.f, sign * (umbrella ? -std::abs(pose.shield) : pose.shield));
+    if (gesture > 0 || shield > 0) {
+        // Keep both arm segments at their physical length when raising
+        // a phone or gesturing to the person walking alongside.
+        F target = hip + (pose.phone ? F(-.10f, .445f, .39f)
+                                     : F(-.32f + .11f * pose.gaze, .36f + .10f * pose.gesture, .465f));
+        hand = glm::mix(hand, target, gesture);
+        hand = glm::mix(hand, hip + F(sign * .14f, .72f, .30f), shield);
+        F reach = hand - shoulder;
+        F bendDir = glm::normalize(glm::cross(reach, F(-1, 0, 0)));
+        F bent = .5f * (hand + shoulder) +
+                 bendDir * sqrtf(max(0.f, .285f * .285f - .25f * glm::dot(reach, reach)));
+        elbow = glm::mix(elbow, bent, float(sm(0., .35, gesture + shield)));
+    }
     if (umbrella && i) {
         elbow = hip + F(.278f, .231f, .115f);
         hand = hip + F(.185f, .391f, .276f);
     }
     return {socket, knee, ankle, shoulder, elbow, hand};
 }
-inline void visit(F eye, double elapsed, float limit, bool race, auto callback) {
-    for (unsigned k = 0; k < std::size(courses); ++k) {
+inline float walkRange(int quality) {
+    return quality == 2 ? 138.f : quality == 1 ? 93.f : 57.f;
+}
+inline bool nearCourse(const Course &c, F eye, float limit) {
+    F2 delta = F2(eye.x, eye.z) - c.start;
+    delta -= c.axis * clamp(glm::dot(delta, c.axis), 0.f, c.length);
+    return glm::dot(delta, delta) <= sq(limit + c.radius);
+}
+inline void visit(F eye, double elapsed, float limit, bool race, auto callback, ActorRange routes = {}) {
+    for (unsigned k = routes.first; k < min<unsigned>(routes.end, std::size(courses)); ++k) {
         if (race && k == 0)
             continue;
         const auto &c = courses[k];
-        F2 delta = F2(eye.x, eye.z) - c.start;
-        delta -= c.axis * clamp(glm::dot(delta, c.axis), 0.f, c.length);
-        if (glm::dot(delta, delta) > sq(limit + c.radius))
+        if (!nearCourse(c, eye, limit))
             continue;
-        float perimeter = 2 * (c.length + float(pi) * c.radius);
-        double speed = 1.09 + .37 * unit(928 + k * 13);
-        double walk = speed * elapsed;
-        for (int i = 0; i < c.people; ++i) {
-            unsigned seed = 6791 + k * 451 + i * 31;
-            // Unequal gaps, constant speed per circuit. No overtaking,
-            // no spawn point in view, no saved state needed for a replay.
-            float progress = float(std::fmod(
-                walk + perimeter * ((i + .52 * (unit(seed) - .5)) / c.people + unit(k + 313)), perimeter));
-            if (progress < 0)
-                progress += perimeter;
-            auto p = locate(c, progress);
-            p.speed = speed;
-            F relative = p.point - eye;
-            if (glm::dot(relative, relative) <= limit * limit)
-                callback(p, walk, seed, k == 0);
-        }
+        circuit(
+            eye, elapsed, limit, c.length, c.radius, c.room, c.people, 6791 + k * 451, 31, unit(k + 313),
+            1.09 + .37 * unit(928 + k * 13), k == 0, [&](Track path) { return position(c, path); }, callback,
+            c.clearance);
     }
 }
 } // namespace ik::paris_walk
@@ -230,13 +273,14 @@ struct Sample {
 struct Route {
     float start, end;
     int people, first, count;
+    float clearance;
 };
 constexpr F origin{2911.326f, 0, -841.765f}, axis{.89396337f, 0, .44814004f},
     side{.44814004f, 0, -.89396337f};
 constexpr float radius = .9f;
 inline constexpr Route courses[]{
-    {-378, -220, 18, 0, 93}, {4, 28, 4, 93, 8},       {39, 163, 14, 101, 50},
-    {190, 226, 5, 151, 8},   {257, 367, 12, 159, 43},
+    {-378, -220, 18, 0, 93, 3.f}, {4, 28, 4, 93, 8, 5.f},         {39, 163, 14, 101, 50, 5.f},
+    {190, 226, 5, 151, 8, 1.25f}, {257, 367, 12, 159, 43, 1.65f},
 };
 // clang-format off
 inline constexpr Sample ground[]{
@@ -283,13 +327,8 @@ inline constexpr Sample ground[]{
     {3667, 7451, 7495}, {3679, 7499, 7557},
 };
 // clang-format on
-inline paris_walk::Place locate(const Route &c, float d) {
-    float length = c.end - c.start, half = length + float(pi) * radius;
-    float sign = d < half ? 1.f : -1.f;
-    d -= d < half ? 0.f : half;
-    float angle = max(0.f, d - length) / radius;
-    float co = sign * cosf(angle), si = sign * sinf(angle);
-    float s = .5f * (c.start + c.end) + sign * (min(d, length) - .5f * length) + radius * si;
+inline paris_walk::Place position(const Route &c, paris_walk::Track path) {
+    float s = c.start + path.along, co = path.lane / radius;
     auto first = ground + c.first;
     auto b = std::lower_bound(first + 1, first + c.count - 1, 10.f * s,
                               [](Sample a, float station) { return a.station < station; });
@@ -301,9 +340,13 @@ inline paris_walk::Place locate(const Route &c, float d) {
     float slope = .01f * std::lerp(float(b->inner - a->inner), float(b->outer - a->outer), .5f + .5f * co) /
                   (b->station - a->station);
     F p = origin + s * axis + (-15.4f + .00089f * s - radius * co) * side + F(0, y, 0);
-    F forward = glm::normalize(axis * co + side * (si + .00089f * co));
+    F forward = glm::normalize(axis * path.dx + side * (.00089f * path.dx - path.dy));
     F gradient = axis * slope + side * ((low - high) * .0005f / radius);
     return {p, forward, gradient};
+}
+
+inline paris_walk::Place locate(const Route &c, float d) {
+    return position(c, paris_walk::track(c.end - c.start, radius, d));
 }
 
 inline void visit(F eye, double elapsed, float limit, auto callback) {
@@ -314,19 +357,10 @@ inline void visit(F eye, double elapsed, float limit, auto callback) {
         if (abs(along - clamp(along, c.start, c.end)) > limit + radius ||
             abs(glm::dot(delta, side) + 15.4f) > limit + 2 || abs(eye.y - 7) > limit + 2)
             continue;
-        double perimeter = 2 * (c.end - c.start + pi * radius);
-        double speed = 1.07 + .42 * unit(5131 + k);
-        double walk = elapsed * speed;
-        for (int i = 0; i < c.people; ++i) {
-            unsigned seed = 53831 + k * 1623 + i * 31;
-            double offset = (i + .56 * (unit(seed) - .5)) / c.people + unit(k + 814);
-            double distance = walk / perimeter + offset;
-            auto p = locate(c, float((distance - floor(distance)) * perimeter));
-            p.speed = speed;
-            F relative = p.point - eye;
-            if (glm::dot(relative, relative) <= limit * limit)
-                callback(p, walk, seed, false);
-        }
+        paris_walk::circuit(
+            eye, elapsed, limit, c.end - c.start, radius, .10f, c.people, 53831 + k * 1623, 31, unit(k + 814),
+            1.07 + .42 * unit(5131 + k), false, [&](paris_walk::Track path) { return position(c, path); },
+            callback, c.clearance);
     }
 }
 } // namespace ik::promenade
@@ -439,18 +473,58 @@ inline double progress(double t) {
 }
 
 constexpr unsigned count = 58;
+inline double cruiseClock(unsigned i, double seconds) {
+    double stagger = .58 * (unit(i % count + 8371) - .5);
+    return 5.2 * seconds + 2. * duration * (i + stagger + .5) / count;
+}
+// Personal cadence and an occasional slow approach to the gardens or a
+// crossing. Taper both ends so the pace is continuous through the turns.
+inline double chosenClock(unsigned i, double seconds) {
+    const double u = cruiseClock(i, seconds);
+    const double leg = floor(u / duration), s = u - leg * duration;
+    if (s <= 32. || s >= length - 32.)
+        return u;
+    unsigned seed = paris_walk::tripKey(i % count, int64_t(leg) - 2 * int64_t(i / count));
+    double rhythm = s * (.027 + .018 * unit(seed + 711)) + 2. * pi * unit(seed + 713);
+    double pace = (1.3 + 1.7 * unit(seed + 715)) * sin(rhythm);
+    double edge = sm(32., 90., s) * (1. - sm(length - 90., length - 32., s));
+    unsigned stop = unsigned(unit(seed + 719) * 4.);
+    if (stop < 3) {
+        constexpr double places[]{-119., 14., 61.};
+        double station = places[stop] + 4. * (unit(seed + 720) - .5);
+        double at = (int64_t(leg) % 2 ? east - station : station - west) + .375 * ramp;
+        pace -= (5. + 3. * unit(seed + 721)) * sm(at - 12., at + 6., s) * (1. - sm(at + 6., at + 58., s));
+    }
+    return u + edge * pace;
+}
 inline double distanceAt(unsigned i, double seconds) {
-    double stagger = .58 * (unit(i + 8371) - .5);
-    return progress(5.2 * seconds + 2. * duration * (i + stagger + .5) / count);
+    // At most 14 m of relative clock variation. Two successive base gaps
+    // exceed 39 m, so a single look-ahead covers the entire possible queue.
+    const double chosen = chosenClock(i, seconds);
+    const double limit = chosenClock(i + 1, seconds) - 8.;
+    const double blend = max(0., 2. - abs(chosen - limit));
+    return progress(min(chosen, limit) - .125 * blend * blend);
+}
+// Only the upper body can move away from an approaching aircraft. Both
+// the drawn rider and contact probes sample the same pose at this instant.
+inline F2 response(F p, F forward, unsigned index, double t, const paris_walk::Aircraft &aircraft) {
+    if (!aircraft.airborne || glm::dot(aircraft.position - p, aircraft.position - p) > 34.f * 34.f)
+        return {};
+    double speed = (distanceAt(index, t + step) - distanceAt(index, t)) / step;
+    auto reaction = paris_walk::react({p, forward, {}, speed}, aircraft, index + 237, false);
+    return {reaction.lean, reaction.flinch};
 }
 // Cull and select visual detail at the path sample. The actual frame sits
 // halfway between the wheel contacts, which can differ slightly on slopes.
-inline void visitWithDistance(F eye, double seconds, float limit, auto callback) {
+inline bool nearTrack(F eye, float limit) {
     F delta = eye - origin;
-    if (abs(glm::dot(delta, side) + 9.865f) > limit + 2 || abs(glm::dot(delta, axis)) > limit + 405 ||
-        abs(eye.y - 8) > limit + 2)
+    return abs(glm::dot(delta, side) + 9.865f) <= limit + 2 &&
+           abs(glm::dot(delta, axis)) <= limit + 405 && abs(eye.y - 8) <= limit + 2;
+}
+inline void visitWithDistance(F eye, double seconds, float limit, auto callback, ActorRange riders = {}) {
+    if (!nearTrack(eye, limit))
         return;
-    for (unsigned i = 0; i < count; ++i) {
+    for (unsigned i = riders.first; i < min(count, riders.end); ++i) {
         double d = distanceAt(i, seconds);
         F p = at(d), q = p - eye;
         float d2 = glm::dot(q, q);

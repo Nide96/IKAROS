@@ -1,6 +1,7 @@
 #include "sim.hpp"
 #include <thread>
 #include <stdexcept>
+#include "traffic_fixture.hpp"
 using namespace ik;
 void verify(bool ok, const char *reason) {
     if (!ok)
@@ -96,6 +97,10 @@ int main() {
     V pos = V(car.center + car.shift(.5));
     verify(glm::length(car.shift(.5)) > 2 && metro.carHit(pos, .5, hull), "Trafic mobile");
     verify(!metro.carHit(pos, 0, hull), "Collision fantôme au passage précédent");
+    // Also probe the closed circuit used by the game. The archive
+    // checks above cover the original road survey separately.
+    pos = V(perthTestCar(.5).position);
+    verify(perthTraffic().hit(pos, .5, hull) && !perthTraffic().hit(pos, 0, hull), "Circuit incohérent");
     Flight f;
     f.launchPerth();
     f.grounded = false;

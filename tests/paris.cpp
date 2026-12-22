@@ -80,6 +80,27 @@ int main(int argc, char **argv) {
     verify(map.intersects(portico(0, 117, 11.45), portico(0, 122, 11.45)), "Croix du Panthéon absente");
     verify(!map.intersects(portico(-2, 73, 26), portico(2, 73, 26)), "Galerie du tambour obstruée");
     verify(!map.intersects({380, 42, -1887}, {405, 42, -1875}), "Voûte de l’Arc obstruée");
+    verify(map.cells[8].levels.back() == 9768 * 3, "Anciens reliefs de l’Arc encore présents");
+    const V arc(392.22036, 44., -1881.3108), arcNormal(.89985, 0., .43620), arcAcross(.43620, 0., -.89985);
+    for (double face : {-1., 1.}) {
+        V edge = arc + 26.3 * up;
+        V direction = arcNormal * face;
+        verify(map.intersects(edge + 14. * direction, edge + 13.2 * direction, V(.05)),
+               "Corniche de l’Arc sans collision");
+        verify(!map.intersects(edge + 16. * direction, edge + 13.8 * direction, V(.05)),
+               "Collision au-delà de la corniche");
+        V band = arc + 22.95 * up;
+        verify(map.intersects(band + 12. * direction, band + 11.25 * direction, V(.04)),
+               "Frise de l’Arc sans épaisseur");
+    }
+    for (double face : {-1., 1.})
+        for (double side : {-1., 1.}) {
+            V pier = arc + 15.3 * side * arcAcross;
+            V outward = face * arcNormal;
+            verify(!map.intersects(pier + 16. * outward, pier + 14. * outward), "Collision fantôme");
+            verify(map.intersects(pier + 14. * outward, pier + 11.35 * outward, V(.05)),
+                   "Groupe sculpté sans collision en avant du pilier");
+        }
     for (unsigned i = 0; i < parisSites.size(); ++i) {
         Flight f;
         std::cout << parisSites[i].name << std::endl;
@@ -91,6 +112,14 @@ int main(int argc, char **argv) {
             f.tick({.52, 0, 0, 0});
         verify(f.started && !f.crashed && !f.grounded, "Décollage sans obstacle");
     }
+    // The Champs-Elysées pad faces the centre of the vault from the
+    // pedestrian island. A straight rise followed by a low pass is clear.
+    V arcPad = map.below(parisSites[19].probe, 400.).point;
+    verify(horiz(arcPad - arc - 34. * arcNormal) < .1 && abs(arcPad.y - 31.7) < 2.,
+           "Départ de l’Arc hors du parvis");
+    verify(!map.intersects(arcPad + .7 * up, arc + 34. * arcNormal) &&
+               !map.intersects(arc + 34. * arcNormal, arc - 23. * arcNormal),
+           "Trajet vers la voûte obstrué");
     // Jump from one bank to the other without a single frame on the GPU.
     for (int i = 0; i < 2; ++i) {
         for (double s : {46.74, 77.9}) {

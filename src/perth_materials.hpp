@@ -192,6 +192,22 @@ struct FacadeArchive {
     }
 };
 
+// Append the Arc layers to keep every existing elevation index stable.
+// Both renderers use the same allocation, decoder and layer order.
+struct ParisElevations {
+    static constexpr int side = FacadeArchive::side;
+    static constexpr unsigned arcLayers = 13;
+    FacadeArchive walls, arc{"assets/paris/arc.ikf"};
+    const unsigned count = walls.count + arc.count;
+    ParisElevations() {
+        if (arc.count != arcLayers || count > 256)
+            throw std::runtime_error("Paris • couches de l’Arc invalides");
+    }
+    const uint8_t *read(int resolution = side) {
+        return walls.next < walls.count ? walls.read(resolution) : arc.read(resolution);
+    }
+};
+
 // Resident Lambert-projected monument textures. The last channel stores
 // confidence in the survey match, the neutral RGB value is 128.
 struct MonumentAtlas {
@@ -258,8 +274,16 @@ struct SurfaceMaps {
                     auto q = dest + 4 * (layers * pixels + y * side + x);
                     q[0] = std::clamp(128 + height(x - 1, y) - height(x + 1, y), 0, 255);
                     q[1] = std::clamp(128 + height(x, y - 1) - height(x, y + 1), 0, 255);
-                    q[2] = 0;
-                    q[3] = 255;
+                    // RG remain compatible with the original slope maps. BA
+                    // carry perceptual roughness and fine cavity visibility.
+                    // Estimate these from the wrapped image at two scales.
+                    constexpr int roughness[]{209, 184, 230, 166, 168, 198, 94, 214};
+                    int local = (height(x - 2, y) + height(x + 2, y) + height(x, y - 2) +
+                                 height(x, y + 2)) / 4;
+                    int pit = local - height(x, y);
+                    int gradient = std::abs(int(q[0]) - 128) + std::abs(int(q[1]) - 128);
+                    q[2] = std::clamp(roughness[id] + pit / 2 + gradient / 5 - 4, 64, 250);
+                    q[3] = std::clamp(255 - std::max(0, pit) * 2, 145, 255);
                 }
         }
     }

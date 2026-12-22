@@ -5,6 +5,32 @@ layout(location=2) in vec3 tint;
 layout(location=3) in float kind;
 layout(location=4) in vec4 pivot;
 layout(location=5) in vec4 axis;
+// Shared by the colour pass and the moving solar map. Walkers and
+// bicycles already arrive in world coordinates with the identity pose.
+vec3 worldPosition(vec3 p) {
+    return pivot.xyz+vec3(axis.z,0.,-axis.x)*p.x+vec3(0.,p.y,0.)+axis.xyz*p.z;
+}
+mat2 wheelRotation(inout vec3 p,int material) {
+    vec2 hub=vec2(-.47,material==6?1.29:-1.29);
+    float r=cos(pivot.w),s=sin(pivot.w);
+    mat2 wheel=mat2(r,s,-s,r);
+    p.yz=hub+wheel*(p.yz-hub);
+    return wheel;
+}
+#ifdef IK_ACTOR_DEPTH
+layout(std140,set=1,binding=0) uniform Caster { mat4 vp; };
+void main() {
+    int material=int(kind+.5);
+    // Exclude contact discs, festive lights, translucent smoke and halos.
+    if(material==5 || material>=8) {
+        gl_Position=vec4(0.,0.,-1.,1.);
+        return;
+    }
+    vec3 p=localPos;
+    if(material==6 || material==7) wheelRotation(p,material);
+    gl_Position=vp*vec4(worldPosition(p),1.);
+}
+#else
 layout(std140,set=1,binding=0) uniform Scene {
     mat4 vp;
     vec4 eyeTime;
@@ -20,10 +46,12 @@ layout(location=2) out vec3 c;
 layout(location=3) flat out int surface;
 layout(location=4) flat out float brake;
 layout(location=5) flat out int vehicle;
+layout(location=6) flat out float roadFade;
 
 void main() {
     surface=int(kind+.5);
     vehicle=0;
+    roadFade=0.;
     c=tint;
     vec3 p=localPos;
     n=normal;
@@ -48,20 +76,20 @@ void main() {
         gl_Position=vp*vec4(pos,1.);
         return;
     }
+    // At long range the road mesh has no rotating wheels. A negative
+    // wheel angle supplies the same coverage to all triangles of the car.
+    roadFade=max(0.,-pivot.w);
     if(surface==6||surface==7) {
-        vec2 hub=vec2(-.47,surface==6?1.29:-1.29);
-        float r=cos(pivot.w),s=sin(pivot.w);
-        mat2 wheel=mat2(r,s,-s,r);
-        p.yz=hub+wheel*(p.yz-hub);
-        n.yz=wheel*n.yz;
+        n.yz=wheelRotation(p,surface)*n.yz;
     }
     // Pedestrian vertices are already animated in world space. Their
     // transform is the identity. Cars follow the road grade in axis.y.
     vec3 side=vec3(axis.z,0.,-axis.x);
-    pos=pivot.xyz+side*p.x+vec3(0.,p.y,0.)+axis.xyz*p.z;
+    pos=worldPosition(p);
     n=side*n.x+vec3(0.,n.y,0.)+vec3(axis.x,0.,axis.z)*(n.z-axis.y*n.y);
     // VehicleMotion::encode packs a one-based slot above the brake level.
     vehicle=int(max(0.,axis.w)*.5);
     brake=axis.w-2.*float(vehicle);
     gl_Position=vp*vec4(pos,1.);
 }
+#endif

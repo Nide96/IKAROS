@@ -6,7 +6,7 @@
 #include "paris_render.hpp"
 // Included after the renderer's GL helpers. IKP vertices remain packed on the GPU.
 namespace ik {
-constexpr char urbanVS[] = R"GL(#version 330 core
+inline const std::string urbanVS = std::string("#version 330 core\n") + vegetation::plantGLSL + R"GL(
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 n;
 layout(location=2) in vec4 tint;
@@ -16,9 +16,9 @@ layout(location=5) in vec4 base;
 layout(location=6) in vec4 angleTint;
 uniform int instanced;
 uniform vec3 translation;
+uniform vec3 eye;
 uniform float time;
-uniform vec3 aircraft;
-uniform float wash;
+
 uniform mat4 vp;
 out vec3 pos,normal,localPoint;
 out vec2 uv;
@@ -34,16 +34,20 @@ void main(){
    pos.xz=rot*position.xz;
    normal.xz=rot*n.xz;
    pos=pos*base.w+base.xyz;
+   vec3 rest=pos;
    albedo.rgb*=angleTint.yzw;
    if(mat>=32){
      // Keep the tip free to bend and the base anchored to the branch.
      float phase=dot(base.xz,vec2(.159,.042))+dot(position,vec3(.69,.33,.51));
-     pos.xz+=st.y*vec2(1.,.51)*(.064*base.w*sin(phase-time*2.7));
+     pos.xz+=st.y*breeze(vec2(1.,.26))*(.064*base.w*sin(phase-time*2.7));
+     pos+=clamp(st.y,0.,1.)*downwash(pos);
+     pos+=leafFlutter(rest,eye,time,clamp(st.y,0.,1.));
    }else if(mat==6){
      float gust=sin(dot(base.xz,vec2(.07,.1))+time*.87)+.28*sin(pos.y*3.+time*2.7);
-     vec3 diff=pos-aircraft;
-     float blow=wash*max(0.,1.-dot(diff,diff)*.075);
-     pos.xz+=.011*max(0.,position.y)*gust*vec2(1.,.51)+diff.xz*.19*blow;
+     pos.xz+=.011*max(0.,position.y)*gust*breeze(vec2(1.,.26));
+     pos+=.42*smoothstep(.15,1.8,position.y)*downwash(pos);
+     float tip=.42*smoothstep(.15,1.8,position.y)*smoothstep(.15,.95,length(position.xz));
+     pos+=leafFlutter(rest,eye,time,tip);
    }
  }
  gl_Position=vp*vec4(pos,1.);
@@ -200,6 +204,11 @@ void main(){
  vec3 d=delta/max(.001,dist);
  if(dot(d,n)>0.&&mat!=5)n=-n;
  vec3 c=albedo.rgb;
+#ifdef PARIS_IRON
+ int arcTag=int(albedo.a*255.+.5);
+ if(mat==33) parisArc(pos,uv,arcTag,dist,c,n);
+ if(resident==1 && arcTag==9 && abs(n.y)<.52 && dist<210.) parisArc(pos,uv,12,dist,c,n);
+#endif
  vec3 localLight=vec3(0.);
  float carShade=1.;
  float gloss=0.;
@@ -343,8 +352,11 @@ void main(){
  }
  vec3 rgb=c*carShade*(bounce+direct)+localLight;
  if(paris==1){
-   if(resident==0 && (mat==20 || mat==8 || mat==21) && materialPass==1 && dist<220.)
+   if(resident==0 && (mat==20 || mat==8 || (mat==21 && int(albedo.a*255.+.5)!=250)) && materialPass==1 && dist<220.)
      rgb=parisStone(rgb,pos,n,dist);
+   if(mat==32) rgb=parisRailing(c,bounce+direct,d,dist)+localLight;
+   if(mat==33 && lighting==2) rgb+=c*vec3(.244,.146,.071)*
+      (.54+.46*cos(dot(pos.xz,vec2(.59,.43))))*(1.-smoothstep(50.,110.,pos.y));
    if(resident==0 && mat==8 && premium==1 && materialPass==1 && dist<85.)
      rgb=galleryStone(rgb,pos,n,dist);
    if(mat==15||mat==16)rgb=parisWall(rgb,c,pos,n,d,uv,mat,int(albedo.a*255.+.5),dist,shadow,gloss);
@@ -360,12 +372,7 @@ void main(){
    }
    if(mat==26)
       rgb=surveyedWall(uv,floor(albedo.a*255.+.5),pos,d,n,bounce+direct,shadow,dist,gloss);
-   if(mat==27 && materialPass==1 && dist<185.) {
-      vec2 st=vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
-      float weather=layer(st*.09,1.).a-.67;
-      float runoff=layer(st*vec2(.14,.013),0.).a-.31;
-      rgb*=1.+(.68*weather+.39*runoff-.13)*(1.-smoothstep(100.,185.,dist));
-   }
+   if(mat==27 && materialPass==1 && dist<220.) rgb=parisGable(rgb,pos,n,dist);
    if(mat==28) {
       float aa=fwidth(uv.x)*2.1;
       float stripe=1.-smoothstep(.235-aa,.235+aa,abs(fract(uv.x*2.9)-.5));
@@ -904,7 +911,7 @@ struct PerthRenderer {
         glBindTexture(GL_TEXTURE_2D_ARRAY, elevations);
         if (elevationSide == side)
             return;
-        FacadeArchive archive;
+        ParisElevations archive;
         glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGB8, side, side, archive.count, 0, GL_RGB, GL_UNSIGNED_BYTE,
                      nullptr);
         for (unsigned i = 0; i < archive.count; i++) {
@@ -1085,7 +1092,7 @@ struct PerthRenderer {
             glDisable(GL_CLIP_DISTANCE0);
         return submitted / 3;
     }
-    int draw(M vp, F eye, F sun, bool pass, int quality, float scale, float t, F aircraft, float wash,
+    int draw(M vp, F eye, F sun, bool pass, int quality, float scale, float t, F aircraft, const vegetation::Flow &plants,
              V heading, double elapsed, int light, bool multisampled, F2 climate = F2(0)) {
         const auto &map = perthMap(paris);
         if (quality == 2)
@@ -1190,7 +1197,7 @@ struct PerthRenderer {
         city.set("clouds", 11);
         city.set("time", t);
         city.set("aircraft", aircraft);
-        city.set("wash", wash);
+        plants.apply(city);
         city.set("heading", F2(heading.x, heading.z));
         city.set("instanced", 0);
         city.set("lightVP", lightVP);
@@ -1221,7 +1228,7 @@ struct PerthRenderer {
         bool foliage = finish && quality == 2 && (!pass || !paris);
         if (!paris && quality == 2)
             grove.begin();
-        submitted += metro.draw(planes, eye, pass, city, elapsed, foliage ? &grove : nullptr);
+        submitted += metro.draw(planes, eye, pass, foliage ? &grove : nullptr);
         if (!paris && quality == 2) {
             city.set("instanced", 1);
             submitted += 3 * grove.draw(planes, eye, pass, detail, foliage && !pass);
@@ -1241,7 +1248,7 @@ struct PerthRenderer {
             leaves.set("instanced", 1);
             leaves.set("time", t);
             leaves.set("aircraft", aircraft);
-            leaves.set("wash", wash);
+            plants.apply(leaves);
             // Partially cover edge samples instead of switching an entire
             // distant leaf on and off. Alpha still carries opaque gloss.
             bool coverage = multisampled;
@@ -1258,7 +1265,7 @@ struct PerthRenderer {
         }
         glDisable(GL_CLIP_DISTANCE0);
         if (!paris && quality == 2 && !pass)
-            submitted += 3 * lawn.draw(vp, lightVP, aircraft, t, wash, planes, light);
+            submitted += 3 * lawn.draw(vp, lightVP, aircraft, t, plants, planes, light);
         return submitted / 3;
     }
 };

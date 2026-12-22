@@ -63,6 +63,17 @@ struct Artwork {
     FT_Library ft = nullptr;
     FT_Face faces[4]{};
     Photo photo[3];
+    // Load only the first time a city map is opened. A missing chart must
+    // not prevent using the named list in a partial installation.
+    std::array<Photo, 2> charts;
+    std::array<bool, 2> attempted{};
+    const Photo &chart(int map) {
+        if (!attempted.at(map)) {
+            charts.at(map).read(map ? "assets/perth/launch.jpg" : "assets/paris/launch.jpg");
+            attempted.at(map) = true;
+        }
+        return charts.at(map);
+    }
     Artwork() {
         if (FT_Init_FreeType(&ft))
             throw std::runtime_error("FreeType");

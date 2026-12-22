@@ -197,6 +197,7 @@ void exercise(Uint16 product, bool deck = false) {
 } // namespace
 int main(int argc, char **argv) {
     (void)perthMap(true);
+    (void)parisTraffic();
     std::filesystem::path work = argc > 1 ? argv[1] : ".work/xbox-test";
     std::filesystem::create_directories(work / "local");
     std::filesystem::current_path(work);

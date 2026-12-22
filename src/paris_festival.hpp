@@ -38,18 +38,22 @@ inline constexpr Row rows[]{
 };
 
 // The north side of Rivoli has no standards opposite the Tuileries. Attach
-// transverse lights above the arcade vault to the surveyed cornice. Gaps at
-// intersections are intentional. Coordinates measured on the collision mesh.
+// transverse lights to the outside of the lower railing. Station, depth
+// and elevation are in the same frame as the IKA1 contact mesh. Station
+// 174.5 lies outside the surveyed fronts and keeps its masonry anchor.
 inline F cornice(F lamp) {
-    constexpr F origin(2911.326, 14.75, -841.765), axis(.89396337, 0, .44814004);
-    constexpr F2 anchors[]{{-394.8f, -6.5f}, {-343.8f, -5.6f}, {-293.4f, -5.6f}, {-241.2f, -5.6f},
-                           {-192.1f, -5.5f}, {-148.f, -5.6f},  {-97.3f, -5.5f},  {-49.3f, -5.5f},
-                           {-26.7f, -5.5f},  {-1.5f, -5.5f},   {23.6f, -5.5f},   {75.f, -5.5f},
-                           {123.9f, -5.5f},  {174.5f, -5.6f},  {245.4f, -6.f},   {323.3f, -5.9f}};
+    constexpr F origin(2911.326, 0, -841.765), axis(.89396337, 0, .44814004);
+    constexpr F anchors[]{
+        {-394.8f, -5.765f, 14.853f}, {-343.8f, -4.871f, 14.897f}, {-293.4f, -4.839f, 14.897f},
+        {-241.2f, -4.843f, 14.783f}, {-192.1f, -4.772f, 14.783f}, {-148.f, -4.844f, 14.836f},
+        {-97.3f, -4.774f, 14.836f},  {-49.3f, -4.789f, 14.836f},  {-26.7f, -4.803f, 14.836f},
+        {-1.5f, -4.739f, 15.023f},   {23.6f, -4.799f, 15.023f},   {75.f, -4.791f, 15.006f},
+        {123.9f, -4.780f, 15.006f},  {174.5f, -5.68f, 14.75f},    {245.4f, -5.246f, 15.244f},
+        {323.3f, -5.176f, 15.244f}};
     float along = glm::dot(lamp - origin, axis);
     for (auto a : anchors)
         if (abs(along - a.x) < .45f)
-            return origin + along * axis + (a.y - .08f) * F(-axis.z, 0, axis.x);
+            return origin + along * axis + a.y * F(-axis.z, 0, axis.x) + a.z * U;
     return lamp;
 }
 

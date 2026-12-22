@@ -36,7 +36,6 @@ struct MetroRenderer {
             *this = {};
         }
     };
-    Batch traffic;
     std::vector<Batch> buffers;
     std::vector<unsigned> active, pending, transparent;
     F anchor{1e8f};
@@ -100,8 +99,6 @@ struct MetroRenderer {
         uploaded = warmed = reused = 0;
         if (buffers.empty()) {
             buffers.resize(m.blocks.size());
-            if (!paris)
-                traffic.init(m.bodies);
         }
         float moved = glm::length(eye - anchor);
         bool relocate = paris && moved > 150.f && profile == quality;
@@ -119,7 +116,7 @@ struct MetroRenderer {
                 auto &gpu = buffers[i];
                 if (paris && jump)
                     gpu.inRange[0] = gpu.inRange[1] = false;
-                float radius = reach(b.layer, abs(eye.y));
+                float radius = b.reach(reach(b.layer, abs(eye.y)));
                 float range = radius + 130.f;
                 float dd = b.distance2(eye);
                 if (gpu.vao && !gpu.standby && dd <= sq(range + 160.f)) {
@@ -171,7 +168,7 @@ struct MetroRenderer {
             // immediately. The outer 90 m can use the regular upload queue.
             auto spare = [&](unsigned i) {
                 const auto &b = m.blocks[i];
-                return b.distance2(eye) > sq(reach(b.layer, abs(eye.y)) + 40.f);
+                return b.distance2(eye) > sq(b.reach(reach(b.layer, abs(eye.y))) + 40.f);
             };
             auto split = relocate ? std::partition(pending.begin(), pending.end(), spare) : pending.begin();
             required = unsigned(pending.end() - split);
@@ -212,15 +209,14 @@ struct MetroRenderer {
         if (!jump && !uploaded && !reused && !aheadQueue.empty())
             prefetch(m);
     }
-    int draw(const glm::vec4 (&planes)[6], F eye, bool mirror, const Shader &city, double elapsed,
-             Grove *grove) {
+    int draw(const glm::vec4 (&planes)[6], F eye, bool mirror, Grove *grove) {
         auto &m = perthMap(paris).metro;
         int vertices = 0;
         transparent.clear();
         for (auto i : active) {
             const auto &b = m.blocks[i];
             auto &gpu = buffers[i];
-            float range = reach(b.layer, abs(eye.y));
+            float range = b.reach(reach(b.layer, abs(eye.y)));
             if (mirror && b.layer != 0)
                 range *= .62f;
             // A small retreat margin stops a hovering camera from toggling
@@ -261,29 +257,7 @@ struct MetroRenderer {
             glDrawArrays(GL_TRIANGLES, 0, gpu.size);
             vertices += gpu.size;
         }
-        if (paris)
-            return vertices; // ParisAnimation also renders the reflections.
-        glBindVertexArray(traffic.vao);
-        city.set("instanced", 2);
-        for (unsigned i = 0; i < m.cars.size(); ++i) {
-            auto &car = m.cars[i];
-            F shift = car.shift(elapsed), p = car.center + shift;
-            auto delta = p - eye;
-            if (glm::dot(delta, delta) > sq(mirror ? 300. : 650.))
-                continue;
-            bool visible = true;
-            for (auto plane : planes)
-                if (glm::dot(plane, glm::vec4(p, 1)) < (car.barge() ? -13.f : -3.f) * glm::length(F(plane))) {
-                    visible = false;
-                    break;
-                }
-            if (!visible)
-                continue;
-            city.set("translation", shift);
-            glDrawArrays(GL_TRIANGLES, i * Car::size, Car::size);
-            vertices += Car::size;
-        }
-        city.set("instanced", 0);
+        // All road vehicles use ParisAnimation in both cities.
         return vertices;
     }
 };

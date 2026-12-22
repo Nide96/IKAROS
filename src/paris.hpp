@@ -8,7 +8,7 @@ constexpr V ienaBank(95.98, 0, -375.43), acrossIena(.703092, 0, .711099), upstre
 constexpr V ienaPier = ienaBank + 62.32 * acrossIena;
 constexpr V seinePad = ienaPier - 52. * upstream + 1.20 * up;
 constexpr V eiffel(337.05, 7., -156.18);
-constexpr std::array<LaunchSite, 19> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
+constexpr std::array<LaunchSite, 20> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
                                                  {"TROCADÉRO", {-116, 390, -602}, eiffel},
                                                  {"TOUR EIFFEL", {337, 44, -156}, ienaPier},
                                                  {"BIR-HAKEIM", {-202, 12, 72}, eiffel},
@@ -26,7 +26,8 @@ constexpr std::array<LaunchSite, 19> parisSites{{{"PONT D’IÉNA", seinePad, ei
                                                  {"MONTPARNASSE", {2337, 390, 1656}, eiffel},
                                                  {"RIVOLI · TUILERIES", {2848, 390, -865}, {2813, 17, -897}},
                                                  {"RUE DU LOUVRE", {3749, 390, -434}, {3758, 20, -492}},
-                                                 {"RIVOLI · CHÂTELET", {4128, 390, -223}, {4169, 20, -202}}}};
+                                                 {"RIVOLI · CHÂTELET", {4128, 390, -223}, {4169, 20, -202}},
+                                                 {"ARC DE TRIOMPHE", {422.82, 390, -1866.48}, {392.22, 43, -1881.31}}}};
 // One lap around the pier separating spans two and three. The wide turns
 // clear the masonry noses and give the pilot a view of the next opening.
 inline V seineLap(double t) {

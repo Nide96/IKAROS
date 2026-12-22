@@ -159,8 +159,8 @@ struct Log {
             json << std::setprecision(12) << "  \"street_offset_s\": " << frames.front().streetOffset << ",\n";
         if (f.rush.active) {
             const auto &s = f.rush.split;
-            json << std::setprecision(10)
-                 << "  \"course\": \"rivoli-v1\",\n  \"start_sector\": " << f.rush.first + 1
+            json << std::setprecision(10) << "  \"course\": \"" << f.rush.route().key
+                 << "\",\n  \"start_sector\": " << f.rush.first + 1
                  << ",\n  \"race_seconds\": " << f.rush.elapsed(f.flying) << ",\n  \"sector_seconds\": ["
                  << s[0] << ", " << s[1] << ", " << s[2] << "],\n";
         }
@@ -205,7 +205,8 @@ inline std::string strval(json_object *j) {
 }
 struct Record {
     std::string base, result, cause;
-    bool rivoli = false;
+    int trial = -1, firstSector = 0;
+    std::array<double, 3> split{};
     double raceSeconds = 0, streetOffset = 0;
     bool assisted = false, free = false, perth = false, paris = false, unlimited = false;
     int score = 0, exercise = 0, beacons = 0, stops = 0;
@@ -245,8 +246,20 @@ inline std::vector<Record> listLogs(const std::filesystem::path &dir = "runs") {
         double offset = json_object_get_double(val("street_offset_s"));
         if (item.perth && std::isfinite(offset) && offset >= 0. && offset <= 31536000.)
             item.streetOffset = offset;
-        item.rivoli = item.paris && strval(val("course")) == "rivoli-v1";
-        if (item.rivoli) {
+        const auto key = strval(val("course"));
+        if (item.perth && !key.empty())
+            for (int i = 0; i < int(cityTrials.size()); ++i)
+                if (cityTrials[i].key == key && cityTrials[i].map == (item.paris ? 0 : 1))
+                    item.trial = i;
+        if (item.trial >= 0) {
+            item.firstSector = std::clamp(json_object_get_int(val("start_sector")), 1, 3) - 1;
+            auto sectors = val("sector_seconds");
+            if (json_object_is_type(sectors, json_type_array) && json_object_array_length(sectors) == 3)
+                for (int i = item.firstSector; i < 3; ++i) {
+                    double t = json_object_get_double(json_object_array_get_idx(sectors, i));
+                    if (std::isfinite(t) && t > 0. && t < 86400.)
+                        item.split[i] = t;
+                }
             double seconds = json_object_get_double(val("race_seconds"));
             item.raceSeconds = std::isfinite(seconds) && seconds >= 0. ? seconds : 0.;
         }
@@ -416,15 +429,17 @@ struct Review {
         }
         if (r.perth) {
             next = 4;
-            if (r.rivoli) {
-                headline = r.result == "passed"
-                               ? (r.assisted ? tr("Rivoli · Entraînement", "Rivoli · Practice")
-                                             : tr("Rivoli · Arrivée", "Rivoli · Finish"))
-                               : (r.cause.empty() ? tr("Rivoli · Interruption", "Rivoli · Interrupted")
-                                                  : causeText(r.cause));
+            if (r.trial >= 0) {
+                const auto &track = cityTrials[r.trial];
+                std::string_view status =
+                    r.result == "passed"
+                        ? (r.assisted ? tr("Entraînement", "Practice") : tr("Arrivée", "Finish"))
+                        : (r.cause.empty() ? tr("Interruption", "Interrupted") : causeText(r.cause));
+                headline = r.result == "passed" ? std::string(track.name()) + " · " + std::string(status)
+                                                : std::string(status);
                 std::ostringstream result;
-                result << tr("Arcades de Rivoli   /   ", "Rivoli arcades   /   ") << std::fixed
-                       << std::setprecision(3) << r.raceSeconds << " s";
+                result << track.name() << "   /   " << std::fixed << std::setprecision(3) << r.raceSeconds
+                       << " s";
                 tip = result.str();
                 return;
             }

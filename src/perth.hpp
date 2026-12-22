@@ -5,6 +5,7 @@
 #include <zlib.h>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <stdexcept>
 
 namespace ik {
@@ -221,14 +222,21 @@ class CollisionMesh {
 
   public:
     std::vector<QuayVertex> vertices;
-    void buildIndex() {
+    void buildIndex(std::span<const Sector> sectors = {}) {
         // A jet of spray should neither block the camera nor act as a solid
         // arch. Its animated surface is visual only, the pool itself is not.
         indices.clear();
         indices.reserve(vertices.size() / 3);
-        for (unsigned i = 0; i + 2 < vertices.size(); i += 3)
-            if (vertices[i].id != 30)
-                indices.push_back(i);
+        auto include = [&](unsigned first, unsigned end) {
+            for (unsigned i = first; i + 2 < end; i += 3)
+                if (vertices[i].id != 30)
+                    indices.push_back(i);
+        };
+        if (sectors.empty())
+            include(0, vertices.size());
+        else
+            for (const auto &s : sectors)
+                include(s.first, s.first + s.levels.back());
         nodes.reserve(indices.size() / 3);
         split(0, indices.size());
     }
@@ -245,6 +253,86 @@ class CollisionMesh {
 #include "paris.hpp"
 namespace ik {
 class Perth : public CollisionMesh {
+    // The pinned IKP2 includes coarse groups, friezes and blank panels.
+    // IKA1 now supplies both their drawn surfaces and their collision mesh.
+    // Keep the backing stone, the separate distant proxy and all following
+    // offsets. Never apply the old triangle numbers to a repacked monument.
+    void replaceArcReliefs() {
+        constexpr unsigned arc = 8, faces = 28096;
+        if (cells.size() <= arc || cells[arc].levels.back() != 3 * faces)
+            return;
+        auto &s = cells[arc];
+        auto *start = vertices.data() + s.first;
+        if (crc32(0, reinterpret_cast<const Bytef *>(start), 3 * faces * sizeof(QuayVertex)) != 0xc07afbc4)
+            return;
+        struct Run {
+            unsigned first, end;
+        };
+        constexpr Run removed[]{{3100, 9564},   {9624, 16088},  {18792, 21456}, {24340, 27004},
+                                {27184, 27196}, {27208, 27220}, {27232, 27244}, {27256, 27268},
+                                {27916, 27928}, {28084, 28096}};
+        unsigned kept = 0, cursor = 0;
+        auto keepTo = [&](unsigned end) {
+            if (kept != cursor)
+                std::memmove(start + 3 * kept, start + 3 * cursor, 3 * (end - cursor) * sizeof(QuayVertex));
+            kept += end - cursor;
+        };
+        for (auto r : removed) {
+            keepTo(r.first);
+            cursor = r.end;
+        }
+        keepTo(faces);
+        s.levels[1] = s.levels[2] = s.levels[3] = 3 * kept;
+    }
+
+    // The pinned Elizabeth Quay mesh includes 18 rigid people on the east
+    // bank. Their 66 faces each are split across sectors and LODs, sometimes
+    // even sharing a footprint with a tree. Use the exact packed vertex runs
+    // from tools/perth_pack.py, never a spatial cut through the promenade.
+    void clearEastBank() {
+        struct Run {
+            unsigned first, count;
+        };
+        static constexpr Run people[]{
+            {1894500, 144}, {1894680, 54},  {1895880, 144}, {1901538, 54},  {1953360, 144},
+            {1953570, 54},  {1953816, 54},  {1953906, 6},   {1961073, 144}, {1961301, 288},
+            {1962450, 54},  {1962540, 108}, {1971003, 432}, {1973172, 162}, {1997187, 576},
+            {1997799, 216}, {2064321, 141}, {2067648, 54},  {2084976, 525}, {2089416, 210}};
+        uLong fingerprint = 0;
+        for (auto r : people) {
+            if (r.first + r.count > vertices.size())
+                return;
+            fingerprint = crc32(fingerprint, reinterpret_cast<const Bytef *>(&vertices[r.first]),
+                                r.count * sizeof(QuayVertex));
+        }
+        if (fingerprint != 0x64ef581f)
+            return;
+        // Keep absolute sector starts (the separate grove archive uses them).
+        // Only the nested drawing prefixes and the collision index shrink.
+        auto run = std::begin(people);
+        for (auto &s : cells) {
+            if (run == std::end(people))
+                break;
+            if (s.first + s.levels.back() <= run->first)
+                continue;
+            unsigned src = s.first, dst = src;
+            for (auto &level : s.levels) {
+                unsigned end = s.first + level;
+                for (; src < end; src += 3) {
+                    if (run != std::end(people) && src >= run->first) {
+                        if (src + 3 == run->first + run->count)
+                            ++run;
+                    } else {
+                        if (src != dst)
+                            std::copy_n(&vertices[src], 3, &vertices[dst]);
+                        dst += 3;
+                    }
+                }
+                level = dst - s.first;
+            }
+        }
+    }
+
   public:
     Metro metro;
     std::vector<Sector> cells;
@@ -285,7 +373,11 @@ class Perth : public CollisionMesh {
         read(vertices.data(), nv * sizeof(QuayVertex));
         // The second LOD of each Paris landmark is draw-only. Build
         // the BVH before appending those vertices to the shared buffer.
-        buildIndex();
+        if (!paris)
+            clearEastBank();
+        else
+            replaceArcReliefs();
+        buildIndex(cells);
         if (paris) {
             for (auto &s : cells) {
                 s.proxy = cursor;

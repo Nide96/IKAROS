@@ -3,13 +3,14 @@ Requires Python 3.11+, NumPy and Pillow. No code from the upstream engine.
 The derived database is ODbL 1.0. See assets/perth/NOTICE.txt.
 """
 
-from pathlib import Path
 import gzip
 import struct
+from pathlib import Path
+
 import numpy as np
-from PIL import Image
+from perth_fetch import CACHE, ROOT, SHA, valid
 from perth_metro import traffic, write_metro
-from perth_fetch import ROOT, CACHE, SHA, valid
+from PIL import Image
 
 OUT = ROOT / "assets/perth"
 VERTEX = np.dtype(
@@ -118,6 +119,37 @@ def detail_layer():
     print(target, target.stat().st_size)
 
 
+def east_bank_runs():
+    """Recover the vertex runs used by Perth::clearEastBank from the pinned models."""
+    import zlib
+
+    # In landmarks.bin each of these 18 contiguous figures has 16 leg,
+    # 16 arm, 10 torso, 12 head and 12 hair triangles. Furniture is interleaved.
+    starts = np.array([
+        146523, 146623, 146743, 146809, 146875, 146941, 147041, 147107, 147173,
+        147239, 147359, 147425, 147491, 147591, 147657, 147723, 147843, 147909,
+    ])
+    ids = starts[:, None] + np.arange(66)
+    people = pack_vertices(mesh("landmarks")[ids].reshape(-1, 3, 16))
+    with gzip.open(OUT / "quay.ikp", "rb") as f:
+        magic, nc, nv = struct.unpack("<4sII", f.read(12))
+        if magic != b"IKP1" or nv % 3:
+            raise ValueError("Unexpected quay mesh")
+        f.read(nc * 16)
+        packed = np.frombuffer(f.read(nv * VERTEX.itemsize), VERTEX).reshape(-1, 3)
+    # Match all bytes of the three vertices, including normals and tint.
+    x, _, z = packed["pos"][:, 0].T
+    bank = np.flatnonzero((104 < x) & (x < 135) & (-114 < z) & (z < -48))
+    triangle = np.dtype(("V", VERTEX.itemsize * 3))
+    target = people.view(triangle).ravel()
+    hits = bank[np.isin(packed[bank].view(triangle).ravel(), target)]
+    if not np.array_equal(np.sort(packed[hits].view(triangle).ravel()), np.sort(target)):
+        raise ValueError("Missing or repeated pedestrian faces")
+    runs = np.split(hits, np.flatnonzero(np.diff(hits) > 1) + 1)
+    print(", ".join(f"{{{3 * r[0]}, {3 * len(r)}}}" for r in runs))
+    print(f"{len(hits)} faces, CRC32 0x{zlib.crc32(packed[hits].tobytes()):08x}")
+
+
 def build():
     for k, d in SHA.items():
         if not valid(CACHE / Path(k).name, d):
@@ -179,4 +211,11 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--east-bank", action="store_true", help="check the baked figures without rebuilding")
+    if parser.parse_args().east_bank:
+        east_bank_runs()
+    else:
+        build()

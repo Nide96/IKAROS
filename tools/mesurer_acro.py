@@ -316,7 +316,10 @@ def verify(root, model, job):
     text = path.read_text()
     stems = re.findall(rf"^({prefix}-[a-z]+-\d+) • ", text, re.MULTILINE)
     # Only archived, hash-checked summaries can select the development build.
-    version = "0.20.0-dev" if text.startswith("IKAROS 0.20.0-dev • ") else sdl.VERSION
+    version = sdl.VERSION
+    for archived in ("0.20.0-dev", "0.20.0-rc.1"):
+        if text.startswith(f"IKAROS {archived} • "):
+            version = archived
     if len(stems) != 3 or summary(root, model, job, stems, version=version) != text:
         raise ValueError("Bilan Acro différent des mesures")
     return text.rstrip()

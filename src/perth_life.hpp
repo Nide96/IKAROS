@@ -156,8 +156,26 @@ inline void lights(Mesh &m, double t, int quality) {
     }
 }
 
-inline Stats append(Mesh &people, std::array<glm::vec4, 4> &wakes, int &wakeCount, F eye, F view, double t,
-                    F2 sky, int quality, bool christmas) {
+inline unsigned walkers(Mesh &mesh, F eye, F view, double t, F2 sky, int quality,
+                        const paris_walk::Aircraft &drone = {}, ActorRange routes = {}) {
+    unsigned count = 0;
+    float range = walkRange(quality);
+    visit(
+        eye, t, range,
+        [&](const paris_walk::Place &p, double walk, unsigned seed, bool covered) {
+            F d = p.point - eye;
+            if (d.x * view.x + d.z * view.z > -10.f - .38f * glm::length(d)) {
+                paris_walk::drawWalker(mesh, eye, p, range, walk, seed, sky.x > .43f, quality, covered,
+                                       drone);
+                ++count;
+            }
+        },
+        routes);
+    return count;
+}
+
+inline Stats waterfront(Mesh &people, std::array<glm::vec4, 4> &wakes, int &wakeCount, F eye, F view,
+                        double t, F2 sky, int quality, bool christmas) {
     Stats stats;
     auto visible = [&](F p, float limit, float margin) {
         F d = p - eye;
@@ -166,12 +184,6 @@ inline Stats append(Mesh &people, std::array<glm::vec4, 4> &wakes, int &wakeCoun
         return d2 < limit * limit && d.x * view.x + d.z * view.z > -margin - .38f * sqrtf(d2);
     };
     float range = 72.f + 39.f * quality;
-    visit(eye, t, range, [&](const paris_walk::Place &p, double walk, unsigned seed, bool covered) {
-        if (visible(p.point, range, 10.f)) {
-            paris_walk::drawWalker(people, eye, p, range, walk, seed, sky.x > .43f, quality, covered);
-            ++stats.walkers;
-        }
-    });
     for (const auto &site : gulls) {
         if (!visible(site.origin, range + site.length + 6.f, site.length + 17.f))
             continue;
@@ -218,6 +230,14 @@ inline Stats append(Mesh &people, std::array<glm::vec4, 4> &wakes, int &wakeCoun
         lights(people, t, quality);
         stats.festive += unsigned((people.idx.size() - first) / 3);
     }
+    return stats;
+}
+
+inline Stats append(Mesh &people, std::array<glm::vec4, 4> &wakes, int &wakeCount, F eye, F view, double t,
+                    F2 sky, int quality, bool christmas) {
+    unsigned count = walkers(people, eye, view, t, sky, quality);
+    auto stats = waterfront(people, wakes, wakeCount, eye, view, t, sky, quality, christmas);
+    stats.walkers = count;
     return stats;
 }
 } // namespace ik::perth_life

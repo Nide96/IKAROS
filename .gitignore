@@ -19,6 +19,8 @@ __pycache__/
 # Intermediate texture sheets are copied into assets/perth/materials/.
 /generated_images/
 !tools/paris.sha256
+!docs/v54/*.sha256
+!docs/v54/controle/*.sha256
 
 # Source shortcut contains the absolute checkout path.
 /IKAROS.desktop

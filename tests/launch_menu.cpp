@@ -18,6 +18,136 @@ static int field(const Model &m, Member member) {
     throw std::runtime_error("Missing menu field");
 }
 
+static void charts() {
+    Artwork art;
+    for (int city : {0, 1}) {
+        auto pads = sites(city);
+        check(!art.chart(city).rgb.empty(), "Offline map available");
+        Settings settings;
+        settings.map = city;
+        Controls c(settings, true);
+        auto &m = c.m;
+        Canvas canvas(art, 960, 540);
+        for (int n = 0; n < int(pads.size()); ++n) {
+            c.key(SDLK_M);
+            check(m.chartOpen() && m.zoom == 0 && m.popup == m.s.site, "Open chart on stored launch site");
+            View v(m, canvas);
+            v.draw();
+            auto find = [&](Target k, int index) {
+                auto it = std::find_if(v.hits.begin(), v.hits.end(),
+                                       [&](auto &hit) { return hit.kind == k && hit.index == index; });
+                check(it != v.hits.end(), "All sites have visible pins and list entries");
+                return *it;
+            };
+            auto area = find(ChartArea, 0).rect;
+            auto marker = find(Marker, n);
+            auto rect = marker.rect;
+            check(rect.x >= area.x && rect.y >= area.y && rect.x + rect.w <= area.x + area.w &&
+                      rect.y + rect.h <= area.y + area.h,
+                  "Inside map");
+            for (auto &b : v.hits)
+                if (b.kind == Marker && b.index != n)
+                    check(std::abs(b.rect.x - rect.x) >= 30 || std::abs(b.rect.y - rect.y) >= 30,
+                          "No overlapping hit boxes");
+            auto top = std::find_if(v.hits.rbegin(), v.hits.rend(),
+                                    [&](auto &h) { return h.rect.contains(rect.x + 15, rect.y + 15); });
+            check(top != v.hits.rend() && top->kind == Marker && top->index == n, "Marker clickable");
+            c.click(*top, rect.x + 15);
+            check(c.result == Stay && m.popup < 0 && m.s.site == n && m.s.departure() == n,
+                  "Map picks exact site without takeoff");
+            c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+            check(m.chartOpen() && m.popup == n, "Controller shortcut");
+            for (int j = 0; j < 3; j++)
+                c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            check(m.zoom == 2 && m.popup == n, "Limit zoom");
+            for (int level : {1, 2}) {
+                Chart chart(area, city, n, level);
+                auto r = chart.pins[n];
+                check(chart.shown(r), "Focused site remains on the chart");
+                const float worldX = chart.x + (r.x + 15 - area.x - area.w / 2) * chart.metres;
+                const float worldZ = chart.z + (r.y + 15 - area.y - area.h / 2) * chart.metres;
+                check(std::abs(pads[n].probe.x - worldX) < .01 && std::abs(pads[n].probe.z - worldZ) < .01,
+                      "Zoomed pin exactly matches the flight probe");
+            }
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+            c.pad(SDL_GAMEPAD_BUTTON_EAST);
+            check(m.popup < 0 && m.s.site == n && c.result == Stay, "Cancel preserves selected pin");
+            c.key(SDLK_M);
+            c.click(find(Pick, n), 0);
+            check(m.s.site == n && m.popup < 0, "List and pin agree");
+        }
+        m.preset(3);
+        c.key(SDLK_M);
+        check(m.popup < 0, "Do not override fixed demo sites");
+    }
+    Controls trip({}, true);
+    trip.m.s.site = 19;
+    trip.m.s.perthSite = 4;
+    trip.key(SDLK_M);
+    trip.key(SDLK_C);
+    check(trip.m.chartMap == 1 && trip.m.popup == 4 && !trip.m.s.map, "City preview does not edit plan");
+    trip.key(SDLK_DOWN);
+    trip.key(SDLK_ESCAPE);
+    check(!trip.m.s.map && trip.m.s.site == 19 && trip.m.s.perthSite == 4, "Cancel city preview");
+    trip.key(SDLK_M);
+    trip.pad(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    trip.key(SDLK_DOWN);
+    trip.key(SDLK_RETURN);
+    check(trip.m.s.map == 1 && trip.m.s.site == 5 && trip.m.s.parisSite == 19 && trip.result == Stay,
+          "Commit Perth from Paris");
+    trip.key(SDLK_M);
+    trip.pad(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    trip.key(SDLK_RETURN);
+    check(trip.m.s.map == 0 && trip.m.s.site == 19 && trip.m.s.perthSite == 5, "Return to Arc from Perth");
+    for (int id = 0; id < int(ik::cityTrials.size()); ++id) {
+        const auto &track = ik::cityTrials[id];
+        Controls input({}, true);
+        auto &m = input.m;
+        m.s.site = 12;
+        input.key(SDLK_M);
+        if (track.map)
+            input.key(SDLK_C);
+        m.popup = track.site;
+        check(m.chartTrial() == id, "Missing course on launch map");
+        Canvas canvas(art, 1280, 800);
+        View chart(m, canvas);
+        chart.draw();
+        auto button = std::find_if(chart.hits.begin(), chart.hits.end(), [&](const Hit &h) {
+            return h.kind == ChartTrial && h.index == track.site;
+        });
+        check(button != chart.hits.end(), "Missing trial button");
+        if (id % 2)
+            input.pad(SDL_GAMEPAD_BUTTON_WEST);
+        else
+            input.click(*button, button->rect.x);
+        check(input.result == Stay && !m.chartOpen() && m.s.map == track.map && m.s.activity == 3 &&
+                  m.s.trial == id && m.s.departure() == track.site && m.s.engine == Settings::gl &&
+                  m.s.sportMusic(),
+              "Select trial without takeoff");
+        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 3),
+              "Course list by city");
+        View plan(m, canvas);
+        plan.draw();
+        input.key(SDLK_RIGHT);
+        check(m.s.trial != id && ik::cityTrials[m.s.trial].map == track.map, "Cycle local courses");
+        input.key(SDLK_LEFT);
+        check(m.s.trial == id, "Return to course");
+        input.key(SDLK_1);
+        m.chooseMap(0);
+        check(m.s.site == 12 && !m.s.activity && m.s.engine, "Trial kept free flight settings");
+    }
+    Settings vk;
+    vk.renderer = Settings::vulkan;
+    Controls locked(vk, true);
+    locked.key(SDLK_M);
+    locked.key(SDLK_X);
+    check(locked.m.chartOpen() && locked.m.chartTrial() < 0, "Explicit Vulkan cannot start OpenGL race");
+    Controls lake({}, true);
+    lake.m.chooseMap(2);
+    lake.key(SDLK_M);
+    check(lake.m.popup < 0, "Lake keeps pier menu");
+}
+
 static void persistence() {
     auto dir = (fs::temp_directory_path() / "ikaros-menu-XXXXXX").string();
     check(mkdtemp(dir.data()), "Temporary directory");
@@ -58,20 +188,25 @@ static void persistence() {
           "A stale session overwrote a newer camera selection");
     check(!s.save(path / "nested.cfg"), "Refuse a file as settings directory");
     std::ofstream(path) << "unknown=1\nno equals\nlanguage=1\nengine=-1\nmap=9\nscale=60x\n"
-                           "muted=2\nsite=9999999999999999999\nvolume=17\nvolume=101\n";
+                           "muted=2\nsite=9999999999999999999\nvolume=17\nvolume=101\n"
+                           "fpvProfile=7\nfpvAxis=-1\nfpvCurve=3\nfpvRollP=131\nfpvThrust=79\nfpvWash=0\n";
     stored = Settings::load(path);
     check(stored.language == 1 && stored.volume == 17 && !stored.muted && !stored.site &&
               stored.engine == Settings{}.engine && stored.map == Settings{}.map &&
               stored.scale == Settings{}.scale,
           "Skip malformed fields independently");
+    check(stored.fpvProfile == Settings::Original && !stored.fpvAxis && !stored.fpvCurve &&
+              stored.fpvRollP == 100 && stored.fpvThrust == 100 && !stored.fpvWash,
+          "Reject out-of-range tuning fields without losing valid settings");
     for (int engine : {0, 1}) {
         std::ofstream(path) << "engine=" << engine << "\nmap=1\nsite=4\n";
         auto legacy = Settings::load(path);
-        check(legacy.renderer == engine && legacy.site == 4, "Respect explicit pre-Auto renderer");
+        check(legacy.renderer == engine && legacy.site == 4 && legacy.fpvProfile == Settings::Original,
+              "Respect explicit pre-Auto renderer and legacy physics");
         check(legacy.save(path) && Settings::load(path).renderer == engine, "Migrate old profile");
     }
     Model trip({}, true);
-    trip.s.site = 18;
+    trip.s.site = 19;
     trip.chooseMap(1);
     trip.s.site = 4;
     trip.chooseMap(2);
@@ -85,7 +220,7 @@ static void persistence() {
               again.s.departure() == 0 && again.s.openGLCamera() == 1,
           "Restore course without forcing OpenGL");
     again.chooseMap(0);
-    check(again.s.engine && again.s.site == 18 && again.s.camera == Settings::topDown,
+    check(again.s.engine && again.s.site == 19 && again.s.camera == Settings::topDown,
           "Restore Vulkan and top-down after leaving course");
     again.chooseMap(1);
     check(again.s.site == 4, "Persist Perth site");
@@ -97,6 +232,17 @@ static void persistence() {
     Model repaired(Settings::load(path), true);
     check(repaired.s.engine && repaired.s.renderer == Settings::automatic && repaired.s.site == 4,
           "Restore Vulkan automatically when available again");
+    for (int id = 0; id < int(ik::cityTrials.size()); ++id) {
+        Settings trial;
+        trial.engine = Settings::gl;
+        trial.map = ik::cityTrials[id].map;
+        trial.activity = 3;
+        trial.trial = id;
+        check(trial.save(path), "Save city trial");
+        auto loaded = Settings::load(path);
+        check(loaded.activity == 3 && loaded.trial == id && loaded.departure() == ik::cityTrials[id].site,
+              "Restore city trial");
+    }
     fs::remove_all(dir);
 }
 
@@ -150,11 +296,13 @@ static void flightPlan() {
             }
             check(m.s.site == 0, "Wrap to first site");
         }
-        check(visited == 27, "Site count");
+        check(visited == 28, "Site count");
         m.chooseMap(0);
         m.row = field(m, &Settings::activity);
         input.key(SDLK_LEFT);
-        check(m.s.activity == (engine ? 2 : 3) && !m.rows[field(m, &Settings::site)].enabled,
+        check(m.s.activity == (engine ? 2 : 3) && m.s.departure() == 16 &&
+                  (engine ? !m.rows[field(m, &Settings::site)].enabled
+                          : m.rows[field(m, &Settings::trial)].enabled),
               "Rivoli activity and fixed departure");
         if (!engine)
             check(!m.rows.back().enabled && m.rows.back().choices.front().label == "FPV",
@@ -255,20 +403,20 @@ static void navigation() {
     c.pad(SDL_GAMEPAD_BUTTON_DPAD_UP);
     c.key(SDLK_KP_ENTER);
     c.key(SDLK_RIGHT);
-    check(m.popup == 10, "Second column of Paris sites");
+    check(m.chartOpen() && m.zoom == 1 && m.popup == 0, "Zoom keeps the departure in focus");
     c.key(SDLK_UP);
     c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
-    check(m.popup == 18, "Short final column");
+    check(m.zoom == 2 && m.popup == 19, "Zoom on Arc de Triomphe after wraparound");
     c.pad(SDL_GAMEPAD_BUTTON_NORTH);
     c.key(SDLK_TAB);
-    check(ik::english && m.popup == 18 && m.tab == FlightPlan, "Language change in popup");
+    check(ik::english && m.popup == 19 && m.tab == FlightPlan, "Language change in popup");
     c.key(SDLK_SPACE);
-    check(m.s.site == 18 && m.popup == -1 && c.result == Stay, "Space confirms popup only");
+    check(m.s.site == 19 && m.popup == -1 && c.result == Stay, "Space confirms popup only");
     c.key(SDLK_RETURN);
     c.key(SDLK_DOWN, false, true);
     check(m.popup == 0, "Repeat arrow");
     c.pad(SDL_GAMEPAD_BUTTON_EAST);
-    check(m.s.site == 18 && m.popup == -1 && c.result == Stay, "Cancel popup");
+    check(m.s.site == 19 && m.popup == -1 && c.result == Stay, "Cancel popup");
     c.key(SDLK_TAB, true);
     c.key(SDLK_ESCAPE);
     c.key(SDLK_RETURN, false, true);
@@ -283,6 +431,98 @@ static void navigation() {
         tools.pad(SDL_GAMEPAD_BUTTON_SOUTH);
         check(tools.result == tool, "OpenGL tool selection");
     }
+}
+
+static void physics() {
+    Settings initial;
+    initial.map = 1;
+    initial.site = 2;
+    initial.camera = 2;
+    initial.mode = ik::SPORT;
+    Controls c(initial, true);
+    auto &m = c.m;
+    m.switchTab(Input);
+    c.pad(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    check(m.tab == Physics && m.s.fpvProfile == Settings::Original, "FPV tab from controller");
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_UP);
+    c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(m.s.fpvProfile == Settings::Expert && m.s.mode == ik::SPORT && m.s.camera == 2 && c.result == Stay,
+          "Choosing a profile preserves the flight plan");
+    auto change = [&](Member member, int delta = 1) {
+        m.row = field(m, member);
+        m.change(delta);
+    };
+    change(&Settings::fpvMotor, -1);
+    change(&Settings::fpvThrust);
+    change(&Settings::fpvCurve, 2);
+    change(&Settings::fpvPage);
+    for (int axis = 0; axis < 3; ++axis) {
+        check(m.s.fpvAxis == axis, "Expert axis");
+        for (auto member : Settings::gains[axis])
+            change(member, axis + 1);
+        change(&Settings::fpvAxis);
+    }
+    check(m.s.fpvRollP == 105 && m.s.fpvPitchI == 110 && m.s.fpvYawD == 115, "Independent PID axes");
+    change(&Settings::fpvPid);
+    change(&Settings::fpvPage, -1);
+    check(!m.rows[field(m, &Settings::fpvDrive)].enabled && m.s.fpvDrive, "PID prerequisite");
+    change(&Settings::fpvPage, -1);
+    change(&Settings::fpvAero);
+    for (auto member : {&Settings::fpvLift, &Settings::fpvWash, &Settings::fpvRoll}) {
+        check(!m.rows[field(m, member)].enabled, "Inactive aero control");
+        change(member);
+        check(m.s.*member, "Disabled control preserves preference");
+    }
+    change(&Settings::fpvAero);
+    change(&Settings::fpvPage, -1);
+    change(&Settings::fpvPid);
+    change(&Settings::fpvPage);
+    change(&Settings::fpvWash);
+    change(&Settings::fpvProfile, -1);
+    change(&Settings::fpvProfile);
+    check(!m.s.fpvWash && m.s.fpvRoll && m.s.fpvMotor == 95 && m.s.fpvThrust == 105 && m.s.fpvCurve == 2 &&
+              m.s.fpvPitchP == 110,
+          "Round trip via Racing preserves Expert");
+    c.key(SDLK_3);
+    check(m.s.map == 1 && m.s.site == 2 && m.presetIndex() == 2 && c.result == Stay,
+          "Prepare Acro on the selected site without taking off");
+    c.key(SDLK_UP);
+    c.key(SDLK_RETURN);
+    check(m.confirmReset && !m.s.fpvWash, "Reset needs confirmation");
+    c.key(SDLK_ESCAPE);
+    check(!m.confirmReset && m.tab == Physics && !m.s.fpvWash, "Cancel FPV reset");
+    c.key(SDLK_RETURN);
+    c.key(SDLK_RETURN);
+    check(m.s.fpvWash && m.s.fpvYawP == 100 && m.s.fpvPitchI == 100 && m.s.fpvRollD == 100 &&
+              m.s.fpvMotor == 100 && m.s.fpvThrust == 100 && m.s.fpvPage == Settings::Air && !m.s.fpvCurve &&
+              m.s.fpvProfile == Settings::Expert && m.presetIndex() == 2 && m.s.map == 1 && m.s.site == 2,
+          "Reset only Expert values, keep plan and open section");
+    for (unsigned flags = 0; flags < 64; ++flags) {
+        auto config = m.s;
+        config.fpvAero = flags & 1;
+        config.fpvPid = (flags >> 1) & 1;
+        config.fpvDrive = (flags >> 2) & 1;
+        config.fpvLift = (flags >> 3) & 1;
+        config.fpvWash = (flags >> 4) & 1;
+        config.fpvRoll = (flags >> 5) & 1;
+        const auto p = ik::launchFpv(config, {});
+        check(p && p->acroAero == bool(flags & 1) && p->acroPid == ((flags & 3) == 3) &&
+                  p->acroDrive == ((flags & 7) == 7) && p->acroLift == ((flags & 15) == 15) &&
+                  p->acroWash == ((flags & 31) == 31) && p->acroRoll == ((flags & 47) == 47),
+              "Dependencies must not enable an unsupported combination");
+    }
+    ik::Params custom;
+    custom.motorTau = .013;
+    custom.maxN = 19.;
+    custom.kp.z = 1.99;
+    m.s.fpvMotor = 70;
+    m.s.fpvThrust = 120;
+    m.s.fpvRollP = 130;
+    const auto limited = ik::launchFpv(m.s, custom);
+    check(limited && limited->motorTau == .012 && limited->maxN == 20. && limited->kp.z < 2.,
+          "Expert adjustments respect flight.cfg limits");
 }
 
 static void optionLists() {
@@ -392,7 +632,7 @@ static void mouse() {
                                 [&](auto h) { return h.kind == target && h.index == index; });
         check(hit != v.hits.end(), "Missing mouse target");
         const auto r = hit->rect;
-        float x = r.x + r.w * (target == RowBody || target == Outside ? .1f : .5f);
+        float x = r.x + r.w * (target == Outside ? .01f : target == RowBody ? .1f : .5f);
         float y = r.y + (target == Panel ? 20.f : r.h * .5f);
         auto top =
             std::find_if(v.hits.rbegin(), v.hits.rend(), [&](auto h) { return h.rect.contains(x, y); });
@@ -439,6 +679,19 @@ static void mouse() {
     click(SetTab, Input);
     click(RowBody, field(m, &Settings::rumble));
     check(!m.s.rumble, "Mouse toggle");
+    click(SetTab, Physics);
+    click(SetPhysics, Settings::Expert);
+    click(Scale, field(m, &Settings::fpvMotor));
+    c.slide(c.rail.x - 100);
+    check(m.s.fpvMotor == 70, "Minimum motor time");
+    click(Increase, field(m, &Settings::fpvPage));
+    click(RowBody, field(m, &Settings::fpvAxis));
+    click(Pick, 2);
+    click(Scale, field(m, &Settings::fpvYawD));
+    c.slide(c.rail.x + c.rail.w + 100);
+    check(m.s.fpvYawD == 130 && m.s.fpvPitchD == 100, "Maximum yaw D with mouse");
+    click(RowBody, int(m.rows.size()) - 1);
+    check(m.presetIndex() == 2 && c.result == Stay && m.s.fpvYawD == 130, "Mouse Acro setup");
     click(Fly);
     check(c.result == Launch, "Mouse launch");
 }
@@ -492,13 +745,15 @@ int main() try {
     flightPlan();
     automatic();
     navigation();
+    charts();
+    physics();
     optionLists();
     constraints();
     mouse();
     audio();
     check(!SDL_WasInit(SDL_INIT_VIDEO), "No window or GPU required");
     SDL_Quit();
-    std::cout << "Launcher: settings, 27 sites, controls, CPU view and dummy audio OK\n";
+    std::cout << "Launcher: settings, 28 sites, controls, CPU view and dummy audio OK\n";
 } catch (const std::exception &e) {
     std::cerr << "Launcher: " << e.what() << '\n';
     SDL_Quit();

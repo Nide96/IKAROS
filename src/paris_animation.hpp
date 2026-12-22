@@ -13,11 +13,14 @@ uniform int crowds;
 out vec3 pos,n,c;
 flat out int surface;
 flat out float stopLight;
+flat out float roadFade;
 void main(){
     surface=int(kind+.5);
     c=tint;pos=localPos;n=normal;
     stopLight=0.;
+    roadFade=0.;
     if (crowds==0) {
+        roadFade=max(0.,-pivot.w);
         vec3 side=vec3(axis.z,0.,-axis.x);
         mat3 basis=mat3(side,vec3(0.,1.,0.),axis.xyz);
         if(surface==6||surface==7){
@@ -39,11 +42,14 @@ constexpr char parisActorFs[] = R"GL(
 in vec3 pos,n,c;
 flat in int surface;
 flat in float stopLight;
+flat in float roadFade;
 out vec4 color;
 uniform sampler2DShadow shade;
 uniform mat4 lightVP;
 uniform int shaded;
 void main(){
+    if(roadFade>0. && roadFade>=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837)))))
+        discard;
     float dist=distance(eye,pos);
     vec3 v=(pos-eye)/max(.001,dist);
     vec3 h=normalize(n);
@@ -60,13 +66,18 @@ void main(){
     float day=lighting==2?.48:1.;
     vec3 ambient=mix(vec3(.39,.375,.385),vec3(.65,.756,.89),.5+.5*h.y);
     vec3 rgb=c*(ambient+vec3(.77,.57,.35)*ndl*(1.-.84*weather));
+    if(surface==8) {
+        color=vec4(clamp(c*(lighting==2?1.18:1.04),0.,1.),1.);
+        return;
+    }
     if(surface==1){
         vec3 reflected=atmosphere(ray);
         rgb=mix(rgb*.72,reflected,.21+.61*rim)+.82*spec*(1.-weather);
     }else if(surface==4){
         rgb=mix(rgb,atmosphere(ray),.14+.27*rim)+.67*spec*(1.-weather);
     }else if(surface==2||surface==3){
-        rgb=c*(surface==2?1.63:1.04+stopLight*1.1)/day;
+        if(stopLight<0.) rgb=rgb*.27+spec*.18*(1.-weather);
+        else rgb=c*(surface==2?1.63:1.04+stopLight*1.1)/day;
     }else if(surface==5){
         color=vec4(c,.34);return;
     }else if(surface==0) {
@@ -199,7 +210,7 @@ struct ParisAnimation {
         if (!worker)
             init();
         frame = now;
-        // Perth's original models are already drawn by MetroRenderer.
+        // The renderer only needs the original records for Seine cruises.
         static const std::vector<Car> noCars;
         worker->submit(frame, frame.paris ? perthMap(true).metro.cars : noCars);
     }

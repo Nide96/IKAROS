@@ -191,8 +191,12 @@ class Temporal : public TemporalHistory {
         return present;
     }
 
+    // Only the untimed QA path downloads this texture. Its alpha carries
+    // the current depth, unchanged by the resolve.
+    SDL_GPUTexture *latest() const { return active ? images[write] : nullptr; }
+
     void resolve(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const Scene &scene, const Pilot &p,
-                 const VehicleMotion &motion) {
+                 const VehicleMotion &motion, bool adaptive) {
         advance({scene.vp, p.eye, p.dir, p.vertical, p.sceneTime(), p.fov, p.lighting, p.weather, p.f.paris,
                  p.demo, p.f.crashed, p.christmas, p.viewId(), motion});
         struct alignas(16) Params {
@@ -200,8 +204,8 @@ class Temporal : public TemporalHistory {
             glm::vec4 extent, state, water;
             VehicleMotion::Samples vehicles;
         } data{reuse ? reprojection() : M(1), glm::vec4(width, height, 1.f / width, 1.f / height),
-               glm::vec4(float(reuse), .73f, float(current.time - previous.time), 0.f), waterPlane(),
-               vehicleFlow(width, height)};
+               glm::vec4(float(reuse), .73f, float(current.time - previous.time), float(adaptive)),
+               waterPlane(), vehicleFlow(width, height)};
         static_assert(offsetof(Params, vehicles) == 112 && sizeof(Params) == 304);
         SDL_GPUColorTargetInfo target[2]{};
         target[0].texture = dst;

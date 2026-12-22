@@ -49,6 +49,66 @@ static void flights() {
     }
 }
 
+static void acroPhysics() {
+    LaunchSettings s;
+    s.renderer = s.engine = LaunchSettings::gl;
+    s.map = 2;
+    s.mode = ACRO;
+    s.fpvProfile = LaunchSettings::Racing;
+    Session g;
+    g.tuning = preset(g.initial, 3);
+    g.tuning.kp.x = .18;
+    g.tuning.acroPid = false;
+    g.radio.keyboardAcro.rate[1] = 460;
+    g.radio.keyboardAcro.expo[2] = 25;
+    launchOpenGL(g, s);
+    auto racing = [&] {
+        check(g.f.acro.rate == std::array<int, 3>{708, 460, 434} &&
+                  g.f.acro.expo == std::array<int, 3>{72, 51, 25},
+              "Circuit curve with personal overrides");
+        check(g.f.controller().acroPid && g.f.controller().kp == g.initial.kp &&
+                  g.f.controller().motorTau == preset(g.initial, 2).motorTau &&
+                  g.f.controller().maxN == preset(g.initial, 2).maxN,
+              "Racing uses the configured motor and PID response");
+        check(g.f.c.kp.x == .18 && g.f.c.pack == g.tuning.pack && !g.tuning.acroPid &&
+                  !g.radio.keyboardAcro.rate[0],
+              "Workshop, battery and stick profile unchanged");
+    };
+    racing();
+    g.key(SDLK_R);
+    racing();
+    g.key(SDLK_N);
+    racing();
+    g.f.select(SPORT);
+    check(&g.f.controller() == &g.f.c && !g.f.acroAirActive(), "Restore workshop in Sport");
+    g.f.select(ACRO);
+    racing();
+    s.fpvProfile = LaunchSettings::Original;
+    launchOpenGL(g, s);
+    check(!g.f.launchAcro && g.f.controller().kp.x == .18 && !g.f.acro.rate[0], "Original workshop restored");
+    s.fpvProfile = LaunchSettings::Training;
+    s.activity = 8;
+    Session editor;
+    launchOpenGL(editor, s);
+    check(editor.acroEditorParams().controls({}).rate[0] == 379 && !editor.radio.keyboardAcro.rate[0],
+          "Calibration starts at the active profile without storing TII values");
+    s.activity = 4;
+    Session course;
+    launchOpenGL(course, s);
+    check(!course.f.launchAcro && !course.f.acroAirActive(), "School and course retain their own controller");
+    s.activity = 0;
+    s.engine = LaunchSettings::vulkan;
+    s.renderer = LaunchSettings::automatic;
+    s.fpvProfile = LaunchSettings::Expert;
+    s.fpvRollP = 115;
+    s.fpvWash = 0;
+    Session fallback;
+    launchOpenGL(fallback, s);
+    check(!fallback.f.controller().acroWash && fallback.f.controller().acroRoll &&
+              fallback.f.controller().kp.z == fallback.initial.kp.z * 1.15,
+          "Expert settings survive Vulkan fallback");
+}
+
 static void fallbackFlights() {
     LaunchSettings s;
     s.renderer = LaunchSettings::automatic;
@@ -208,6 +268,7 @@ int main() {
     fs::create_directory("local");
     fs::create_directory("runs");
     flights();
+    acroPhysics();
     fallbackFlights();
     rivoliWind();
     settings();

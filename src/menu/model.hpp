@@ -1,13 +1,13 @@
 #pragma once
-#include "launch_settings.hpp"
+#include "launch_fpv.hpp"
 #include "city_routes.hpp"
 #include "flight_music.hpp"
 
 namespace ik::menu {
 using Settings = LaunchSettings;
 using Member = int Settings::*;
-enum Tab { FlightPlan, Image, World, Audio, Input, Tools, TabCount };
-enum Action { Edit, Listen, School, Workshop, Logs, Calibration, Classic };
+enum Tab { FlightPlan, Image, World, Audio, Input, Physics, Tools, TabCount };
+enum Action { Edit, Listen, PrepareAcro, ResetExpert, School, Workshop, Logs, Calibration, Classic };
 struct Choice {
     int value;
     std::string label;
@@ -18,10 +18,8 @@ struct Row {
     std::vector<Choice> choices;
     bool enabled;
     Action action;
-    bool isToggle = false;
-    bool slider() const {
-        return field == &Settings::volume || field == &Settings::musicVolume || field == &Settings::scale;
-    }
+    bool isToggle = false, isSlider = false;
+    bool slider() const { return isSlider; }
     int selected(const Settings &s) const {
         if (field)
             for (size_t i = 0; i < choices.size(); ++i)
@@ -36,9 +34,13 @@ inline const char *city(int idx) {
     return names[idx];
 }
 inline const char *tabName(int tab) {
-    const char *tabs[] = {
-        tr("Vol", "Flight"),         tr("Image", "Graphics"), tr("Environnement", "Environment"), "Audio",
-        tr("Commandes", "Controls"), tr("Outils", "Tools")};
+    const char *tabs[] = {tr("Vol", "Flight"),
+                          tr("Image", "Graphics"),
+                          tr("Environnement", "Environment"),
+                          "Audio",
+                          tr("Commandes", "Controls"),
+                          tr("Physique FPV", "FPV physics"),
+                          tr("Outils", "Tools")};
     return tabs[tab];
 }
 inline const char *heading(int tab) {
@@ -47,6 +49,7 @@ inline const char *heading(int tab) {
                            tr("Conditions de vol", "Flight conditions"),
                            tr("Son et musique", "Sound & music"),
                            tr("Commandes", "Controls"),
+                           tabName(Physics),
                            tr("Espace pilote", "Pilot tools")};
     return names[tab];
 }
@@ -54,7 +57,7 @@ inline const char *activity(int a) {
     const char *names[] = {tr("Vol libre", "Free flight"),
                            tr("Démonstration", "Demo flight"),
                            tr("Démo Rivoli", "Rivoli demo"),
-                           tr("Défi Rivoli", "Rivoli challenge"),
+                           tr("Défis chrono", "Time trials"),
                            tr("Parcours du lac", "Lake course"),
                            tr("École de pilotage", "Flight school"),
                            tr("Atelier du drone", "Drone workshop"),
@@ -93,12 +96,55 @@ inline const char *qualityName(const Settings &s) {
     const char *gl[]{tr("Éco", "Eco"), tr("Équilibré", "Balanced"), tr("Élevé", "High"), "Auto"};
     return s.engine ? vk[s.vkQuality] : gl[s.glQuality];
 }
+inline const char *fpvName(int profile) {
+    const char *names[]{tr("Origine", "Original"), tr("École", "Training"), "Freestyle", "Racing", "Expert"};
+    return names[profile];
+}
+inline const char *fpvCurveName(int curve) {
+    const char *names[]{tr("Personnelle", "Personal"), tr("TII · Ellipse et huit", "TII · Oval & eight"),
+                        tr("TII · Circuit", "TII · Circuit")};
+    return names[curve];
+}
 struct Model {
     Settings s;
     bool available;
     int tab = FlightPlan, row = -1, popup = -1;
     std::vector<Row> rows;
+    // Explore either city without changing the saved plan until a pin is chosen.
+    int zoom = 0, chartAnchor = 0, chartMap = 0;
+    int chartSite() const { return chartMap == s.map ? s.site : chartMap ? s.perthSite : s.parisSite; }
+    void browseCity(int map) {
+        chartMap = map;
+        chartAnchor = popup = chartSite();
+        zoom = 0;
+    }
+    bool chartOpen() const {
+        return popup >= 0 && tab == FlightPlan && s.map < 2 && !s.activity && row >= 0 &&
+               rows[row].field == &Settings::site;
+    }
+    int chartTrial() const {
+        return chartOpen() && s.renderer != Settings::vulkan ? trialAt(chartMap, popup) : -1;
+    }
+    void selectChartTrial() {
+        int course = chartTrial();
+        if (course < 0)
+            return;
+        // Switching activities must not replace the saved free-flight launch site.
+        chooseMap(chartMap);
+        s.activity = 3;
+        s.trial = course;
+        rebuild();
+        for (int i = 0; i < int(rows.size()); ++i)
+            if (rows[i].field == &Settings::trial)
+                row = i;
+    }
+    void zoomBy(int d) {
+        chartAnchor = popup;
+        zoom = std::clamp(zoom + d, 0, 2);
+    }
     bool playing = false;
+    bool confirmReset = false;
+    Params flightDefaults;
     // Disabled rows explain constraints, but cannot take keyboard focus.
     void options(const char *label, Member member, std::initializer_list<const char *> names,
                  bool enabled = true) {
@@ -121,6 +167,7 @@ struct Model {
     }
     void range(const char *label, Member member, int low, int high, bool enabled = true) {
         Row r{label, member, {}, enabled, Edit};
+        r.isSlider = true;
         for (int i = low; i <= high; i += 5)
             r.choices.push_back({i, std::to_string(i) + " %"});
         if ((s.*member) % 5) {
@@ -133,6 +180,8 @@ struct Model {
         rows.push_back({label, nullptr, {}, enabled, action});
     }
     Model(Settings config, bool vk) : s(config), available(vk) {
+        if (std::ifstream cfg("flight.cfg"); cfg)
+            flightDefaults.load(cfg);
         if (s.activity > 4)
             s.activity = 0;
         rebuild();
@@ -147,7 +196,8 @@ struct Model {
         return -1;
     }
     void preset(int index) {
-        if (tab != FlightPlan || popup >= 0 || index < 0 || index >= int(std::size(presets)))
+        if ((tab != FlightPlan && !(tab == Physics && index == 2)) || popup >= 0 || index < 0 ||
+            index >= int(std::size(presets)))
             return;
         const auto &p = presets[index];
         s.activity = p.activity;
@@ -163,6 +213,71 @@ struct Model {
         else
             options(tr("Qualité", "Quality"), &Settings::glQuality,
                     {tr("Éco", "Eco"), tr("Équilibré", "Balanced"), tr("Élevé", "High"), "Auto"});
+    }
+    void physicsOptions() {
+        options(tr("Profil", "Profile"), &Settings::fpvProfile,
+                {fpvName(0), fpvName(1), fpvName(2), fpvName(3), fpvName(4)});
+        const auto setup = launchFpv(s, flightDefaults);
+        if (s.fpvProfile == Settings::Expert) {
+            options(
+                tr("Réglages", "Settings"), &Settings::fpvPage,
+                {tr("Manches et moteurs", "Sticks & motors"), "PID", tr("Aérodynamique", "Aerodynamics")});
+            const char *needAir = tr("Activer les rotors", "Enable rotor model");
+            if (s.fpvPage == Settings::Motors) {
+                if (setup->acroAero)
+                    options(tr("Courbe de manche", "Stick curve"), &Settings::fpvCurve,
+                            {fpvCurveName(0), fpvCurveName(1), fpvCurveName(2)});
+                else
+                    options(tr("Courbe de manche", "Stick curve"), &Settings::fpvCurve, {needAir}, false);
+                range(tr("Temps de réponse", "Response time"), &Settings::fpvMotor, 70, 130);
+                range(tr("Poussée maximale", "Peak thrust"), &Settings::fpvThrust, 80, 120);
+                toggle(tr("Poussée dynamique", "Inflow model"), &Settings::fpvDrive,
+                       setup->acroPid ? nullptr : tr("Activer le PID 0.20", "Enable 0.20 PID"));
+            } else if (s.fpvPage == Settings::Gains) {
+                toggle(tr("PID 0.20", "0.20 PID"), &Settings::fpvPid, setup->acroAero ? nullptr : needAir);
+                options(tr("Axe", "Axis"), &Settings::fpvAxis,
+                        {tr("Roulis", "Roll"), tr("Tangage", "Pitch"), tr("Lacet", "Yaw")});
+                const auto &gain = Settings::gains[s.fpvAxis];
+                range(tr("P · Proportionnel", "P · Proportional"), gain[0], 70, 130);
+                range(tr("I · Intégral", "I · Integral"), gain[1], 70, 130);
+                range(tr("D · Dérivé", "D · Derivative"), gain[2], 70, 130);
+            } else {
+                toggle(tr("Modèle des rotors", "Rotor model"), &Settings::fpvAero);
+                toggle(tr("Portance limitée", "Bounded lift"), &Settings::fpvLift,
+                       setup->acroDrive ? nullptr
+                                        : tr("Activer la poussée dynamique", "Enable inflow model"));
+                const auto *needLift =
+                    setup->acroLift ? nullptr : tr("Activer la portance", "Enable bounded lift");
+                toggle(tr("Sillage progressif", "Progressive propwash"), &Settings::fpvWash, needLift);
+                toggle(tr("Correction du lacet", "Roll yaw correction"), &Settings::fpvRoll, needLift);
+            }
+            command(confirmReset ? tr("Confirmer la remise à zéro du profil Expert",
+                                      "Confirm reset of all Expert settings")
+                                 : tr("Réinitialiser le profil Expert", "Reset Expert settings"),
+                    ResetExpert);
+        } else {
+            if (setup) {
+                options(tr("Courbe de manche", "Stick curve"), nullptr, {fpvCurveName(setup->acroTii)},
+                        false);
+                const auto sticks = setup->controls({});
+                std::string rates;
+                for (int axis = 0; axis < 3; ++axis) {
+                    if (axis)
+                        rates += " / ";
+                    rates += std::to_string(std::lround(sticks.limit(axis, setup->rates)));
+                }
+                rates += " °/s";
+                options(tr("Roulis / tangage / lacet", "Roll / pitch / yaw"), nullptr, {rates.c_str()},
+                        false);
+            } else {
+                options(tr("Source", "Source"), nullptr,
+                        {s.engine ? "flight.cfg" : tr("flight.cfg et atelier", "flight.cfg & workshop")},
+                        false);
+            }
+            command(activity(8), Calibration);
+        }
+        if (presetIndex() != 2)
+            command(tr("Préparer un vol libre Acro / FPV", "Set up Acro / FPV free flight"), PrepareAcro);
     }
     int engineFor(int activity) const {
         if (s.renderer != Settings::automatic)
@@ -186,7 +301,8 @@ struct Model {
             return tr("FPV ou poursuite", "FPV or Chase");
         return nullptr;
     }
-    void rebuild() {
+    void rebuild(bool resetPending = false) {
+        confirmReset = resetPending;
         // Also runs when a saved, explicitly locked Vulkan demo is changed to Auto.
         if (!available && s.renderer == Settings::automatic && s.map == 0 && s.activity == 2) {
             s.site = s.departure();
@@ -223,14 +339,22 @@ struct Model {
                 }
             }
             rows.push_back(std::move(types));
-            Row pads{tr("Départ", "Launch site"), &Settings::site, {}, !fixed, Edit};
-            auto list = sites(s.map);
-            for (unsigned i = 0; i < list.size(); ++i) {
-                if (fixed && i != unsigned(s.departure()))
-                    continue;
-                pads.choices.push_back({int(i), std::to_string(i + 1) + "   " + siteText(list[i].name)});
+            if (race) {
+                Row courses{tr("Parcours", "Course"), &Settings::trial, {}, true, Edit};
+                for (int i = 0; i < int(cityTrials.size()); ++i)
+                    if (cityTrials[i].map == s.map)
+                        courses.choices.push_back({i, cityTrials[i].name()});
+                rows.push_back(std::move(courses));
+            } else {
+                Row pads{tr("Départ", "Launch site"), &Settings::site, {}, !fixed, Edit};
+                auto list = sites(s.map);
+                for (unsigned i = 0; i < list.size(); ++i) {
+                    if (fixed && i != unsigned(s.departure()))
+                        continue;
+                    pads.choices.push_back({int(i), std::to_string(i + 1) + "   " + siteText(list[i].name)});
+                }
+                rows.push_back(std::move(pads));
             }
-            rows.push_back(std::move(pads));
             if (!vk && fixed && s.activity != 4)
                 options(tr("Pilotage", "Flight mode"), nullptr,
                         {race ? "Sport" : tr("Automatique", "Automatic")}, false);
@@ -315,6 +439,9 @@ struct Model {
             toggle(tr("Gâchettes DualSense", "DualSense triggers"), &Settings::adaptive);
             command(activity(8), Calibration);
             break;
+        case Physics:
+            physicsOptions();
+            break;
         case Tools:
             command(activity(5), School);
             command(activity(6), Workshop);
@@ -333,9 +460,13 @@ struct Model {
         rebuild();
     }
     void move(int direction) {
+        if (confirmReset)
+            rebuild();
         if (popup >= 0) {
-            int count = int(rows[row].choices.size());
+            int count = chartOpen() ? int(sites(chartMap).size()) : int(rows[row].choices.size());
             popup = (popup + direction + count) % count;
+            if (chartOpen())
+                chartAnchor = popup;
             return;
         }
         do {
@@ -369,6 +500,11 @@ struct Model {
         }
     }
     void choose(int i) {
+        if (chartOpen() && chartMap != s.map) {
+            if (i < 0 || i >= int(sites(chartMap).size()))
+                return;
+            chooseMap(chartMap);
+        }
         if (row < 0 || row >= int(rows.size()))
             return;
         const auto &r = rows[row];

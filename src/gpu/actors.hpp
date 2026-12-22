@@ -1,5 +1,6 @@
 #pragma once
 #include "gpu/device.hpp"
+#include "gpu/lighting.hpp"
 #include "gpu/vehicle_motion.hpp"
 #include "paris_life.hpp"
 
@@ -22,6 +23,8 @@ struct Actors {
             SDL_ReleaseGPUGraphicsPipeline(device, actor);
         if (road)
             SDL_ReleaseGPUGraphicsPipeline(device, road);
+        if (caster)
+            SDL_ReleaseGPUGraphicsPipeline(device, caster);
         if (fall)
             SDL_ReleaseGPUGraphicsPipeline(device, fall);
         if (simulate)
@@ -38,6 +41,7 @@ struct Actors {
               SDL_GPUSampleCount samples) {
         device = dev;
         actor = pipeline(color, depth, samples, false);
+        caster = pipeline(color, depth, SDL_GPU_SAMPLECOUNT_1, false, false, true);
         if (!alpine)
             road = pipeline(color, depth, samples, false, true);
         fall = pipeline(color, depth, samples, true);
@@ -106,13 +110,13 @@ struct Actors {
             count += fleet[id].instances;
         }
         hasTraffic = count > 1;
-        peopleCount = Uint32(data.people.idx.size());
+        peopleCount = Uint32(data.indexCount());
         if (!hasTraffic && !peopleCount)
             return;
 
         // Vehicle poses and CPU-animated walkers share one cycling buffer.
         peopleOffset = count * sizeof(Instance);
-        const size_t peopleBytes = data.people.v.size() * sizeof(Vertex);
+        const size_t peopleBytes = data.vertexCount() * sizeof(Vertex);
         vertices.update(device, copy, SDL_GPU_BUFFERUSAGE_VERTEX, peopleOffset + peopleBytes,
                         [&](Uint8 *dst) {
                             std::memcpy(dst, &identity, sizeof(identity));
@@ -129,21 +133,46 @@ struct Actors {
                                 std::memcpy(at, &brake, sizeof(brake));
                             }
                             if (peopleBytes)
-                                std::memcpy(dst + peopleOffset, data.people.v.data(), peopleBytes);
+                                data.writeVertices(dst + peopleOffset);
                         });
         if (peopleCount) {
-            size_t bytes = peopleCount * sizeof(unsigned);
-            peopleIndices.update(device, copy, SDL_GPU_BUFFERUSAGE_INDEX, bytes,
-                                 [&](Uint8 *dst) { std::memcpy(dst, data.people.idx.data(), bytes); });
+            peopleIndices.update(device, copy, SDL_GPU_BUFFERUSAGE_INDEX, peopleCount * sizeof(unsigned),
+                                 [&](Uint8 *dst) { data.writeIndices(dst); });
         }
     }
-    void draw(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Scene &scene, bool mirror) const {
+    void cast(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const M &vp) const {
+        // Keep the static cascade cached. Only the current actor poses are
+        // projected every frame. Always clear, including the last departure.
+        SDL_GPUDepthStencilTargetInfo z{};
+        z.texture = dst;
+        z.clear_depth = 1.f;
+        z.load_op = SDL_GPU_LOADOP_CLEAR;
+        z.store_op = SDL_GPU_STOREOP_STORE;
+        z.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        z.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, nullptr, 0, &z), "Ombres mobiles");
+        if (hasTraffic || peopleCount) {
+            SDL_BindGPUGraphicsPipeline(pass, caster);
+            SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
+            drawMeshes(pass, true, false);
+        }
+        SDL_EndGPURenderPass(pass);
+    }
+
+    void draw(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Scene &scene, bool mirror,
+              const LightField &field, const LightMaps &maps) const {
         if (!hasTraffic && !peopleCount)
             return;
         Scene uniforms = scene;
         uniforms.options.y = mirror ? 1.f : 0.f;
         bind(cmd, pass, actor, uniforms);
-        SDL_BindGPUFragmentSamplers(pass, 0, &shadow, 1);
+        SDL_GPUTextureSamplerBinding samplers[]{shadow, maps.detail, maps.bounce, maps.moving};
+        SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
+        SDL_BindGPUFragmentSamplers(pass, 0, samplers, 4);
+        drawMeshes(pass, false, !mirror && scene.effects.z > .5f);
+    }
+
+    void drawMeshes(SDL_GPURenderPass *pass, bool shadowPass, bool temporal) const {
         SDL_GPUBufferBinding poses{vertices.buffer, 0};
         SDL_BindGPUVertexBuffers(pass, 1, &poses, 1);
         if (hasTraffic) {
@@ -151,11 +180,13 @@ struct Actors {
             bool opaque = false;
             for (int id = 0; id < modelCount; ++id) {
                 const auto &m = fleet[id];
-                if (!m.instances)
+                // The detailed road fleet is available beyond the 32 m blend
+                // on every profile. Ignore distant traffic and lamp strings.
+                if (!m.instances || (shadowPass && (!isRoad(id) || id % 2 == 0)))
                     continue;
                 // Preserve genuine transparency in walkers, boats, lights and
                 // smoke. Only opaque road meshes may repurpose alpha for motion.
-                bool tagged = !mirror && scene.effects.z > .5f && isRoad(id);
+                bool tagged = temporal && isRoad(id);
                 if (tagged != opaque) {
                     opaque = tagged;
                     SDL_BindGPUGraphicsPipeline(pass, opaque ? road : actor);
@@ -254,9 +285,11 @@ struct Actors {
     }
     F eye{}, direction{};
     bool paris, alpine, hasTraffic = false;
-    ParisWorker worker;
+    // Stream all CPU jobs straight into the transfer buffer, in draw
+    // order, without concatenating the meshes on the frame thread.
+    ParisWorker worker{true, false};
     SDL_GPUDevice *device{};
-    SDL_GPUGraphicsPipeline *actor{}, *road{}, *fall{};
+    SDL_GPUGraphicsPipeline *actor{}, *road{}, *fall{}, *caster{};
     SDL_GPUBuffer *vehicles{}, *indices{};
     std::array<Batch, modelCount> fleet{};
     Stream vertices, peopleIndices;
@@ -297,7 +330,8 @@ struct Actors {
     }
 
     SDL_GPUGraphicsPipeline *pipeline(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
-                                      SDL_GPUSampleCount samples, bool drops, bool opaque = false) const {
+                                      SDL_GPUSampleCount samples, bool drops, bool opaque = false,
+                                      bool shadowPass = false) const {
         const SDL_GPUVertexBufferDescription modelBindings[]{
             {0, sizeof(Vertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0},
             {1, sizeof(Instance), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
@@ -325,14 +359,17 @@ struct Actors {
         blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
 
         SDL_GPUGraphicsPipelineCreateInfo p{};
-        p.target_info.color_target_descriptions = &out;
-        p.target_info.num_color_targets = 1;
+        if (!shadowPass) {
+            p.target_info.color_target_descriptions = &out;
+            p.target_info.num_color_targets = 1;
+        }
         p.target_info.has_depth_stencil_target = true;
         p.target_info.depth_stencil_format = depth;
         p.rasterizer_state.enable_depth_clip = true;
         p.depth_stencil_state.enable_depth_test = true;
         p.depth_stencil_state.enable_depth_write = !drops;
-        p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+        p.depth_stencil_state.compare_op = shadowPass ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL
+                                                     : SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
         p.multisample_state.sample_count = samples;
         if (drops) {
             p.vertex_input_state = {&fallBinding, 1, &fallField, 1};
@@ -343,8 +380,12 @@ struct Actors {
         }
         auto release = [this](SDL_GPUShader *s) { SDL_ReleaseGPUShader(device, s); };
         using Shader = std::unique_ptr<SDL_GPUShader, decltype(release)>;
-        Shader vs(shader(device, drops ? "drops.vert" : "actor.vert", drops ? 1 : 0), release);
-        Shader fs(shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 1), release);
+        Shader vs(shader(device, shadowPass ? "actor_depth.vert" : drops ? "drops.vert" : "actor.vert",
+                         drops ? 1 : 0), release);
+        Shader fs(shadowPass ? shader(device, "depth.frag", 0, 0)
+                             : shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 4,
+                                      drops ? 1 : 2),
+                  release);
         p.vertex_shader = vs.get();
         p.fragment_shader = fs.get();
         return requireGPU(SDL_CreateGPUGraphicsPipeline(device, &p), "Dessin des animations");

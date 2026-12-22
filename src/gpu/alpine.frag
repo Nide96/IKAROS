@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
@@ -10,23 +11,10 @@ layout(std140,set=3,binding=0) uniform Scene {
     mat4 vp; vec4 eyeTime; vec4 sunLight; vec4 options; mat4 sunVP; vec4 tiles; vec4 effects;
     vec4 race; vec4 stations[2];
 };
-
-float visibility(vec3 N,float dist) {
-    vec3 receiver=pos+N*mix(.07,.22,1.-abs(dot(N,sunLight.xyz)));
-    vec3 q=(sunVP*vec4(receiver,1.)).xyz;
-    float edge=max(abs(q.x),abs(q.y));
-    if(edge>1.||q.z<0.||q.z>1.) return 1.;
-    q=vec3(.5+q.x*.5,.5-q.y*.5,q.z-.00011);
-    float v=textureLod(shade,q,0.);
-    if(options.y<.5 && dist<effects.y){
-        vec2 dx=vec2(.73,.38)/vec2(textureSize(shade,0));
-        vec2 dy=vec2(-dx.y,dx.x);
-        float pcf=textureLod(shade,q+vec3(dx,0.),0.)+textureLod(shade,q-vec3(dx,0.),0.)+
-                  textureLod(shade,q+vec3(dy,0.),0.)+textureLod(shade,q-vec3(dy,0.),0.);
-        v=mix(.2*(v+pcf),v,smoothstep(.53*effects.y,effects.y,dist));
-    }
-    return mix(v,1.,smoothstep(.85,1.,edge));
-}
+layout(set=2,binding=2) uniform sampler2DShadow nearShade;
+layout(set=2,binding=3) uniform sampler2DArray bounceMap;
+layout(set=2,binding=4) uniform sampler2DShadow movingShade;
+#include "lighting.glsl"
 
 float hash(vec2 p) {
     vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -42,7 +30,7 @@ float noise2d(vec2 p) {
 
 // A broad colour field breaks up the repeated tiles. Project the rock
 // along the face of the slopes to keep detail on the near-vertical banks.
-vec3 mountain(inout vec3 N,inout float gloss) {
+vec3 mountain(inout vec3 N,inout float gloss,out vec2 finish) {
     vec2 p=pos.xz;
     float field=noise2d(p*.018);
     vec2 strata=vec2(p.x*.86+p.y*.6,pos.y*.91+p.x*.23-p.y*.18);
@@ -69,9 +57,11 @@ vec3 mountain(inout vec3 N,inout float gloss) {
     gloss=mix(.06+.31*(1.-shore)+.21*options.z,.12,frost);
     // Mip-filtered tangent slopes from the same material array as the
     // other maps. Keep the snow softer and the aggregate rougher.
-    vec2 gravel=texture(materials,vec3(p*.211,8)).rg;
-    vec2 turf=texture(materials,vec3(p*.127,10)).rg;
-    vec2 bump=(mix(gravel,turf,grass*shore)-.5)*mix(.74,.12,frost);
+    vec4 gravel=texture(materials,vec3(p*.211,8));
+    vec4 turf=texture(materials,vec3(p*.127,10));
+    vec4 grain=mix(gravel,turf,grass*shore);
+    vec2 bump=(grain.rg-128./255.)*mix(.74,.12,frost);
+    finish=mix(vec2(grain.b-.34*gloss,grain.a),vec2(.81,.985),frost);
     N=normalize(N+vec3(bump.x,0.,bump.y));
     return base;
 }
@@ -93,12 +83,14 @@ void main(){
     bool night=sunLight.w==2.;
     float storm=options.z+options.w;
     vec3 N=normalize(n), base=c, emission=vec3(0.);
-    float vis=storm<.99?visibility(N,dist):1.;
+    float vis=storm<.99?sceneVisibility(pos,N,dist):1.;
+    vec2 finish=vec2(.67,1.);
+    float metal=0.;
     float gloss=.15+.29*options.z, occ=1.;
     if(surface==1) {
         occ=c.r;
         vis*=c.g;
-        base=mountain(N,gloss);
+        base=mountain(N,gloss,finish);
     } else if(surface==7) {
         gloss=.02;
         base=mix(c,vec3(.78,.83,.88),.86*options.w);
@@ -120,6 +112,13 @@ void main(){
             vec2 uv=abs(N.y)>.75?q.zx:vec2(abs(N.x)>.7?q.z:q.x,q.y);
             float grain=texture(materials,vec3(uv*vec2(.18,.83),7)).a;
             base*=.77+.63*grain;
+            vec4 detail=texture(materials,vec3(uv*vec2(.18,.83),15));
+            finish=detail.ba;
+            vec2 g=(detail.rg-128./255.)*.8;
+            vec3 offset=abs(N.y)>.75?vec3(g.y,0.,g.x):
+                        abs(N.x)>.7?vec3(0.,g.y,g.x):vec3(g,0.);
+            offset.x*=sign(pos.x);
+            N=normalize(N+offset-N*dot(offset,N));
             occ=.83+.17*smoothstep(.0,.63,q.y);
             occ*=1.-.24*smoothstep(1.7,3.32,q.y)*(1.-abs(N.y));
         }
@@ -127,19 +126,31 @@ void main(){
             if(night) emission=cabinLight(q);
             float snow=options.w*smoothstep(.54,.91,N.y)*smoothstep(.06,.68,pos.y);
             base=mix(base,vec3(.76,.826,.894),snow);
+            finish=mix(finish,vec2(.82,1.),snow);
         }
-        if(surface==4 || surface==14) gloss=.09+.27*options.z;
+        if(surface==4 || surface==14) {
+            gloss=.09+.27*options.z;
+            finish.x=.44;
+            metal=.54;
+        }
     }
 
     float sky=.5+.5*N.y;
     vec3 ambient=mix(vec3(.32,.30,.29),vec3(.54,.65,.82),sky)*occ;
     ambient=mix(ambient,vec3(.58,.65,.72)*(.9+.16*N.y)*occ,.85*storm);
+    ambient*=skyTransfer(pos,N,dist);
     float cloud=noise2d(pos.xz*.005+eyeTime.w*vec2(.012,-.005));
     float direct=vis*(1.-storm)*(.78+.22*smoothstep(.12,.59,cloud));
     vec3 sun=vec3(.91,.66,.42);
     vec3 rgb=base*(ambient+sun*direct*max(dot(N,sunLight.xyz),0.));
     float highlight=max(0.,dot(reflect(ray,N),sunLight.xyz));
     rgb+=sun*gloss*direct*pow(highlight,32.);
+    if(options.y<.5 && dist<95. && (surface==0 || surface==1 || surface==4 ||
+                                    surface==8 || surface==14)) {
+        vec3 physical=pbrLight(base,N,-ray,ambient,sunEnergy(sun)*direct,
+                               finish.x-.19*options.z,metal,finish.y);
+        rgb=mix(physical,rgb,smoothstep(53.,95.,dist));
+    }
     if(night) rgb*=vec3(.46,.53,.69);
     rgb+=emission;
     if(surface==16) rgb=mix(rgb,vec3(.2,.14,.08),smoothstep(42.,90.,dist));

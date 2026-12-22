@@ -26,22 +26,61 @@ inline Mesh airframe() {
     std::cout << "IK04 Blender • " << ni / 3 << " triangles\n";
     return m;
 }
-inline Mesh grass() {
+constexpr int alpineDetail = 224;
+// Sample the same diagonal as mountain(). The analytic landscape can be
+// several centimetres above or below the triangle under a single blade.
+inline float grassFloor(const Mesh &mountain, float x, float z) {
+    constexpr int side = 2 * alpineDetail + 1;
+    auto cell = [&](int stride, int axis, float coordinate) {
+        int lo = 0, hi = side - 1;
+        while (lo + 1 < hi) {
+            int mid = (lo + hi) / 2;
+            if (mountain.v[mid * stride].p[axis] < coordinate)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        return lo;
+    };
+    int index = cell(1, 0, x) + side * cell(side, 2, z);
+    F a = mountain.v[index].p, c = mountain.v[index + side + 1].p;
+    float u = (x - a.x) / (c.x - a.x), v = (z - a.z) / (c.z - a.z);
+    float edge = mountain.v[index + (v > u ? side : 1)].p.y;
+    return a.y * (1.f - max(u, v)) + edge * abs(v - u) + c.y * min(u, v);
+}
+inline Mesh grass(const Mesh &mountain) {
     Mesh m;
     for (int i = 1; i < 12500; i++) {
         float x = (unit(33 * i) - .5) * 230, z = 26 - 238 * unit(i * 123);
-        float h = height(x, z);
+        float h = grassFloor(mountain, x, z);
         if (h < .24 || h > 15)
             continue;
-        float len = .12 + .22 * unit(51 * i);
-        F p(x, h - .087, z);
-        for (int j = 0; j < 3; j++) {
-            F side = radial(float(j * 1.1 + unit(i) * 6));
-            F color = glm::mix(F(.14, .22, .115), F(.74, .59, .22), float(unit(17 * i + j)));
-            int base = m.add(p - .043f * side, {0, 0, 0}, color * .48f, 7);
-            m.add(p + .043f * side, {0, 0, 0}, color * .48f, 7);
-            m.add(p + U * len + .13f * side, {0, 1, 0}, color, 7);
+        float len = .12f + .22f * float(unit(51 * i));
+        F tint = glm::mix(F(.14, .28, .067), F(.51, .49, .136), float(unit(17 * i)));
+        for (int j = 0; j < 9; ++j) {
+            unsigned seed = 43 * i + j;
+            F out = radial(float(j * 2.4 + unit(i) * 6.28));
+            F root = F(x, 0, z) + out * float(.027 + .103 * unit(seed));
+            root.y = grassFloor(mountain, root.x, root.z);
+            F halfWidth = radial(float(6.28 * unit(seed + 11))) * float(.006 + .007 * unit(seed + 12));
+            float length = len * float(.65 + .35 * unit(seed + 13));
+            float flex = length / .32f;
+            F lean = out * (length * float(.17 + .53 * unit(seed + 14)));
+            F color = tint * float(.75 + .47 * unit(seed + 15));
+            F mid = root + .61f * length * U + .22f * lean;
+            // Base, flexible knee and tip carry different wind weights.
+            unsigned base = unsigned(m.v.size());
+            for (float s : {-1.f, 1.f}) {
+                F foot = root + s * halfWidth;
+                foot.y = grassFloor(mountain, foot.x, foot.z) - .009f;
+                m.add(foot, F(0), .45f * color, 7);
+            }
+            for (float s : {-1.f, 1.f})
+                m.add(mid + s * .69f * halfWidth, {0, .35f * flex, 0}, color * .85f, 7);
+            m.add(root + length * U + lean, {0, flex, 0}, color * 1.24f, 7);
             m.face(base, base + 1, base + 2);
+            m.face(base + 2, base + 1, base + 3);
+            m.face(base + 2, base + 3, base + 4);
         }
     }
     return m;

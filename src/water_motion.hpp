@@ -9,20 +9,18 @@ struct Circuit {
     float radius;
     float length() const { return 2.f * (glm::length(b - a) + float(pi) * radius); }
 
-    paris_walk::Place at(double metres) const {
-        float leg = glm::length(b - a), lap = length();
-        F2 axis = (b - a) / leg, side(-axis.y, axis.x);
-        float s = float(fmod(metres, lap));
-        if (s < 0.f)
-            s += lap;
-        float sign = s < .5f * lap ? 1.f : -1.f;
-        if (sign < 0.f)
-            s -= .5f * lap;
-        float turn = max(0.f, (s - leg) / radius);
-        float c = cosf(turn) * sign, d = sinf(turn) * sign;
-        F2 p = (sign > 0.f ? a : b) + axis * (sign * min(s, leg) + radius * d) + side * (radius * c);
-        F2 f = c * axis - d * side;
+    paris_walk::Place position(paris_walk::Track path) const {
+        F2 axis = glm::normalize(b - a), side(-axis.y, axis.x);
+        F2 p = a + axis * path.along + side * path.lane;
+        F2 f = glm::normalize(axis * path.dx + side * path.dy);
         return {{p.x, 0, p.y}, {f.x, 0, f.y}, F(0)};
+    }
+
+    paris_walk::Place at(double metres) const {
+        float s = float(fmod(metres, length()));
+        if (s < 0.f)
+            s += length();
+        return position(paris_walk::track(glm::length(b - a), radius, s));
     }
 };
 
@@ -31,9 +29,9 @@ struct Promenade {
     int count;
     float height;
     bool footbridge = false;
+    float room = .38f;
 
-    paris_walk::Place at(double metres) const {
-        auto place = path.at(metres);
+    paris_walk::Place onDeck(paris_walk::Place place) const {
         place.point.y = height;
         if (footbridge) {
             // Profile fitted to the crown of the Elizabeth Quay footbridge.
@@ -43,33 +41,58 @@ struct Promenade {
         }
         return place;
     }
+    paris_walk::Place at(double metres) const { return onDeck(path.at(metres)); }
 };
 inline constexpr Promenade walks[]{
-    {{{56, -84.5}, {89, -84.9}, .76f}, 8, 6.f, true},   {{{15, -128.6}, {41, -118.2}, .84f}, 6, 2.4f},
-    {{{-22, -146.5}, {-154, -138.05}, .95f}, 13, 2.4f}, {{{45, -146}, {53, -166}, .8f}, 4, 2.4f},
-    {{{235, -136}, {257, -191}, .85f}, 7, 2.4f},        {{{280.5, 4}, {264.5, 44}, .83f}, 6, 1.85f},
+    {{{56, -84.5}, {89, -84.9}, .76f}, 8, 6.f, true},
+    {{{15, -128.6}, {41, -118.2}, .84f}, 6, 2.4f},
+    {{{-22, -146.5}, {-154, -138.05}, .95f}, 13, 2.4f},
+    {{{45, -146}, {53, -166}, .8f}, 4, 2.4f},
+    {{{235, -136}, {257, -191}, .85f}, 7, 2.4f},
+    {{{280.5, 4}, {264.5, 44}, .83f}, 6, 1.85f, false, 0.f}, // Fixed lane beside the quay furniture.
+    // East landing, across the square and along the water. Stay clear of
+    // the bridge ramp, lamp posts, benches and tree trunks on both lanes.
+    {{{122.8, -48.6}, {119.5, -64.1}, .80f}, 6, 2.4f},
+    {{{122.25, -76.7}, {138, -76.7}, .85f}, 6, 2.4f},
+    {{{121.7, -83.8}, {121.6, -93.9}, .80f}, 6, 2.4f},
 };
+
+inline float walkRange(int quality) {
+    return 72.f + 39.f * quality;
+}
+inline bool nearCourse(const Promenade &route, F eye, float limit) {
+    F2 axis = route.path.b - route.path.a;
+    F2 delta = F2(eye.x, eye.z) - route.path.a;
+    delta -= axis * clamp(glm::dot(delta, axis) / glm::dot(axis, axis), 0.f, 1.f);
+    return glm::dot(delta, delta) <= sq(limit + route.path.radius);
+}
 
 // Render culling is deliberately separate. A pedestrian can approach the
 // aircraft from behind, or walk into it while the camera faces down.
-inline void visit(F eye, double elapsed, float limit, auto callback) {
-    for (unsigned k = 0; k < std::size(walks); ++k) {
+inline void visit(F eye, double elapsed, float limit, auto callback, ActorRange routes = {}) {
+    for (unsigned k = routes.first; k < min<unsigned>(routes.end, std::size(walks)); ++k) {
         const auto &route = walks[k];
-        F2 axis = route.path.b - route.path.a;
-        F2 delta = F2(eye.x, eye.z) - route.path.a;
-        delta -= axis * clamp(glm::dot(delta, axis) / glm::dot(axis, axis), 0.f, 1.f);
-        if (glm::dot(delta, delta) > sq(limit + route.path.radius))
+        if (!nearCourse(route, eye, limit))
             continue;
-        double speed = 1.11 + .33 * unit(781 + k);
-        double distance = elapsed * speed;
-        for (int j = 0; j < route.count; ++j) {
-            unsigned seed = 1207 + k * 273 + j * 19;
-            auto p = route.at(distance + route.path.length() * (j + .55 * unit(seed)) / route.count);
-            p.speed = speed;
-            F d = p.point - eye;
-            if (glm::dot(d, d) <= limit * limit)
-                callback(p, distance, seed, false);
-        }
+        paris_walk::circuit(
+            eye, elapsed, limit, glm::length(route.path.b - route.path.a), route.path.radius, route.room,
+            route.count, 1207 + k * 273, 19, .27 / route.count, 1.11 + .33 * unit(781 + k), false,
+            [&](paris_walk::Track path) { return route.onDeck(route.path.position(path)); },
+            [&](paris_walk::Place p, double walk, unsigned seed, bool covered) {
+                // A sightseeing stop holds the feet, not the whole pose.
+                // Keep the same deterministic weight shift and gesture for
+                // camera, mirror, replay and fixed-step contacts.
+                auto &m = p.manner;
+                float rest = 1.f - m.moving;
+                if (rest > 0) {
+                    double phase = elapsed * (1.3 + .7 * unit(seed + 83)) + 2. * pi * unit(seed + 84);
+                    m.lean = rest * .42f * float(sin(phase));
+                    m.gaze += rest * .23f * float(cos(.77 * phase));
+                    // A companion may already be gesturing while walking.
+                    m.gesture *= 1.f - rest * .28f * (1.f - float(sin(1.47 * phase)));
+                }
+                callback(p, walk, seed, covered);
+            });
     }
 }
 

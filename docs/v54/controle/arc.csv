@@ -1,0 +1,3 @@
+route,request,report,site,frames,mean_fps,median_work_ms,p99_ms,worst_ms,frames_over_20_83ms,quality_min,quality_max
+paris,46a12ed7785cc0aa734e60ae,sdlgpu-paris-1797955717835,arc-champs,240,59.99444,11.78179,16.67597,16.68835,0,1,2
+paris,46a12ed7785cc0aa734e60ae,sdlgpu-paris-1797955717835,arc-grande-armee,240,59.9949,11.96789,16.67082,16.6819,0,1,2

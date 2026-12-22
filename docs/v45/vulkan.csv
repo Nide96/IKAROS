@@ -1,0 +1,9 @@
+phase,version,report,frames,mean_fps,low_1pct_fps,p99_ms,worst_ms,scale_min_pct,reflection_min_pct,work_median_ms,work_over_16_67ms,frames_over_20_83ms,renderer,driver
+1,0.21.0-dev,sdlgpu-rivoli-1797864379042,1800,59.99217,59.83422,16.69411,16.76806,100,100,11.94,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+2,0.21.0-dev,sdlgpu-rivoli-1797868601576,1800,59.99181,59.85334,16.68777,16.75360,100,100,12.06,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+1,0.21.0-dev,sdlgpu-paris-1797864435302,1800,59.99353,59.85991,16.67869,16.97447,100,100,11.28,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+2,0.21.0-dev,sdlgpu-paris-1797868658076,1800,59.99239,59.79856,16.68479,16.88303,100,100,11.26,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+1,0.21.0-dev,sdlgpu-perth-1797864243449,1800,59.98171,58.80325,16.68307,19.62576,100,100,10.99,2,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+2,0.21.0-dev,sdlgpu-perth-1797868758197,1800,59.98203,58.76053,16.68163,20.05730,100,100,10.89,4,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+1,0.21.0-dev,sdlgpu-alpine-1797864303751,1800,59.99346,59.82988,16.68494,17.09282,100,100,10.86,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+2,0.21.0-dev,sdlgpu-alpine-1797868818726,1800,59.99486,59.94220,16.67563,16.69027,100,100,10.81,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv

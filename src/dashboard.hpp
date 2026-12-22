@@ -149,8 +149,9 @@ inline void Session::blackbox() {
                              : tr("TRAJECTOIRE", "FLIGHT PATH"),
             x + 17, y - 178, 12, dim, 2, 1);
     d.label(fmt("%.2f s", boxTime), x + 516, y - 178, 14, aqua, 2, 0, 1);
-    bool course =
-        !selected.free && (selected.exercise == 0 || selected.exercise == 6 || selected.exercise == 8);
+    const auto *track = selected.trial < 0 ? nullptr : &cityTrials[selected.trial];
+    bool course = !track && !selected.free &&
+                  (selected.exercise == 0 || selected.exercise == 6 || selected.exercise == 8);
     // Projection axonométrique. Les dimensions du graphe s'adaptent au vol.
     auto iso = [](V p) { return F2(-p.z + p.x * .54, -p.y * 1.65 + p.x * .62 + .12 * p.z); };
     F2 lo = iso(v.front().a.p), hi = lo;
@@ -164,6 +165,9 @@ inline void Session::blackbox() {
         for (V p : gate)
             grow(p);
     }
+    if (track)
+        for (int i = selected.firstSector; i < 4; ++i)
+            grow(track->gates[i]);
     double maxAlt = 1, maxSpeed = 1, maxMah = .1;
     size_t skip = max(size_t(1), v.size() / 820);
     for (auto &a : v) {
@@ -180,6 +184,14 @@ inline void Session::blackbox() {
         for (auto g : gate)
             d.circle(map(g), 9, fade(gold, .8), 1.1);
     }
+    if (track) {
+        for (int i = selected.firstSector; i < 4; ++i) {
+            F2 p = map(track->gates[i]);
+            if (i > selected.firstSector)
+                d.line(map(track->gates[i - 1]), p, 1.5f, fade(gold, .65));
+            d.circle(p, 7, i == selected.firstSector ? aqua : gold, 1.5f);
+        }
+    }
     for (size_t i = skip; i < v.size(); i += skip)
         d.line(map(v[i - skip].a.p), map(v[i].a.p), 2.25,
                v[i].t - v.front().t <= boxTime ? aqua : fade(dim, .64));
@@ -187,9 +199,10 @@ inline void Session::blackbox() {
     d.circle(map(sample.a.p), 3.7, white);
     d.box(x + 18, y + 9, 17, 2, aqua);
     d.label(tr("Vol enregistré", "Recorded flight"), x + 44, y + 14, 12, dim);
-    if (course) {
+    if (course || track) {
         d.box(x + 171, y + 9, 17, 2, gold);
-        d.label(tr("Ligne idéale", "Racing line"), x + 197, y + 14, 12, dim);
+        d.label(track ? tr("Portes du défi", "Trial gates") : tr("Ligne idéale", "Racing line"),
+                x + 197, y + 14, 12, dim);
     }
     float z = x + 562;
     std::lock_guard lock(coach.guard);
@@ -197,7 +210,7 @@ inline void Session::blackbox() {
     int next = ai.next < 0 ? review.next : ai.next;
     d.label(coach.status.empty() ? tr("ANALYSE LOCALE", "LOCAL REVIEW") : coach.status, z, y - 180, 13, gold,
             2, .6);
-    d.label(review.headline, z, y - 145, 23, white, 1);
+    d.label(review.headline, z, y - 145, track ? 19 : 23, white, 1);
     std::string tip = ai.text.empty() ? radio.labels(review.tip) : ai.text;
     std::istringstream words(tip);
     std::string word, line;
@@ -221,7 +234,12 @@ inline void Session::blackbox() {
     }
     if (!line.empty())
         d.label(line, z, y - 114 + lineN * 20, 14, dim);
-    if (selected.landing > 1.65)
+    if (track) {
+        for (int i = 0; i < 3; ++i)
+            d.label(selected.split[i] > 0 ? fmt("S%d %.3f s", i + 1, selected.split[i])
+                                          : fmt("S%d  ·", i + 1),
+                    z + i * 139, y - 43, 13, selected.split[i] > 0 ? gold : dim, 2);
+    } else if (selected.landing > 1.65)
         d.label(fmt(tr("Contact   %.2f m/s    •    Limite   1,65 m/s",
                        "Impact   %.2f m/s    •    Limit   1.65 m/s"),
                     selected.landing),
@@ -231,7 +249,8 @@ inline void Session::blackbox() {
                     review.offset[review.weak], review.time[review.weak]),
                 z, y - 43, 13, gold, 2);
     d.box(z, y - 19, 418, 47, fade(aqua, .1));
-    auto action = next == 5 && review.weak >= 0
+    auto action = track ? tr("Relancer le défi", "Restart trial")
+                  : next == 5 && review.weak >= 0
                       ? fmt(tr("Cible   /   Cercle %d", "Target   /   Ring %d"), review.weak + 1)
                   : next == 0 && review.descent > .95 ? tr("Posé de précision", "Precision landing")
                                                       : fmt("%02d    %s", next + 1, lesson(next).name);
@@ -264,13 +283,15 @@ inline void Session::blackbox() {
                                   : tr("Charge utilisée   %.1f mAh", "Charge used   %.1f mAh"),
                 sample.mah),
             x + 490, y + 234, 15, cl[2], 1);
-    d.label(archive.unlimited ? tr("VOL LIBRE", "FREE FLIGHT") : fmt("%.1f V", sample.volts), x + 979,
-            y + 234, 14, dim, 2, 0, 1);
+    d.label(track               ? fmt("%.3f s", selected.raceSeconds)
+            : archive.unlimited ? tr("VOL LIBRE", "FREE FLIGHT")
+                                : fmt("%.1f V", sample.volts),
+            x + 979, y + 234, 14, dim, 2, 0, 1);
     d.key(radio.xbox ? "B" : "ESC", tr("Retour", "Back"), x, y + 307);
     d.key(radio.xbox ? "A" : "P", tr("Revoir", "Replay"), x + 142, y + 307);
     d.key("← →", tr("Parcourir", "Scrub"), x + 264, y + 307);
     d.key(radio.dev ? radio.labels("Triangle") : "Q", "Qwen4", x + 456, y + 307);
-    d.key(radio.dev ? radio.labels("Carré") : "N", tr("Exercice conseillé", "Suggested lesson"), x + 710,
+    d.key(radio.dev ? radio.labels("Carré") : "N", track ? tr("Relancer le défi", "Restart trial") : tr("Exercice conseillé", "Suggested lesson"), x + 710,
           y + 307);
 }
 inline void Session::overlays(const Flight &a) {

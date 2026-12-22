@@ -10,11 +10,12 @@ struct Figure {
     F origin, x, z, gradient;
     float size;
     int detail;
-    F world(F p) const { return origin + size * (x * p.x + U * p.y + z * p.z); }
+    F vertical = U;
+    F world(F p) const { return origin + size * (x * p.x + vertical * p.y + z * p.z); }
 
     struct Ring {
         float height, width, depth;
-        float offset = 0;
+        float offset = 0, lateral = 0;
     };
     // Keep the end faces flat. Sharing the lateral normals across the caps
     // would give contrasting triangles through the shoulders and hair.
@@ -40,8 +41,8 @@ struct Figure {
             float bevel = .5f * (a.width + a.depth - b.width - b.depth) / (b.height - a.height);
             for (int j = 0; j < sides; ++j) {
                 F2 uv = circle[j * (8 / sides)];
-                F p = base + F(uv.x * it->width, it->height, it->offset + uv.y * it->depth);
-                F n = glm::normalize(x * uv.x + z * (uv.y * it->width / it->depth) + U * bevel);
+                F p = base + F(uv.x * it->width + it->lateral, it->height, it->offset + uv.y * it->depth);
+                F n = glm::normalize(x * uv.x + z * (uv.y * it->width / it->depth) + vertical * bevel);
                 m.add(world(p), n, tint);
             }
             if (it != profile.begin()) {
@@ -53,15 +54,23 @@ struct Figure {
                 }
             }
         }
-        caps(first, m.v.size() - sides, 1, sides, U, tint);
+        caps(first, m.v.size() - sides, 1, sides, vertical, tint);
     }
 
     // Taper around the joint axis in the moving reference frame. All
     // articulation happens locally before adding kilometre-scale coordinates.
-    void limb(F from, F to, float upper, float lower, F tint) {
+    void limb(F from, F to, float upper, float lower, F tint, float hem = 0.f) {
         F axis = glm::normalize(to - from);
         F normal = glm::normalize(glm::cross(X, axis));
         F lateral = glm::cross(axis, normal);
+        // Start the trouser ring just inside the coat opening. Drawing
+        // the whole thigh through a rigid coat exposes it on a high step.
+        F seam = from;
+        if (hem < 0.f) {
+            float lean = std::clamp(axis.z / std::max(.25f, -axis.y), -1.f, 1.f);
+            seam.y += hem + .002f;
+            seam.z += (detail ? .025f : 0.f) - hem * (detail == 2 ? .39f : detail ? .10f : 0.f) * lean;
+        }
         from -= .013f * axis;
         to += .013f * axis;
         constexpr float q = .70710678f;
@@ -72,7 +81,8 @@ struct Figure {
             F2 uv = circle[j * (8 / sides)];
             F d = lateral * uv.x + normal * uv.y;
             F n = x * d.x + U * d.y + z * d.z;
-            m.add(world(from + upper * d), n, tint);
+            F top = hem < 0.f ? seam + F(.065f * uv.x, 0, -.060f * uv.y) : from + upper * d;
+            m.add(world(top), n, tint);
             m.add(world(to + lower * d), n, tint);
         }
         for (int j = 0; j < sides; ++j) {
@@ -112,7 +122,7 @@ struct Figure {
         }
     }
 
-    void draw(unsigned seed, float phase, float stride, int weather, bool covered) {
+    void draw(unsigned seed, float phase, float stride, int weather, bool covered, Manner pose) {
         constexpr F jackets[]{{.09, .18, .27}, {.76, .29, .145}, {.23, .33, .31}, {.81, .68, .49},
                               {.24, .27, .39}, {.18, .42, .52},  {.45, .14, .18}, {.22, .21, .23},
                               {.78, .53, .17}, {.57, .49, .42},  {.80, .77, .71}, {.26, .34, .23}};
@@ -122,67 +132,103 @@ struct Figure {
             {.84, .59, .42}, {.48, .29, .20}, {.73, .46, .32}, {.92, .70, .54}, {.34, .20, .14}};
         constexpr F hair[]{
             {.18, .13, .10}, {.12, .09, .08}, {.71, .56, .35}, {.38, .22, .13}, {.56, .54, .50}};
-        F coat = jackets[unsigned(unit(seed + 1) * 12)], jeans = trousers[unsigned(unit(seed + 2) * 5)];
+        // Adjacent companions have seeds of opposite parity. Give each
+        // access to six colours while keeping their coats distinct.
+        F coat = jackets[2 * unsigned(unit(seed + 1) * 6) + (seed & 1u)];
+        F jeans = trousers[unsigned(unit(seed + 2) * 5)];
         F skin = complexions[unsigned(unit(seed + 3) * 5)], crown = hair[unsigned(unit(seed + 4) * 5)];
         bool umbrella = hasUmbrella(seed, weather, covered);
-        bool bag = unit(seed + 6) < .39;
+        bool bag = !pose.seated && unit(seed + 6) < .39;
         bool cap = weather == 2 || unit(seed + 7) < .18;
         F accent = jackets[unsigned(unit(seed + 8) * 12)];
         F shoe = unit(seed + 9) < .48 ? F(.81, .8, .76) : F(.12, .115, .115);
-        float hem = unit(seed + 10) < (weather == 2 ? .59 : .25) ? -.25f : -.112f;
-        F hip = hipAt(phase);
+        bool longCoat = !pose.seated && unit(seed + 10) < (weather == 2 ? .59 : .25);
+        float hem = longCoat ? -.20f : -.088f;
+        F hip = hipAt(phase, pose);
         int sides = detail == 2 ? 8 : 4;
         shadow();
         // Heel strike, planted sole, toe-off, lifted swing. The planted
         // foot moves backwards at walking speed in the moving body frame.
         for (int i = 0; i < 2; ++i) {
             const F slope(glm::dot(gradient, x), 0.f, glm::dot(gradient, z));
-            auto [socket, knee, ankle, shoulder, elbow, hand] = limbs(i, hip, phase, stride, slope, umbrella);
+            auto [socket, knee, ankle, shoulder, elbow, hand] =
+                limbs(i, hip, phase, stride, slope, umbrella, pose);
             if (detail) {
-                limb(socket, knee, .094f, .074f, jeans);
+                limb(socket, knee, .094f, .074f, jeans, pose.seated ? 0.f : hem);
                 limb(knee, ankle, .073f, .049f, jeans);
                 shape(
                     ankle, shoe,
                     {{-.078f, .062f, .135f, .069f}, {-.018f, .063f, .132f, .069f}, {.032f, .054f, .065f, 0}},
                     sides);
             } else {
-                limb(socket, ankle, .09f, .055f, jeans);
+                limb(socket, ankle, .09f, .055f, jeans, hem);
                 shape(ankle, shoe, {{-.078f, .061f, .13f, .06f}, {.015f, .058f, .11f, .05f}}, 4);
             }
             if (umbrella && i) {
                 canopy(hand, accent);
             }
+            F wrist = detail ? glm::normalize(hand - elbow) : F(0);
             if (detail || (umbrella && i)) {
                 limb(shoulder, elbow, .089f, .072f, coat);
-                limb(elbow, hand, .072f, .053f, coat);
+                limb(elbow, hand - .017f * wrist, .072f, .053f, coat);
             } else
                 limb(shoulder, hand, .096f, .056f, coat);
             if (detail) {
+                if (pose.seated && i) {
+                    F cup = world(hand - .048f * X);
+                    m.disk(cup, .048f, .092f, F(.94f, .93f, .86f), 9);
+                    m.disk(cup + .046f * U, .04f, .003f, F(.16f, .058f, .022f), 9);
+                }
+                if (!i && pose.phone && pose.gesture > .08f) {
+                    const F phone = hand + F(0.f, .048f, .014f);
+                    const glm::mat3 axes(-x, U, z);
+                    m.box(world(phone), size * F(.075f, .145f, .016f), ink, 0, axes);
+                    m.box(world(phone - .009f * Z), size * F(.059f, .125f, .004f), cyan, 0, axes);
+                }
                 F glove = weather == 2 ? ink : skin;
-                shape(hand, glove, {{-.085f, .036f, .041f}, {-.01f, .048f, .056f}, {.042f, .035f, .04f}}, 4);
+                limb(hand - .021f * wrist, hand + .051f * wrist, .052f, .042f, glove);
             }
         }
         if (detail) {
             shape(hip, coat,
-                  {{hem, .196f, .148f},
-                   {.187f, .165f, .126f, .015f},
+                  {{hem, .226f, longCoat ? .242f : .171f, .025f},
+                   {.078f, .192f, .148f, .006f},
+                   {.187f, .171f, .126f, .015f},
                    {.437f, .216f, .141f, .04f},
                    {.514f, .225f, .122f, .045f},
                    {.571f, .119f, .084f, .05f}},
                   sides);
+            if (detail == 2) {
+                F trim = glm::mix(coat, accent, .56f);
+                limb(hip + F(0, .183f, .14f), hip + F(0, .445f, .18f), .008f, .009f, trim);
+                limb(hip + F(0, .445f, .18f), hip + F(0, .542f, .154f), .009f, .009f, trim);
+            }
         } else {
             shape(hip, coat, {{hem, .212f, .15f}, {.498f, .25f, .144f, .045f}, {.565f, .11f, .091f, .048f}},
                   4);
         }
-        F head = hip + F(0, .692f, .07f);
-        shape(head, skin, {{-.14f, .062f, .065f}, {-.041f, .097f, .101f, .017f}, {.054f, .093f, .093f}},
-              sides);
+        // The gaze follows the companion, the surroundings or the screen.
+        float lookDown = pose.phone ? pose.gesture : 0.f;
+        float yaw = std::lerp(pose.gaze, -.23f, lookDown);
+        F ahead = sinf(yaw) * x + cosf(yaw) * z;
+        float tilt = .49f * lookDown - pose.lookUp + .31f * pose.flinch;
+        Figure face{m,
+                    world(headAt(hip, pose)),
+                    cosf(yaw) * x - sinf(yaw) * z,
+                    cosf(tilt) * ahead - sinf(tilt) * U,
+                    gradient,
+                    size,
+                    detail,
+                    cosf(tilt) * U + sinf(tilt) * ahead};
+        const F head(0);
+        face.shape(head, skin, {{-.14f, .062f, .065f}, {-.041f, .097f, .101f, .017f}, {.054f, .093f, .093f}},
+                   sides);
         F hairColor = cap ? accent : crown;
-        shape(head, hairColor,
-              {{.018f, .105f, .118f, -.015f},
-               {.086f, .095f, .108f, -.008f},
-               {cap ? .15f : .126f, .048f, .052f, -.002f}},
-              sides);
+        face.shape(head, hairColor,
+                   {{.018f, .105f, .118f, -.015f},
+                    {.086f, .095f, .108f, -.008f},
+                    {cap ? .15f : .126f, .048f, .052f, -.002f}},
+                   sides);
         if (detail) {
             if (bag) {
                 F pack = hip + F(0, .215f, -.128f);
@@ -200,39 +246,66 @@ struct Figure {
                           {{-.075f, .119f, .035f, -.063f}, {.068f, .125f, .042f, -.072f}}, 8);
                 }
             }
-            F scarf = weather == 2 ? accent : .80f * coat;
-            shape(head, scarf, {{-.161f, .126f, .126f}, {-.084f, .108f, .109f}}, sides);
+            F scarf = weather == 2 || unit(seed + 11) < .44 ? accent : .77f * coat;
+            shape(headAt(hip, pose), scarf, {{-.175f, .137f, .128f}, {-.109f, .112f, .111f}}, sides);
             if (detail == 2) {
-                shape(head, skin, {{-.055f, .022f, .031f, .112f}, {.005f, .018f, .017f, .10f}}, 4);
+                face.shape(head, skin, {{-.055f, .022f, .031f, .112f}, {.005f, .018f, .017f, .10f}}, 4);
+                face.shape(head, skin * F(.56f, .31f, .31f),
+                           {{-.079f, .023f, .009f, .098f}, {-.071f, .032f, .009f, .102f}}, 4);
                 for (float s : {-1.f, 1.f})
-                    shape(head + F(s * .043f, 0, .104f), ink,
-                          {{-.015f, .013f, .009f}, {-.002f, .013f, .009f}}, 4);
+                    face.shape(head + F(s * .043f, 0, .094f), ink,
+                               {{-.015f, .013f, .009f}, {-.002f, .013f, .009f}}, 4);
                 if (cap)
-                    shape(head, .77f * accent, {{.017f, .11f, .123f, -.012f}, {.051f, .11f, .122f, -.013f}},
-                          8);
+                    face.shape(head, .77f * accent,
+                               {{.017f, .11f, .123f, -.012f}, {.051f, .11f, .122f, -.013f}}, 8);
+                else if (unit(seed + 12) < .42f)
+                    face.shape(head, crown,
+                               {{-.16f, .119f, .057f, -.107f},
+                                {-.029f, .107f, .074f, -.077f},
+                                {.071f, .083f, .066f, -.054f}},
+                               8);
+                else
+                    face.shape(head, crown,
+                               {{.018f, .055f, .055f, .064f},
+                                {.082f, .063f, .068f, .053f},
+                                {.123f, .029f, .034f, .028f}},
+                               8);
             }
         }
     }
 };
 inline void drawWalker(Mesh &m, F eye, const Place &p, float limit, double walk, unsigned seed, int weather,
-                       int quality, bool covered) {
+                       int quality, bool covered, const Aircraft &drone = {}) {
     F relative = p.point - eye;
     float d2 = glm::dot(relative, relative);
     if (d2 > limit * limit)
         return;
-    int lod = d2 < sq(22.f) && quality == 2 ? 2 : d2 < sq(51.f) && quality ? 1 : 0;
-    Figure person{m, p.point, glm::cross(p.forward, U), p.forward, p.gradient, scaleFor(seed), lod};
-    person.draw(seed, phaseFor(walk, seed), strideFor(seed), weather, covered);
+    int lod = quality && d2 < sq(quality == 2 ? 22.f : 12.f) ? 2 : d2 < sq(51.f) && quality ? 1 : 0;
+    float scale = p.manner.seated ? 1.f : scaleFor(seed);
+    Figure person{m, p.point, glm::cross(p.forward, U), p.forward, p.gradient, scale,
+                  p.manner.seated ? std::max(1, lod) : lod};
+    person.draw(seed, phaseFor(walk, seed), strideFor(seed), weather, covered,
+                react(p, drone, seed, covered));
 }
 } // namespace ik::paris_walk
 
 namespace ik {
-inline void walkers(Mesh &m, F eye, double elapsed, int weather, int quality, bool race = false) {
+inline unsigned walkers(Mesh &m, F eye, double elapsed, int weather, int quality, bool race = false,
+                        F view = F(0), const paris_walk::Aircraft &drone = {}, ActorRange routes = {}) {
     using namespace paris_walk;
-    const float limit = quality == 2 ? 138.f : quality == 1 ? 93.f : 57.f;
-    paris_walk::visit(eye, elapsed, limit, race,
-                      [&](const Place &p, double walk, unsigned seed, bool covered) {
-                          drawWalker(m, eye, p, limit, walk, seed, weather, quality, covered);
-                      });
+    const float limit = walkRange(quality);
+    unsigned count = 0;
+    paris_walk::visit(
+        eye, elapsed, limit, race,
+        [&](const Place &p, double walk, unsigned seed, bool covered) {
+            // The water reflection shares only the horizontal cone.
+            const F d = p.point - eye;
+            if (d.x * view.x + d.z * view.z < -10.f - .70f * glm::length(d))
+                return;
+            drawWalker(m, eye, p, limit, walk, seed, weather, quality, covered, drone);
+            ++count;
+        },
+        routes);
+    return count;
 }
 } // namespace ik

@@ -1,12 +1,102 @@
 #pragma once
 #include "perth.hpp"
+#include <bitset>
 
 namespace ik::gpu {
+// Nearest potentially wet point *in the camera cone*, including the four
+// side planes during a roll. The dry tile tests below give no information
+// past the survey, so always cap the estimate at its boundary. Distances
+// are horizontal lower bounds, never estimates from a handful of rays.
+struct WaterCone {
+    std::array<glm::vec4, 4> sides;
+    F2 origin;
+    float nearest2;
+
+    WaterCone(const M &vp, F eye, float radius) : origin(eye.x, eye.z), nearest2(sq(std::max(0.f, radius))) {
+        auto rows = glm::transpose(vp);
+        for (int i = 0; i < 4; i++)
+            sides[i] = 1.003f * rows[3] + (i % 2 ? -1.f : 1.f) * rows[i / 2];
+    }
+    void include(F2 lo, F2 hi) {
+        F2 delta = origin - glm::clamp(origin, lo, hi);
+        float d2 = glm::dot(delta, delta);
+        if (d2 >= nearest2)
+            return;
+        for (auto p : sides) {
+            // Support vertex of the axis-aligned rectangle on the y=0 plane.
+            float x = p.x < 0 ? lo.x : hi.x;
+            float z = p.z < 0 ? lo.y : hi.y;
+            if (p.x * x + p.z * z + p.w < -.02f)
+                return;
+        }
+        nearest2 = d2;
+    }
+    float distance() const { return max(0.f, sqrtf(nearest2) - 1.f); }
+};
+
 // Paris is triangulated on a continuous 128 m grid. A complete tile whose
 // vertices are all above the river is dry. Unknown, incomplete or submerged
 // tiles must always be treated as potential water, including at the map edge.
 class Shoreline {
+    // The Paris terrain generator triangulates each 128 m tile without
+    // overlapping interiors. A mixed tile may contain only a few metres
+    // of river at one corner. Certify full 8 m dry squares by summing
+    // clipped, above-water triangle areas in tile-local double precision.
+    // Gaps in the survey and mixed triangles never contribute to dry land.
+    static constexpr int side = 16;
+    using Mask = std::bitset<side * side>;
+    std::vector<Mask> banks;
+    std::array<int, 64 * 64> detailed{};
+    static Mask certify(const std::vector<QuayVertex> &data, F origin) {
+        using Point = glm::dvec2;
+        using Polygon = std::array<Point, 8>;
+        std::array<double, side * side> cover{};
+        auto clip = [](const Polygon &src, int n, Polygon &out, int axis, double boundary, double sign) {
+            if (!n)
+                return 0;
+            int k = 0;
+            auto last = src[n - 1];
+            double d = (last[axis] - boundary) * sign;
+            for (int i = 0; i < n; ++i) {
+                auto p = src[i];
+                double e = (p[axis] - boundary) * sign;
+                if ((e < 0) != (d < 0))
+                    out[k++] = last + (p - last) * (d / (d - e));
+                if (e >= 0)
+                    out[k++] = p;
+                last = p;
+                d = e;
+            }
+            return k;
+        };
+        for (unsigned i = 0; i < data.size(); i += 3) {
+            Polygon triangle, a, b;
+            auto *v = data.data() + i;
+            if (std::min({v[0].p.y, v[1].p.y, v[2].p.y}) <= .01f)
+                continue;
+            for (int k = 0; k < 3; ++k)
+                triangle[k] = (Point(v[k].p.x, v[k].p.z) - Point(origin.x, origin.z)) / 8.;
+            auto low = glm::min(triangle[0], glm::min(triangle[1], triangle[2]));
+            auto high = glm::max(triangle[0], glm::max(triangle[1], triangle[2]));
+            for (int z = std::max(0, int(low.y)); z < std::min(double(side), high.y); ++z)
+                for (int x = std::max(0, int(low.x)); x < std::min(double(side), high.x); ++x) {
+                    int n = clip(triangle, 3, a, 0, x, 1.);
+                    n = clip(a, n, b, 0, x + 1, -1.);
+                    n = clip(b, n, a, 1, z, 1.);
+                    n = clip(a, n, b, 1, z + 1, -1.);
+                    for (int j = 2; j < n; j++) {
+                        auto u = b[j - 1] - b[0], w = b[j] - b[0];
+                        cover[z * side + x] += .5 * std::abs(u.x * w.y - u.y * w.x);
+                    }
+                }
+        }
+        Mask dryLand;
+        for (unsigned i = 0; i < cover.size(); ++i)
+            dryLand[i] = std::abs(cover[i] - 1.) < 1.e-9;
+        return dryLand;
+    }
     std::array<bool, 64 * 64> dry{};
+    float step = 128.f;
     static int index(int x, int z) {
         return x >= -16 && x < 48 && z >= -32 && z < 32 ? (z + 32) * 64 + x + 16 : -1;
     }
@@ -15,16 +105,111 @@ class Shoreline {
     explicit Shoreline(const Metro &metro) {
         if (!metro.paris)
             return;
-        for (const auto &b : metro.blocks) {
-            if (b.layer || b.lo.y <= .01f || b.hi.x - b.lo.x != 128 || b.hi.z - b.lo.z != 128)
+        for (unsigned id = 0; id < metro.blocks.size(); ++id) {
+            const auto &b = metro.blocks[id];
+            if (b.layer)
                 continue;
-            int x = int(b.lo.x / 128), z = int(b.lo.z / 128), i = index(x, z);
-            if (i >= 0 && b.lo.x == x * 128 && b.lo.z == z * 128)
+            // Underwater triangles were discarded when packing the terrain,
+            // so a bank may occupy just a fraction of its original tile.
+            int x = int(floor((b.lo.x + b.hi.x) / 256.f)), z = int(floor((b.lo.z + b.hi.z) / 256.f));
+            int i = index(x, z);
+            F corner(x * 128, 0, z * 128);
+            if (i < 0 || b.lo.x < corner.x || b.lo.z < corner.z || b.hi.x > corner.x + 128 ||
+                b.hi.z > corner.z + 128)
+                continue;
+            if (b.lo.y > .01f && b.hi.x - b.lo.x == 128 && b.hi.z - b.lo.z == 128)
                 dry[i] = true;
+            else {
+                banks.push_back(certify(metro.load(id), corner));
+                detailed[i] = int(banks.size());
+            }
         }
     }
+    // Perth stores its ground in the resident mesh. Certify the native
+    // 16.03 m squares in groups of 8 x 8, using only two complementary
+    // triangles above water. Clipped river banks and holes stay unknown.
+    explicit Shoreline(const Perth &map) : Shoreline(map.metro) {
+        if (map.metro.paris)
+            return;
+        constexpr double pitch = 4200. / 262.;
+        step = float(8 * pitch);
+        std::vector<uint8_t> faces(dry.size() * 64);
+        auto grid = [](float x) {
+            int k = int(std::round(x / pitch));
+            // The source survey rounds positions to the nearest millimetre.
+            return float(std::round(k * pitch * 1000.) / 1000.) == x ? k : 10000;
+        };
+        for (const auto &s : map.cells) {
+            if (!s.surface)
+                continue;
+            for (unsigned j = s.first; j < s.first + s.levels[0]; j += 3) {
+                const auto *v = &map.vertices[j];
+                if (min({v[0].p.y, v[1].p.y, v[2].p.y}) <= .01f)
+                    continue;
+                glm::ivec2 p[3];
+                for (int i = 0; i < 3; ++i)
+                    p[i] = {grid(v[i].p.x), grid(v[i].p.z)};
+                auto lo = glm::min(p[0], glm::min(p[1], p[2]));
+                auto hi = glm::max(p[0], glm::max(p[1], p[2]));
+                int tile = index(int(floor(lo.x / 8.)), int(floor(lo.y / 8.)));
+                if (tile < 0 || hi - lo != glm::ivec2(1))
+                    continue;
+                // The missing corner identifies which half of the square
+                // is covered. Duplicates never complete the other half.
+                unsigned corners = 0;
+                for (auto vtx : p)
+                    corners |= 1u << (vtx.x - lo.x + 2 * (vtx.y - lo.y));
+                if (corners == 7 || corners == 11 || corners == 13 || corners == 14)
+                    faces[tile * 64 + (lo.y & 7) * 8 + (lo.x & 7)] |= 15 ^ corners;
+            }
+        }
+        for (size_t t = 0; t < dry.size(); ++t) {
+            auto begin = faces.begin() + t * 64;
+            dry[t] = std::all_of(begin, begin + 64,
+                                 [](uint8_t mask) { return (mask & 9) == 9 || (mask & 6) == 6; });
+        }
+    }
+    float visibleDistance(F eye, const M &vp) const {
+        if (eye.y <= 0.f)
+            return 0.f;
+        const int x = int(floor(eye.x / step)), z = int(floor(eye.z / step));
+        if (index(x, z) < 0)
+            return 0.f;
+        // Beyond sixteen cells the radial lower bound alone is sufficient.
+        // This is also inside the shortest terrain drawing distance.
+        constexpr int radius = 16;
+        WaterCone cone(vp, eye, radius * step);
+        auto consider = [&](int i, int j) {
+            int k = index(i, j);
+            if (k >= 0 && dry[k])
+                return;
+            F2 lo(i * step, j * step);
+            F2 hi = lo + F2(step);
+            if (k < 0 || !detailed[k]) {
+                cone.include(lo, hi);
+                return;
+            }
+            WaterCone coarse = cone;
+            coarse.include(lo, hi);
+            if (coarse.nearest2 >= cone.nearest2)
+                return;
+            const auto &land = banks[detailed[k] - 1];
+            for (int n = 0; n < side * side; ++n)
+                if (!land[n]) {
+                    F2 a = lo + 8.f * F2(n % side, n / side);
+                    cone.include(a, a + F2(8.f));
+                }
+        };
+        consider(x, z);
+        if (cone.nearest2 == 0.f)
+            return 0.f;
+        for (int j = z - radius; j <= z + radius; ++j)
+            for (int i = x - radius; i <= x + radius; ++i)
+                consider(i, j);
+        return cone.distance();
+    }
     float distance(F eye) const {
-        const int x = int(floor(eye.x / 128)), z = int(floor(eye.z / 128));
+        const int x = int(floor(eye.x / step)), z = int(floor(eye.z / step));
         if (index(x, z) < 0 || !dry[index(x, z)])
             return 0.f;
         F2 pos(eye.x, eye.z);
@@ -34,8 +219,8 @@ class Shoreline {
                 int k = index(i, j);
                 if (k >= 0 && dry[k])
                     continue;
-                F2 lo(i * 128, j * 128);
-                F2 d = pos - glm::clamp(pos, lo, lo + 128.f);
+                F2 lo(i * step, j * step);
+                F2 d = pos - glm::clamp(pos, lo, lo + step);
                 nearest = min(nearest, glm::dot(d, d));
             }
         return max(0.f, sqrtf(nearest) - 1.f);

@@ -1,6 +1,7 @@
 #include "impact.hpp"
 #include <string_view>
 
+#include "traffic_fixture.hpp"
 using namespace ik;
 static void check(bool valid, const char *why) {
     if (!valid)
@@ -10,6 +11,63 @@ static void expect(ActorHit hit, std::string_view message) {
     check(hit.cause && hit.cause == message, "Obstacle absent ou mal identifié");
     check(abs(glm::length(hit.normal) - 1.) < 1.e-5 && std::isfinite(glm::length(hit.velocity)),
           "Repère de contact invalide");
+}
+static void cycling() {
+    Flight f;
+    f.launchParis(16);
+    f.liveTraffic = f.started = true;
+    f.grounded = false;
+    const V r = f.actorRadius();
+    unsigned elbows = 0, clear = 0;
+    for (double t : {0., 7.999, 8., 48.51}) {
+        cycles::visit(F(0), t, 8000, [&](F p, F dir, F gradient, double d, unsigned i) {
+            V axis(dir), side = glm::cross(axis, up);
+            // Independent Rivoli regression coordinates, on both sides of
+            // every cyclist. The narrower old torso missed all 464 elbows.
+            V center = V(p) + 1.16 * up + .187 * axis;
+            for (double s : {-1., 1.}) {
+                auto contact = [&](double offset, bool visible = true) {
+                    return streetContact(center + offset * s * side, r, t, true, visible, false, 0);
+                };
+                expect(contact(.40), "Impact avec un cycliste");
+                ++elbows;
+                check(!contact(.60).cause && !contact(.40, false).cause, "Collision latérale invisible");
+                ++clear;
+            }
+            // A small probe has to follow both knees and pedals on the
+            // local slope. A large enclosing box would also hit empty air.
+            auto pose = cycles::rider(cycles::riderSeed(i), d);
+            for (auto limb : pose.sides) {
+                for (F joint : {limb.knee, limb.foot, limb.pedal, limb.elbow, limb.hand}) {
+                    joint.y += cycles::gradeOffset(joint.y, joint.z, glm::dot(dir, gradient));
+                    V point = V(p) + double(joint.x) * side + double(joint.y) * up + double(joint.z) * axis;
+                    expect(streetContact(point, V(.009), t, true, true, false, 0), "Impact avec un cycliste");
+                }
+            }
+            check(!streetContact(V(p) - .72 * axis + 1.18 * up, r, t, true, true, false, 0).cause,
+                  "Espace au-dessus du pneu arrière bloqué");
+            if (i == 12 && t == 8.) {
+                // Move past the arm in one long step with both endpoints clear.
+                V line = center + .40 * side;
+                f.streetOffset = t;
+                f.a.v = 24. * axis;
+                f.a.p = line + .6 * axis;
+                check(f.actorContact(line - .6 * axis, .05) && f.crashed &&
+                          f.cause == "Impact avec un cycliste" && glm::dot(f.a.p - line, axis) < 0.,
+                      "Coude traversé à grande vitesse");
+            }
+        });
+    }
+    // At bottom dead centre the right pedal intersects this point.
+    // Half a revolution later only the opposite side should touch.
+    for (double side : {1., -1.}) {
+        ActorProbe bottom{{.137 * side, .14, -.06}, V(.01)};
+        double d = (pi - cycles::riderSeed(0)) * (4.64 / (2 * pi));
+        check(touchesBike(bottom, 0, d, 0) == (side > 0) && touchesBike(bottom, 0, d + 2.32, 0) == (side < 0),
+              "Mauvaise phase de pédalage");
+    }
+    check(elbows == 8 * cycles::count && clear == elbows, "Contrôles latéraux incomplets");
+    std::cout << elbows << " contacts aux coudes, " << clear << " passages latéraux libres\n";
 }
 static void streets() {
     Flight f;
@@ -78,8 +136,7 @@ static void vehicles() {
     Flight f;
     f.launchPerth();
     const auto &map = perthMap(false);
-    const auto &car = map.metro.cars.front();
-    V pos(car.motion(.5).position);
+    V pos(perthTestCar(.5).position);
     f.a.p = map.below(pos, 2.).point + up * foot;
     f.started = true;
     check(!f.actorAt(f.a.p, f.actorRadius(), 0.).cause, "Drone déjà dans le véhicule");
@@ -99,14 +156,14 @@ static void vehicles() {
     f.started = true;
     f.grounded = false;
     f.flying = .4;
-    auto roof = car.motion(f.flying);
+    auto roof = perthTestCar(f.flying);
     f.a.p = V(roof.position) + (.79 + foot - .0003) * up;
-    f.a.v = V(roof.axis) * double(car.speed) - .25 * up;
+    f.a.v = perthTraffic().vehicleContact(V(roof.position), f.flying, V(.15)).velocity - .25 * up;
     f.contact(f.a.p + .001 * up);
     check(f.crashed && f.impactNormal.y > .99, "Contact sur le toit absent");
     hit.start(f);
     for (double t : {.04, .3, .5, 1., 1.4}) {
-        V local = hit.at(t).p - V(car.motion(f.flying + t).position);
+        V local = hit.at(t).p - V(perthTestCar(f.flying + t).position);
         check(local.y > .84 && local.y < .91 && horiz(local) < .5, "Drone dans l’habitacle après rebond");
     }
     f.reset();
@@ -121,7 +178,9 @@ static void vehicles() {
             check(contact.velocity == V(0), "Vitesse de stationnement");
             ++parked;
         } else {
-            check(glm::dot(contact.velocity, V(q.axis)) > 0., "Vitesse du trafic");
+            check(q.rate > 0. ? glm::dot(contact.velocity, V(q.axis)) > 0.
+                              : contact.velocity == V(0) && q.brake > .99f,
+                  "Vitesse du trafic");
             ++moving;
         }
         if (q.tall()) {
@@ -151,7 +210,7 @@ static void waterfront() {
             check(!f.actorAt(V(p.point) + up, r, t).cause, "Passant sans couche dynamique");
             ++count;
         });
-        check(count == 44, "Promeneurs de Perth absents");
+        check(count == 62, "Promeneurs de Perth absents");
         for (unsigned i = 0; i < std::size(perth_life::fleet); ++i) {
             auto pose = perth_life::vesselPose(i, t);
             auto world = [&](V local) { return V(pose.center) + glm::dmat3(pose.basis) * local; };
@@ -194,6 +253,7 @@ static void launches() {
 }
 int main() {
     streets();
+    cycling();
     vehicles();
     waterfront();
     launches();

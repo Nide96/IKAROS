@@ -16,8 +16,7 @@ struct Impact {
     double duration() const { return water.valid() ? waterAt + Immersion::length : length; }
 
     void start(Pose p, V omega, double mass, double radius, double incoming, V n, bool foliage,
-               bool city = false, bool paris = false, V velocity = V(0), double streetTime = -1.,
-               bool network = false) {
+               bool city = false, bool paris = false, V velocity = V(0), double streetTime = -1.) {
         *this = {};
         if (!std::isfinite(glm::length(p.p) + glm::length(p.v) + glm::length(omega) + glm::length(p.q) +
                            mass + radius + incoming + glm::length(n)) ||
@@ -74,7 +73,7 @@ struct Impact {
         const Perth *map = city ? &perthMap(paris) : nullptr;
         const double rim = max(hull, sqrt(2.) * arm + .063);
         const bool onVehicle = map && streetTime >= 0. &&
-                               vehicleAt(p.p, V(rim), streetTime, paris, network).cause;
+                               vehicleAt(p.p, V(rim), streetTime, paris).cause;
         bool onGround = false;
         for (int j = 0; j < ticks; ++j) {
             V prev = p.p;
@@ -127,7 +126,7 @@ struct Impact {
                 // Recheck the actual moving volume after the first impulse.
                 // A car can carry the wreck on its roof, turn or drive away.
                 if (onVehicle) {
-                    auto contact = vehicleAt(p.p, V(rim, radius.y, rim), streetTime + elapsed, paris, network);
+                    auto contact = vehicleAt(p.p, V(rim, radius.y, rim), streetTime + elapsed, paris);
                     if (contact.cause) {
                         V n = contact.normal;
                         V support = p.p + n * (contact.depth - extent(n));
@@ -185,7 +184,7 @@ struct Impact {
     }
     void start(const Flight &f) {
         start(f.a, f.w, f.c.totalMass(), f.c.arm, f.impactRpm, f.impactNormal, f.cause == "Sapin", f.perth,
-              f.paris, f.impactVelocity, f.streetTime(), f.liveTraffic);
+              f.paris, f.impactVelocity, f.streetTime());
     }
     Pose at(double t) const {
         if (!valid() || !std::isfinite(t))

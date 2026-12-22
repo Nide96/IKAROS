@@ -1,5 +1,5 @@
 #pragma once
-#include "launch_settings.hpp"
+#include "launch_fpv.hpp"
 #include "session.hpp"
 
 namespace ik {
@@ -29,6 +29,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
         throw std::runtime_error(tr("Activité OpenGL indisponible", "Unavailable OpenGL activity"));
 
     g.fromLauncher = s.activity != 9;
+    g.f.launchAcro = s.activity <= 1 || s.activity == 8 ? launchFpv(s, g.initial) : std::nullopt;
     g.fullscreen = s.fullscreen;
     g.showFps = s.fps;
     g.hud = s.hud;
@@ -60,7 +61,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
         g.reset(s.map != 2, true, -1, s.map != 2, s.map == 0);
         break;
     case 3:
-        g.startRivoli();
+        g.startTrial(cityTrials.at(s.trial).map == s.map ? s.trial : defaultTrial(s.map));
         break;
     case 4:
         g.reset();

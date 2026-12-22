@@ -106,22 +106,9 @@ struct Grid {
                 vehicle(pose.position, pose.axis, pose.brake, hatch, pose.parked);
             }
         } else {
-            if (!metro.paris)
-                perthTraffic().visit(eye, tick, 200.f, [&](const ParisTraffic::Pose &q, float) {
-                    vehicle(q.position, q.axis, q.brake, q.variant < 12 && q.variant % 4 == 2, q.parked);
-                });
-            for (size_t i = 0; i < metro.cars.size(); ++i) {
-                const auto &car = metro.cars[i];
-                F delta = car.center - eye;
-                if (car.barge() || glm::dot(delta, delta) > sq(200.f + car.period))
-                    continue;
-                const auto [p, axis, distance] = car.motion(tick, metro.paris);
-                delta = p - eye;
-                if (glm::dot(delta, delta) > sq(200.f))
-                    continue;
-                float brake = metro.paris ? float(sm(.35, .85, -cos(tick * .64 + car.start * .82))) : 0.f;
-                vehicle(p, axis, brake, (i * 7) % 4 == 2, false);
-            }
+            roadTraffic(metro.paris).visit(eye, tick, 200.f, [&](const ParisTraffic::Pose &q, float) {
+                vehicle(q.position, q.axis, q.brake, q.variant < 12 && q.variant % 4 == 2, q.parked);
+            });
         }
         unsigned count = 0;
         for (int i = 0; i < cells; ++i) {

@@ -201,10 +201,12 @@ struct Terrain {
     std::vector<Patch> patches;
     std::vector<GLsizei> counts;
     std::vector<const void *> offsets;
-    void init(int detail) {
-        mesh.init(mountain(detail, patches));
+    Mesh init(int detail) {
+        auto terrain = mountain(detail, patches);
+        mesh.init(terrain);
         counts.reserve(patches.size());
         offsets.reserve(patches.size());
+        return terrain;
     }
     int draw(const M &vp) {
         Frustum visible(vp);

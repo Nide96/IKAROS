@@ -128,6 +128,7 @@ struct Window : Controls {
         identity = identifyGamepad(controller, deckHost);
         dirty = true;
     }
+    int paintedCity = -1;
     void paint() {
         dirty = false;
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
@@ -159,6 +160,7 @@ struct Window : Controls {
         if (preview.player)
             v.previewName = preview.player->name();
         v.draw();
+        paintedCity = m.chartOpen() ? m.chartMap : -1;
         hits = std::move(v.hits);
         c.makeOpaque();
         if (!SDL_UpdateTexture(texture, nullptr, c.pixels.data(), pw * int(sizeof(Color))) ||
@@ -178,7 +180,18 @@ struct Window : Controls {
         mouseY = y * uy;
         if (drag >= 0)
             slide(mouseX);
-        dirty |= drag >= 0 || before != hover(mouseX, mouseY);
+        const int over = hover(mouseX, mouseY);
+        // Keep Enter/A in sync with what the user sees. Moving across a pin
+        // should never slide the map out from under the pointer.
+        if (m.chartOpen() && paintedCity == m.chartMap && over >= 0 &&
+            (hits[over].kind == Marker || hits[over].kind == Pick || hits[over].kind == ChartTrial)) {
+            int index = hits[over].index;
+            if (hits[over].kind == Pick)
+                m.chartAnchor = index;
+            dirty |= m.popup != index;
+            m.popup = index;
+        }
+        dirty |= drag >= 0 || before != over;
     }
     void event(const SDL_Event &e) {
         const int wasFullscreen = m.s.fullscreen;
@@ -243,7 +256,16 @@ struct Window : Controls {
             int delta = e.wheel.y < 0 ? 1 : -1;
             if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
                 delta = -delta;
-            if (m.popup >= 0)
+            if (m.chartOpen()) {
+                const int i = hover(mouseX, mouseY);
+                if (i >= 0 && (hits[i].kind == ChartArea || hits[i].kind == Marker || hits[i].kind == Zoom)) {
+                    m.zoomBy(-delta);
+                    mouseX = mouseY = -1;
+                } else {
+                    m.move(delta);
+                    mouseX = mouseY = -1;
+                }
+            } else if (m.popup >= 0)
                 m.move(delta);
             else {
                 const int i = hover(mouseX, mouseY);

@@ -1,0 +1,3 @@
+route,request,report,renderer,frames,mean_fps,median_work_ms,p99_ms,worst_ms,frames_over_20_83ms,low_1pct_fps,scene_min,mirror_min,mirror_samples,checked,duplicates,conflicts,dual_decoder_frames,terrain_forecasts,terrain_hits,direct,staged
+rivoli,691561cb33a012633c4a429f,sdlgpu-rivoli-1797952319118,AMD Radeon 780M Graphics (RADV PHOENIX),1800,59.99149,12.26853,16.67913,16.75118,0,59.87590,100,100,4,7157565,7208,3297,219,,,0,170
+paris,691561cb33a012633c4a429f,sdlgpu-paris-1797952382458,AMD Radeon 780M Graphics (RADV PHOENIX),1800,59.98979,11.97339,16.67862,17.99678,0,59.65364,100,100,4,10357305,7208,3297,658,,,0,192

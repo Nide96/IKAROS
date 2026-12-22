@@ -5,14 +5,20 @@ layout(std140,set=0,binding=0) readonly buffer Grove { Tree source[]; };
 layout(std140,set=0,binding=1) readonly buffer Boxes { vec4 limits[]; };
 layout(std140,set=0,binding=2) readonly buffer Districts { uvec4 groups[]; };
 layout(std140,set=1,binding=0) buffer Commands { uvec4 command[]; };
-layout(std140,set=1,binding=1) writeonly buffer Visible { Tree outputTree[]; };
+struct DrawTree { Tree tree; vec4 transition; };
+layout(std140,set=1,binding=1) writeonly buffer Visible { DrawTree outputTree[]; };
 layout(std140,set=2,binding=0) uniform Cull {
     vec4 planes[6];
     vec4 eyeRange;
     vec4 thresholds;
+    vec4 blending;
     // End of input span, first output slot, low-detail species, reserved.
     uvec4 species[15];
 };
+void storeTree(uint kind, Tree tree, float weight) {
+    uint index=species[kind].y+atomicAdd(command[kind].y,1u);
+    outputTree[index]=DrawTree(tree,vec4(weight,0.,0.,0.));
+}
 void main() {
     uint i=gl_GlobalInvocationID.x;
     if(i>=species[14].x) return;
@@ -38,14 +44,29 @@ void main() {
     // wooded Perth districts their own close range, independent of the quay.
     float scale=clamp(base.w, thresholds.w > 0. ? .45 : .8, 1.3);
     float high=(!inner && thresholds.w<0. ? -thresholds.w : thresholds.y)*scale;
-    if(dd>high*high) kind=species[kind].z;
     float middle=thresholds.w*scale;
-    if(middle>0. && dd>middle*middle) kind=species[kind].z;
-    uint outIndex=species[kind].y+atomicAdd(command[kind].y,1u);
     // Rotate once per instance. Both components include the uniform scale.
     vec4 orientation=source[i].angleTint;
     float a=orientation.x;
     orientation.x=sin(a)*base.w;
     base.w*=cos(a);
-    outputTree[outIndex]=Tree(base,orientation);
+    Tree tree=Tree(base,orientation);
+    // Each span has room for every tree of its family. Emit at most one
+    // instance per level, including around the second alpine transition.
+    float distanceToEye=sqrt(dd);
+    for(int level=0;level<2;++level) {
+        float threshold=level==0 ? high : middle;
+        uint coarse=species[kind].z;
+        if((level==1 && middle<=0.) || coarse==kind) break;
+        float width=blending.x*threshold;
+        if(distanceToEye<=threshold-width) break;
+        if(distanceToEye<threshold+width) {
+            float t=clamp(smoothstep(threshold-width,threshold+width,distanceToEye),.0001,.9999);
+            storeTree(kind,tree,-t);
+            storeTree(coarse,tree,t);
+            return;
+        }
+        kind=coarse;
+    }
+    storeTree(kind,tree,0.);
 }

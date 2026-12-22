@@ -1,11 +1,12 @@
 #pragma once
 #include "perth.hpp"
+#include "traffic_rules.hpp"
 #include <fstream>
 
 namespace ik {
 // IKT1 stores closed, quarter-second trajectories. Every 32 samples another
 // vehicle follows with the same timing. The offline solver assigns a phase
-// per junction circuit, so camera culling never changes right of way.
+// per junction circuit, with local queues layered onto that schedule.
 class ParisTraffic {
   public:
     struct Pose {
@@ -13,6 +14,9 @@ class ParisTraffic {
         float wheel, brake;
         int variant;
         bool parked;
+        unsigned route = ~0u;
+        double station = 0., rate = 1.;
+        bool following = false;
         bool tall() const { return variant == 14 || variant == 15; }
     };
 
@@ -26,6 +30,7 @@ class ParisTraffic {
         float length;
         unsigned phase;
         bool service;
+        std::vector<traffic::Driver> rules;
     };
     struct Slot {
         Bounds bounds;
@@ -38,6 +43,8 @@ class ParisTraffic {
     std::array<std::vector<unsigned>, side * side> cells;
     std::vector<Route> routes;
     std::vector<Pose> fixed;
+    std::vector<traffic::Site> sites;
+    std::array<std::vector<unsigned>, side * side> junctionCells;
     std::vector<Slot> slots;
     // IKS1 covers a wider area than the Paris strip. Keep the existing
     // Paris grid unchanged and centre the Perth grid on the Swan.
@@ -70,7 +77,8 @@ class ParisTraffic {
     }
     struct Stride {
         unsigned seed;
-        double distance;
+        double distance, rate;
+        int destination;
     };
     Pose pose(const Slot &s, double seconds, V *velocity = nullptr, Stride *stride = nullptr) const {
         if (s.route == stationary)
@@ -79,30 +87,202 @@ class ParisTraffic {
         const unsigned n = unsigned(r.points.size());
         const double time = std::max(0., seconds) * 4. + .25 * r.phase;
         const auto whole = uint64_t(time / step);
-        const double u = time - double(whole) * step;
-        const unsigned i = s.index * step + unsigned(u);
+        const unsigned count = n / step;
+        const unsigned driver = (s.index + count - unsigned(whole % count)) % count;
+        const unsigned key = s.route * 617u + driver * 179u;
+        double u = time - double(whole) * step;
+        if (stride) {
+            // Each slot covers 32 samples at 4/3 Hz in pedestrian time.
+            // A new clock at each join is safe because both endpoints
+            // match the unmodified track in position and velocity.
+            auto clock = paris_walk::itinerary(key + unsigned(whole) * 373u, .75 * u, 24., 24., 1.);
+            stride->destination = clock.destination;
+            u += clock.offset / .75;
+            stride->rate = clock.rate;
+        }
+        traffic::Motion motion;
+        double station = (s.index * step + u) * .25;
+        bool previousLap = false;
+        if (!r.rules.empty()) {
+            for (const auto &rule : r.rules) {
+                // Leave five seconds for anticipation before the stop. Only
+                // the free-flow clock selects the driver and the section.
+                double approach = traffic::wrap(station - rule.station + 5., n * .25) - 5.;
+                motion = rule.motion(approach, std::max(0., seconds) - approach);
+                if (motion.delay > 0.)
+                    break;
+            }
+            station -= motion.delay;
+            if (station < 0.) {
+                previousLap = true;
+                station += n * .25;
+            }
+        }
+        u = 4. * station;
+        const unsigned i = unsigned(u) % n;
         const float f = float(u - unsigned(u));
         const auto &a = r.points[i], &b = r.points[(i + 1) % n];
-        if (velocity)
-            *velocity = 4. * V(b.p - a.p);
+        F position;
+        if (stride) {
+            position = glm::mix(a.p, b.p, f);
+            if (velocity)
+                *velocity = 4. * V(b.p - a.p);
+        } else {
+            // Periodic cubic Hermite in local metres. Match both the baked
+            // positions and their central tangents, including the last turn.
+            // Use the analytical derivative for impact velocity.
+            const F chord = b.p - a.p;
+            const F left = .5f * (chord - (a.p - r.points[i ? i - 1 : n - 1].p));
+            const F right = .5f * (r.points[(i + 2) % n].p - b.p - chord);
+            const F bend = glm::mix(left, right, f);
+            position = a.p + f * (chord - (1.f - f) * bend);
+            if (velocity)
+                *velocity =
+                    (4. * motion.rate) * V(chord + (2.f * f - 1.f) * bend - f * (1.f - f) * (right - left));
+        }
+        // The junction solver plans clearance using the longer baseline
+        // through two neighbouring samples. A car spans several metres.
+        // Avoid swinging the nose out on a single short spline segment.
         F axis = glm::mix(a.axis, b.axis, f);
         axis /= glm::length(F2(axis.x, axis.z));
         // Keep the livery and odometer attached to the driver when crossing
         // a slot boundary or the seam of a circuit.
-        const unsigned count = n / step;
-        const unsigned driver = (s.index + count - unsigned(whole % count)) % count;
-        const double travel = double((whole + driver) / count) * r.length +
+        const double travel = (double((whole + driver) / count) - double(previousLap)) * r.length +
                               glm::mix(a.distance, i + 1 == n ? r.length : b.distance, f);
-        const unsigned key = s.route * 617u + driver * 179u;
-        if (stride)
-            *stride = {key, travel};
+        if (stride) {
+            stride->seed = key;
+            stride->distance = travel;
+        }
         int model = r.service || (key % 11 == 0) ? 14 + int(key % 3) : int((key ^ (key >> 6)) % 12);
-        return {glm::mix(a.p, b.p, f),         axis,  float(std::fmod(travel / .32, 2 * pi)),
-                glm::mix(a.brake, b.brake, f), model, false};
+        // The archived turn cue assumes cruising speed. Suppress it when
+        // pulling away from a stop, where the car is still accelerating.
+        float curve = glm::mix(a.brake, b.brake, f);
+        float brake = std::max(motion.brake, curve * float(sm(.40, .96, motion.rate)));
+        return {position,        axis,    float(traffic::wrap(travel / .32, 2 * pi)),
+                brake,           model,   false,
+                s.route,         station, motion.rate,
+                motion.following};
+    }
+
+    void regulate(const std::filesystem::path &path) {
+        using namespace traffic;
+        std::ifstream in(path);
+        auto require = [&](bool ok) {
+            if (!ok)
+                throw std::runtime_error("Carrefours invalides dans " + path.string());
+        };
+        std::string magic;
+        unsigned total, count;
+        require(bool(in >> magic >> total >> count) && magic == "IKJ1" && total == routes.size() &&
+                count <= total);
+        auto read = [&](Approach &lane, bool optional) {
+            require(bool(in >> lane.route >> lane.stop >> lane.conflict));
+            if (optional && lane.route == ~0u)
+                return;
+            require(lane.route < total);
+            const auto &route = routes[lane.route];
+            const auto &points = route.points;
+            require(lane.stop < points.size() && lane.conflict < points.size());
+            const auto &p = points[lane.stop];
+            lane.center = p.p;
+            lane.grade = p.axis.y;
+            lane.forward = p.axis * F(1, 0, 1);
+            lane.post = lane.center + 2.85f * p.axis +
+                        (perth ? -2.35f : 2.35f) * glm::cross(lane.forward, F(0, 1, 0)) - F(0, .8f, 0);
+            lane.arrival = .25 * lane.stop - route.phase / 16.;
+        };
+        auto install = [&](Approach &lane, bool yield, int emptySlot = -1) {
+            auto &r = routes[lane.route];
+            double length = r.points.size() * .25;
+            require(length >= (yield ? 16. : 32.));
+            if (!yield) {
+                double wait = wrap(lane.release - lane.arrival, interval);
+                require(wait >= 2. && wait <= 6.);
+                // Convert 4.48 m of body plus 2 m of clear space into a
+                // conservative time at the slowest part of this approach.
+                double slowest = 20.;
+                for (unsigned i = 0; i < r.points.size(); ++i) {
+                    double u = wrap(.25 * (double(i) - lane.stop) + 5., length) - 5.;
+                    if (u > 17.)
+                        continue;
+                    float speed = 4.f * glm::length(r.points[(i + 1) % r.points.size()].p - r.points[i].p);
+                    slowest = std::min(slowest, double(speed));
+                }
+                lane.gap = 6.48 / slowest;
+                require(lane.gap < 3.);
+            }
+            double recovery = yield ? 9. : 16.;
+            for (auto &other : r.rules) {
+                double next = wrap(.25 * lane.stop - other.station, length);
+                require(std::min(next, length - next) >= 25.);
+                other.recovery = std::min(other.recovery, next - 14.);
+                recovery = std::min(recovery, length - next - 14.);
+            }
+            r.rules.push_back({.25 * lane.stop, lane.release, lane.gap, recovery, yield, emptySlot});
+        };
+        for (unsigned id = 0; id < count; ++id) {
+            traffic::Site site;
+            unsigned rule;
+            require(bool(in >> rule) && rule <= 3);
+            site.id = id;
+            site.rule = Rule(rule);
+            read(site.a, false);
+            read(site.b, site.pedestrian());
+            auto &a = site.a;
+            auto &b = site.b;
+            auto anchor = [&](Approach &lane) {
+                require(bool(in >> lane.post.y) && abs(lane.center.y - .8f - lane.post.y) < .46f);
+            };
+            anchor(a);
+            if (site.paired() && site.rule != Rule::GiveWay)
+                anchor(b);
+            if (site.rule == Rule::GiveWay) {
+                // The priority route retains its original through speed.
+                // Predict its last arrival before the secondary stream.
+                auto at = [&](const Approach &l) { return .25 * l.conflict - routes[l.route].phase / 16.; };
+                double headway = wrap(at(a) - at(b), interval);
+                a.gap = std::clamp(3.75 - headway, 0., 2.5);
+                install(a, true);
+            } else {
+                double offset = site.paired() ? std::remainder(b.arrival - a.arrival, interval) : 0.;
+                double green = a.arrival + .5 * offset;
+                if (site.pedestrian()) {
+                    require(bool(in >> site.start.x >> site.start.z >> site.end.x >> site.end.z));
+                    for (auto &h : site.floor)
+                        require(bool(in >> h) && abs(h) < 500);
+                    site.start.y = site.floor.front();
+                    site.end.y = site.floor.back();
+                    float distance = glm::length((site.end - site.start) * F(1, 0, 1));
+                    require(distance > 5.f && distance < 12.f && glm::distance(site.start, a.center) < 20.f);
+                    site.duration = std::max(5.5, distance / 1.77 + .5);
+                    // Longer walks start earlier if they need more than the
+                    // normal crossing window. Short ones clear independently.
+                    site.crossingStart = green + std::min(-1.65, 4.30 - site.duration);
+                    // Even an unsignalled zebra reserves the whole crossing
+                    // until the pedestrian has reached the opposite kerb.
+                    a.release = b.release = site.crossingStart + site.duration + .62;
+                } else {
+                    a.release = green + 4.15;
+                    b.release = a.release + interval;
+                }
+                install(a, false, site.emptySlot());
+                if (site.paired())
+                    install(b, false, site.emptySlot());
+            }
+            // Index once on the primary stop. A nearby query includes the
+            // opposing stop, signs and the entire measured walking strip.
+            if (site.paired())
+                require(glm::distance(a.center, b.center) < 46.f);
+            junctionCells[row(a.center) * side + col(a.center)].push_back(id);
+            sites.push_back(site);
+        }
+        require((in >> std::ws).eof());
     }
 
   public:
-    explicit ParisTraffic(const std::filesystem::path &file, bool australian = false) : perth(australian) {
+    explicit ParisTraffic(const std::filesystem::path &file, bool australian = false,
+                          const std::filesystem::path &controls = {})
+        : perth(australian) {
         static_assert(sizeof(F) == 12);
         std::ifstream in(file, std::ios::binary);
         auto require = [&](bool ok) {
@@ -151,10 +331,28 @@ class ParisTraffic {
                 distance += stride;
             }
             route.length = distance;
+        }
+        if (!controls.empty())
+            regulate(controls);
+        for (unsigned id = 0; id < total; ++id) {
+            const auto &route = routes[id];
+            const auto &points = route.points;
+            unsigned n = unsigned(points.size());
             for (unsigned i = 0; i < n; i += step) {
                 Slot s{{}, id, i / step};
-                for (unsigned j = 0; j <= step; ++j)
-                    s.bounds.add(points[(i + j) % n].p);
+                // Include the Bezier control polygon so a curve crossing a
+                // cell edge is still found by a narrow local contact query.
+                unsigned lookBack = route.rules.empty() ? 0u : step;
+                for (unsigned j = 0; j <= step + lookBack; ++j) {
+                    unsigned k = (i + n - lookBack + j) % n;
+                    F p = points[k].p;
+                    F arm = (points[(k + 1) % n].p - points[k ? k - 1 : n - 1].p) / 6.f;
+                    s.bounds.add(p);
+                    if (j > 0)
+                        s.bounds.add(p - arm);
+                    if (j < step + lookBack)
+                        s.bounds.add(p + arm);
+                }
                 insert(s);
             }
         }
@@ -170,6 +368,67 @@ class ParisTraffic {
         }
         require(in.peek() == std::char_traits<char>::eof());
     }
+    const std::vector<traffic::Site> &junctions() const { return sites; }
+    void localSites(F eye, float radius, auto visit) const {
+        float reach = radius + 50.f;
+        F lo = eye - F(reach), hi = eye + F(reach);
+        for (int z = row(lo); z <= row(hi); ++z)
+            for (int x = col(lo); x <= col(hi); ++x)
+                for (auto id : junctionCells[z * side + x]) {
+                    const auto &site = sites[id];
+                    F d = site.a.center - eye;
+                    if (glm::dot(d, d) <= reach * reach)
+                        visit(site);
+                }
+    }
+    void crossings(F eye, double seconds, float radius, auto callback) const {
+        localSites(eye, radius, [&](const traffic::Site &site) {
+            if (site.pedestrian())
+                site.walker(seconds, [&](paris_walk::Place p, double walk, unsigned seed, bool covered) {
+                    F delta = p.point - eye;
+                    if (glm::dot(delta, delta) > radius * radius)
+                        return;
+                    // Look at approaching drivers and acknowledge a stop.
+                    // Query around the walker, independent of the camera.
+                    auto &pose = p.manner;
+                    pose.phone = false;
+                    pose.gesture = 0.f;
+                    float gaze = 0.f, weight = 0.f;
+                    double age = traffic::wrap(seconds - site.crossingStart);
+                    float wave = float(sm(.1, .6, age) * (1. - sm(.8, 1.65, age)));
+                    visit(p.point, seconds, 15.f, [&](const Pose &car, float d2) {
+                        if (car.route != site.a.route && (!site.paired() || car.route != site.b.route))
+                            return;
+                        F toCar = car.position - p.point;
+                        float approaching = -glm::dot(toCar, car.axis);
+                        float attention = float(sm(-1., 2., approaching) * (1. - sm(5., 15., sqrtf(d2))));
+                        float side = glm::dot(toCar, glm::cross(p.forward, F(0, 1, 0)));
+                        gaze += attention * std::clamp(side * .42f, -1.05f, 1.05f);
+                        weight += attention;
+                        pose.gesture = std::max(pose.gesture, wave * pose.moving * attention * car.brake);
+                    });
+                    pose.gaze = pose.gaze * std::max(0.f, 1.f - weight) + gaze / std::max(1.f, weight);
+                    callback(p, walk, seed, covered);
+                });
+        });
+    }
+    ActorHit signalContact(V point, V radius) const {
+        ActorHit hit;
+        localSites(F(point), float(radius.x), [&](const traffic::Site &s) {
+            s.signs([&](const traffic::Approach &lane) {
+                if (hit.cause)
+                    return;
+                V forward(lane.forward);
+                glm::dmat3 basis(glm::cross(forward, up), up, forward);
+                ActorProbe probe{glm::transpose(basis) * (point - V(lane.post)), radius};
+                if (probe.capsule(V(0), 2.6 * up, .057) ||
+                    probe.box(2.62 * up, s.lights() ? V(.20, .54, .17) : V(.36, .34, .045)))
+                    hit = {"Impact avec un panneau ou un feu", basis * probe.normal};
+            });
+        });
+        return hit;
+    }
+    bool paris() const { return !perth; }
     size_t moving() const { return slots.size() - fixed.size(); }
     size_t parked() const { return fixed.size(); }
     size_t circuits() const { return routes.size(); }
@@ -195,7 +454,8 @@ class ParisTraffic {
             const Pose p = pose(s, seconds * rate, &velocity, &stride);
             F delta = p.position - eye;
             if (glm::dot(delta, delta) <= radius * radius)
-                callback(p.position, p.axis, rate * glm::length(velocity), stride.distance, stride.seed);
+                callback(p.position, p.axis, rate * glm::length(velocity) * stride.rate, stride.distance,
+                         stride.seed, stride.rate, stride.destination);
             return false;
         });
     }
@@ -250,21 +510,24 @@ class ParisTraffic {
     }
 };
 inline const ParisTraffic &parisTraffic() {
-    static const ParisTraffic city(resource("assets/paris/traffic.ikt"));
+    static const ParisTraffic city(resource("assets/paris/traffic.ikt"), false,
+                                   resource("assets/paris/junctions.ikj"));
     return city;
 }
 inline const ParisTraffic &perthTraffic() {
-    static const ParisTraffic city(resource("assets/perth/traffic.ikt"), true);
+    static const ParisTraffic city(resource("assets/perth/traffic.ikt"), true,
+                                   resource("assets/perth/junctions.ikj"));
     return city;
 }
-// Both the flying aircraft and its unpowered tumble use the same local
-// traffic query. The network replaces road vehicles but keeps Seine boats.
-inline ActorHit vehicleAt(V p, V radius, double seconds, bool paris, bool network) {
-    if (!paris || network) {
-        auto car = (paris ? parisTraffic() : perthTraffic()).vehicleContact(p, seconds, radius);
-        if (car.cause)
-            return car;
-    }
-    return perthMap(paris).metro.vehicleContact(p, seconds, radius, paris && network);
+// The same closed circuits run in both renderers, including the static
+// scenery profiles. Only barges still use the packaged IKS motion records.
+inline const ParisTraffic &roadTraffic(bool paris) {
+    return paris ? parisTraffic() : perthTraffic();
+}
+inline ActorHit vehicleAt(V p, V radius, double seconds, bool paris) {
+    auto hit = roadTraffic(paris).vehicleContact(p, seconds, radius);
+    if (hit.cause || !paris)
+        return hit;
+    return perthMap(true).metro.vehicleContact(p, seconds, radius, true);
 }
 } // namespace ik

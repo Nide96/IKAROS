@@ -1,0 +1,5 @@
+route,request,report,series,samples,mode,median_rows,frames,mean_fps,median_work_ms,p99_ms,worst_ms,frames_over_20_83ms
+paris,735daae24d3494bb422de801,sdlgpu-paris-1797949476973,0,4,radial,1073.0,48,52.80063,18.73062,20.43032,21.75289,1
+paris,735daae24d3494bb422de801,sdlgpu-paris-1797949476973,1,4,visible,208.0,48,59.99559,11.37017,16.67056,16.67087,0
+paris,735daae24d3494bb422de801,sdlgpu-paris-1797949476973,2,4,visible,208.0,48,59.99394,11.39236,16.671,16.69002,0
+paris,735daae24d3494bb422de801,sdlgpu-paris-1797949476973,3,4,radial,1073.0,48,53.23948,18.71414,20.30396,20.32027,0

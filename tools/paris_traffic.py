@@ -316,7 +316,7 @@ def extend(roads, links, initial, probe):
     return list(initial.values()) + list(usable(extra, probe).values())
 
 
-def schedule(curves):
+def schedule(curves, alternatives=None):
     # Conflicting junctions are scheduled offline. Compare centres and
     # oriented, padded vehicle footprints at 16 Hz over one shared headway.
     dense = [dense_path(q) for _, q in curves]
@@ -331,9 +331,16 @@ def schedule(curves):
     index = spatial.cKDTree(pts)
     rng = np.random.default_rng(42)
     phases = np.full(len(sizes), -1)
+    # Several paths can serve the same corridor. Reserve the corridor only
+    # after finding a phase that clears every previously accepted vehicle.
+    selected = set()
     start = 0
     for route, (flag, q) in enumerate(curves):
         end = start + sizes[route]
+        key = alternatives[route] if alternatives is not None else None
+        if key is not None and key in selected:
+            start = end
+            continue
         near = index.query_ball_point(pts[start:end], 5.55)
         a = np.repeat(np.arange(start, end), [len(v) for v in near])
         b = np.concatenate(near)
@@ -374,6 +381,8 @@ def schedule(curves):
             choices = np.arange(128)
         phase = int(rng.choice(choices))
         phases[route] = phase
+        if key is not None:
+            selected.add(key)
         yield flag, phase, q
 
 

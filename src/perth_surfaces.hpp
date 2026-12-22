@@ -2,6 +2,7 @@
 #include "perth_materials.hpp"
 #include "paris_rameaux.hpp"
 #include "hardware.hpp"
+#include "paris_traffic.hpp"
 
 namespace ik {
 // Mesa 22 llvmpipe can stall for minutes when filtering the city texture arrays.
@@ -164,26 +165,22 @@ struct CitySurfaces {
         std::array<glm::vec4, 12> nearby;
         std::array<float, 12> distances;
         int n = 0;
-        for (auto &car : perthMap(paris).metro.cars) {
-            if (car.barge())
-                continue;
-            F center = car.motion(elapsed, paris).position;
-            F delta = eye - center;
-            float d = glm::dot(delta, delta);
-            if (d > sq(75.f))
-                continue;
+        roadTraffic(paris).visit(eye, elapsed, 75.f, [&](const ParisTraffic::Pose &car, float d) {
+            if (car.parked)
+                return;
+            F center = car.position;
             // File order follows the road network, not distance from the FPV
             // lens. Never drop the car under the drone in dense traffic.
             int slot = n;
             if (n == int(nearby.size())) {
                 slot = int(std::max_element(distances.begin(), distances.end()) - distances.begin());
                 if (distances[slot] <= d)
-                    continue;
+                    return;
             } else
                 ++n;
-            nearby[slot] = {center.x, center.z, car.direction.x, car.direction.z};
+            nearby[slot] = {center.x, center.z, car.axis.x, car.axis.z};
             distances[slot] = d;
-        }
+        });
         program.set("cars", n);
         if (n)
             glUniform4fv(program.loc("contact[0]"), n, glm::value_ptr(nearby[0]));
@@ -363,14 +360,23 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
     vec3 bitumen=vec3(.258,.261,.265)*(.965+1.05*(chip-.308)+.64*wear+.68*patch);
     bitumen*=1.-.24*ruts*confidence-.16*gutterShade-.28*gutter;
     float glint=pow(max(0.,dot(reflect(viewDir,vec3(0.,1.,0.)),solar)),32.);
+#ifdef IK_PBR
+    glint*=legacyWeight(dist);
+#endif
     bitumen+=vec3(.18,.123,.07)*lit*glint*(.62+chip+.9*wear);
     bitumen=mix(bitumen,vec3(.84,.823,.747)*(.93+wear*1.5+(chip-.31)*.39),paint*.92);
     if(dist<75. && pavement>0.)
         streetFinish(bitumen,concrete,edge,kerbAA,chip-.31,paving-.69,wear,patch,paint,dist,footprint);
     vec3 road=mix(concrete,bitumen,asphalt);
     if(quality==1 && dist<75.){
+#ifdef IK_PBR
+        vec4 finish=mix(layer(pavingUV,9.),layer(turfUV,10.),lawn*(1.-pavement));
+        surfaceDetail=mix(finish,layer(chipUV,8.),asphalt);
+        vec2 bumps=(surfaceDetail.rg-128./255.)*2.*legacyWeight(dist);
+#else
         vec2 bumps=mix(slope(pavingUV,1.),slope(turfUV,2.),lawn*(1.-pavement));
         bumps=mix(bumps,slope(chipUV,0.),asphalt);
+#endif
         float relief=1.+(.16+.51*lit)*dot(bumps,solar.xz)*(1.-smoothstep(39.,75.,dist));
         ground*=relief;
         road*=relief;
@@ -426,13 +432,24 @@ vec3 roofFinish(vec3 c,vec3 p,vec3 n,vec3 ray,float light,bool pitched,float dis
     float stain=0.;
     if(dist<144.){
         float micro=1.-smoothstep(54.,144.,dist);
+#ifdef IK_PBR
+        surfaceDetail=layer(st,m+8.);
+        grad=(surfaceDetail.rg-128./255.)*2.*micro;
+        surfaceDetail.rg=(side*grad.x+down*grad.y)*.5+128./255.;
+        surfaceMetal=.72*metal;
+#else
         grad=slope(st,m)*micro;
+#endif
         stain=(layer(r*.062,1.).a-.69)*micro;
     }
     vec2 bumps=side*grad.x+down*grad.y;
     vec3 N=normalize(n+vec3(bumps.x,0.,bumps.y)*.65);
     float diffuse=dot(N-n,solar);
     float glint=pow(max(0.,dot(reflect(ray,N),solar)),42.);
+#ifdef IK_PBR
+    glint*=legacyWeight(dist);
+    diffuse*=legacyWeight(dist);
+#endif
     if(pitched){
         vec3 zinc=mix(c,tile.rgb,.24)*(1.+1.82*(tile.a-.628));
         vec3 terra=mix(c,tile.rgb,.52)*(.91+1.2*(tile.a-.44));
@@ -453,7 +470,12 @@ vec3 wallFinish(vec3 c,vec2 wall,float brick,float light){
     vec2 st=wall*vec2(.276,-.29);
     float m=brick>.5 ? 5.:1.;
     vec4 t=layer(st,m);
+#ifdef IK_PBR
+    surfaceDetail=layer(st,m+8.);
+    vec2 g=(surfaceDetail.rg-128./255.)*2.*legacyWeight(distance(eyeTime.xyz,pos));
+#else
     vec2 g=slope(st,m);
+#endif
     float stain=layer(wall*vec2(.22,-.052),1.).a-.69;
     float grey=t.a-mix(.69,.51,brick);
     vec3 stone=mix(c,t.rgb,.36*brick);

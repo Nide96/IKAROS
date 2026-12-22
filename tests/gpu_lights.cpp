@@ -43,22 +43,32 @@ static std::vector<Uint8> verify(Grid &grid, const Metro &metro, F eye, double t
                   "Lamp missing at cell boundary");
         }
     }
-    for (size_t i = 0; i < metro.cars.size(); ++i) {
-        const auto &car = metro.cars[i];
-        auto [p, axis, travel] = car.motion(t, true);
-        if (glm::distance(eye, p) > 155.f)
-            continue;
-        float brake = float(sm(.35, .85, -cos(t * .64 + car.start * .82)));
+    roadTraffic(metro.paris).visit(eye, t, 155.f, [&](const auto &car, float) {
+        F p = car.position, axis = car.axis;
+        const bool hatch = car.variant < 12 && car.variant % 4 == 2;
         for (float along : {-7.f, 0.f, 19.f}) {
+            if (car.parked && along != 0.f)
+                continue;
             const auto &lights = at(grid, p + axis * along).lights;
             auto hit = std::find_if(lights.begin(), lights.end(),
                                     [&](const Entry &e) { return F(e.source) == p && e.source.w >= 0; });
-            check((hit == lights.end()) == car.barge(), "Missing light or barge with car headlights");
-            if (!car.barge())
-                check(hit->axis == glm::vec4(axis, float((i * 7) % 4 == 2)) && hit->source.w == brake,
-                      "Pose or brake phase drifted");
+            check(hit != lights.end(), "Missing vehicle beam or parked shadow");
+            check(hit->axis == glm::vec4(axis, (car.parked ? 2.f : 0.f) + float(hatch)) &&
+                      hit->source.w == car.brake,
+                  "Pose or brake phase drifted");
         }
-        vehicles += !car.barge();
+        vehicles += !car.parked;
+    });
+    for (const auto &boat : metro.cars) {
+        if (!boat.barge())
+            continue;
+        F p = boat.motion(t, true).position;
+        if (glm::distance(p, eye) < 155.f) {
+            const auto &lights = at(grid, p).lights;
+            check(std::none_of(lights.begin(), lights.end(),
+                               [&](const Entry &e) { return F(e.source) == p && e.source.w >= 0; }),
+                  "Barge with car headlights");
+        }
     }
     std::cout << bulbs << " réverbères, " << vehicles << " véhicule(s), " << raw.size() << " octets\n";
     return raw;
@@ -111,16 +121,9 @@ int main() {
     const auto now = verify(grid, metro, rivoli, 0);
     verify(grid, metro, rivoli, 38.125);
     check(verify(grid, metro, rivoli, 0) == now, "Replay changed light positions");
-    for (const auto &car : metro.cars) {
-        if (car.barge())
-            continue;
-        F p = car.motion(2.5, true).position;
-        const auto initial = verify(grid, metro, p, 2.5);
-        verifyFleet(grid, metro, p);
-        check(initial == verify(grid, metro, p, 2.5), "Fleet left stale lights in legacy mode");
-        check(initial != verify(grid, metro, p, 2.75), "Vehicle beam did not move");
-        break;
-    }
+    verifyFleet(grid, metro, rivoli);
+    check(now == verify(grid, metro, rivoli, 0), "Fleet left stale lights in network mode");
+    check(now != verify(grid, metro, rivoli, .25), "Vehicle beam did not move");
     std::vector<ParisTraffic::Pose> empty;
     grid.update(metro, rivoli, 0, 1, 0, &empty, true);
     for (float lateral : {-1.f, 1.f}) {

@@ -29,16 +29,24 @@ layout(std140,set=3,binding=0) uniform Scene {
     vec4 tiles;
     vec4 effects;
 };
+layout(set=2,binding=8) uniform sampler2DShadow nearShade;
+layout(set=2,binding=9) uniform sampler2DArray bounceMap;
+layout(set=2,binding=10) uniform sampler2DShadow movingShade;
+#include "lighting.glsl"
 
 // Keep the coordinates, palettes and antialiasing of the OpenGL material
-// library. In this path the renderer has a single solar shadow cascade.
+// library. Reuse its exact UVs and filtered material samples.
+#define IK_PBR
+vec4 surfaceDetail=vec4(128./255.,128./255.,.74,1.);
+float surfaceMetal=0.;
+float legacyWeight(float d) { return options.y>.5?1.:smoothstep(42.,75.,d); }
 #define PARIS_IRON
 #define solar sunLight.xyz
 #define time eyeTime.w
 #define lighting int(sunLight.w)
 #define paris int(options.x)
-#define closeVP sunVP
-#define closeShade shade
+#define closeVP nearSunVP
+#define closeShade nearShade
 #include "lamps.glsl"
 const int materialPass=1,parisDetail=1,cars=0;
 const vec4 contact[1]=vec4[1](vec4(0.));
@@ -71,25 +79,6 @@ bool festiveFacade() { return effects.w>.5 && (kind&64)==0; }
 #include "generated.glsl"
 #undef patch
 
-float sunVisibility(vec3 n,float dist) {
-    vec3 receiver=pos+n*mix(.07,.22,1.-abs(dot(n,solar)));
-    vec3 q=(sunVP*vec4(receiver,1.)).xyz;
-    float edge=max(abs(q.x),abs(q.y));
-    if(edge>1.||q.z<0.||q.z>1.) return 1.;
-    // SDL_GPU texture rows start at the top. Only XY are in [-1,1].
-    q=vec3(.5+q.x*.5,.5-q.y*.5,q.z-.00011);
-    float v=textureLod(shade,q,0.);
-    float reach=effects.y;
-    if(options.y<.5 && dist<reach) {
-        vec2 dx=vec2(.73,.38)/vec2(textureSize(shade,0));
-        vec2 dy=vec2(-dx.y,dx.x);
-        float pcf=textureLod(shade,q+vec3(dx,0.),0.)+textureLod(shade,q-vec3(dx,0.),0.)+
-                  textureLod(shade,q+vec3(dy,0.),0.)+textureLod(shade,q-vec3(dy,0.),0.);
-        v=mix(.2*(v+pcf),v,smoothstep(.53125*reach,reach,dist));
-    }
-    return mix(v,1.,smoothstep(.85,1.,edge));
-}
-
 vec3 groundColor(vec3 ray,float dist,float vis,inout float gloss) {
     vec2 p=pos.xz;
     vec3 c;
@@ -117,7 +106,14 @@ vec3 groundColor(vec3 ray,float dist,float vis,inout float gloss) {
     return c;
 }
 
-vec3 office(vec3 base,vec3 n,vec3 ray,vec3 light,float dist,float vis,int mat,int bits) {
+vec3 surfaceNormal(vec3 n,vec4 detail,bool horizontal) {
+    vec2 g=(detail.rg-128./255.)*1.14;
+    vec3 offset=horizontal?vec3(g.x,0.,g.y):vec3(n.z*g.x,-g.y,-n.x*g.x);
+    return normalize(n+offset-n*dot(n,offset));
+}
+
+vec3 office(vec3 base,vec3 n,vec3 ray,vec3 light,float dist,float vis,int mat,int bits,
+            vec3 ambient,vec3 incident) {
     vec2 size=max(vec2(1.05,2.4),vec2(float(bits&15)*.25,float(bits>>4)/3.));
     vec2 cell=st/size;
     vec2 gap=abs(fract(cell)-.5);
@@ -140,7 +136,13 @@ vec3 office(vec3 base,vec3 n,vec3 ray,vec3 light,float dist,float vis,int mat,in
     vec3 rgb=mix(base,glass,panes);
     if(dist<265.) {
         float brick=mat==2&&tint.r>tint.b+.065?1.:0.;
-        vec3 wall=wallFinish(tint.rgb,st,brick,vis)*light;
+        vec3 stone=wallFinish(tint.rgb,st,brick,vis);
+        vec3 wall=stone*light;
+        if(options.y<.5 && dist<75.) {
+            vec3 N=surfaceNormal(n,surfaceDetail,false);
+            vec3 lit=pbrLight(stone,N,-ray,ambient,incident,surfaceDetail.b,0.,surfaceDetail.a);
+            wall=mix(lit,wall,smoothstep(42.,75.,dist));
+        }
         wall*=.68+.32*smoothstep(0.,1.16,st.y);
         vec3 finish=windowFinish(wall,glass,cell,aa,n,ray,vis,bay,suite,edge,mat==1);
         rgb=mix(finish,rgb,smoothstep(146.,265.,dist));
@@ -233,21 +235,24 @@ void main() {
     float dist=length(delta);
     vec3 ray=delta/max(.001,dist);
     if(dot(ray,n)>0.&&mat!=5) n=-n;
-    float vis=sunVisibility(n,dist);
+    float vis=sceneVisibility(pos,n,dist);
+    vec3 c=tint.rgb;
+    if(paris==1 && mat==33) parisArc(pos,st,tag,dist,c,n);
+    if(resident && tag==9 && abs(n.y)<.52 && dist<210.) parisArc(pos,st,12,dist,c,n);
     float storm=options.z+options.w;
     float gloss=0.;
     float coverage=1.;
     vec3 ambient=mix(vec3(.395,.318,.266),vec3(.503,.655,.882),.5+.5*n.y);
     ambient+=vec3(.093,.077,.054)*(.5-.5*dot(n,solar));
-    vec3 direct=vec3(1.17,.738,.353)*max(0.,dot(n,solar))*vis;
+    vec3 sunlight=vec3(1.17,.738,.353);
     if(lighting==2) {
         ambient*=vec3(.445,.489,.607);
-        direct*=vec3(.138,.125,.212);
+        sunlight*=vec3(.138,.125,.212);
     } else if(paris==1) {
-        direct*=vec3(.752,.827,.93);
+        sunlight*=vec3(.752,.827,.93);
         ambient+=vec3(.023,.021,.014);
     }
-    vec3 c=tint.rgb;
+    vec3 direct=sunlight*max(0.,dot(n,solar))*vis;
     if(mat==5) {
         c=groundColor(ray,dist,vis,gloss);
     } else if(mat==6) {
@@ -272,18 +277,47 @@ void main() {
     } else if(mat==20 && paris==1) {
         c=vec3(.575,.539,.478);
         direct*=.72;
+        sunlight*=.72;
     }
     ambient=mix(ambient,vec3(.61,.676,.737)*(.91+.14*n.y)*(lighting==2?.48:1.),.78*storm);
+    ambient*=skyTransfer(pos,n,dist);
     vec3 light=ambient+direct*(1.-.88*storm);
     vec3 rgb=c*light;
+    // Keep the glass, illuminated signs and survey textures on their own
+    // paths. Fade to the original broad lighting before losing detail.
+    vec3 incident=sunEnergy(sunlight)*vis*(1.-.88*storm)*(lighting==2?.48:1.);
+    if(!mirror && dist<75. && (mat==0 || mat==4 || mat==5 || mat==8 || mat==10 ||
+       mat==12 || mat==15 || mat==16 || mat==20 || mat==21 || mat==24 || mat==26 || mat==33)) {
+        bool horizontal=abs(n.y)>.68 || mat==4 || mat==10 || mat==5;
+        vec2 wall=horizontal?pos.xz:vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
+        if(mat==0 && tag==255)
+            surfaceDetail=layer(vec2(pos.x+pos.z*.71,-pos.y)*.61,15.);
+        else if((mat>=15 && mat!=24 && mat!=33) || (resident && (mat==0 || mat==8 || mat==12)))
+            surfaceDetail=layer(wall*vec2(.276,-.29),9.);
+        else if(mat==24) {
+            surfaceDetail.b=.46;
+            surfaceMetal=.64;
+        }
+        vec3 N=surfaceNormal(n,surfaceDetail,horizontal);
+        vec3 physical=pbrLight(c,N,-ray,ambient,incident,surfaceDetail.b,surfaceMetal,surfaceDetail.a);
+        float blend=1.-smoothstep(42.,75.,dist);
+        rgb=mix(rgb,physical,blend);
+        // Surveyed facades replace the base colour with their own albedo.
+        if(mat==26) light=mix(light,pbrLight(vec3(1.),N,-ray,ambient,incident,
+                                             surfaceDetail.b,0.,surfaceDetail.a),blend);
+    }
     if(mat==1 || mat==2 || (paris==0 && mat==3))
-        rgb=office(rgb,n,ray,light,dist,vis,mat,tag);
+        rgb=office(rgb,n,ray,light,dist,vis,mat,tag,ambient,incident);
     if(mat==7 || mat==14) rgb=pow(c,vec3(1.68))*(lighting==2?3.9:2.55);
     if(mat==9) rgb+=vec3(.45,.38,.27)*pow(max(0.,dot(reflect(ray,n),solar)),34.)*vis;
     if(paris==1) {
         if(mat==15 || mat==16) rgb=parisWall(rgb,c,pos,n,ray,st,mat,tag,dist,vis,gloss);
         if(mat==3) rgb=parisTower(st,tag,c,pos,ray,n,light,vis,dist,gloss);
         if(mat==26) rgb=surveyedWall(st,float(tag),pos,ray,n,light,vis,dist,gloss);
+        if(mat==27 && dist<220.) rgb=parisGable(rgb,pos,n,dist);
+        if(mat==32) rgb=parisRailing(c,light,ray,dist);
+        if(mat==33 && lighting==2) rgb+=c*vec3(.244,.146,.071)*
+            (.54+.46*cos(dot(pos.xz,vec2(.59,.43))))*(1.-smoothstep(50.,110.,pos.y));
         if(mat==10 || mat==22) rgb=parisRoof(rgb,pos,n,ray,dist,vis,mat==10?tag:0,st);
 #ifndef IK_OPAQUE
         if(mat==24) coverage=ironCoverage(st,dist);
@@ -314,7 +348,7 @@ void main() {
             float rim=pow(1.-clamp(-dot(ray,n),0.,1.),3.);
             rgb=mix(rgb*.69,atmosphere(r)*vec3(.67,.83,.97),.16+.28*smoothstep(-.06,.37,r.y)+.34*rim);
         }
-        if(!resident && (mat==8||mat==20||mat==21) && dist<220.) {
+        if(!resident && (mat==8||mat==20||(mat==21 && tag!=250)) && dist<220.) {
             rgb=parisStone(rgb,pos,n,dist);
             if(mat==8 && dist<85.) rgb=galleryStone(rgb,pos,n,dist);
         }

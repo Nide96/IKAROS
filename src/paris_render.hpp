@@ -10,6 +10,78 @@ float parisNoise(vec2 p) {
 }
 #ifdef PARIS_IRON
 uniform sampler2DArray monumentMaps;
+uniform sampler2DArray elevations;
+// The last 13 layers are the Arc. R is local reflectance, GB store
+// the two detail slopes in the rectified photograph (V points down).
+// Apply them before lighting, in the actual frame of each facade.
+void parisArc(vec3 p,vec2 uv,int index,float dist,inout vec3 c,inout vec3 n) {
+ vec2 origin=p.xz-vec2(392.22036,-1881.3108);
+ float face=dot(origin,vec2(.89985,.43620))>=0.?1.:-1.;
+ vec3 tangent=face*vec3(.43620,0.,-.89985);
+ float layerId=float(textureSize(elevations,0).z-13+index);
+ vec3 sampleRGB;
+ vec2 orientation=vec2(1.);
+ float fade=1.-smoothstep(54.,208.,dist);
+ if(index==12) {
+    // Mirror at the physical edges of the limestone sample. Differentiate
+    // the continuous coordinates so the mips stay stable at each fold.
+    tangent=normalize(vec3(n.z,0.,-n.x));
+    vec2 grid=vec2(dot(tangent.xz,origin)/5.65,(51.5-p.y)/5.2);
+    vec2 tile=fract(grid*.5)*2.-1.;
+    orientation=sign(tile);
+    sampleRGB=textureGrad(elevations,vec3(abs(tile),layerId),
+                          dFdx(grid)*orientation,dFdy(grid)*orientation).rgb;
+    c*=1.+fade*.73*(sampleRGB.r*1.50-1.);
+ } else {
+    sampleRGB=texture(elevations,vec3(uv,layerId),.12).rgb;
+    c*=mix(.96,clamp(sampleRGB.r*1.44,.19,1.32),.58+.42*fade);
+ }
+ vec2 slope=(sampleRGB.gb-vec2(128./255.))*orientation;
+ vec3 bump=slope.x*tangent+vec3(0.,slope.y,0.);
+ n=normalize(n+(bump-n*dot(n,bump))*fade*(index==12?.58:1.04));
+}
+// Beyond the 232 m mesh, retain the registered ornament on its backing
+// wall. The close relief can occlude this projection as it streams in.
+// The rectangles and strip order match tools/paris_arc.py.
+float arcBacking(vec3 p,float dist) {
+ vec2 origin=p.xz-vec2(392.22036,-1881.3108);
+ float depth=dot(origin,vec2(.89985,.43620));
+ float face=depth<0.?-1.:1.;
+ float x=face*dot(origin,vec2(.43620,-.89985));
+ vec2 q=vec2(x,-p.y);
+ vec2 dx=dFdx(q),dy=dFdy(q);
+ if(abs(abs(depth)-11.1)>.15) return 1.;
+ float back=depth<0.?1.:0.,right=x>0.?1.:0.;
+ float signX=2.*right-1.;
+ float slot=2.*back+right;
+ vec2 size,uv,offset=vec2(0.),scale=vec2(1.);
+ if(p.y<53.) {
+    size=vec2(12.,14.);
+    uv=vec2(x-15.3*signX,51.65-p.y)/size+vec2(.5,0.);
+ } else if(p.y>=65.94) {
+    slot=10.+back;
+    float part=(x+21.9)/10.95;
+    size=vec2(10.95,1.91);
+    uv=vec2(fract(part),(67.85-p.y)/size.y);
+    scale.y=.244;
+    offset.y=.25*floor(part)+.003;
+    if(abs(x)>=21.9) return 1.;
+ } else if(abs(x)<11.2) {
+    slot+=4.;
+    size=vec2(7.96,8.73);
+    uv=vec2(x-6.98*signX,64.83-p.y)/size+vec2(.5,0.);
+ } else {
+    slot=8.+back;
+    size=vec2(10.12,6.12);
+    uv=vec2(x-16.48*signX,62.22-p.y)/size+vec2(.5,0.);
+    scale.y=.496;
+    offset.y=.5*right+.002;
+ }
+ if(any(greaterThan(abs(uv-.5),vec2(.5)))) return 1.;
+ float slotId=float(textureSize(elevations,0).z-13)+slot;
+ float tone=textureGrad(elevations,vec3(offset+uv*scale,slotId),dx*scale/size,dy*scale/size).r;
+ return mix(1.,tone*(255./175.),smoothstep(165.,218.,dist)*(1.-smoothstep(520.,870.,dist)));
+}
 // One material tag per triangle. See tools/paris_monuments.py. The regular
 // city batches use the same byte for other purposes and bypass this path.
 vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
@@ -96,7 +168,11 @@ vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
     float grain=(parisNoise(floor(block))-.5)*weight;
     float resolve=1.-smoothstep(.24,1.,max(aa.x,aa.y));
     float wet=1.-smoothstep(.55,1.74,p.y+.8*wear);
-    rgb*=1.+close*(.75*pores+.57*wear+resolve*(grain*.102-.28*seam));
+    // Registered stone already contains joints on the faces of the Arc.
+    if(tag==9 && abs(n.y)<.52) {
+       rgb*=1.+close*(.18*pores+.38*wear);
+       if(dist>165. && dist<870.) rgb*=arcBacking(p,dist);
+    } else rgb*=1.+close*(.75*pores+.57*wear+resolve*(grain*.102-.28*seam));
     rgb*=mix(vec3(1.),vec3(.52,.61,.52),wet);
     if(site==8 && p.y>51.5 && p.y<62.6 && n.y<-.05) {
        vec2 q=p.xz-vec2(392.22,-1881.311);
@@ -120,7 +196,6 @@ vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
  }
  return rgb;
 }
-uniform sampler2DArray elevations;
 uniform sampler2DShadow closeShade;
 uniform mat4 closeVP;
 uniform float time;
@@ -364,11 +439,26 @@ float streetShadow(float wide,vec3 p,vec3 n,float dist) {
 vec3 surveyedWall(vec2 coord,float layerIndex,vec3 pos,vec3 view,vec3 n,
                   vec3 light,float shadow,float dist,out float gloss){
  vec3 uvw=vec3(coord,layerIndex);
- vec3 albedo=texture(elevations,uvw,.12).rgb;
+ // At grazing angles a pixel sweeps across several balcony bars. A
+ // gradual mip bias suppresses their aliasing without softening a frontal
+ // inspection of the same elevation. Apply it to the glass mask as well.
+ float grazing=smoothstep(.55,.93,1.-abs(dot(view,n)));
+ float bias=.12+.48*grazing;
+ vec3 albedo=texture(elevations,uvw,bias).rgb;
  vec3 meanColor=textureLod(elevations,uvw,10.).rgb;
  // Use a wider, anisotropic footprint for the *classification* only.
  // A single iron bar must not flip the reflection of a whole window.
- vec3 diffuse=texture(elevations,uvw,1.12).rgb;
+ vec3 diffuse=texture(elevations,uvw,1.+bias).rgb;
+ // On the arcades the photograph also contains the two railings. Keep
+ // its broad tones behind the new geometry, then return to the original
+ // exposure when the fine bars give way to the distant photograph.
+ if(pos.x<3300. && dist<67.) {
+   float rail=max(1.-smoothstep(.143,.205,coord.y),smoothstep(.827,.887,coord.y));
+   float fade=rail*(1.-smoothstep(37.,67.,dist));
+   vec3 backing=textureLod(elevations,uvw,4.2).rgb;
+   albedo=mix(albedo,backing,.91*fade);
+   diffuse=mix(diffuse,backing,fade);
+ }
  vec3 pane=mix(albedo,diffuse,.71);
  float luma=dot(pane,vec3(.26,.64,.1));
  float level=dot(meanColor,vec3(.26,.64,.1));
@@ -508,6 +598,20 @@ vec3 parisStone(vec3 base, vec3 pos, vec3 n, float dist) {
  float grain=1.+.82*grit+.51*patina+.091*speck-.27*seam;
  float splash=1.-smoothstep(.06,.94,pos.y+grit*.64+patina);
  return base*mix(1.,grain,1.-smoothstep(66.,220.,dist))*mix(vec3(1.),vec3(.46,.51,.42),splash);
+}
+// Rough painted iron. As the 3 cm uprights shrink, approach the
+// integrated colour of the photographed stone behind the railing.
+vec3 parisRailing(vec3 metal,vec3 light,vec3 view,float dist) {
+ float grazing=1.-abs(dot(view.xz,vec2(-.44814,.89396)));
+ float weight=smoothstep(7.,38.,dist*(1.+grazing));
+ vec3 paint=metal*light+vec3(.02,.023,.026)*grazing*(lighting==2?.25:1.);
+ return mix(paint,vec3(.395,.355,.304)*light,.82*weight);
+}
+vec3 parisGable(vec3 base,vec3 pos,vec3 n,float dist) {
+ vec2 st=vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
+ float weather=layer(st*.09,1.).a-.67;
+ float runoff=layer(st*vec2(.14,.013),0.).a-.31;
+ return parisStone(base,pos,n,dist)*(1.+(.68*weather+.39*runoff-.13)*(1.-smoothstep(100.,185.,dist)));
 }
 // Closed soffits and the dressed bases of the Rue de Rivoli colonnade.
 // The mouldings are modelled; these small bevels disappear at grazing angles.
@@ -880,11 +984,16 @@ vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,in
  window=mix(window,trim*.85,near*max(.18*blind,cloth));
  window=mix(window,trim*.56,near*jamb*.76);
  if(shop && near>.005) {
-   // A shallow box behind the glass. Shelves, bevelled panels and
-   // ceiling lamps shift at different speeds as the aircraft passes.
+   // Intersect the ray with a closed display bay. Stopping at the reveal
+   // prevents the next shop's lights from sliding through a side wall.
    vec2 parallax=vec2(dot(view.xz,vec2(n.z,-n.x)),view.y)/inset;
-   vec2 store=p+parallax*vec2(.21,.16);
-   vec2 display=p+parallax*vec2(.083,.068);
+   vec2 path=parallax*vec2(.42,.31);
+   vec2 travel=(size-sign(path)*p)/max(abs(path),vec2(.0001));
+   float hit=clamp(min(travel.x,travel.y),0.,1.);
+   vec2 store=p+path*hit;
+   vec2 display=p+path*min(hit,.27);
+   float rear=smoothstep(.90,1.,hit);
+   float sideWall=1.-smoothstep(-.05,.05,travel.x-travel.y);
    float aisle=fract(store.x+.5);
    float brass=band(abs(p.x)-.383,.006,aa.x)+band(p.y-.271,.005,aa.y);
    float crown=band(p.y-.306,.015,aa.y);
@@ -893,7 +1002,7 @@ vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,in
    vec2 lights=vec2(fract(aisle*3.)-.5,(store.y-.202)*7.);
    float bulb=1.-smoothstep(.043,.21+aa.x*3.,length(lights));
    float halo=exp(-3.7*length(lights))+.3*exp(-9.*abs(store.y-.176));
-   float shelf=(1.-smoothstep(.38-aa.x,.38+aa.x,abs(store.x)))*
+   float shelf=rear*(1.-smoothstep(.38-aa.x,.38+aa.x,abs(store.x)))*
                (1.-smoothstep(.345-aa.y,.345+aa.y,abs(store.y)));
    float baseboard=1.-smoothstep(-.244-aa.y,-.224+aa.y,display.y);
    float bay=parisNoise(vec2(floor(st.x*.5),tag.y));
@@ -910,6 +1019,19 @@ vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,in
    float cone=1.-smoothstep(.0,.34,length(vec2(aisle-.5,(store.y+.078)*1.5)));
    room=mix(room,timber*1.78,plinth);
    room+=lamp*(.57*lip+.23*cone*shelf);
+   float revealLight=band(store.y-.235,.008,aa.y)+.4*band(store.y+.24,.011,aa.y);
+   vec3 sidePanel=timber*(.75+.76*hit)+lamp*.33*revealLight;
+   vec3 horizontal=mix(timber*.66,lamp*.29,smoothstep(-.05,.05,store.y));
+   vec3 lining=mix(horizontal,sidePanel,sideWall);
+   room=mix(lining*(.58+.42*smoothstep(0.,.31,hit)),room,rear);
+   // Limited to the near display. Filter the spines and visible shelf lip
+   // before a row becomes subpixel in a grazing FPV view.
+   float local=(1.-smoothstep(.014,.049,max(footprint.x,footprint.y)))*smoothstep(.27,.34,hit);
+   float key=floor((display.x+.37)*18.);
+   float book=parisNoise(vec2(key,floor(st.x)));
+   float cover=band(fract((display.x+.37)*18.)-.5,.398,aa.x*18.);
+   cover*=band(display.y+.079,.041+.016*book,aa.y)*band(display.x,.32,aa.x);
+   room=mix(room,mix(vec3(.32,.08,.04),vec3(.09,.24,.21),book),cover*local*.83);
    float interior=lighting==2?1.64:.77;
    window=mix(window,room*interior+window*.35,near*(.81-.48*fresnel));
    window=mix(window,stone*.72,max(crown,post)*near);

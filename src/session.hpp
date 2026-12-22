@@ -57,7 +57,7 @@ struct Session {
     int benchRestarts = 0;
     PhysicsClock clock;
     Pacing pacing;
-    double bestRivoli = 0;
+    std::array<double, cityTrials.size()> bestTimes{};
     // The automatic urban preset leaves explicit command-line and menu choices intact.
     bool preferHighPerth = false;
     int cityPercent = 100;
@@ -241,7 +241,9 @@ struct Session {
             selected.unlimited = f.unlimited;
             selected.perth = f.perth;
             selected.paris = f.paris;
-            selected.rivoli = f.rush.active;
+            selected.trial = f.rush.active ? f.rush.course : -1;
+            selected.firstSector = f.rush.first;
+            selected.split = f.rush.split;
             selected.raceSeconds = f.rush.elapsed(f.flying);
             selected.beacons = f.beacon;
             selected.stops = f.stops;
@@ -275,11 +277,12 @@ struct Session {
         log.assisted = true;
     }
     V drillOffset{0};
-    void startRivoli(int sector = 0) {
+    void startRivoli(int sector = 0) { startTrial(0, sector); }
+    void startTrial(int course, int sector = 0) {
         if (page != Page::Title)
             record();
-        reset(true, false, -1, true, true);
-        f.launchRivoli(sector);
+        reset(true, false, -1, true, cityTrials.at(course).map == 0);
+        f.launchTrial(course, sector);
         log.assisted = sector > 0;
         hud = true;
         camera = 1;
@@ -305,7 +308,7 @@ struct Session {
     }
     void restart() {
         if (f.rush.active)
-            return startRivoli(f.done ? 0 : f.rush.cleared());
+            return startTrial(f.rush.course, f.done ? 0 : f.rush.cleared());
         const auto departure = f.departure;
         const auto mode = f.mode;
         auto focus = school.focus;
@@ -334,6 +337,8 @@ struct Session {
         coach.cancel();
         if (beforeBox != Page::Title)
             home();
+        if (selected.trial >= 0)
+            return startTrial(selected.trial);
         subject = next;
         reset(false, false, next);
         if (next == 5 && review.weak >= 0) {
@@ -475,8 +480,9 @@ struct Session {
         clock.stop();
         if (f.rush.active && f.done && !log.assisted && !f.rush.first) {
             double seconds = f.rush.elapsed(f.flying);
-            if (bestRivoli == 0 || seconds < bestRivoli)
-                bestRivoli = seconds;
+            double &best = bestTimes[f.rush.course];
+            if (best == 0 || seconds < best)
+                best = seconds;
         }
         if (f.done && school.id >= 0 && !log.assisted)
             school.complete(school.course() ? f.score() : 1000);
@@ -557,9 +563,14 @@ struct Session {
         f.reset();
         f.select(GPS);
     }
+    const Params &acroEditorParams() const {
+        if (back == Page::Pause)
+            return f.acroParams();
+        return f.launchAcro ? *f.launchAcro : tuning;
+    }
     void adjustAcro(int sign, bool invert = false) {
         auto &p = radio.acro();
-        const auto &rigParams = back == Page::Pause ? f.c : tuning;
+        const auto &rigParams = acroEditorParams();
         const auto active = rigParams.controls(p);
         int i = (acroRow - 2) / 2;
         if (invert) {
@@ -584,8 +595,12 @@ struct Session {
         }
         acroStatus = radio.saveAcro() ? "Profil enregistré" : "Écriture impossible • réglage temporaire";
     }
-    // Rivoli suppresses wind without changing the pilot's free-flight preference.
+    // A time trial suppresses wind without changing the pilot's free-flight preference.
     bool windEnabled() const { return !f.rush.active && f.env.breeze; }
+    void trialNotice() {
+        flash(f.rush.inGallery() ? "Rivoli   /   Sport sans vent"
+                                 : tr("Défi   /   Sport sans vent", "Time trial   /   Sport, no wind"));
+    }
     void apply(int sign) {
         if (acroTab)
             return adjustAcro(sign);
@@ -599,7 +614,7 @@ struct Session {
             break;
         case 2:
             if (f.rush.active)
-                flash("Rivoli   /   Sport sans vent");
+                trialNotice();
             else if (school.id < 0)
                 f.env.breeze = !f.env.breeze;
             else
@@ -719,7 +734,7 @@ struct Session {
         else if (page == Page::Config)
             apply(1);
         else if (page == Page::Result && f.rush.active)
-            startRivoli();
+            startTrial(f.rush.course);
         else if (page == Page::Result)
             restart();
         else if (page == Page::Help)
@@ -873,12 +888,16 @@ struct Session {
         if (k == SDLK_F4 && !testing && !autoFly) {
             if (page == Page::Title && chosen == 8)
                 return startRivoli();
-            if (f.paris && (page == Page::Fly || page == Page::Result || inSequence(page))) {
-                if (!f.rush.active)
-                    return startRivoli();
+            if (f.perth && (page == Page::Fly || page == Page::Result || inSequence(page))) {
+                if (!f.rush.active) {
+                    const int map = f.paris ? 0 : 1;
+                    const int course = trialAt(map, f.departure);
+                    return startTrial(course >= 0 ? course : defaultTrial(map));
+                }
+                const auto &track = f.rush.route();
                 record();
-                reset(true, false, -1, true, true);
-                f.launchParis(16);
+                reset(true, false, -1, true, track.map == 0);
+                f.launchCity(track.map == 0, track.site);
                 return;
             }
         }
@@ -1067,7 +1086,7 @@ struct Session {
         }
         if (page == Page::Fly && f.perth) {
             if (f.rush.active && (k == SDLK_G || k == SDLK_B || k == SDLK_F || k == SDLK_T)) {
-                flash("Rivoli   /   Sport sans vent");
+                trialNotice();
                 return;
             }
             if (k == SDLK_V || (k == SDLK_C && camera == 4)) {
@@ -1179,7 +1198,7 @@ struct Session {
             return key(SDLK_TAB);
         if (b == SDL_GAMEPAD_BUTTON_WEST && !autoFly &&
             ((page == Page::Title && chosen == 8) ||
-             (page == Page::Fly && f.paris && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))))
+             (page == Page::Fly && f.perth && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))))
             return key(SDLK_F4);
         // Xbox has no clickable touchpad. Keep RB available for settings in pause.
         if (radio.xbox && b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
@@ -1477,7 +1496,7 @@ struct Session {
     void acroConfig();
     void help();
     void display(const Flight &a);
-    void rivoliHud(const Flight &a);
+    void trialHud(const Flight &a);
     void result();
     void photoPanel();
     void sequencePanel(WaterView, ImpactView);

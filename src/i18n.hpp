@@ -74,6 +74,8 @@ inline std::string_view causeText(std::string_view fr) {
                   {"Mât de balise", "Beacon pole"},
                   {"Posé dans la galerie", "Landed in the arcade"},
                   {"Sortie de la galerie", "Left the arcade"},
+                  {"Sortie du parcours", "Left the course"},
+                  {"Atterrissage avant l’arrivée", "Landed before the finish"},
                   {"Porte manquée", "Missed gate"}};
     for (auto entry : causes)
         if (fr == entry.name)

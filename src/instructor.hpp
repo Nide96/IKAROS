@@ -41,8 +41,9 @@ inline std::string facts(const Review &r, const Log &log, const Record &run) {
     if (!log.frames.empty()) {
         auto &last = log.frames.back();
         s << "Mode " << modes[last.mode] << ". ";
-        if (run.rivoli)
-            s << "Paris. Arcades de Rivoli, trois secteurs de 45 m. Chrono " << run.raceSeconds << " s. ";
+        if (run.trial >= 0)
+            s << (run.paris ? "Paris. " : "Perth. ") << cityTrials[run.trial].fr
+              << ". Chrono " << run.raceSeconds << " s. ";
         else if (run.perth)
             s << (run.paris ? "Paris. Circuit sous le pont d’Iéna à 2 m. Balises "
                             : "Perth. Huit sous le pont à 2 m. Balises ")

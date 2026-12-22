@@ -1,0 +1,38 @@
+Paris • 48681 blocs à la demande, 1282 enregistrements de voies
+Paris • 1084653 triangles résidents, 33 cellules
+464 recouvrements du maillage confirmés par la physique
+12656 contacts, écart maximal au sol 0.00997258 m
+Cadences lentes 1258, rapides 9089, suivis 236
+58 cyclistes, maximum 21604 sommets sur le parcours
+Paris junctions 82 give-way 34 walk lights 181 zebras 68 stops 413 followers 371 walkers 249 crossing samples 129480 waves 1141 looks 1264 line samples 5278 priority gaps 3.15625 to 3.75 s
+Perth junctions 5 give-way 22 walk lights 408 zebras 202 stops 970 followers 884 walkers 610 crossing samples 317200 waves 3110 looks 3441 line samples 10995 priority gaps 3.35938 to 3.75 s
+Paris • 48681 blocs à la demande, 1282 enregistrements de voies
+Paris • 1084653 triangles résidents, 33 cellules
+Rivoli ground 243 guest poses 1920 sips 199 gestures 339
+Perth • 8564 blocs à la demande, 542 enregistrements de voies
+Perth • 2327776 triangles résidents, 22593 cellules
+Quay ground 243 guest poses 1920 sips 199 gestures 332
+Paris • 48681 blocs à la demande, 1282 enregistrements de voies
+Paris • 1084653 triangles résidents, 33 cellules
+936 passants, 496 parapluies, 232 vélos
+464 contacts aux coudes, 464 passages latéraux libres
+Perth • 8564 blocs à la demande, 542 enregistrements de voies
+Perth • 2327776 triangles résidents, 22593 cellules
+8789 véhicules en mouvement et 4565 garés
+Paris • 48681 blocs à la demande, 1282 enregistrements de voies
+Paris • 1084653 triangles résidents, 33 cellules
+Rivoli • 314 identical road poses across detail levels
+Paris • 2249984 consecutive poses, 0.835189 m max per 1/16 s, velocity delta 0.00129298 m/s
+Perth • 8564 blocs à la demande, 542 enregistrements de voies
+Perth • 2327776 triangles résidents, 22593 cellules
+Perth • 179 identical road poses across detail levels
+Perth • 3951360 consecutive poses, 0.950491 m max per 1/16 s, velocity delta 0.00118959 m/s
+821 circuits / 8789 moving / 4565 parked
+Paris • 48681 blocs à la demande, 1282 enregistrements de voies
+Paris • 1084653 triangles résidents, 33 cellules
+Perth • 8564 blocs à la demande, 542 enregistrements de voies
+Perth • 2327776 triangles résidents, 22593 cellules
+43271 yielding, 110838 passing, 0 deck joints
+Paris 468000 samples, gap 0.0197492 m, spacing 0.681716 m, 25942 stopped, 7574 on phone
+4209 yielding, 19065 passing, 1 deck joints
+Perth 88000 samples, gap 0.00976258 m, spacing 0.824401 m, 5594 stopped, 2376 on phone

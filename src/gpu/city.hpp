@@ -1,6 +1,7 @@
 #pragma once
 #include "gpu/device.hpp"
 #include "gpu/indexed.hpp"
+#include "gpu/surfaces.hpp"
 #include "gpu/prefetch.hpp"
 #include "perth_materials.hpp"
 #include <exception>
@@ -51,16 +52,28 @@ struct View {
         }
         return true;
     }
-    Range resident(const Sector &cell, bool paris) const {
+    Range resident(const Sector &cell, bool paris, bool prepass = false, int8_t *history = nullptr) const {
         F d = eye - glm::clamp(eye, cell.lo, cell.hi);
         float dd = glm::dot(d, d);
+        // The Perth CBD is resident, outside the streamed building pages.
+        // Seed early depth with nearby, tall opaque cells using exactly the
+        // main view's LOD. Avoid doubling the work on trees and small props.
+        if (prepass && (cell.surface || cell.hi.y - cell.lo.y < 6.f || dd > sq(180.f)))
+            return {};
         if (depth && dd > sq(1470.f))
             return {};
+        // Keep the same choice across the depth prepass and the colour pass.
+        // An 8% dead band stops a hovering camera from toggling a whole sector.
+        auto closer = [&](float distance, int detail) {
+            if (history && *history >= 0)
+                distance *= *history >= detail ? 1.04f : .96f;
+            return dd < sq(distance);
+        };
         int level = 0;
         if (paris) {
             if (dd > sq((mirror ? .68f : 1.f) * (cell.hi.y > 92.f ? 4900.f : 2900.f)))
                 return {};
-            level = dd < sq(mirror ? 201.6f : 896.f);
+            level = closer(mirror ? 201.6f : 896.f, 1);
         } else {
             float scale = mirror ? .63f : 1.4f;
             if (cell.surface) {
@@ -75,8 +88,10 @@ struct View {
             }
             if (!cell.levels[0] && dd > sq((mirror ? 290.f : 520.f) * scale))
                 return {};
-            level = dd < sq(42 * scale) ? 3 : dd < sq(142 * scale) ? 2 : dd < sq(575 * scale) ? 1 : 0;
+            level = closer(42 * scale, 3) ? 3 : closer(142 * scale, 2) ? 2 : closer(575 * scale, 1) ? 1 : 0;
         }
+        if (history)
+            *history = int8_t(level);
         if (!cell.levels[level] || !visible(cell))
             return {};
         // Paris has separate lightweight landmark meshes. Perth uses
@@ -103,19 +118,24 @@ struct Part {
 };
 
 struct Page : Bounds {
-    unsigned layer = 0, capacity = 0;
+    unsigned layer = 0, capacity = 0, detail = 0;
     std::vector<Part> parts;
     SDL_GPUBuffer *buffer = nullptr, *indices = nullptr;
-    bool loaded = false, cutouts = false;
+    bool loaded = false, cutouts = false, counted = false;
+    surfaces::Audit audit;
 
-    float gap(F eye) const { return glm::distance(eye, glm::clamp(eye, lo, hi)) - reach(layer, abs(eye.y)); }
+    float radius(F eye) const { return detail ? float(detail) : reach(layer, abs(eye.y)); }
+    float gap(F eye) const { return glm::distance(eye, glm::clamp(eye, lo, hi)) - radius(eye); }
 
     void decode(const Metro &metro, std::vector<QuayVertex> &data) {
         data.clear();
         data.reserve(capacity);
+        surfaces::Filter filter;
         for (auto &part : parts) {
             part.distant = {};
             auto section = metro.load(part.block);
+            if (layer != 3)
+                section.resize(filter.triangles(section.data(), unsigned(section.size())));
             part.vertices = {unsigned(data.size()), unsigned(section.size())};
             part.inRange[0] = part.inRange[1] = false;
             // Transparent metalwork and fountain spray have dedicated IKS3
@@ -125,6 +145,7 @@ struct Page : Bounds {
             cutouts |= !part.castsShadow;
             data.insert(data.end(), section.begin(), section.end());
         }
+        audit = filter.total;
         if (layer == 3)
             for (auto &v : data)
                 if (v.id == 0)
@@ -236,7 +257,7 @@ inline bool shadowPages(std::vector<Page> &pages, F eye, std::vector<Page *> &se
     return true;
 }
 
-// One decoder and one scratch allocation for a whole flight. The worker
+// Each decoder owns its scratch allocation for the whole flight. Its worker
 // touches only pages outside the active list, never the graphics device.
 class Decoder {
   public:
@@ -279,6 +300,7 @@ class Decoder {
         start.release();
     }
     bool busy() const { return pending != nullptr; }
+    Page *current() const { return pending; }
     Page *collect(bool wait) {
         if (!pending)
             return nullptr;
@@ -299,13 +321,14 @@ class Decoder {
 // order of equal-depth surfaces within a tile. Limit expanded pages, not
 // compressed bytes, so a grove cannot monopolize a transfer.
 inline std::vector<Page> layout(const Metro &metro, bool instanced = false) {
-    std::map<std::tuple<unsigned, int, int>, std::vector<unsigned>> tiles;
+    std::map<std::tuple<unsigned, unsigned, int, int>, std::vector<unsigned>> tiles;
     for (unsigned i = 0; i < metro.blocks.size(); ++i) {
         const auto &b = metro.blocks[i];
         if (instanced && b.layer == 3)
             continue;
         F center = (b.lo + b.hi) * .5f;
-        tiles[{b.layer, int(floor(center.z / 384.f)), int(floor(center.x / 384.f))}].push_back(i);
+        const float span = b.detail ? 64.f : 384.f;
+        tiles[{b.layer, b.detail, int(floor(center.z / span)), int(floor(center.x / span))}].push_back(i);
     }
     unsigned treeSize = 0;
     for (const auto &tree : metro.treeModels())
@@ -320,6 +343,7 @@ inline std::vector<Page> layout(const Metro &metro, bool instanced = false) {
             if (!page || page->capacity + vertices > maxVertices) {
                 page = &pages.emplace_back();
                 page->layer = b.layer;
+                page->detail = b.detail;
             }
             page->capacity += vertices;
             page->parts.push_back({i});
@@ -367,6 +391,29 @@ struct Batch {
 } // namespace ik::gpu::city
 
 namespace ik::gpu {
+// The Paris proxies are separate meshes. Perth uses nested prefixes, so
+// compact each added range independently without moving the next sector.
+inline surfaces::Audit cleanCore(std::vector<QuayVertex> &vertices, std::vector<Sector> &cells, bool paris) {
+    surfaces::Filter filter;
+    for (auto &s : cells) {
+        auto *start = vertices.data() + s.first;
+        if (paris) {
+            s.levels[0] = filter.triangles(vertices.data() + s.proxy, s.levels[0]);
+            s.levels[1] = s.levels[2] = s.levels[3] = filter.triangles(start, s.levels[3]);
+        } else {
+            unsigned before = 0, after = 0;
+            for (auto &end : s.levels) {
+                unsigned n = filter.triangles(start + before, end - before);
+                if (n && before != after)
+                    std::memmove(start + after, start + before, n * sizeof(QuayVertex));
+                before = end;
+                end = after += n;
+            }
+        }
+    }
+    return filter.total;
+}
+
 class City {
     const Perth &map;
     std::vector<Sector> cells;
@@ -377,7 +424,8 @@ class City {
     F anchor{1e8f};
     std::vector<city::Page *> active, upcomingShadow;
     std::vector<std::pair<float, city::Page *>> queue;
-    city::Decoder decoder;
+    std::array<city::Decoder, 2> decoders;
+    std::vector<std::array<int8_t, 2>> lod;
     city::Forecast forecast;
 
     void release(city::Page &page) {
@@ -388,7 +436,12 @@ class City {
         page.buffer = page.indices = nullptr;
         page.loaded = false;
     }
-    void transfer(SDL_GPUCopyPass *copy, city::Page &page, const std::vector<QuayVertex> &data) {
+    void transfer(SDL_GPUCopyPass *copy, city::Page &page, const city::Decoder &decoder) {
+        const auto &data = decoder.data;
+        if (!page.counted) {
+            audit += page.audit;
+            page.counted = true;
+        }
         if (!data.empty())
             page.buffer = upload(device, copy, data.data(), data.size() * sizeof(QuayVertex));
         const auto &indices = decoder.cache.indices;
@@ -402,6 +455,21 @@ class City {
         if (moved) {
             anchor = eye;
             active.clear();
+            if (jump)
+                lod.assign(cells.size(), {-1, -1});
+        }
+        // A second speculative transfer stays queued until the next
+        // frame. Only promote it to a direct transfer if it is now visible.
+        city::Decoder *reserved = nullptr;
+        for (auto &worker : decoders) {
+            if (auto *p = worker.current()) {
+                if (p->gap(anchor) <= city::Forecast::activeGap) {
+                    worker.collect(true);
+                    transfer(copy, *p, worker);
+                    ++stats.direct;
+                } else
+                    reserved = &worker;
+            }
         }
         queue.clear();
         for (auto &page : pages) {
@@ -413,20 +481,29 @@ class City {
                     continue;
                 if (!page.loaded) {
                     ++stats.direct;
-                    page.decode(map.metro, decoder.data);
-                    page.pack(map.metro, decoder.data, decoder.cache);
-                    transfer(copy, page, decoder.data);
+                    auto &worker = reserved ? decoders[reserved == &decoders[0] ? 1 : 0]
+                                            : decoders[stats.direct % decoders.size()];
+                    if (auto *ready = worker.collect(true))
+                        transfer(copy, *ready, worker);
+                    worker.submit(page);
                 }
-                if (jump)
+                if (jump && page.loaded)
                     for (auto &part : page.parts)
                         part.inRange[0] = part.inRange[1] = false;
                 active.push_back(&page);
             } else if (forecast.retain(page, gap, map.metro.paris)) {
-                if (!page.loaded)
+                if (!page.loaded && (!reserved || reserved->current() != &page))
                     queue.emplace_back(forecast.priority(page, eye, gap), &page);
             } else if (page.loaded)
                 release(page);
         }
+        if (moved)
+            for (auto &worker : decoders) {
+                if (&worker == reserved)
+                    continue;
+                if (auto *ready = worker.collect(true))
+                    transfer(copy, *ready, worker);
+            }
         std::sort(queue.begin(), queue.end(), std::greater<>());
         if (!moved)
             return;
@@ -447,9 +524,11 @@ class City {
     struct {
         unsigned direct = 0, staged = 0;
     } stats;
+    surfaces::Audit audit;
+    unsigned concurrent = 0, nextWorker = 0;
     explicit City(bool paris, bool instanced = false)
         : map(perthMap(paris)), cells(map.cells), pages(city::layout(map.metro, instanced)),
-          decoder(map.metro) {
+          decoders{city::Decoder(map.metro), city::Decoder(map.metro)} {
         if (instanced && !paris) {
             std::unique_ptr<gzFile_s, decltype(&gzclose)> f(
                 gzopen(resource("assets/perth/groves.ikg").c_str(), "rb"), gzclose);
@@ -483,6 +562,7 @@ class City {
             device = dev;
             if (map.metro.paris) {
                 auto vertices = map.vertices;
+                audit = cleanCore(vertices, cells, true);
                 city::markMonuments(vertices);
                 core = upload(dev, copy, vertices.data(), vertices.size() * sizeof(QuayVertex));
             } else if (treeEnd) {
@@ -490,29 +570,43 @@ class City {
                 packed.reserve(map.vertices.size() - (treeEnd - treeBegin));
                 packed.insert(packed.end(), map.vertices.begin(), map.vertices.begin() + treeBegin);
                 packed.insert(packed.end(), map.vertices.begin() + treeEnd, map.vertices.end());
+                audit = cleanCore(packed, cells, false);
                 core = upload(dev, copy, packed.data(), packed.size() * sizeof(QuayVertex));
-            } else
-                core = upload(dev, copy, map.vertices.data(), map.vertices.size() * sizeof(QuayVertex));
+            } else {
+                auto vertices = map.vertices;
+                audit = cleanCore(vertices, cells, false);
+                core = upload(dev, copy, vertices.data(), vertices.size() * sizeof(QuayVertex));
+            }
         }
-        // Decode one page ahead off the render thread. Only the owner of the
-        // copy pass accesses SDL. Complete any pending decode before changing
-        // the page lists, including when a restart teleports the camera.
-        bool moved = glm::distance(eye, anchor) > 32.f;
-        if (auto *page = decoder.collect(moved)) {
-            transfer(copy, *page, decoder.data);
-            ++stats.staged;
+        // Both workers have disjoint page ownership. Throttle
+        // speculative uploads to one per frame. A change
+        // of heading drains the old forecast without stalling this frame.
+        const bool moved = glm::distance(eye, anchor) > 32.f;
+        unsigned startWorker = nextWorker;
+        for (unsigned offset = 0; offset < decoders.size(); ++offset) {
+            if (stats.staged)
+                break;
+            auto &worker = decoders[(startWorker + offset) % decoders.size()];
+            if (auto *ready = worker.collect(moved)) {
+                transfer(copy, *ready, worker);
+                nextWorker = (startWorker + offset + 1) % decoders.size();
+                ++stats.staged;
+            }
         }
         city::Forecast next{predictedTravel(velocity), upcoming};
-        // A turn or an approaching cut can change priorities while hovering.
-        // Never block the worker solely to reorder speculative requests.
-        if (moved || (!decoder.busy() && next.changed(forecast))) {
+        if (!moved && next.changed(forecast) && (decoders[0].busy() || decoders[1].busy()))
+            return;
+        if (moved || next.changed(forecast)) {
             forecast = next;
             refresh(copy, eye, moved);
         }
-        if (!decoder.busy() && !queue.empty()) {
-            decoder.submit(*queue.back().second);
-            queue.pop_back();
-        }
+        for (auto &worker : decoders)
+            if (!worker.busy() && !queue.empty()) {
+                worker.submit(*queue.back().second);
+                queue.pop_back();
+            }
+        if (decoders[0].busy() && decoders[1].busy())
+            ++concurrent;
     }
     bool shadowReady(F eye) { return city::shadowPages(pages, eye, upcomingShadow); }
     enum class Draw { Opaque, Cutout, Occluders, Shadow, FutureShadow, Mirror };
@@ -521,14 +615,15 @@ class City {
         const bool mask = mode == Draw::Cutout, prepass = mode == Draw::Occluders;
         city::View view(vp, eye, mirror, depth);
         city::Batch batch{pass};
-        if (!mask && !prepass)
-            for (const auto &cell : cells)
-                batch.append(core, view.resident(cell, map.metro.paris));
+        if (!mask && (!prepass || !map.metro.paris))
+            for (size_t i = 0; i < cells.size(); ++i)
+                batch.append(core, view.resident(cells[i], map.metro.paris, prepass,
+                                                 depth ? nullptr : &lod[i][mirror]));
         for (auto *page : mode == Draw::FutureShadow ? upcomingShadow : active) {
             if (!page->buffer || (mask && !page->cutouts) || (prepass && page->layer > 1) ||
                 !view.visible(*page))
                 continue;
-            float radius = city::reach(page->layer, abs(eye.y));
+            float radius = page->radius(eye);
             if (mirror && page->layer)
                 radius *= .62f;
             for (auto &part : page->parts) {
@@ -536,7 +631,7 @@ class City {
                 if (!mirror && part.castsShadow == mask)
                     continue;
                 if (depth || prepass) {
-                    if (b.distance2(eye) > sq(depth ? 1250.f : 180.f))
+                    if (b.distance2(eye) > sq(b.detail ? radius + 8.f : depth ? 1250.f : 180.f))
                         continue;
                 } else {
                     bool &inRange = part.inRange[mirror];

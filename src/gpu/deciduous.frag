@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "transition.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tint;
@@ -30,7 +32,8 @@ void main(){
     vec3 albedo=tint.rgb;
     float transmission=0.;
     float frost=0.;
-    gl_SampleMask[0]=15;
+    int lodMask=treeCoverage();
+    gl_SampleMask[0]=lodMask;
     if(kind>=32) {
         // Mips average the independent leaf and twig masks. Reconstruct the
         // brightness only where the corresponding surface covers a sample.
@@ -45,7 +48,7 @@ void main(){
             // alpha-to-coverage would instead store opacity in that channel.
             int samples=int(4.*a+.5);
             if(samples==0) discard;
-            gl_SampleMask[0]=samples==4 ? 15 : samples==3 ? 13 : samples==2 ? 9 : 1;
+            gl_SampleMask[0]=lodMask & (samples==4 ? 15 : samples==3 ? 13 : samples==2 ? 9 : 1);
         } else {
             float cutoff=summer?mix(.46,.29,smoothstep(42.,125.,dist)):mix(.46,.19,winter);
             if(a<cutoff) discard;

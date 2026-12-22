@@ -84,12 +84,30 @@ static void visibility() {
     check(far.first == s.first && far.count == 9, "Perth nested mesh");
     view.eye.x = 180.f;
     check(view.resident(s, false).count == 21, "Perth intermediate mesh");
+    check(!view.resident(s, false, true).count, "Ground in Perth building prepass");
+    s.surface = false;
+    s.hi.y = 25.f;
+    for (float x : {12.f, 95.f, 180.f}) {
+        view.eye.x = x;
+        auto visible = view.resident(s, false);
+        auto depth = view.resident(s, false, true);
+        check(depth.first == visible.first && depth.count == visible.count && depth.count,
+              "Perth building depth disagrees with visible LOD");
+    }
+    view.eye.x = 205.f;
+    check(view.resident(s, false).count && !view.resident(s, false, true).count, "Distant building prepass");
     view.eye.x = 3100.f;
     check(!view.resident(s, true).count, "Cull distant Paris monuments");
 }
 
 static void reflection() {
-    gpu::Shoreline water(perthMap(true).metro);
+    gpu::Shoreline water(perthMap(true));
+    gpu::Shoreline swan(perthMap());
+    float street = swan.distance(F(102, 22, -747));
+    std::cout << "Perth • inland reflection clearance " << street << " m\n";
+    check(street > 300 && street <= 512, "Missing dry ground on arrival in the CBD");
+    check(!swan.distance(F(76, 8, -75)) && !swan.distance(F(20, 2, 350)) && !swan.distance(F(9900, 25, -500)),
+          "Perth mirror clipped at the quay or beyond the map");
     check(water.distance(F(2911, 16, -842)) > 128, "Rivoli dry ground");
     check(!water.distance(F(9999, 1, 1)) && !water.distance(F(0, 1, 0)), "Open water and unknown tiles");
     constexpr int height = 1200;
@@ -267,8 +285,8 @@ static void alpineVegetation() {
                 light += p[0];
             }
         constexpr unsigned area = 255 * side * side;
-        check(needles > area / 4 && needles < area / 2 && wood > area / 14 &&
-                  light > needles / 3 && light < needles * 4 / 5,
+        check(needles > area / 4 && needles < area / 2 && wood > area / 14 && light > needles / 3 &&
+                  light < needles * 4 / 5,
               "Missing spruce shoots or opaque mask");
     }
     const auto &fir = trees();
@@ -405,6 +423,8 @@ static void archive(bool paris) {
         check(!page.parts.empty(), "Empty page");
         for (auto &part : page.parts) {
             const auto &b = map.metro.blocks.at(part.block);
+            check(b.detail == page.detail && (!b.detail || (paris && page.radius(F(0)) == b.detail)),
+                  "Mixed architectural drawing distances");
             check(!used.at(part.block)++ && b.layer == page.layer, "Duplicate block or mixed layers");
             check(glm::all(glm::lessThanEqual(page.lo, b.lo)) &&
                       glm::all(glm::greaterThanEqual(page.hi, b.hi)),
@@ -412,10 +432,12 @@ static void archive(bool paris) {
         }
         // Check the whole Paris ground layer. One sampled page can miss
         // the river or contain no cells eligible for simplification.
-        if (decoded[page.layer] && !(paris && page.layer == 0))
+        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail)
             continue;
         decoder.submit(page);
         check(decoder.collect(true) == &page && !decoder.busy(), "Wrong prefetched district");
+        if (page.detail)
+            check(!page.audit.duplicates && !page.audit.conflicts, "Duplicate architectural triangles");
         std::vector<QuayVertex> data;
         if (decoder.cache.indices.empty())
             data = decoder.data;
@@ -426,6 +448,10 @@ static void archive(bool paris) {
         size_t cursor = 0;
         for (auto &part : page.parts) {
             auto original = map.metro.load(part.block);
+            if (page.layer != 3) {
+                gpu::surfaces::Filter filter;
+                original.resize(filter.triangles(original.data(), unsigned(original.size())));
+            }
             auto span = part.vertices;
             check(span.first == cursor && span.count % 3 == 0 && span.count == original.size(),
                   "Block packing changed its triangle count or offset");

@@ -1,0 +1,3 @@
+route,request,report,zone,filter,start,end,samples,mean_travel_px,residual,over_16_pct,gradient
+paris,2f2195c0836984aef5ea13fe,sdlgpu-paris-1797956641747,view,reference,22.21666667,22.86666667,4593468,7.373471,1.187117,0.090585,3.888199
+paris,2f2195c0836984aef5ea13fe,sdlgpu-paris-1797956641747,view,adaptive,22.21666667,22.86666667,4593468,7.373471,1.083767,0.037249,3.68193

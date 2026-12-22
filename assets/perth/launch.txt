@@ -1,0 +1,8 @@
+IKAROS 0.21 · Launch map
+launch.jpg is a rendered map based on streets.iks and the Perth Synthetic
+Reality terrain (geo.bin). Map data © OpenStreetMap contributors and
+City of Perth, with additional sources credited in NOTICE.txt. The adapted database
+is available under ODbL 1.0. See tools/launch_charts.py to regenerate
+the map from the same geographic data. Pins indicate in-game launch sites.
+
+See NOTICE.txt for sources and licences.

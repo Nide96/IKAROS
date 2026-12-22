@@ -97,6 +97,7 @@ struct Shader {
     void set(const char *k, float v) const { glUniform1f(loc(k), v); }
     void set(const char *k, F2 v) const { glUniform2fv(loc(k), 1, glm::value_ptr(v)); }
     void set(const char *k, F v) const { glUniform3fv(loc(k), 1, glm::value_ptr(v)); }
+    void set(const char *k, glm::vec4 v) const { glUniform4fv(loc(k), 1, glm::value_ptr(v)); }
     void set(const char *k, const M &v) const { glUniformMatrix4fv(loc(k), 1, GL_FALSE, glm::value_ptr(v)); }
 };
 inline void sampling() {
@@ -323,7 +324,7 @@ struct Renderer {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D);
-        landscape.init(224);
+        meadow.init(grass(landscape.init(alpineDetail)));
         farland.init(122);
         pines.init(forestMesh(blocks));
         water.init(lake());
@@ -332,7 +333,6 @@ struct Renderer {
         stationsMesh.init(outposts());
         props.init(course());
         drone.init(airframe());
-        meadow.init(grass());
         mist.make(screenVs, std::string(commonFs) + fogFs);
         spray.make(dustVs, dustFs);
         glGenVertexArrays(1, &sprayVAO);
@@ -438,8 +438,11 @@ struct Renderer {
                 f.acro);
         double elapsed = f.streetTime() + (hit ? hit.time : 0.);
         F2 climate = f.paris ? parisForecast(weather, elapsed) : F2(0);
-        if (f.perth)
-            animation.begin({cam.eye, cam.dir, elapsed, climate, quality, f.rush.active, f.paris});
+        if (f.perth) {
+            ParisMoment frame{cam.eye, cam.dir, elapsed, climate, quality, f.rush.inGallery(), f.paris};
+            frame.drone = f.streetDrone();
+            animation.begin(frame);
+        }
         if (f.perth) {
             using Clock = std::chrono::steady_clock;
             using Ms = std::chrono::duration<double, std::milli>;
@@ -531,6 +534,7 @@ struct Renderer {
             glClearDepth(0.);
             glDepthFunc(GL_GREATER);
         }
+        const auto plants = vegetation::sample(f, !wet && !hit && (!still || droneVisible));
         for (int pass = 1; pass >= 0; --pass) {
             auto &out = pass ? refl : scene;
             out.bind();
@@ -552,7 +556,7 @@ struct Renderer {
                 s.set("cloud", .87f + .13f * sinf(.088f * t));
                 s.set("grain", 2);
                 s.set("aircraft", F(f.a.p));
-                s.set("spin", still && !droneVisible ? 0.f : float(f.a.rpm / 11000));
+                plants.apply(s);
             };
             glEnable(GL_DEPTH_TEST);
             uniforms(world);
@@ -615,7 +619,7 @@ struct Renderer {
                 }
                 terrainTriangles[pass] =
                     city.draw(vp, eye, sun, pass, quality, resolution, t,
-                              still && !droneVisible ? F(0, -100, 0) : F(f.a.p), float(f.a.rpm / 11000.),
+                              still && !droneVisible ? F(0, -100, 0) : F(f.a.p), plants,
                               Flight::flatForward(f.a.q), elapsed, light, antialias, climate);
                 if (f.perth)
                     terrainTriangles[pass] += animation.draw(city, vp, eye, sun, light, pass);

@@ -16,12 +16,17 @@ constexpr unsigned species = 15;
 struct Instance {
     glm::vec4 base, rotationTint;
 };
+struct DrawInstance {
+    Instance tree;
+    glm::vec4 transition;
+};
+static_assert(sizeof(DrawInstance) == 48 && offsetof(DrawInstance, transition) == 32);
 struct alignas(16) Params {
     std::array<glm::vec4, 6> planes;
-    glm::vec4 eyeRange, thresholds;
+    glm::vec4 eyeRange, thresholds, blending;
     std::array<glm::uvec4, species> span;
 };
-static_assert(sizeof(Instance) == 32 && sizeof(Params) == 368 && sizeof(SDL_GPUIndirectDrawCommand) == 16);
+static_assert(sizeof(Instance) == 32 && sizeof(Params) == 384 && sizeof(SDL_GPUIndirectDrawCommand) == 16);
 struct Forest {
     std::vector<QuayVertex> vertices;
     std::vector<Instance> instances;
@@ -181,7 +186,7 @@ struct Forest {
             span.w = capacity[k];
             slots += capacity[k];
         }
-        if (!slots || slots > std::numeric_limits<Uint32>::max() / sizeof(Instance))
+        if (!slots || slots > std::numeric_limits<Uint32>::max() / sizeof(DrawInstance))
             throw std::runtime_error("Végétation • taille du tampon invalide");
     }
 };
@@ -237,12 +242,14 @@ class Trees {
         // atomicAdd reads the reset counter as well as writing it.
         commands =
             writable(SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, commandBytes);
-        visible = writable(SDL_GPU_BUFFERUSAGE_VERTEX, Uint32(data.slots * sizeof(forest::Instance)));
+        visible = writable(SDL_GPU_BUFFERUSAGE_VERTEX, Uint32(data.slots * sizeof(forest::DrawInstance)));
     }
     void cull(SDL_GPUCommandBuffer *cmd, const M &vp, F eye, bool mirror, bool depth = false,
               float sweep = 0.f) {
         if (!enabled)
             return;
+        // Shadows keep a single caster, independent of the viewpoint.
+        params.blending = {depth ? 0.f : mirror ? .055f : .095f, 0.f, 0.f, 0.f};
         params.planes = city::View(vp, eye, mirror, depth).planes;
         for (auto &p : params.planes)
             p /= max(1.e-12f, glm::length(F(p)));
@@ -297,7 +304,7 @@ class Trees {
                 continue;
             // Bind the span explicitly. first_instance stays zero on every
             // device, even without drawIndirectFirstInstance.
-            SDL_GPUBufferBinding instances{visible, Uint32(span.y * sizeof(forest::Instance))};
+            SDL_GPUBufferBinding instances{visible, Uint32(span.y * sizeof(forest::DrawInstance))};
             SDL_BindGPUVertexBuffers(pass, 1, &instances, 1);
             SDL_DrawGPUPrimitivesIndirect(pass, commands, k * sizeof(SDL_GPUIndirectDrawCommand), 1);
         }

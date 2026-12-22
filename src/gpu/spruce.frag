@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "transition.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tint;
@@ -27,7 +29,8 @@ void main() {
     float brush=0.;
     float aa=clamp(fwidth(tip),.002,.08);
     vec2 dx=dFdx(st),dy=dFdy(st);
-    gl_SampleMask[0]=15;
+    int lodMask=treeCoverage();
+    gl_SampleMask[0]=lodMask;
     if(kind!=0){
         // The coverage mask uses the same mip chain and gradients in the
         // mirror. Alpha is reserved for temporal depth, not transparency.
@@ -37,7 +40,7 @@ void main() {
         if(tiles.x>1.5){
             int samples=int(4.*coverage+.5);
             if(samples==0) discard;
-            gl_SampleMask[0]=samples==4 ? 15 : samples==3 ? 13 : samples==2 ? 9 : 1;
+            gl_SampleMask[0]=lodMask & (samples==4 ? 15 : samples==3 ? 13 : samples==2 ? 9 : 1);
         }else if(coverage<.38) discard;
         float twig=wood/max(.01,coverage);
         brush=(m.r/max(.01,m.a)-.56)*(1.-twig);

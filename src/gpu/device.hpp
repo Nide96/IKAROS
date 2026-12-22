@@ -15,6 +15,9 @@ struct alignas(16) Scene {
     glm::vec4 effects; // dynamic city, shadow filter range (m), temporal filter, Christmas at blue hour
 };
 static_assert(sizeof(Scene) == 208 && offsetof(Scene, sunVP) == 112);
+struct LightMaps {
+    SDL_GPUTextureSamplerBinding detail, bounce, moving;
+};
 
 template <class T> inline T requireGPU(T result, const char *op) {
     if (!result)

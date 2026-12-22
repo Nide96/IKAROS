@@ -1,5 +1,5 @@
 #pragma once
-#include "i18n.hpp"
+#include "city_trials.hpp"
 #include <algorithm>
 #include <charconv>
 #include <filesystem>
@@ -17,12 +17,27 @@ struct LaunchSettings {
     static constexpr int startupFailure = 75;
     int renderer = automatic;
     int language = 0, engine = 1, map = 0, site = 0, activity = 0, mode = 0, camera = 1;
-    int parisSite = 0, perthSite = 0, lakeSite = 0;
+    int parisSite = 0, perthSite = 0, lakeSite = 0, trial = 0;
     int vkQuality = 1, glQuality = 3, scale = 100, dynamicScale = 1, taa = 1, light = 1, weather = 3;
     int christmas = 1, fullscreen = 0, vsync = 1, hud = 1, fps = 0, wind = 1;
     int volume = 72, musicVolume = 75, music = 0, track = 0, muted = 0, rumble = 1, adaptive = 0;
+    // Existing plans inherit flight.cfg and the workshop until a profile is selected.
+    enum FpvProfile { Original, Training, Freestyle, Racing, Expert };
+    enum FpvPage { Motors, Gains, Air };
+    int fpvProfile = Original, fpvPage = Motors, fpvAxis = 0, fpvCurve = 0;
+    int fpvMotor = 100, fpvThrust = 100;
+    int fpvRollP = 100, fpvRollI = 100, fpvRollD = 100;
+    int fpvPitchP = 100, fpvPitchI = 100, fpvPitchD = 100;
+    int fpvYawP = 100, fpvYawI = 100, fpvYawD = 100;
+    int fpvAero = 1, fpvPid = 1, fpvDrive = 1, fpvLift = 1, fpvWash = 1, fpvRoll = 1;
+    // Roll, pitch and yaw on screen correspond to Z, X and Y in body space.
+    static constexpr int fpvComponent[]{2, 0, 1};
+    static constexpr int LaunchSettings::*gains[3][3]{
+        {&LaunchSettings::fpvRollP, &LaunchSettings::fpvRollI, &LaunchSettings::fpvRollD},
+        {&LaunchSettings::fpvPitchP, &LaunchSettings::fpvPitchI, &LaunchSettings::fpvPitchD},
+        {&LaunchSettings::fpvYawP, &LaunchSettings::fpvYawI, &LaunchSettings::fpvYawD}};
     static constexpr const char *file = "local/launcher.cfg";
-    static constexpr int siteCounts[]{19, 6, 2};
+    static constexpr int siteCounts[]{20, 6, 2};
     static constexpr int topDown = 3; // Launcher index, not the OpenGL photo camera.
     struct Field {
         const char *key;
@@ -33,11 +48,12 @@ struct LaunchSettings {
                                     {"renderer", &LaunchSettings::renderer, 0, automatic},
                                     {"engine", &LaunchSettings::engine, 0, 1},
                                     {"map", &LaunchSettings::map, 0, 2},
-                                    {"site", &LaunchSettings::site, 0, 18},
+                                    {"site", &LaunchSettings::site, 0, siteCounts[0] - 1},
                                     {"parisSite", &LaunchSettings::parisSite, 0, siteCounts[0] - 1},
                                     {"perthSite", &LaunchSettings::perthSite, 0, siteCounts[1] - 1},
                                     {"lakeSite", &LaunchSettings::lakeSite, 0, siteCounts[2] - 1},
                                     {"activity", &LaunchSettings::activity, 0, 9},
+                                    {"trial", &LaunchSettings::trial, 0, int(cityTrials.size()) - 1},
                                     {"mode", &LaunchSettings::mode, 0, 4},
                                     {"camera", &LaunchSettings::camera, 0, topDown},
                                     {"vkQuality", &LaunchSettings::vkQuality, 0, 2},
@@ -59,10 +75,43 @@ struct LaunchSettings {
                                     {"track", &LaunchSettings::track, 0, 8},
                                     {"muted", &LaunchSettings::muted, 0, 1},
                                     {"rumble", &LaunchSettings::rumble, 0, 1},
-                                    {"adaptive", &LaunchSettings::adaptive, 0, 1}};
+                                    {"adaptive", &LaunchSettings::adaptive, 0, 1},
+                                    {"fpvProfile", &LaunchSettings::fpvProfile, Original, Expert},
+                                    {"fpvPage", &LaunchSettings::fpvPage, Motors, Air},
+                                    {"fpvAxis", &LaunchSettings::fpvAxis, 0, 2},
+                                    {"fpvCurve", &LaunchSettings::fpvCurve, 0, 2},
+                                    {"fpvMotor", &LaunchSettings::fpvMotor, 70, 130},
+                                    {"fpvThrust", &LaunchSettings::fpvThrust, 80, 120},
+                                    {"fpvRollP", &LaunchSettings::fpvRollP, 70, 130},
+                                    {"fpvRollI", &LaunchSettings::fpvRollI, 70, 130},
+                                    {"fpvRollD", &LaunchSettings::fpvRollD, 70, 130},
+                                    {"fpvPitchP", &LaunchSettings::fpvPitchP, 70, 130},
+                                    {"fpvPitchI", &LaunchSettings::fpvPitchI, 70, 130},
+                                    {"fpvPitchD", &LaunchSettings::fpvPitchD, 70, 130},
+                                    {"fpvYawP", &LaunchSettings::fpvYawP, 70, 130},
+                                    {"fpvYawI", &LaunchSettings::fpvYawI, 70, 130},
+                                    {"fpvYawD", &LaunchSettings::fpvYawD, 70, 130},
+                                    {"fpvAero", &LaunchSettings::fpvAero, 0, 1},
+                                    {"fpvPid", &LaunchSettings::fpvPid, 0, 1},
+                                    {"fpvDrive", &LaunchSettings::fpvDrive, 0, 1},
+                                    {"fpvLift", &LaunchSettings::fpvLift, 0, 1},
+                                    {"fpvWash", &LaunchSettings::fpvWash, 0, 1},
+                                    {"fpvRoll", &LaunchSettings::fpvRoll, 0, 1}};
+    void resetExpert() {
+        const LaunchSettings defaults;
+        // Keep the open page, axis, flight plan and unrelated preferences.
+        fpvCurve = defaults.fpvCurve;
+        fpvMotor = fpvThrust = 100;
+        for (auto &axis : gains)
+            for (auto gain : axis)
+                this->*gain = defaults.*gain;
+        fpvAero = fpvPid = fpvDrive = fpvLift = fpvWash = fpvRoll = 1;
+    }
     bool dynamicWorld() const { return engine && vkQuality != 0; }
     int &lastSite() { return map == 0 ? parisSite : map == 1 ? perthSite : lakeSite; }
-    int departure() const { return activity == 2 || activity == 3 ? 16 : activity ? 0 : site; }
+    int departure() const {
+        return activity == 3 ? cityTrials[trial].site : activity == 2 ? 16 : activity ? 0 : site;
+    }
     int openGLCamera() const { return camera == topDown ? 1 : camera; }
     bool supports(int a) const { return supports(a, engine); }
     bool supports(int a, int backend) const {
@@ -70,7 +119,7 @@ struct LaunchSettings {
             return true;
         if (backend == vulkan)
             return a == 2 && map == 0;
-        return (a == 3 && map == 0) || (a == 4 && map == 2) || (a >= 5 && a <= 9);
+        return (a == 3 && map < 2) || (a == 4 && map == 2) || (a >= 5 && a <= 9);
     }
     bool sportMusic() const { return ((activity == 0 || activity == 4) && mode >= 3) || activity == 3; }
     void normalize() {
@@ -78,6 +127,8 @@ struct LaunchSettings {
             this->*f.member = std::clamp(this->*f.member, f.lo, f.hi);
         if (site >= siteCounts[map])
             site = 0;
+        if (map < 2 && cityTrials[trial].map != map)
+            trial = defaultTrial(map);
         if (!supports(activity))
             activity = 0;
         if (!engine && renderer == gl)

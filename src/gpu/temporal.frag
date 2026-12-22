@@ -8,7 +8,7 @@ struct VehicleSample {
 layout(std140,set=3,binding=0) uniform TemporalFrame {
     mat4 previousClip;
     vec4 extent; // width, height, reciprocal width, reciprocal height
-    vec4 filterState; // enabled, weight, elapsed time, reserved
+    vec4 filterState; // enabled, weight, elapsed time, adaptive detail
     vec4 waterPlane;
     VehicleSample vehicles[6];
 };
@@ -100,7 +100,31 @@ vec3 resolve(vec2 uv, vec4 now) {
     vec2 phase=fract(travel);
     vec2 loss=phase*(1.-phase);
     vec3 detail=loss.x*(2.*now.rgb-a-b)+loss.y*(2.*now.rgb-c-e);
-    return clamp(mix(now.rgb,clamp(past.rgb,lo,hi),weight)+.27*weight*detail,lo,hi);
+    float sharpen=.27;
+    if(filterState.w>.5) {
+        // A railing or a needle changes sign on both sides. A silhouette
+        // normally changes on only one side. Retain the crisp step edge,
+        // damp the subpixel impulse and distrust old samples at occlusions.
+        const vec3 luma=vec3(.2126,.7152,.0722);
+        float y=dot(now.rgb,luma);
+        vec2 left=vec2(dot(a,luma),dot(c,luma))-y;
+        vec2 right=vec2(dot(b,luma),dot(e,luma))-y;
+        vec2 ridges=max(left*right,vec2(0.));
+        vec2 strength=smoothstep(vec2(.00022),vec2(.009),ridges);
+        float fine=max(strength.x,strength.y);
+        float motion=smoothstep(.012,.85,speed2)*(1.-smoothstep(20.,48.,sqrt(speed2)));
+        float adapt=motion*smoothstep(.03,.16,dot(hi-lo,luma));
+        float trust=(1.-smoothstep(.022,.066,error))*(1.-smoothstep(.14,.34,change));
+        // No extra texture reads. A filter at rest or during a reset leaves
+        // the input unchanged. Never extrapolate beyond the local palette.
+        weight=mix(weight,.87*trust,adapt*(.51+.45*fine));
+        sharpen*=1.-adapt*(.82+.18*fine);
+        // Resolve both axes continuously. Picking the strongest axis per
+        // frame flickers at the crossings of railings and in leaf clusters.
+        vec3 impulse=strength.x*(2.*now.rgb-a-b)+strength.y*(2.*now.rgb-c-e);
+        now.rgb-=impulse*(.121*adapt);
+    }
+    return clamp(mix(now.rgb,clamp(past.rgb,lo,hi),weight)+sharpen*weight*detail,lo,hi);
 }
 
 void main() {

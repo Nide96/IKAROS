@@ -57,7 +57,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.20.0-rc.1" : "LINUX  /  0.20.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.21.0-dev" : "LINUX  /  0.21.0-dev", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -84,7 +84,7 @@ inline void Session::title() {
 }
 inline void Session::acroConfig() {
     auto &d = ui;
-    const auto &c = back == Page::Pause ? f.c : tuning;
+    const auto &c = acroEditorParams();
     const auto p = c.controls(radio.acro());
     const bool raw = p.raw(c.raw);
     const float x = d.w / 2 - 480, y = d.h / 2, right = x + 546;
@@ -315,12 +315,12 @@ inline void Session::help() {
         d.label(f.paris ? "PARIS    /    RAYON 4 KM    /    PLAFOND 1 500 M"
                         : "PERTH    /    6 KM DE RAYON    /    PLAFOND 1 500 M",
                 x, y - 290, 13, gold, 2, 2);
-        d.label(f.rush.active ? "Le défi des arcades"
+        d.label(f.rush.active ? f.rush.route().name()
                 : f.paris     ? "Le contre-la-montre d’Iéna"
                               : "Le huit sous le pont",
                 x - 2, y - 241, 39, white, 1);
         d.label(f.rush.active
-                    ? "Départ turquoise. Descends pour la deuxième porte dorée puis remonte pour la dernière."
+                    ? f.rush.route().hint()
                 : f.paris
                     ? "Vise les 37 balises à 2 m sur la Seine et pose-toi sur le H pour arrêter le chrono."
                     : "Vise les 37 balises à 2 m au-dessus de la Swan, puis reviens te poser sur le H.",
@@ -329,7 +329,7 @@ inline void Session::help() {
             glButtons(
                 radio,
                 f.rush.active
-                    ? "R ou Carré   Rejouer le secteur      F4 ou L1 + Carré   Revenir à Rivoli en vol libre"
+                    ? "R ou Carré   Rejouer le secteur      F4 ou L1 + Carré   Revenir au vol libre"
                     : "Sur un toit ou un sol dégagé, ralentis puis descends avec Maj + Ctrl ou L2. Redécolle "
                       "sur "
                       "place."),
@@ -433,14 +433,15 @@ inline void Session::photoPanel() {
         d.label(note, x, h - 126, 15, aqua, 1, .1, .5);
     }
 }
-inline void Session::rivoliHud(const Flight &a) {
+inline void Session::trialHud(const Flight &a) {
     auto &d = ui;
     const auto &race = a.rush;
     if (race.complete())
         return;
     float x = d.w / 2, y = d.h / 2;
-    V target = Rivoli::ring(race.next);
-    double gap = glm::dot(target - a.a.p, Rivoli::axis);
+    const auto &track = race.route();
+    V target = track.gates[race.next];
+    double gap = glm::dot(target - a.a.p, track.forward);
     double height = target.y - a.a.p.y;
     // Project the same plane and radius used by the physics thread.
     // Draw only the next gate, fading just before the lens reaches it.
@@ -460,8 +461,7 @@ inline void Session::rivoliHud(const Flight &a) {
         for (int j = 0; j <= 64; ++j) {
             double angle = 2. * pi * j / 64.;
             F2 p;
-            bool visible =
-                project(target + (cos(angle) * Rivoli::side + sin(angle) * up) * Rivoli::radius, p);
+            bool visible = project(target + (cos(angle) * track.right() + sin(angle) * up) * track.radius, p);
             if (visible && last && j % 16 != 0) {
                 d.line(prev, p, 4.7f, fade(dark, .57f * alpha));
                 d.line(prev, p, 2.6f, fade(tone, .96f * alpha));
@@ -484,8 +484,17 @@ inline void Session::rivoliHud(const Flight &a) {
         bool done = race.split[i] > 0;
         d.box(x - 177 + i * 119, 89, 116, 3, done ? aqua : i == race.cleared() ? gold : fade(dim, .6));
     }
+    const double lateral = glm::dot(target - a.a.p, track.right());
+    if (!race.inGallery() && abs(lateral) > .5 * track.radius) {
+        const bool right = lateral > 0.;
+        const float tag = x + (right ? 114 : -114);
+        d.box(tag - 63, 99, 126, 26, glass);
+        d.label(fmt(right ? tr("DROITE %.1f m", "RIGHT %.1f m") : tr("GAUCHE %.1f m", "LEFT %.1f m"),
+                    abs(lateral)),
+                tag, 117, 13, tone, 2, 0, .5);
+    }
     if (race.next >= 2 && a.flying - race.last < 1.25 && race.split[race.next - 2] > 0) {
-        d.box(x - 80, 99, 160, 26, glass);
+        d.box(x - 50, 99, 100, 26, glass);
         d.label(fmt("S%d   %.3f s", race.next - 1, race.split[race.next - 2]), x, 117, 14, aqua, 2, 0, .5);
     }
 }
@@ -500,7 +509,7 @@ inline void Session::display(const Flight &a) {
             : autoFly        ? "DÉMONSTRATION"
             : manual         ? "PILOTAGE MANUEL"
             : school.id >= 0 ? fmt("EXERCICE  %02d", school.id + 1)
-            : a.rush.active  ? "PARIS   /   RIVOLI"
+            : a.rush.active  ? a.rush.route().badge
             : a.paris        ? "PARIS   /   VOL"
             : a.perth        ? "PERTH   /   VOL"
             : a.freeFly      ? "VOL LIBRE"
@@ -568,7 +577,7 @@ inline void Session::display(const Flight &a) {
                 68, 12, white, 2, .1, .5);
     }
     if (a.rush.active && !replaying)
-        rivoliHud(a);
+        trialHud(a);
     const bool canChooseSite = (a.perth || (fromLauncher && a.unlimited)) && a.grounded && !a.started &&
                                !autoFly && !testing && !replaying;
     if (canChooseSite && !a.perth && !boundary && a.departure < alpineSites.size()) {
@@ -817,9 +826,9 @@ inline void Session::display(const Flight &a) {
                              : "N   Site     B   GPS     F1   Aide")
             : a.mode == SPORT && camera != 4 ? (radio.dev ? "R2   Freiner     /     L1 + Haut   GPS"
                                                           : "Relâche pour freiner     /     B   Retour GPS")
-            : a.paris && canChooseSite
-                ? (radio.dev ? "L1 + Droite  Site   L1 + Bas  Météo   L1 + Carré  Rivoli"
-                             : "N  Site    B  Sport    F4  Rivoli    F5  Météo    F1  Aide")
+            : a.perth && canChooseSite
+                ? (radio.dev ? "L1 + Droite  Site   L1 + Bas  Météo   L1 + Carré  Défi"
+                             : "N  Site    B  Sport    F4  Défi    F5  Météo    F1  Aide")
             : canChooseSite
                 ? (radio.dev ? "L1 + Droite  Site    L1 + Haut  Sport    L1 + Gauche  Lumière"
                              : "N   Site     B   Sport     L   Lumière     F1   Aide")
@@ -864,17 +873,19 @@ inline void Session::result() {
             : autoFly ? "DÉMONSTRATION   /   BILAN"
                       : "CARNET DE VOL",
             x, y - 216, 13, gold, 2, 2.6);
-    d.label(pause                          ? "Vol en pause"
-            : f.rush.active && f.done      ? (log.assisted ? "Entraînement terminé" : "Rivoli · Arrivée")
-            : f.rush.active && f.drillMiss ? std::string(causeText(f.cause))
-            : f.drillMiss                  ? "Reprends la ligne"
-            : school.finished              ? "Exercice réussi"
-            : f.paris && f.done            ? "Circuit d’Iéna réussi"
-            : f.perth && f.done            ? "Huit réussi à Perth"
-            : f.done                       ? "Atterrissage réussi"
-            : f.inWater()                  ? (f.paris   ? "Immersion dans la Seine"
-                                              : f.perth ? "Immersion dans la Swan"
-                                                        : "Immersion dans le lac")
+    d.label(pause ? "Vol en pause"
+            : f.rush.active && f.done
+                ? (log.assisted ? "Entraînement terminé"
+                                : std::string(f.rush.route().name()) + tr(" · Arrivée", " · Finish"))
+            : f.rush.active && f.drillMiss       ? std::string(causeText(f.cause))
+            : f.drillMiss                        ? "Reprends la ligne"
+            : school.finished                    ? "Exercice réussi"
+            : f.paris && f.done                  ? "Circuit d’Iéna réussi"
+            : f.perth && f.done                  ? "Huit réussi à Perth"
+            : f.done                             ? "Atterrissage réussi"
+            : f.inWater()                        ? (f.paris   ? "Immersion dans la Seine"
+                                                    : f.perth ? "Immersion dans la Swan"
+                                                              : "Immersion dans le lac")
             : f.perth && f.grounded && f.started ? "Posé réussi"
             : f.crashed                          ? std::string(causeText(f.cause))
                                                  : "Fin du vol libre",
@@ -897,8 +908,9 @@ inline void Session::result() {
         keys[0] = log.assisted ? "ENTRAÎNEMENT" : "CHRONO";
         keys[1] = "DISTANCE CHRONO";
         values[0] = fmt("%.3f s", f.rush.elapsed(f.flying));
-        values[1] = fmt(
-            "%.1f m", clamp(Rivoli::distance(f.a.p) - 3. - 45. * f.rush.first, 0., 45. * (3 - f.rush.first)));
+        const auto &track = f.rush.route();
+        const double progress = glm::dot(f.a.p - track.gates[f.rush.first], track.forward);
+        values[1] = fmt("%.1f m", clamp(progress, 0., track.length(f.rush.first)));
         values[3] = fmt("%d / %d", f.rush.cleared() - f.rush.first, 3 - f.rush.first);
     }
     for (int i = 0; i < 4; i++) {
@@ -988,12 +1000,13 @@ inline void Session::result() {
             return f.rush.split[n] > 0 ? fmt("%.3f s", f.rush.split[n]) : std::string("·");
         };
         line1 = "S1    " + split(0) + "       /       S2    " + split(1) + "       /       S3    " + split(2);
-        line2 = log.assisted     ? "Entraînement hors classement."
-                : bestRivoli > 0 ? fmt("Record de session   %.3f s.", bestRivoli)
-                                 : "Trois secteurs de 45 m.";
+        double best = bestTimes[f.rush.course];
+        line2 = log.assisted ? "Entraînement hors classement."
+                : best > 0   ? fmt("Record de session   %.3f s.", best)
+                             : f.rush.route().name();
         glTranslate(line2);
-        line2 += radio.dev ? glButtons(radio, "    Croix   Refaire les 135 m")
-                           : glText("    Entrée   Refaire les 135 m");
+        line2 += radio.dev ? glButtons(radio, "    Croix   Refaire le parcours")
+                           : glText("    Entrée   Refaire le parcours");
     }
     if (pause && fromLauncher) {
         d.box(x, y + 14, 790, 72, fade(dark, .88));

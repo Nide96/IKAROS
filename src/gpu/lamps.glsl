@@ -1,7 +1,7 @@
 // Opaque ground pixels already passed the scene depth test. Evaluate lights
 // on that geometry so there are no decals suspended over slopes or quays.
 struct RoadSource { vec4 source; vec4 axis; };
-layout(std140,set=2,binding=8) readonly buffer RoadGrid {
+layout(std140,set=2,binding=11) readonly buffer RoadGrid {
     vec4 originPower; // xz origin, intensity, rain
     uvec4 starts[577];
     RoadSource sources[];

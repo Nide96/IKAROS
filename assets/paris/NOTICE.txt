@@ -233,3 +233,78 @@ voir Architecture) à partir des modèles numériques de terrain et de hauteur
 du LiDAR HD © IGN, Licence Ouverte 2.0. Façade, portique, dômes, marches
 et campanile retravaillés. Photographies de la basilique consultées comme
 références sans incorporation dans le jeu. Sources dans docs/v25/README.md.
+
+Circulation simulée, IKAROS 0.21
+junctions.ikj est dérivé de traffic.ikt et des maillages de la carte
+(© IGN, Licence Ouverte 2.0, sources citées ci-dessus). Les emplacements
+des feux, les priorités et les traversées sont des choix de simulation.
+Reconstruction commune aux deux villes avec tools/traffic_controls.py.
+
+Paris en vol rapproché, IKAROS 0.21
+relief.ikd complète les projections de Rivoli et du Louvre et les modèles
+de l’Arc de triomphe et de la Madeleine crédités plus haut. Relevés
+LiDAR HD © IGN, Licence Ouverte 2.0, Lambert-93 et IGN69, série KE du
+6 juin 2025, dalles 0648_6864, 0648_6865, 0650_6863, 0650_6864, 0651_6863
+et 0652_6863. Extraction du 22 décembre 2026. Provenance et empreintes
+dans tools/paris_architecture_survey.py. Les emplacements des souches
+sont des détections probables. Les moulures, ferronneries, huisseries et
+conduits sont interprétés. Le fronton de la Madeleine est une interprétation
+procédurale du Jugement dernier d’Henri Lemaire. Pour la phase 9, voir
+docs/v53/README.md.
+
+Arc de triomphe, IKAROS 0.21, phase 10
+Les dalles 0648_6864 et 0648_6865 du LiDAR HD © IGN citées ci-dessus
+servent au calage et au relief. Les deux grandes façades dans relief.ikd
+et les textures dans arc.ikf utilisent les photographies suivantes.
+Les prises de vue ont été recadrées, redressées ou mises en correspondance.
+L’éclairage a été atténué pour produire des cartes de réflectance et de
+normales. Le relief combine stéréoscopie, points LiDAR et interprétation.
+Méthode dans docs/v54/README.md. Empreintes dans tools/paris_arc_sources.json.
+
+Sources photographiques sur Wikimedia Commons
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 2.0 https://creativecommons.org/licenses/by/2.0/
+
+Arc de Triomphe (28248389151).jpg
+Gary Todd from Xinzheng, China · CC0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe_%2828248389151%29.jpg
+
+Arc de Triomphe (28292633746).jpg
+Gary Todd from Xinzheng, China · CC0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe_%2828292633746%29.jpg
+
+Arc de Triomphe (28292707026).jpg
+Gary Todd from Xinzheng, China · CC0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe_%2828292707026%29.jpg
+
+Arc de Triomphe Paris (32164).jpg
+Cactus0625 · CC0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe_Paris_%2832164%29.jpg
+
+Arc de Triomphe Paris (81406).jpg
+Cactus0625 · CC0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe_Paris_%2881406%29.jpg
+
+Arc de Triomphe Paris (48982).jpg
+Cactus0625 · CC0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe_Paris_%2848982%29.jpg
+
+Outer Low Reliefs of the Arc de Triomphe – Southern façade.png
+Pinacotecus · CC0
+https://commons.wikimedia.org/wiki/File:Outer_Low_Reliefs_of_the_Arc_de_Triomphe_%E2%80%93_Southern_fa%C3%A7ade.png
+
+Paris Arc de Triomphe 06.jpg
+Vassil · Domaine public
+https://commons.wikimedia.org/wiki/File:Paris_Arc_de_Triomphe_06.jpg
+
+Paris Arc de Triomphe 07B.jpg
+Vassil · Domaine public
+https://commons.wikimedia.org/wiki/File:Paris_Arc_de_Triomphe_07B.jpg
+
+Arc de Triomphe, Paris 7 August 2022 001.jpg
+John Martinez Pavliga from San Pablo, USA · CC BY 2.0
+https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe%2C_Paris_7_August_2022_001.jpg
+
+West Façade of North Leg, Low Angle, Arc de Triomphe, Paris.jpg
+Julian Lupyan · CC0
+https://commons.wikimedia.org/wiki/File:West_Fa%C3%A7ade_of_North_Leg%2C_Low_Angle%2C_Arc_de_Triomphe%2C_Paris.jpg

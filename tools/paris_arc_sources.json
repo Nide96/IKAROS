@@ -1,0 +1,68 @@
+{
+  "fv011": {
+    "file": "Arc de Triomphe (28248389151).jpg",
+    "sha256": "c743960c80105ec840edc98f89f580d4c2c05f8d7c9104db49b6af3d6b072f05",
+    "author": "Gary Todd from Xinzheng, China",
+    "license": "CC0"
+  },
+  "fv012": {
+    "file": "Arc de Triomphe (28292633746).jpg",
+    "sha256": "d0e2242c8416792a086923522ff0d6fb50d38e34eccb203c6feebf16a0ce27b0",
+    "author": "Gary Todd from Xinzheng, China",
+    "license": "CC0"
+  },
+  "fv013": {
+    "file": "Arc de Triomphe (28292707026).jpg",
+    "sha256": "17c73c1a184d93cd890d731eef0f06930e316ea54295efc6a6d87510379cf86d",
+    "author": "Gary Todd from Xinzheng, China",
+    "license": "CC0"
+  },
+  "bv003t008": {
+    "file": "Arc de Triomphe Paris (32164).jpg",
+    "sha256": "91206467f69d0c1e2601baea0974e2e70acf8f514d631fc470bcfa59fea44f6f",
+    "author": "Cactus0625",
+    "license": "CC0"
+  },
+  "bv003t010": {
+    "file": "Arc de Triomphe Paris (81406).jpg",
+    "sha256": "ee1ab575179e6da172b1cc199c228b9e3142b74d27e8ac19f60321c288d9b97f",
+    "author": "Cactus0625",
+    "license": "CC0"
+  },
+  "bv003t009": {
+    "file": "Arc de Triomphe Paris (48982).jpg",
+    "sha256": "9bf7c79f33a9b2d3aced30fa0fec6167c9b16c466b662b4dae5c91a3ab8435c6",
+    "author": "Cactus0625",
+    "license": "CC0"
+  },
+  "d033": {
+    "file": "Outer Low Reliefs of the Arc de Triomphe – Southern façade.png",
+    "sha256": "facbf5584b7990f8195ab6ab8ac7816f15bbd84a82fe4e3e227176136041ac07",
+    "author": "Pinacotecus",
+    "license": "CC0"
+  },
+  "v06": {
+    "file": "Paris Arc de Triomphe 06.jpg",
+    "sha256": "3722dfecf0fbfa97625326c40eafa1ff6540317ce9b7a637447b51d9f8ada4aa",
+    "author": "Vassil",
+    "license": "Public domain"
+  },
+  "v07b": {
+    "file": "Paris Arc de Triomphe 07B.jpg",
+    "sha256": "79db056b3da8fbae0d702f5f6ca72370c5df5eeb3f54be44451b94b73a193612",
+    "author": "Vassil",
+    "license": "Public domain"
+  },
+  "bv003t011": {
+    "file": "Arc de Triomphe, Paris 7 August 2022 001.jpg",
+    "sha256": "c9f90511594d60ebc06f4dc8f4e755cad8ef979ce5458b4f840964eb1fe56eca",
+    "author": "John Martinez Pavliga from San Pablo, USA",
+    "license": "CC BY 2.0"
+  },
+  "north": {
+    "file": "West Façade of North Leg, Low Angle, Arc de Triomphe, Paris.jpg",
+    "sha256": "cfc7a1bb53dcbe38013be9ae7969492578af09561c5ee0832ae481bf444239aa",
+    "author": "Julian Lupyan",
+    "license": "CC0"
+  }
+}

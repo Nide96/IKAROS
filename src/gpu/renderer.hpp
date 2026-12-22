@@ -30,6 +30,7 @@ class Renderer {
     Actors actors;
     Airframe drone;
     ik::water::Wash rotor{};
+    vegetation::Flow air{};
     Lights lights;
     Hud hud;
     SDL_GPUTextureFormat color;
@@ -41,7 +42,7 @@ class Renderer {
     SDL_GPUGraphicsPipeline *urban = nullptr, *solar = nullptr, *sky = nullptr, *river = nullptr;
     SDL_GPUGraphicsPipeline *mirrorCity = nullptr;
     SDL_GPUGraphicsPipeline *opaque{}, *occluder{}, *foliage{}, *treeDepth{};
-    SDL_GPUTextureSamplerBinding bindings[8]{}, cloud{};
+    SDL_GPUTextureSamplerBinding bindings[11]{}, cloud{};
     SDL_GPUSampler *reflectionSampler = nullptr;
     struct Targets {
         Uint32 width = 0, height = 0;
@@ -56,6 +57,8 @@ class Renderer {
     // never replace a visible street or ortho tile before a boundary.
     SDL_GPUTexture *margin[2]{};
     F anchor{1e8f}, shadowSun{};
+    F nearAnchor{1e8f}, nearSun{};
+    LightField field;
     F2 cover{1e8f};
     bool bareCanopy = false;
     M sunVP{1};
@@ -133,24 +136,25 @@ class Renderer {
         ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         SDL_GPUVertexBufferDescription layout[]{
             {0, sizeof(QuayVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0},
-            {1, sizeof(forest::Instance), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
+            {1, sizeof(forest::DrawInstance), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
         SDL_GPUVertexAttribute attrs[] = {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(QuayVertex, p)},
             {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(QuayVertex, n)},
             {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(QuayVertex, rgb)},
             {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_HALF2, offsetof(QuayVertex, uv)},
             {4, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 0},
-            {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 16}};
+            {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 16},
+            {6, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, 32}};
         if (positionOnly && instanced) {
             attrs[1] = attrs[4];
             attrs[2] = attrs[5];
         }
         if (positionOnly || cityMaterial || instanced)
             ci.vertex_input_state = {layout, instanced ? 2u : 1u, attrs,
-                                     (positionOnly ? 1u : 4u) + (instanced ? 2u : 0u)};
+                                     (positionOnly ? 1u : 4u) + (instanced ? (onlyDepth ? 2u : 3u) : 0u)};
         ci.vertex_shader = shader(dev, vert);
         try {
-            ci.fragment_shader = shader(dev, frag, samplers, positionOnly ? 0 : 1,
+            ci.fragment_shader = shader(dev, frag, samplers, positionOnly ? 0 : cityMaterial ? 2 : 1,
                                         cityMaterial ? 1 : 0);
         } catch (...) {
             SDL_ReleaseGPUShader(dev, ci.vertex_shader);
@@ -192,13 +196,6 @@ class Renderer {
         }
         SDL_EndGPURenderPass(pass);
     }
-    static M solarMatrix(F eye, F sun) {
-        M orientation = glm::lookAt(F(0), -sun, F(0, 1, 0));
-        constexpr float radius = 320.f, step = 2.f * radius / 3072.f;
-        F p = glm::round((glm::mat3(orientation) * eye) / step) * step;
-        return glm::orthoRH_ZO(-radius, radius, -radius, radius, 0.f, 2600.f) *
-               glm::translate(M(1), -p - F(0, 0, 1300)) * orientation;
-    }
     void shadows(SDL_GPUCommandBuffer *cmd, F eye, F sun, bool rainy, const std::optional<F> &cut) {
         // Fixed light space at rest, including constant texel phase on recenter.
         // Refresh both maps once on entering or leaving the bare phase.
@@ -206,7 +203,7 @@ class Renderer {
         if (paris && trees.enabled && bareCanopy != (climate.y >= .55f)) {
             bareCanopy = climate.y >= .55f;
             cover = F2(1e8f);
-            anchor = F(1e8f);
+            nearAnchor = anchor = F(1e8f);
         }
         bool refresh = glm::distance(eye, anchor) > 72.f || glm::distance(shadowSun, sun) > .001f;
         if (futureValid && (futureSun != sun || futureBare != bareCanopy))
@@ -225,10 +222,20 @@ class Renderer {
             } else
                 depthPass(cmd, bindings[0].texture, sunVP, eye);
         }
+        // A 96 m footprint at 6.25 cm per texel. The blend ends at 32 m,
+        // inside the footprint even on the last frame before recentering.
+        bool closeRefresh = glm::distance(eye, nearAnchor) > recenterDistance || nearSun != sun;
+        if (closeRefresh) {
+            nearAnchor = eye;
+            nearSun = sun;
+            field.closeVP = solarMatrix(eye, sun, nearRadius, nearSide);
+            depthPass(cmd, bindings[8].texture, field.closeVP, eye);
+            tiles.nearUpdated = true;
+        }
         if (!cut || *cut != futureAnchor)
             futureValid = false;
         // Don't double a shadow refresh or compete with a burst of uploads.
-        if (medium && cut && !futureValid && !refresh && budget.cost > 0 && budget.cost < 13.8f &&
+        if (medium && cut && !futureValid && !refresh && !closeRefresh && budget.cost > 0 && budget.cost < 13.8f &&
             !tiles.uploaded && !tiles.reused && !tiles.directBlocks && city->shadowReady(*cut)) {
             if (!futureShadow)
                 futureShadow = texture(depth, ztarget | sampled, 3072, 3072);
@@ -298,11 +305,14 @@ class Renderer {
             SDL_BindGPUGraphicsPipeline(pass, pipe);
             SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 0, &s, sizeof s);
-            SDL_BindGPUFragmentSamplers(pass, 0, bindings, 8);
+            SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
+            SDL_BindGPUFragmentSamplers(pass, 0, bindings, 11);
             lights.bind(pass);
         };
+        const PlantScene plants{s, air};
+        const LightMaps maps{bindings[8], bindings[9], bindings[10]};
         if (alpine)
-            lake->draw(cmd, pass, s, bindings[0], bindings[4]);
+            lake->draw(cmd, pass, plants, bindings[0], bindings[4], field, maps);
         else if (reflection) {
             bindCity(mirrorCity);
             city->draw(pass, culling, eye, City::Draw::Mirror, budget.sweep);
@@ -322,13 +332,13 @@ class Renderer {
         if (trees.enabled) {
             SDL_GPUTextureSamplerBinding leaves[]{bindings[0], bindings[4]};
             SDL_BindGPUGraphicsPipeline(pass, foliage);
-            SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
+            SDL_PushGPUVertexUniformData(cmd, 0, &plants, sizeof plants);
             SDL_PushGPUFragmentUniformData(cmd, 0, &s, sizeof s);
             SDL_BindGPUFragmentSamplers(pass, 0, leaves, 2);
             trees.draw(pass);
         }
         if (!alpine)
-            actors.draw(cmd, pass, s, reflection);
+            actors.draw(cmd, pass, s, reflection, field, maps);
         if (!reflection) {
             SDL_GPUTextureSamplerBinding water[] = {{targetsFor(mirrorScale).mirror, reflectionSampler},
                                                     bindings[0]};
@@ -356,7 +366,7 @@ class Renderer {
             drone.draw(cmd, pass, s, bindings[0], p.body, float(p.f.c.arm));
         // Translucent chimney smoke needs the complete sky and lake behind it.
         if (alpine)
-            actors.draw(cmd, pass, s, reflection);
+            actors.draw(cmd, pass, s, reflection, field, maps);
         if (!reflection)
             actors.precipitation(cmd, pass, s);
         SDL_EndGPURenderPass(pass);
@@ -365,6 +375,14 @@ class Renderer {
   public:
     bool taa = false, medium = false;
     bool adaptivePitch = true;
+    bool adaptiveDetail = true, radial = false;
+    int mirrorRows = 0;
+    SDL_GPUTexture *temporalImage() { return targetsFor(sceneScale).history.latest(); }
+    void referenceReflection(bool enable) { radial = enable; }
+    surfaces::Audit surfaceAudit() const { return alpine ? lake->audit : city->audit; }
+    unsigned parallelFrames() const { return alpine ? lake->hits() : city->concurrent; }
+    unsigned terrainRequests() const { return alpine ? lake->requests() : 0; }
+    unsigned mirrorSamples() const { return 1u << samples; }
     ParisActivity::Stats activity() const { return actors.stats; }
     float washIntensity() const { return rotor.jet.w; }
     Budget budget;
@@ -372,7 +390,7 @@ class Renderer {
     struct TileStats {
         unsigned uploaded = 0, reused = 0, staged = 0;
         unsigned directBlocks = 0, stagedBlocks = 0;
-        bool shadowStaged = false, shadowReused = false;
+        bool shadowStaged = false, shadowReused = false, nearUpdated = false;
     } tiles;
     bool treeCompute() const { return trees.enabled; }
     uint64_t temporalCount() const {
@@ -390,7 +408,7 @@ class Renderer {
             lake.emplace();
         else {
             city.emplace(paris, trees.enabled);
-            shoreline.emplace(perthMap(paris).metro);
+            shoreline.emplace(perthMap(paris));
             images.emplace(paris);
         }
         samples = !eco && SDL_GPUTextureSupportsSampleCount(dev, color, SDL_GPU_SAMPLECOUNT_4) &&
@@ -429,11 +447,11 @@ class Renderer {
     void init() {
         if (!alpine) {
             if (paris)
-                urban = pipeline(Pass::Cutout, "city.vert", "city.frag", 8);
+                urban = pipeline(Pass::Cutout, "city.vert", "city.frag", 11);
             // Mirror alpha stores the projected height above the water, so it
             // must not be interpreted as multisample coverage.
-            mirrorCity = pipeline(Pass::Mirror, "city.vert", "city.frag", 8);
-            opaque = pipeline(Pass::Opaque, "city.vert", "opaque.frag", 8);
+            mirrorCity = pipeline(Pass::Mirror, "city.vert", "city.frag", 11);
+            opaque = pipeline(Pass::Opaque, "city.vert", "opaque.frag", 11);
             occluder = pipeline(Pass::Occluders, "depth.vert", "depth.frag", 0);
             solar = pipeline(Pass::Depth, "depth.vert", "depth.frag", 0);
         }
@@ -459,8 +477,16 @@ class Renderer {
         bindings[7] = {texture(depth, ztarget | sampled, 512, 512), sampler(false, false, false, true)};
         actors.shadow = bindings[0];
         actors.shelter = bindings[7];
+        bindings[8] = {texture(depth, ztarget | sampled, nearSide, nearSide), sampler(false, false, true)};
+        bindings[9] = {texture(rgba, sampled, indirect::side, indirect::side, 2), sampler(false)};
+        bindings[10] = {texture(depth, ztarget | sampled, nearSide, nearSide), sampler(false, false, true)};
+        const auto &domain = alpine ? indirect::lake : paris ? indirect::paris : indirect::perth;
+        field.configure(domain);
+        auto path = std::filesystem::path(SDL_GetBasePath()) / "gpu" / (std::string(domain.name) + ".ikb");
+        auto probes = indirect::read(path, domain);
         auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Initialisation");
         auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Transfert initial");
+        pixels(copy, bindings[9].texture, 0, 0, indirect::side, indirect::side, 2, probes.data());
         hud.init(dev, color, SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_SAMPLECOUNT_1, copy);
         drone.init(dev, color, depth, samples, copy);
         trees.init(dev, copy);
@@ -525,6 +551,7 @@ class Renderer {
               bool benchmark, bool fpsVisible, float fps) {
         auto &f = p.f;
         rotor = ik::water::wash(f);
+        air = vegetation::sample(f);
         const double tick = p.sceneTime();
         climate = worldForecast(paris, alpine, p.weather, tick * (p.traffic && p.demo ? 6. : 1.));
         const bool active = paris && p.traffic;
@@ -535,13 +562,17 @@ class Renderer {
         actors.begin({p.eye, p.dir, tick, climate, detail, false, paris, false, p.traffic,
                       active ? &parisTraffic() : nullptr,
                       active && p.christmas ? &perthMap(true).metro.lampPositions : nullptr, alpine,
-                      p.christmas, f.env});
+                      p.christmas, f.env, f.streetDrone()});
         // Keep each size resident once used. A reflection-only change
         // leaves the scene history intact. Never reuse a stale size's TAA.
         const auto scale = medium ? budget.resolution : Budget::Resolution{};
         sceneScale = budget.rapidPitch ? Budget::Resolution::rotation : scale.scenePercent();
         mirrorScale = budget.rapidPitch ? Budget::Resolution::rotation : scale.mirrorPercent();
         const bool upscale = renderPercent() < 100;
+        // Reserve fallback storage during display setup. A pressure change
+        // must never allocate MSAA colour and depth on its first live frame.
+        if (medium && (native.width != w || native.height != h))
+            resize(reduced, Budget::Resolution::extent(w), Budget::Resolution::extent(h));
         auto &frame = targetsFor(sceneScale);
         auto &reflected = targetsFor(mirrorScale);
         if (sceneScale != mirrorScale)
@@ -563,9 +594,11 @@ class Renderer {
         const auto upcoming = p.upcomingCut();
         const F velocity(f.a.v);
         tiles = {};
-        if (alpine)
+        auto viewProjection = p.vpReverse(float(w) / h);
+        if (alpine) {
             lake->passed = f.passed;
-        else {
+            lake->prepare(viewProjection, p.eye, velocity);
+        } else {
             city->prepare(dev, copy, p.eye, velocity, upcoming);
             tiles.directBlocks = city->stats.direct;
             tiles.stagedBlocks = city->stats.staged;
@@ -608,7 +641,7 @@ class Renderer {
         actors.prepare(copy);
         if (!alpine)
             lights.prepare(dev, copy, p.eye, tick, p.traffic, p.lighting, climate,
-                           active ? &actors.nearby() : nullptr, active && p.christmas, paris);
+                           alpine ? nullptr : &actors.nearby(), active && p.christmas, paris);
         SDL_EndGPUCopyPass(copy);
         if (ortho)
             SDL_GenerateMipmapsForGPUTexture(cmd, bindings[2].texture);
@@ -617,7 +650,8 @@ class Renderer {
                                : alpine        ? F(-.78, .68, -.42)
                                                : F(-.685, .82, -1.));
         shadows(cmd, p.eye, sun, climate.x + climate.y > 0, upcoming);
-        Scene s{p.vpReverse(float(w) / h),
+        actors.cast(cmd, bindings[10].texture, field.closeVP);
+        Scene s{viewProjection,
                 glm::vec4(p.eye, tick),
                 glm::vec4(sun, p.lighting),
                 glm::vec4(alpine  ? 2
@@ -635,8 +669,11 @@ class Renderer {
         reflection.options.y = 1.f;
         reflection.tiles.w = float(reflected.height);
         M rays = glm::inverse(glm::translate(s.vp, p.eye));
-        auto band = ReflectionBand::visible(rays, p.eye.y, shoreline ? shoreline->distance(p.eye) : 0.f,
-                                            reflected.height);
+        const float distance =
+            shoreline ? (radial ? shoreline->distance(p.eye) : shoreline->visibleDistance(p.eye, s.vp))
+                      : lake->visibleDistance(p.eye, s.vp);
+        auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height);
+        mirrorRows = band.end - band.start;
         view(cmd, reflected.mirror, reflection, p, reflected, true, band);
         SDL_GenerateMipmapsForGPUTexture(cmd, reflected.mirror);
         if (cmd != present) {
@@ -646,7 +683,7 @@ class Renderer {
         if (taa) {
             s.effects.z = 1.f;
             view(cmd, history.begin(frame.width, frame.height), s, p, frame, false);
-            history.resolve(cmd, sceneTarget, s, p, actors.motion);
+            history.resolve(cmd, sceneTarget, s, p, actors.motion, adaptiveDetail);
         } else {
             history.invalidate();
             view(cmd, sceneTarget, s, p, frame, false);

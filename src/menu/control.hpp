@@ -79,6 +79,16 @@ struct Controls {
         if (!m.playing && preview.stream)
             preview.stop();
     }
+    void openChart() {
+        if (m.tab != FlightPlan || m.s.activity || m.s.map >= 2 || m.popup >= 0)
+            return;
+        for (int i = 0; i < int(m.rows.size()); ++i)
+            if (m.rows[i].field == &Settings::site && m.rows[i].enabled) {
+                m.row = i;
+                select();
+                return;
+            }
+    }
     void select() {
         if (m.popup >= 0)
             return m.choose(m.popup);
@@ -89,6 +99,17 @@ struct Controls {
         auto &r = m.rows[m.row];
         if (!r.enabled)
             return;
+        if (r.action == PrepareAcro)
+            return m.preset(2);
+        if (r.action == ResetExpert) {
+            const bool confirmed = m.confirmReset;
+            if (confirmed)
+                m.s.resetExpert();
+            m.rebuild(!confirmed);
+            if (confirmed)
+                notice = tr("Réglages Expert réinitialisés.", "Expert settings restored.");
+            return;
+        }
         if (r.action == Listen) {
             m.playing = !m.playing;
             if (m.playing && !preview.start(m.s)) {
@@ -100,10 +121,15 @@ struct Controls {
             result = FirstTool + int(r.action) - int(School);
         else if (r.isToggle)
             m.change(1);
-        else if (!r.slider())
+        else if (!r.slider()) {
             m.popup = r.selected(m.s);
+            if (m.chartOpen())
+                m.browseCity(m.s.map);
+        }
     }
     void adjust(int d) {
+        if (m.chartOpen())
+            return m.zoomBy(d);
         if (m.popup >= 0) {
             const int count = int(m.rows[m.row].choices.size());
             if (count > 9) {
@@ -126,10 +152,19 @@ struct Controls {
         case SDLK_ESCAPE:
             if (m.popup >= 0)
                 m.popup = -1;
+            else if (m.confirmReset)
+                m.rebuild();
             else if (m.tab != FlightPlan)
                 m.switchTab(FlightPlan);
             else
                 result = Leave;
+            break;
+        case SDLK_C:
+            if (m.chartOpen())
+                m.browseCity(1 - m.chartMap);
+            break;
+        case SDLK_M:
+            openChart();
             break;
         case SDLK_TAB:
             if (m.popup < 0)
@@ -164,7 +199,10 @@ struct Controls {
             m.preset(int(k - SDLK_1));
             break;
         case SDLK_X:
-            m.preset((m.presetIndex() + 1) % int(std::size(presets)));
+            if (m.chartOpen())
+                m.selectChartTrial();
+            else if (m.tab == FlightPlan)
+                m.preset((m.presetIndex() + 1) % int(std::size(presets)));
             break;
         case SDLK_L:
             language(!m.s.language);
@@ -174,6 +212,8 @@ struct Controls {
     }
     void pad(Uint8 button) {
         switch (button) {
+        case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+            return key(SDLK_M);
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
             return key(SDLK_RIGHT);
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
@@ -183,9 +223,9 @@ struct Controls {
         case SDL_GAMEPAD_BUTTON_DPAD_UP:
             return key(SDLK_UP);
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-            return key(SDLK_TAB);
+            return key(m.chartOpen() ? SDLK_C : SDLK_TAB);
         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-            return key(SDLK_TAB, true);
+            return key(m.chartOpen() ? SDLK_C : SDLK_TAB, true);
         case SDL_GAMEPAD_BUTTON_NORTH:
             return key(SDLK_L);
         case SDL_GAMEPAD_BUTTON_WEST:
@@ -214,7 +254,30 @@ struct Controls {
     void click(const Hit &h, float x) {
         notice.clear();
         drag = -1;
+        if (m.confirmReset && (h.kind != RowBody || h.index != m.row))
+            m.rebuild();
         switch (h.kind) {
+        case ChartTrial:
+            if (m.chartOpen()) {
+                m.popup = h.index;
+                m.selectChartTrial();
+            }
+            break;
+        case ChartCity:
+            if (m.chartOpen() && m.chartMap != h.index)
+                m.browseCity(h.index);
+            break;
+        case OpenChart:
+            openChart();
+            break;
+        case Zoom:
+            m.zoomBy(h.index);
+            break;
+        case ChartArea:
+            break;
+        case Marker:
+            m.choose(h.index);
+            break;
         case RowBody:
             m.row = h.index;
             select();
@@ -234,6 +297,10 @@ struct Controls {
             break;
         case SetPreset:
             m.preset(h.index);
+            break;
+        case SetPhysics:
+            m.row = 0;
+            m.choose(h.index);
             break;
         case SetTab:
             m.switchTab(h.index);

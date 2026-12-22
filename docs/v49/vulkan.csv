@@ -1,0 +1,5 @@
+phase,route,report,frames,mean_fps,low_1pct_fps,p99_ms,worst_ms,scale_min_pct,reflection_min_pct,median_work_ms,median_record_ms,median_wait_ms,work_over_16_67ms,frames_over_20_83ms,renderer,driver
+3,rivoli,sdlgpu-rivoli-1797871855666,1800,59.99323,59.90397,16.67790,16.75017,100,100,12.21613,1.64747,10.57151,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+5,rivoli,sdlgpu-rivoli-1797936575908,1800,59.99133,59.86705,16.68049,16.77697,100,100,12.2137,1.31031,10.89582,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+3,paris,sdlgpu-paris-1797871912171,1800,59.99400,59.91385,16.67818,16.72617,100,100,11.37735,0.79443,10.51564,0,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv
+5,paris,sdlgpu-paris-1797936632467,1800,59.98979,59.70053,16.68851,17.18513,100,100,11.79774,0.84385,10.92446,1,0,AMD Radeon 780M Graphics (RADV PHOENIX),radv

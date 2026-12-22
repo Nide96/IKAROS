@@ -6,8 +6,42 @@ static void check(bool ok, const char *why) {
     if (!ok)
         throw std::runtime_error(why);
 }
+// Compare the actual mesh with the simulation probe. Shadows cannot be hit.
+static void elbowClearance() {
+    Flight flight;
+    flight.launchParis(16);
+    flight.liveTraffic = true;
+    flight.started = true;
+    flight.grounded = false;
+    V radii = flight.actorRadius();
+    Mesh mesh;
+    unsigned overlaps = 0;
+    for (double t : {0., 7.999, 8., 48.51}) {
+        cycles::visit(F(0), t, 8000, [&](F p, F dir, F, double, unsigned) {
+            mesh.v.clear();
+            mesh.idx.clear();
+            cycles::append(mesh, p, t, 2);
+            for (double lateral : {-.60, -.40, .40, .60}) {
+                V center = V(p) + lateral * glm::cross(V(dir), up) + 1.16 * up + .187 * V(dir);
+                bool inside = std::any_of(mesh.v.begin(), mesh.v.end(), [&](const Vertex &vertex) {
+                    V v = (V(vertex.p) - center) / radii;
+                    return vertex.mat == 0 && glm::dot(v, v) < 1.;
+                });
+                auto contact = flight.actorAt(center, radii, t);
+                check(inside == (abs(lateral) < .5), "Géométrie du coude inattendue");
+                check(inside ? contact.cause && std::string_view(contact.cause) == "Impact avec un cycliste"
+                             : !contact.cause,
+                      "Désaccord entre le cycliste affiché et le contact");
+                overlaps += inside;
+            }
+        });
+    }
+    check(overlaps == 8 * cycles::count, "Échantillonnage des coudes incomplet");
+    std::cout << overlaps << " recouvrements du maillage confirmés par la physique\n";
+}
 int main() {
     // All probes use the packaged terrain and cars, without any GPU state.
+    elbowClearance();
     const auto &map = perthMap(true);
     for (const auto &car : map.metro.cars) {
         if (car.barge())
@@ -39,18 +73,26 @@ int main() {
     std::cout << samples << " contacts, écart maximal au sol " << worst << " m" << std::endl;
     check(worst < .021, "Roue hors du sol");
     check(glm::length(cycles::at(0) - cycles::at(2. * cycles::half)) < .001f, "Boucle ouverte");
+    unsigned slowed = 0, faster = 0, following = 0;
     for (double t = -1.; t < 2 * cycles::duration / 5.2; t += .1) {
-        double d = cycles::distanceAt(0, t);
-        double next = cycles::distanceAt(0, t + .01);
-        check(next - d > .012 && next - d < .053, "Vitesse discontinue");
-        check(glm::distance(cycles::at(d), cycles::at(next)) < .054f, "Saut de position");
         for (unsigned i = 0; i < cycles::count; i++) {
-            double gap = cycles::distanceAt((i + 1) % cycles::count, t) - cycles::distanceAt(i, t);
+            double d = cycles::distanceAt(i, t), next = cycles::distanceAt(i, t + .01);
+            double speed = (next - d) * 100.;
+            double accel = (next - 2. * d + cycles::distanceAt(i, t - .01)) * 10000.;
+            check(speed > .65 && speed < 7.5 && abs(accel) < 5., "Vitesse discontinue");
+            check(glm::distance(cycles::at(d), cycles::at(next)) < .076f, "Saut de position");
+            double free = cycles::progress(cycles::chosenClock(i, t));
+            following += free - d > .02;
+            slowed += speed < 3. && abs(cycles::chosenClock(i, t) - cycles::cruiseClock(i, t)) > .2;
+            faster += speed > 5.7;
+            double gap = cycles::distanceAt((i + 1) % cycles::count, t) - d;
             if (gap < 0)
                 gap += 2. * cycles::half;
             check(gap > 2.7, "Cyclistes superposés");
         }
     }
+    std::cout << "Cadences lentes " << slowed << ", rapides " << faster << ", suivis " << following << '\n';
+    check(slowed && faster && following, "Pas de réaction au cycliste précédent ou de variation de cadence");
     Flight flight;
     Mesh m;
     size_t maxVertices = 0;

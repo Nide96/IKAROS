@@ -1,4 +1,5 @@
 #include "gpu/renderer.hpp"
+#include "gpu/flight_stability.hpp"
 #include "gpu/acro_benchmark.hpp"
 #include "gpu/freestyle.hpp"
 #include "hardware.hpp"
@@ -10,9 +11,9 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.20.0-rc.1";
-constexpr auto usage = R"(IKAROS 0.20.0-rc.1 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..19] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
+constexpr auto version = "0.21.0-dev";
+constexpr auto usage = R"(IKAROS 0.21.0-dev • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..20] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
   --freestyle [--record]   vol FPV Paris → Perth, plein écran 780M, Échap pour quitter
@@ -32,8 +33,8 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.20.0-rc.1 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..19] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.21.0-dev • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..20] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually
   --medium                 dynamic scene, 60 FPS cap, changing weather, temporal AA
@@ -359,10 +360,10 @@ struct Game {
                   << std::endl;
     }
 
-    // Only screenshots and the untimed water check read back. The
+    // Only screenshots and untimed stability checks read back. The
     // swapchain is write-only, so use a separate colour target.
     void capture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32 w, Uint32 h, const std::string &file,
-                 bool clean, std::vector<Uint8> *water) {
+                 bool clean, std::vector<Uint8> *water, stability::Frame *probe) {
         SDL_GPUTextureCreateInfo ci{};
         ci.type = SDL_GPU_TEXTURETYPE_2D;
         ci.format = d.color;
@@ -378,7 +379,10 @@ struct Game {
         blit.destination = {swap, 0, 0, 0, 0, w, h};
         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
         SDL_BlitGPUTexture(cmd, &blit);
-        SDL_GPUTextureRegion from{shot, 0, 0, 0, 0, 0, w, h, 1};
+        auto *src = probe ? draw.temporalImage() : shot;
+        if (!src || (probe && draw.renderPercent() != 100))
+            throw std::runtime_error("Lecture temporelle à la résolution native impossible");
+        SDL_GPUTextureRegion from{src, 0, 0, 0, 0, 0, w, h, 1};
         SDL_GPUTextureTransferInfo to{download.buffer, 0, w, h};
         auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), tr("Lecture de la capture", "Reading screenshot"));
         SDL_DownloadFromGPUTexture(copy, &from, &to);
@@ -391,6 +395,26 @@ struct Game {
         requireGPU(ready, tr("Lecture de la capture", "Reading screenshot"));
         auto *bytes = requireGPU(SDL_MapGPUTransferBuffer(d.dev, download.buffer, false),
                                  tr("Pixels de la capture", "Screenshot pixels"));
+        if (probe) {
+            probe->camera = {pilot.vpReverse(float(w) / h),
+                             pilot.eye,
+                             pilot.dir,
+                             pilot.vertical,
+                             pilot.sceneTime(),
+                             pilot.fov,
+                             pilot.lighting,
+                             pilot.weather,
+                             pilot.f.paris,
+                             pilot.demo,
+                             pilot.f.crashed,
+                             pilot.christmas,
+                             pilot.viewId(),
+                             {}};
+            probe->read(static_cast<const Uint8 *>(bytes), int(w), int(h),
+                        d.color == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ? 2 : 0);
+            SDL_UnmapGPUTransferBuffer(d.dev, download.buffer);
+            return;
+        }
         if (water) {
             const auto *pixels = static_cast<const Uint8 *>(bytes);
             const int r = d.color == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ? 2 : 0;
@@ -420,7 +444,8 @@ struct Game {
         std::cout << tr("Capture • ", "Screenshot • ") << file << std::endl;
     }
     bool frame(bool bench, const std::string &shot = {}, bool withHud = false, Uint64 start = 0,
-               std::vector<Uint8> *water = nullptr, FlightCapture *record = nullptr) {
+               std::vector<Uint8> *water = nullptr, FlightCapture *record = nullptr,
+               stability::Frame *probe = nullptr) {
         auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(d.dev), tr("Commandes Vulkan", "Vulkan commands"));
         SDL_GPUTexture *swap = d.offscreen;
         Uint32 w = Display::testWidth, h = Display::testHeight;
@@ -440,8 +465,8 @@ struct Game {
             throw std::runtime_error("Le test demande 1920 × 1200, reçu " + std::to_string(w) + " × " +
                                      std::to_string(h));
         }
-        if (!shot.empty() || water)
-            capture(cmd, swap, w, h, shot, bench && !withHud, water);
+        if (!shot.empty() || water || probe)
+            capture(cmd, swap, w, h, shot, bench && !withHud, water, probe);
         else {
             draw.draw(cmd, record ? record->image : swap, w, h, pilot, bench, showFps, fps);
             if (record)
@@ -640,6 +665,143 @@ struct Game {
             throw std::runtime_error("Écriture du survol impossible");
     }
 
+    // Eight-tenths of a second centred on the costly cinema segment. Same
+    // poses, quality, TAA, weather and 100% dimensions. Record the work and
+    // acquire separately. No samples enter the regular route or camera CSV.
+    void checkMirrorCost(const std::string &id, const auto &active) {
+        const auto saved = draw.budget;
+        pilot.selectCamera(2);
+        pilot.lighting = 1;
+        pilot.weather = 0;
+        std::ofstream csv("runs/miroir-" + id + ".csv");
+        csv << "pass,mirror_samples,frame,scene_pct,mirror_pct,ms,work_ms,record_ms,wait_ms,acquire_ms,near_"
+               "updated,mode,mirror_rows\n"
+            << std::setprecision(10);
+        struct Cost {
+            double ms, work;
+            Timings costs;
+            bool near;
+            int lines;
+        };
+        for (unsigned pass = 0; pass < 4; ++pass) {
+            const bool radial = pass == 0 || pass == 3;
+            draw.referenceReflection(radial);
+            const std::string mode = radial ? "radial" : "visible";
+            std::array<Cost, 48> rows;
+            for (;;) {
+                while (!active())
+                    SDL_Delay(80);
+                for (unsigned i = 0; i < 10; ++i) {
+                    draw.taa = i != 0;
+                    draw.budget = {};
+                    pilot.route(22. + i / 60.);
+                    if (!frame(true))
+                        throw std::runtime_error("Préparation du reflet impossible");
+                }
+                requireGPU(SDL_WaitForGPUIdle(d.dev), "Préparation du miroir");
+                auto prev = SDL_GetTicksNS();
+                unsigned n = 0;
+                while (n < rows.size() && active()) {
+                    draw.budget = {};
+                    pilot.route(22. + (10 + n) / 60.);
+                    if (!frame(true, {}, false, prev))
+                        break;
+                    auto now = SDL_GetTicksNS();
+                    if (draw.renderPercent() != 100 || draw.reflectionPercent() != 100)
+                        throw std::runtime_error("Échelle de comparaison des reflets invalide");
+                    rows[n++] = {double(now - prev) * 1.e-6, draw.budget.lastMs, lastCosts,
+                                 draw.tiles.nearUpdated, draw.mirrorRows};
+                    prev = now;
+                }
+                if (n == rows.size())
+                    break;
+            }
+            for (unsigned n = 0; n < rows.size(); ++n) {
+                const auto &r = rows[n];
+                csv << pass << ',' << draw.mirrorSamples() << ',' << n << ",100,100," << r.ms << ',' << r.work
+                    << ',' << r.costs.record << ',' << r.costs.wait << ',' << r.costs.acquire << ',' << r.near
+                    << ',' << mode << ',' << r.lines << '\n';
+            }
+            if (pass < 2 && !frame(true, "captures/" + id + "-miroir-" + mode + ".png"))
+                throw std::runtime_error("Capture comparative indisponible");
+        }
+        draw.referenceReflection(false);
+        draw.taa = false;
+        pilot.selectCamera(1);
+        draw.budget = saved;
+        if (!csv.flush())
+            throw std::runtime_error("Écriture du contrôle du miroir impossible");
+    }
+
+    // Same 42 moving FPV poses and times, old and adaptive resolve.
+    // These readbacks are entirely outside the measured camera runs.
+    void checkFlightStability(const std::string &id, const auto &active, bool arc = false) {
+        const auto saved = draw.budget;
+        pilot.selectCamera(1);
+        pilot.lighting = 1;
+        pilot.weather = 0;
+        const double start = pilot.alpine() ? 7. : pilot.rivoli() ? 14.65 : pilot.f.paris ? 22.2 : 26.3;
+        std::ofstream out((arc ? "runs/relief-stabilite-" : "runs/stabilite-") + id + ".csv");
+        out << "filter,frame,seconds,zone,samples,mean_travel_px,mean_abs_second_delta,second_delta_over_16,"
+               "mean_gradient\n";
+        out << std::setprecision(10);
+        std::array<stability::Frame, 3> frames;
+        auto pose = [&](double t) {
+            pilot.route(t);
+            if (arc) {
+                // Translate parallel to the Departure of the Volunteers.
+                // Exactly the same poses in both filters, no camera tracking.
+                const F axis(.89985f, 0, .43620f), across(.43620f, 0, -.89985f);
+                pilot.eye = F(392.22f, 44.65f, -1881.311f) + 27.f * axis +
+                            (15.3f + 6.f * float(t - start - 20.5 / 60.)) * across;
+                pilot.dir = -axis;
+                pilot.vertical = U;
+                pilot.fov = 49.f;
+            } else if (pilot.alpine()) {
+                // Translating orbit past the chalet, aiming at the timber facade.
+                pilot.eye = F(8.f, 4.f, -72.f) + float(t - 7.35) * F(5.f, .65f, -3.f);
+                pilot.dir = glm::normalize(F(27, 5, -87) - pilot.eye);
+                pilot.vertical = glm::normalize(U - pilot.dir * glm::dot(U, pilot.dir));
+                pilot.fov = 57.f;
+            }
+        };
+        for (bool adaptive : {false, true}) {
+            draw.budget = {};
+            draw.adaptiveDetail = adaptive;
+            draw.taa = false;
+            pose(start - 9. / 60.);
+            if (!frame(true))
+                throw std::runtime_error("Initialisation de la passe en vol impossible");
+            draw.taa = true;
+            for (int i = -8; i < 42; ++i) {
+                while (!active())
+                    SDL_Delay(80);
+                double t = start + i / 60.;
+                pose(t);
+                auto &cur = frames[(i + 9) % 3];
+                if (!frame(true, {}, false, 0, nullptr, nullptr, i < 0 ? nullptr : &cur))
+                    throw std::runtime_error("Contrôle de la vue en vol impossible");
+                if (i < 2)
+                    continue;
+                auto measure = [&](const char *zone, int x, int y, int r, int b) {
+                    const auto m =
+                        stability::compare(frames[(i + 1) % 3], frames[(i + 2) % 3], cur, x, y, r, b);
+                    const double count = std::max(1u, m.samples);
+                    out << (adaptive ? "adaptive" : "reference") << ',' << i - 1 << ',' << t - 1. / 60. << ','
+                        << zone << ',' << m.samples << ',' << m.travel / count << ',' << m.residual / count
+                        << ',' << m.tails << ',' << m.detail / count << '\n';
+                };
+                measure("view", 32, 32, 1888, 1168);
+                if (pilot.rivoli())
+                    measure("arcades", 960, 170, 1840, 840);
+            }
+        }
+        draw.budget = saved;
+        draw.taa = false;
+        if (!out.flush())
+            throw std::runtime_error("Écriture du contrôle en vol impossible");
+    }
+
     // Sample all four views over the same five seconds of flight. Keep the
     // switch, warm-up, screenshots and measurements out of the FPV results.
     void checkCameras(const std::string &id, bool withTaa, const auto &active) {
@@ -650,9 +812,15 @@ struct Game {
         draw.taa = withTaa;
         std::ofstream out("runs/cameras-" + id + ".csv");
         out << std::setprecision(10) << "camera,frame,ms,work_ms,scale_pct,quality,reflection_pct\n";
+        std::ofstream trace("runs/couts-camera-" + id + ".csv");
+        trace << "camera,frame,record_ms,wait_ms,acquire_ms,near_updated,mirror_samples,mirror_rows\n"
+              << std::setprecision(10);
         struct Sample {
             double ms, work;
             int scale, quality, reflection;
+            Timings costs;
+            bool near;
+            int lines;
         };
         constexpr const char *names[]{"poursuite", "fpv", "cinema", "verticale"};
         for (int view : {1, 0, 2, LaunchSettings::topDown}) {
@@ -678,8 +846,10 @@ struct Game {
                     if (!frame(true, {}, false, prev))
                         break;
                     Uint64 now = SDL_GetTicksNS();
-                    samples[i++] = {(now - prev) * 1.e-6, draw.budget.lastMs,
-                                    draw.renderPercent(), quality, draw.reflectionPercent()};
+                    samples[i++] = {(now - prev) * 1.e-6,     draw.budget.lastMs,
+                                    draw.renderPercent(),     quality,
+                                    draw.reflectionPercent(), lastCosts,
+                                    draw.tiles.nearUpdated,   draw.mirrorRows};
                     prev = now;
                 }
                 if (i == samples.size())
@@ -689,6 +859,12 @@ struct Game {
                 ((view == 0 || view == 2) && !pilot.external()) ||
                 !frame(true, "captures/" + id + "-" + name + ".png", true))
                 throw std::runtime_error("Caméra de contrôle indisponible");
+            for (size_t i = 0; i < samples.size(); ++i) {
+                const auto &s = samples[i];
+                trace << name << ',' << i << ',' << s.costs.record << ',' << s.costs.wait << ','
+                      << s.costs.acquire << ',' << s.near << ',' << draw.mirrorSamples() << ',' << s.lines
+                      << '\n';
+            }
             for (size_t i = 0; i < samples.size(); ++i)
                 out << name << ',' << i << ',' << samples[i].ms << ',' << samples[i].work << ','
                     << samples[i].scale << ',' << samples[i].quality << ',' << samples[i].reflection << '\n';
@@ -708,7 +884,7 @@ struct Game {
         }
         draw.budget = budget;
         draw.taa = false;
-        if (!out.flush())
+        if (!out.flush() || !trace.flush())
             throw std::runtime_error("Écriture des mesures des caméras impossible");
     }
 
@@ -810,14 +986,32 @@ struct Game {
         if (draw.medium) {
             // Reference views are outside the timed interval. For the two new
             // maps include a close pass at water level and a landmark at dusk.
-            auto detail = [&](F eye, F target, float fov, const std::string &name) {
-                pilot.route(0.);
+            auto detail = [&](F eye, F target, float fov, const std::string &name, double seconds = 0.) {
+                pilot.route(seconds);
                 pilot.eye = eye;
                 pilot.dir = glm::normalize(target - eye);
                 pilot.vertical = F(0, 1, 0);
                 pilot.fov = fov;
                 if (!frame(true, path + name + ".png"))
                     throw std::runtime_error("Capture de détail indisponible");
+            };
+            // Same street time and viewpoint for both captures. Keep the
+            // high reference pass and the nearby fly-by outside timing.
+            auto pedestrians = [&](F eye, F target, float fov, double seconds) {
+                pilot.route(seconds);
+                pilot.eye = eye;
+                pilot.dir = glm::normalize(target-eye);
+                pilot.vertical = F(0,1,0);
+                pilot.fov = fov;
+                auto &aircraft = pilot.f.a;
+                const auto saved = aircraft;
+                for (bool nearby : {false,true}) {
+                    aircraft.p = V(target) + (nearby ? 1.65 : 35.) * up + V(.85,0,0);
+                    aircraft.v = nearby ? V(0,0,10) : V(0,0,0);
+                    if (!frame(true, path + (nearby ? "-survol.png" : "-passants.png")))
+                        throw std::runtime_error("Capture des passants indisponible");
+                }
+                aircraft = saved;
             };
             pilot.lighting = 2;
             pilot.weather = 1;
@@ -827,8 +1021,11 @@ struct Game {
             pilot.lighting = 1;
             pilot.weather = 0;
             if (perth) {
+                pedestrians({69.8f, 7.35f, -84.15f}, {74.2f, 6.96f, -85.f}, 47.f, 12.5);
                 detail({-12, 6, 8}, {20, 2, -26}, 51.f, "-vie");
                 detail({5, 6, -113}, {18, 4, -123}, 58.f, "-quai");
+                detail({119, 4.12, -82.8}, {121.7, 3.5, -88}, 56.f, "-pont", 1.35);
+                detail({119, 4.12, -82.8}, {121.7, 3.5, -88}, 56.f, "-pont-suite", 3.1);
                 // Look along the closest active lane in each outlying district.
                 // Sample after timing so a teleport cannot inflate route costs.
                 for (size_t site = 1; site < perthSites.size(); ++site) {
@@ -851,8 +1048,107 @@ struct Game {
             } else if (alpine) {
                 detail({-13, 2.4, -47}, {-19, .45, -54}, 46.f, "-vie");
                 warm(1., path + "-anneau.png");
-            } else
+            } else {
+                // Pedestrian controls at eye level, outside the measured interval.
+                if (pilot.rivoli())
+                    pedestrians({2810.78f, 7.76f, -901.18f}, {2807.5f, 7.4f, -902.75f}, 45.f, 2.25);
+                else
+                    pedestrians({3323.3f, 8.44f, -489.2f}, {3328.f, 7.98f, -488.05f}, 46.f, 25.375);
                 warm(pilot.rivoli() ? 18.4 : 11., path + "-vie.png");
+            }
+            if (pilot.rivoli()) {
+                // Both views are outside the measured route. The side view
+                // looks straight into the eastern end of the Meurice arcade.
+                const F front(2896.1f, 8.64f, -855.6046f);
+                const F west(Rivoli::axis), inward(Rivoli::side);
+                detail(front - 5.2f * west - .4f * inward, front + 1.6f * west + 2.43f * inward,
+                       58.f, "-galerie", 15.);
+                // Hold the camera still while time and temporal history advance.
+                // Keep moving actors out of the upper facade comparison.
+                pilot.route(15.);
+                const F eye = pilot.eye, dir = pilot.dir, vertical = pilot.vertical;
+                draw.taa = true;
+                for (int i = 0; i < 16; ++i) {
+                    pilot.route(15. + i / 60.);
+                    pilot.eye = eye;
+                    pilot.dir = dir;
+                    pilot.vertical = vertical;
+                    const auto shot = i < 8 ? std::string{} : path + "-angle-" + std::to_string(i - 8) + ".png";
+                    if (!frame(true, shot))
+                        throw std::runtime_error("Contrôle des arcades indisponible");
+                }
+                draw.taa = false;
+            }
+            // Phase 6. No TAA history and no samples in the timed series.
+            if (perth || pilot.rivoli()) {
+                const auto &table = (perth ? cafe::quay : cafe::rivoli)[1];
+                F eye = table.center + (perth ? -3.85f : 3.85f) * table.basis()[0] + 1.46f * U +
+                        1.25f * table.axis;
+                detail(eye, table.center + 1.14f * U, 46.f, "-terrasse", 1.35);
+                detail(eye, table.center + 1.14f * U, 46.f, "-terrasse-suite", 3.1);
+                const auto &roads = roadTraffic(paris);
+                const traffic::Site *nearest = nullptr;
+                float distance = 1.e6f;
+                for (auto &s : roads.junctions()) {
+                    float d = glm::distance(s.start, table.center);
+                    if (s.rule == traffic::Rule::Zebra && d < distance) {
+                        nearest = &s;
+                        distance = d;
+                    }
+                }
+                if (nearest) {
+                    const auto &s = *nearest;
+                    F middle = s.point(.5f);
+                    F look = middle + 1.1f * U;
+                    // On the quay the verge is tree-lined. Look along the
+                    // centre of the road from below the canopy.
+                    F watch = perth ? middle + 3.45f * U + 5.25f * s.a.forward
+                                    : s.start + 4.7f * U + 8.5f * s.a.forward;
+                    double empty = s.crossingStart + (s.emptySlot() + 4) * traffic::period;
+                    detail(watch, look, 58.f, "-passage-libre", empty + .5 * s.duration);
+                    detail(watch, look, 58.f, "-priorite", empty + traffic::period + .5 * s.duration);
+                }
+                if (pilot.rivoli()) {
+                    constexpr double time = 7.;
+                    F rider = cycles::ground(14, 1);
+                    float best = 1.e6f;
+                    cycles::visit(rider, time, 35.f, [&](F p, F, F, double, unsigned) {
+                        float d = glm::distance(p, table.center);
+                        if (d < best) {
+                            rider = p;
+                            best = d;
+                        }
+                    });
+                    detail(rider + 3.f * cycles::side + 1.6f * cycles::axis + 1.02f * U,
+                           rider + .91f * U, 43.f, "-cycliste", time);
+                }
+            } else if (alpine) {
+                // Three identical camera and time samples on the same blades.
+                pilot.route(0.);
+                F lawn(29.796f, 8.813f, -136.976f);
+                pilot.eye = lawn + F(.28, .53, .87);
+                pilot.dir = glm::normalize(lawn + .09f * U - pilot.eye);
+                pilot.vertical = U;
+                pilot.fov = 39.f;
+                auto &f = pilot.f;
+                const auto saved = f.a;
+                const auto env = f.env;
+                const auto wind = f.wind;
+                f.a.p = V(lawn) + .76 * up;
+                f.a.q = Q(1, 0, 0, 0);
+                f.a.v = f.wind = V(0);
+                for (int i = 0; i < 3; ++i) {
+                    f.a.rpm = i == 2 ? 11500. : 0.;
+                    f.env.breeze = i == 1;
+                    f.env.windSpeed = 3.;
+                    const char *name = i == 0 ? "-herbe" : i == 1 ? "-vent" : "-souffle";
+                    if (!frame(true, path + name + ".png"))
+                        throw std::runtime_error("Capture de végétation indisponible");
+                }
+                f.a = saved;
+                f.env = env;
+                f.wind = wind;
+            }
             pilot.lighting = 2;
             pilot.weather = perth ? 0 : 2;
             if (perth)
@@ -939,12 +1235,82 @@ struct Game {
                 garden("tuileries");
                 flyby("champs", {535, 35, -1815}, {392, 45, -1881}, 56.f);
                 writeFlights("arbres-");
+                // A separate trace at sculpture height on each side. Do not
+                // mix these samples with the avenue or the Seine benchmark.
+                const F arc(392.22f, 44.65f, -1881.311f);
+                const F axis(.89985f, 0, .43620f), across(.43620f, 0, -.89985f);
+                for (float face : {1.f, -1.f}) {
+                    F pier = arc + face * 15.3f * across;
+                    flyby(face > 0 ? "arc-champs" : "arc-grande-armee", pier + face * 29.f * axis,
+                          pier + face * 12.f * axis, 49.f);
+                }
+                writeFlights("relief-");
                 draw.taa = false;
                 draw.budget = daylightBudget;
             }
             if (!pilot.rivoli())
                 checkWater(id, withTaa, active);
             checkCameras(id, withTaa, active);
+            checkFlightStability(id, active);
+            if (paris && !pilot.rivoli())
+                checkMirrorCost(id, active);
+            // Survey references after ALL timed sequences. Moving to the
+            // Arc or the Madeleine replaces the resident streaming window.
+            if (paris) {
+                pilot.selectCamera(1);
+                pilot.weather = 0;
+                pilot.lighting = 1;
+                draw.taa = false;
+                if (pilot.rivoli()) {
+                    const F front(2896.1f, 8.64f, -855.6046f);
+                    const F west(Rivoli::axis), inward(Rivoli::side);
+                    auto point = [&](float station, float depth, float y) {
+                        return front + station * west + depth * inward + (y - front.y) * U;
+                    };
+                    detail(point(1, -4.7f, 15.55f), point(7.5f, -.3f, 15.65f), 49.f, "-balcons", 15.);
+                    detail(point(1.7f, 1.47f, 8.33f), point(4.44f, 3.78f, 8.5f), 65.f, "-vitrines", 15.);
+                    detail(point(13, -7, 31.7f), point(7, 4, 28.7f), 43.f, "-mansarde", 15.);
+                    detail({2890, 35, -865}, {2885, 31, -875}, 45.f, "-cheminees", 15.);
+                    detail({2892, 36, -873}, {2876, 30, -878}, 46.f, "-toits", 15.);
+                    detail({3055.13f, 35.34f, -807.37f}, {3051.28f, 30.85f, -805.99f}, 49.f,
+                           "-tuiles", 15.);
+                } else {
+                    const F centre(392.22f, 60.5f, -1881.311f);
+                    const F axis(.89985f, 0, .43620f), across(.43620f, 0, -.89985f);
+                    detail(centre - 23.f * axis + 3.f * across, centre - 11.1f * axis + 7.f * across,
+                           49.f, "-renommee");
+                    detail(centre + 57.f * axis - 7.f * U, centre - 3.f * U, 58.f, "-arc");
+                    detail(centre - 57.f * axis - 7.f * U, centre - 3.f * U, 58.f, "-arc-revers");
+                    detail(centre + 23.f * axis - 3.f * across, centre + 11.1f * axis - 7.f * across,
+                           49.f, "-renommee-est");
+                    for (float face : {1.f, -1.f}) {
+                        auto pier = [&](float side, const char *name) {
+                            detail(centre + face * (29.f * axis + 19.f * side * across) - 15.5f * U,
+                                   centre + face * (12.f * axis + 15.3f * side * across) - 15.65f * U,
+                                   49.f, name);
+                        };
+                        pier(-1.f, face > 0 ? "-triomphe" : "-paix");
+                        pier(1.f, face > 0 ? "-volontaires" : "-resistance");
+                    }
+                    detail(centre + 26.f * axis + 19.f * across + 6.f * U,
+                           centre + 11.1f * axis + 15.1f * across + 3.f * U, 49.f, "-frise");
+                    detail(centre - 22.f * axis - 9.f * across + 5.4f * U,
+                           centre - 11.7f * axis + 2.8f * across + 7.7f * U, 35.f, "-corniche");
+                    detail(centre - 19.f * axis + 4.f * across - 16.f * U,
+                           centre - 12.f * axis + 15.3f * across - 15.6f * U, 61.f, "-arc-profil");
+                    detail(centre + 3.f * axis - 15.f * U, centre + 15.f * axis - 4.f * U,
+                           78.f, "-voute");
+                    detail(centre + 303.f * axis - 3.f * U, centre - 3.f * U, 14.f, "-arc-loin");
+                    const F pad(perthMap(true).below(parisSites[19].probe, 400.).point);
+                    detail(pad + 2.f * U, centre - 10.f * U, 82.f, "-arc-depart");
+                    pilot.lighting = 2;
+                    detail(centre - 62.f * axis + 16.f * across - 15.f * U,
+                           centre - 4.f * U, 58.f, "-arc-nuit");
+                    pilot.lighting = 1;
+                    checkFlightStability(id, active, true);
+                    detail({2521.4f, 40.f, -1387.8f}, {2524.8f, 41.3f, -1400.5f}, 42.f, "-madeleine");
+                }
+            }
         }
         d.verify(true);
         std::vector<double> sorted = times;
@@ -983,7 +1349,9 @@ struct Game {
             << "\nAPI = vulkan\nRenderer = " << d.renderer << "\nDriver = " << d.driver
             << "\nVideo driver = " << d.video
             << "\nWindow = 1920 x 1200\nInternal = 1920 x 1200\nReflection = 1920 x 1200\nMSAA = 4\n"
-               "Lighting = 1\nWeather = "
+               "Lighting = 1\nMaterials = GGX\nIndirect = IKB1\nNear shadow = 1536 / 96 m + moving casters\nNear updates = "
+            << std::count_if(samples.begin(), samples.end(), [](const auto &s) { return s.tiles.nearUpdated; })
+            << "\nWeather = "
             << (draw.medium ? "variable" : "clear") << "\nTemporal AA = " << (withTaa ? "on" : "off")
             << "\nTemporal frames = " << count
             << "\nSwap interval = 0\nPresent = immediate\n"
@@ -998,6 +1366,15 @@ struct Game {
             << "\np99 ms = " << sorted[size_t(.99 * (times.size() - 1))] << "\nWorst ms = " << sorted.back()
             << "\n";
         if (draw.medium) {
+            auto audit = draw.surfaceAudit();
+            report << "Reflection samples = " << draw.mirrorSamples() << "\nAdaptive TAA = on\n"
+                   << "Surface triangles checked = " << audit.checked
+                   << "\nSurface duplicates = " << audit.duplicates
+                   << "\nSurface conflicts = " << audit.conflicts << "\n"
+                   << (alpine ? "Terrain list hits = " : "Dual decoder frames = ") << draw.parallelFrames()
+                   << "\n";
+            if (alpine)
+                report << "Terrain forecasts = " << draw.terrainRequests() << "\n";
             int scale = 100, reflection = 100, resets = 0, previous = 100;
             for (const auto &sample : samples) {
                 scale = std::min(scale, sample.scale);

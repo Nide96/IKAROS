@@ -88,26 +88,20 @@ struct Soundscape {
 
             // Separate distant road wash from actual moving vehicles, never
             // parked ones. Reduce all local sources to two stereo gain pairs.
-            const bool live = f.paris && f.liveTraffic;
-            if (!f.paris || live)
-                (f.paris ? parisTraffic() : perthTraffic()).visit(F(p), t, 82.f, [&](const ParisTraffic::Pose &q, float) {
-                    if (!q.parked)
-                        goal.road +=
-                            source(V(q.position), 12.) * (q.tall() ? 1.26 : .95) * (1. - .62 * q.brake);
-                });
+            roadTraffic(f.paris).visit(F(p), t, 82.f, [&](const ParisTraffic::Pose &q, float) {
+                if (!q.parked)
+                    goal.road += source(V(q.position), 12.) * (q.tall() ? 1.26 : .95) * (1. - .62 * q.brake);
+            });
             for (const Car &c : map.metro.cars) {
-                if (live && !c.barge())
+                if (!c.barge())
                     continue;
                 V d = V(c.center) - p;
                 if (glm::dot(d, d) > sq(c.period + 155.))
                     continue;
                 V position(c.motion(t, f.paris).position);
-                if (c.barge()) {
-                    goal.vessel += source(position, 30.);
-                    if (!ground)
-                        waterLevel = max(waterLevel, 1. - sm(25., 60., horiz(p - position)));
-                } else
-                    goal.road += source(position, 12.);
+                goal.vessel += source(position, 30.);
+                if (!ground)
+                    waterLevel = max(waterLevel, 1. - sm(25., 60., horiz(p - position)));
             }
             if (!f.paris && dynamic)
                 goal.vessel += source(V(perth_life::fleet[0].at(t).point), 38.);

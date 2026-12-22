@@ -1,10 +1,12 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
 layout(location=3) flat in int surface;
 layout(location=4) flat in float brake;
 layout(location=5) flat in int vehicle;
+layout(location=6) flat in float roadFade;
 layout(location=0) out vec4 color;
 layout(set=2,binding=0) uniform sampler2DShadow shade;
 layout(std140,set=3,binding=0) uniform Scene {
@@ -16,9 +18,17 @@ layout(std140,set=3,binding=0) uniform Scene {
     vec4 tiles;
     vec4 effects;
 };
+layout(set=2,binding=1) uniform sampler2DShadow nearShade;
+layout(set=2,binding=2) uniform sampler2DArray bounceMap;
+layout(set=2,binding=3) uniform sampler2DShadow movingShade;
+#include "lighting.glsl"
 
 void main() {
     if(options.y>.5 && pos.y<-.01) discard;
+    // Fixed screen-door pattern, also in reflections. No per-frame noise
+    // or alpha blending that could corrupt the temporal motion tag.
+    if(roadFade>0. && roadFade>=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837)))))
+        discard;
     if(surface==11) {
         float a=max(0.,1.-dot(n.xy,n.xy))*n.z;
         if(a<.03) discard;
@@ -38,12 +48,7 @@ void main() {
     vec3 v=delta/max(.001,dist);
     vec3 h=normalize(n);
     if(dot(h,v)>0.)h=-h;
-    vec3 q=(sunVP*vec4(pos+.12*h,1.)).xyz;
-    q.xy=q.xy*vec2(.5,-.5)+.5;
-    float shadow=1.;
-    if(max(abs(q.x-.5),abs(q.y-.5))<.49 && q.z>0. && q.z<1.)
-        shadow=texture(shade,vec3(q.xy,q.z-.00016));
-
+    float shadow=sceneVisibility(pos,h,dist);
     vec3 sun=sunLight.xyz;
     bool blue=sunLight.w>1.5;
     float day=blue?.48:1.;
@@ -53,7 +58,18 @@ void main() {
     vec3 ray=reflect(v,h);
     float spec=pow(max(0.,dot(ray,sun)),72.)*shadow;
     vec3 ambient=mix(vec3(.39,.375,.385),vec3(.65,.756,.89),.5+.5*h.y);
-    vec3 rgb=c*(ambient+vec3(.77,.57,.35)*ndl*(1.-.84*weather));
+    ambient*=skyTransfer(pos,h,dist);
+    vec3 warm=vec3(.77,.57,.35)*(1.-.84*weather);
+    vec3 rgb=c*(ambient+warm*ndl);
+    bool closeBody=options.y<.5 && dist<95. && (surface==0 || surface==1 || surface==4);
+    float blend=closeBody?1.-smoothstep(54.,95.,dist):0.;
+    if(closeBody) {
+        float roughness=surface==1?.25:surface==4?.36:.8;
+        vec3 physical=pbrLight(c,h,-v,ambient,sunEnergy(warm)*shadow,roughness,
+                               surface==4?.26:0.,1.);
+        rgb=mix(rgb,physical,blend);
+        spec*=1.-blend;
+    }
     vec3 mist=blue?vec3(.26,.32,.49):vec3(.762,.79,.819);
     vec3 cloud=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w);
     mist=mix(mist,cloud*(blue?vec3(.43,.50,.66):vec3(1)),weather);

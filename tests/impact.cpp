@@ -1,4 +1,5 @@
 #include "screens.hpp"
+#include "traffic_fixture.hpp"
 using namespace ik;
 namespace {
 void require(bool ok, const char *why) {
@@ -92,7 +93,7 @@ void streetCrash() {
     s.reset(true, false, -1, true, false);
     auto &f = s.f;
     const auto &map = perthMap(false);
-    V position(map.metro.cars.front().motion(.5).position);
+    V position(perthTestCar(.5).position);
     f.a.p = map.below(position, 2.).point + foot * up;
     f.started = true;
     f.flying = .01;

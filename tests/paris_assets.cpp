@@ -42,12 +42,46 @@ int main() {
     std::vector<std::array<float, 6>> seams;
     size_t surveyed = 0, pitched = 0;
     size_t pools = 0, lawns = 0;
+    std::array<size_t, 3> relief{};
+    std::array<size_t, 12> carvings{};
+    size_t railing = 0, sculpted = 0, ledges = 0, pediment = 0;
     for (unsigned i = 0; i < metro.blocks.size(); ++i) {
         auto &b = metro.blocks[i];
         if (b.layer == 3)
             trees += b.count;
         auto vertices = metro.load(i);
         verify(!vertices.empty() && vertices.size() % 3 == 0, "Bloc invalide");
+        if (b.detail) {
+            verify(b.layer == 2 && b.count <= 7000 && b.count * 3 == vertices.size(),
+                   "Taille du relief architectural");
+            verify(b.detail == 58 || b.detail == 132 || b.detail == 232, "Portée du relief");
+            relief[b.detail == 58 ? 0 : b.detail == 132 ? 1 : 2] += b.count;
+            for (size_t j = 0; j < vertices.size(); j += 3) {
+                auto v = &vertices[j];
+                F normal(v->n[0], v->n[1], v->n[2]);
+                F area = glm::cross(v[1].p - v->p, v[2].p - v->p);
+                verify(glm::length(area) > 1.e-7f && glm::length(normal) > 125.f,
+                       "Triangle de relief dégénéré");
+                if (b.detail == 232) {
+                    if (v->id == 33) {
+                        verify(v->params < carvings.size(), "Couche de sculpture");
+                        ++carvings[v->params];
+                        for (int k = 0; k < 3; ++k)
+                            verify(v[k].id == 33 && v[k].params == v->params && v[k].uv[0] <= 0x3c00 &&
+                                       v[k].uv[1] <= 0x3c00,
+                                   "Projection de sculpture hors limites");
+                        sculpted += abs(v->p.x - 392.f) < 25.f && abs(v->p.z + 1881.f) < 26.f;
+                    } else if (v->id == 21 && !v->params) {
+                        ledges += abs(v->p.x - 392.f) < 25.f && abs(v->p.z + 1881.f) < 27.f &&
+                                  v->p.y > 65.f && v->p.y < 71.f;
+                    } else {
+                        verify(v->id == 21 && v->params == 250, "Matériau du fronton");
+                        pediment += abs(v->p.x - 2525.f) < 15.f && abs(v->p.z + 1400.f) < 15.f;
+                    }
+                }
+                railing += v->id == 32;
+            }
+        }
         // Each dry edge on an interior 128 m boundary must have an exact
         // counterpart. Matching heights alone would miss T junctions.
         if (b.layer == 0) {
@@ -107,6 +141,11 @@ int main() {
             bulbs += v.id == 7;
         }
     }
+    verify(relief[0] && relief[1] && relief[2], "Couche d’architecture absente");
+    for (auto count : carvings)
+        verify(count > 1000, "Décor manquant sur une face de l’Arc");
+    verify(railing && sculpted && ledges && pediment && sculpted + ledges + pediment == relief[2],
+           "Ferronneries, Renommées ou fronton manquants");
     std::sort(seams.begin(), seams.end());
     verify(!seams.empty() && seams.size() % 2 == 0, "Raccords de terrain incomplets");
     for (size_t i = 0; i < seams.size(); i += 2)

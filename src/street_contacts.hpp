@@ -1,5 +1,7 @@
 #pragma once
 #include "actor_probe.hpp"
+#include "cycle_pose.hpp"
+#include "terrace.hpp"
 #include "water_motion.hpp"
 #include "perth_walk.hpp"
 
@@ -10,21 +12,24 @@ inline bool touchesWalker(ActorProbe &body, const paris_walk::Place &place, doub
                           int weather, bool covered) {
     using namespace paris_walk;
     float phase = phaseFor(walk, seed);
-    F hip = hipAt(phase);
+    F hip = hipAt(phase, place.manner);
+    V head(headAt(hip, place.manner));
     V h(hip);
-    if (body.capsule(h, h + V(0, .39, .04), .19) ||
-        body.capsule(h + V(0, .61, .07), h + V(0, .73, .07), .112) ||
-        (unit(seed + 6) < .39 && body.box(h + V(0, .29, -.17), V(.14, .20, .09))))
+    if (body.capsule(h, h + V(0, .39, .04), .19) || body.capsule(head - .082 * up, head + .038 * up, .112) ||
+        (!place.manner.seated && unit(seed + 6) < .39 && body.box(h + V(0, .29, -.17), V(.14, .20, .09))))
         return true;
     const bool umbrella = hasUmbrella(seed, weather, covered);
     F side = glm::cross(place.forward, F(up));
     F slope(glm::dot(place.gradient, side), 0, glm::dot(place.gradient, place.forward));
     for (int i = 0; i < 2; ++i) {
-        const auto limb = limbs(i, hip, phase, strideFor(seed), slope, umbrella);
+        const auto limb = limbs(i, hip, phase, strideFor(seed), slope, umbrella, place.manner);
         V ankle(limb.ankle), hand(limb.hand);
         if (body.capsule(V(limb.socket), V(limb.knee), .086) || body.capsule(V(limb.knee), ankle, .067) ||
             body.capsule(ankle - V(0, .02, 0), ankle + V(0, -.03, .15), .061) ||
             body.capsule(V(limb.shoulder), V(limb.elbow), .082) || body.capsule(V(limb.elbow), hand, .064))
+            return true;
+        if (place.manner.seated && i &&
+            body.capsule(hand - V(.048, .012, 0), hand - V(.048, -.012, 0), .048))
             return true;
         if (umbrella && i) {
             V peak = hand + V(-.11, .81, -.145);
@@ -43,36 +48,78 @@ inline bool touchesWalker(ActorProbe &body, const paris_walk::Place &place, doub
     return false;
 }
 
-inline bool touchesBike(ActorProbe &bike, double slope) {
-    // Wheel discs end well below the rider. Leave the space above both
-    // wheels open instead of enclosing the whole bicycle in one tall box.
-    for (double z : {-.53, .53}) {
-        V center(0, .34 + slope * z, z);
+inline bool touchesBike(ActorProbe &bike, float slope, double distance, unsigned index, F2 response = {}) {
+    using namespace cycles;
+    // Reject most 3 m neighbourhood queries before evaluating the skeleton.
+    const V extent = bike.radius + V(.33, .9, .92);
+    if (glm::any(glm::greaterThan(glm::abs(bike.point - .8 * up), extent)))
+        return false;
+    auto place = [slope](F p) {
+        p.y += gradeOffset(p.y, p.z, slope);
+        return V(p);
+    };
+    auto bar = [&](F a, F b, double radius) { return bike.capsule(place(a), place(b), radius); };
+    // Spokes fill the two discs. Undo the road slope before projecting onto
+    // each disc and keep the space above the tyres clear.
+    for (F hub : {back, front}) {
+        V center = place(hub);
         V radial = bike.point - center;
         radial.x = 0;
-        V rim = center + radial * (.34 / max(.34, glm::length(radial)));
-        if (bike.capsule(center, rim, .033))
+        radial.y -= slope * radial.z;
+        radial *= .315 / max(.315, glm::length(radial));
+        radial.y += slope * radial.z;
+        if (bike.capsule(center, center + radial, .025))
             return true;
     }
-    V stem(0, 1.007, .411), hip(0, 1.007, -.165);
-    return bike.capsule(hip, {0, 1.38, .078}, .193) || bike.capsule({0, 1.44, .2}, {0, 1.52, .205}, .116) ||
-           bike.capsule({0, .30, -.06}, hip, .145) || bike.capsule({0, .30, -.06}, stem, .065) ||
-           bike.capsule(stem - .278 * right, stem + .278 * right, .028) ||
-           bike.capsule({0, 1.34, .1}, stem, .14);
+    constexpr F x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+    if (bar(crank, seat, .024) || bar(seat - .096f * y, stem, .024) || bar(crank, stem - .13f * y, .028) ||
+        bar(stem - .13f * y, handle, .021) || bar(handle - .278f * x, handle + .278f * x, .018) ||
+        bar(crank - .13f * x, crank + .13f * x, .036) || bar(seat - .05f * z, seat + .05f * z, .094))
+        return true;
+    const auto [hip, head, sides] = rider(riderSeed(index), distance, response);
+    F shift = duck(response);
+    F waist = hip + F(0, .19, .115) + .36f * shift;
+    if (bar(hip, waist, .15) || bar(waist, hip + F(0, .34, .22) + .69f * shift, .17) ||
+        bar(head - .057f * y, head, .115) ||
+        (riderSeed(index) % 3 == 0 &&
+         bar(hip + F(0, .11, -.07) + .2f * shift, hip + F(0, .30, .036) + .61f * shift, .125)))
+        return true;
+    for (const auto &[socket, knee, foot, pedal, shoulder, elbow, hand] : sides) {
+        F fork = copysignf(.046f, pedal.x) * x;
+        if (bar(shoulder, elbow, .067) || bar(elbow, hand, .055) || bar(socket, knee, .084) ||
+            bar(knee, foot, .062) || bar(foot - .038f * z - .022f * y, foot + .094f * z - .022f * y, .055) ||
+            bar(crank + copysignf(.106f, pedal.x) * x, pedal, .014) || bar(back + fork, crank, .016) ||
+            bar(back + fork, seat - .096f * y, .015) || bar(front + fork, stem - .128f * y, .018))
+            return true;
+    }
+    return false;
 }
 inline ActorHit streetContact(V point, V radius, double seconds, bool paris, bool network, bool race,
-                              int weather, bool waterfront = true) {
+                              int weather, bool waterfront = true, const paris_walk::Aircraft &drone = {}) {
     ActorHit hit;
     auto walker = [&](const paris_walk::Place &p, double walk, unsigned seed, bool covered) {
         if (hit.cause)
             return;
-        const double scale = paris_walk::scaleFor(seed);
+        const double scale = p.manner.seated ? 1. : paris_walk::scaleFor(seed);
         V forward(p.forward);
         glm::dmat3 basis(glm::cross(forward, up), up, forward);
         ActorProbe body{glm::transpose(basis) * (point - V(p.point)) / scale, radius / scale};
-        if (touchesWalker(body, p, walk, seed, weather, covered))
+        auto posed = p;
+        posed.manner = paris_walk::react(p, drone, seed, covered);
+        if (touchesWalker(body, posed, walk, seed, weather, covered))
             hit = {"Impact avec un passant", basis * body.normal, p.speed * forward};
     };
+    const auto &roads = roadTraffic(paris);
+    roads.crossings(F(point), seconds, 3.f, walker);
+    if (!hit.cause)
+        hit = roads.signalContact(point, radius);
+    if (!hit.cause && (paris ? network : waterfront))
+        cafe::visit(paris, F(point), 4.f, seconds, [&](const cafe::Table &table) {
+            if (!hit.cause)
+                hit = cafe::contact(table, point, radius);
+        }, walker);
+    if (hit.cause)
+        return hit;
     if (!paris) {
         perth_life::streets(F(point), seconds, 3.f, walker);
         if (waterfront && !hit.cause)
@@ -87,7 +134,8 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
             V axis(forward);
             glm::dmat3 basis(glm::cross(axis, up), up, axis);
             ActorProbe bike{glm::transpose(basis) * (point - V(p)), radius};
-            if (!hit.cause && touchesBike(bike, glm::dot(forward, gradient))) {
+            if (!hit.cause && touchesBike(bike, glm::dot(forward, gradient), d, i,
+                                           cycles::response(p, forward, i, seconds, drone))) {
                 double speed = (cycles::distanceAt(i, seconds + step) - d) / step;
                 hit = {"Impact avec un cycliste", basis * bike.normal, speed * axis};
             }

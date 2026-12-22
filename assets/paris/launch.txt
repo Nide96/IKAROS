@@ -1,0 +1,7 @@
+IKAROS 0.21 · Carte des départs
+Le fond de carte launch.jpg utilise les voies et les indices de proximité
+des bâtiments et arbres de streets.iks, ainsi que l’hydrographie BD TOPO®
+© IGN, Licence Ouverte 2.0. Les repères du lanceur sont ceux du simulateur.
+Méthode de génération hors ligne dans tools/launch_charts.py.
+
+Voir NOTICE.txt pour les sources et licences.

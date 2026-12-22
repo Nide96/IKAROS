@@ -214,7 +214,7 @@ static void cameraViews() {
         tap(p, SDLK_R);
         check(p.viewId() == 2, "Caméra perdue au redémarrage");
     }
-    check(sites == 27, "Nombre de sites de lancement");
+    check(sites == 28, "Nombre de sites de lancement");
 }
 static void cameraObstacles() {
     Pilot p(false, 0, false, false, true, true);
@@ -294,6 +294,81 @@ static void configuredFlight() {
     }
     english = false;
 }
+static void fpvPhysics() {
+    Pilot p(false, 0, false, false, true, true);
+    auto &f = p.f;
+    LaunchSettings s;
+    s.map = 2;
+    s.mode = ACRO;
+    s.wind = 0;
+    f.c = Params{};
+    p.radio.keyboardAcro = {};
+    for (int profile : {LaunchSettings::Training, LaunchSettings::Freestyle, LaunchSettings::Racing}) {
+        s.fpvProfile = profile;
+        p.configure(s);
+        const auto rig = preset(f.c, profile - 1);
+        check(f.controller().motorTau == rig.motorTau && f.controller().maxN == rig.maxN &&
+                  f.controller().rates == rig.rates && f.controller().acroWash && f.controller().acroRoll,
+              "Acro presets use the requested motor, rate and aero settings");
+        const int expected[]{0, 379, 0, 708};
+        check(f.acro.rate[0] == expected[profile] && !p.radio.keyboardAcro.rate[0], "TII defaults");
+    }
+    s.fpvProfile = LaunchSettings::Expert;
+    s.fpvRollP = 110;
+    s.fpvPitchI = 85;
+    s.fpvYawD = 120;
+    s.fpvThrust = 115;
+    s.fpvMotor = 80;
+    s.fpvCurve = 1;
+    s.fpvWash = 0;
+    p.configure(s);
+    auto verify = [&] {
+        const auto &t = f.controller();
+        check(t.kp == f.c.kp * V(1, 1, 1.1) && t.ki == f.c.ki * V(.85, 1, 1) && t.kd == f.c.kd * V(1, 1.2, 1),
+              "Independent PID gains in body coordinates");
+        check(t.motorTau == f.c.motorTau * .8 && t.maxN == f.c.maxN * 1.15 && t.acroRoll && !t.acroWash &&
+                  f.acro.rate[1] == 358,
+              "Expert motor and aero settings");
+    };
+    verify();
+    tap(p, SDLK_RETURN);
+    check(p.demo && &f.controller() == &f.c, "No Acro tuning during demo");
+    tap(p, SDLK_RETURN);
+    tap(p, SDLK_R);
+    verify();
+    // At 480 Hz compare the actual controller with the same coefficients
+    // supplied directly and with a flight without any launcher settings.
+    for (Mode mode : {GPS, ALT, ANGLE, SPORT, ACRO}) {
+        Flight sample = f;
+        sample.select(mode);
+        sample.a.p = sample.anchor = V(0, 100, -110);
+        sample.continuousTraffic = sample.liveWaterfront = false;
+        Flight direct = sample, original = sample;
+        if (mode == ACRO)
+            direct.c = *sample.launchAcro;
+        direct.launchAcro.reset();
+        original.launchAcro.reset();
+        original.acro = {};
+        for (int tick = 0; tick < 480; ++tick) {
+            const Sticks input{tick < 96 ? .25 : -.1, .05, tick < 140 ? .38 : -.12, .08};
+            for (auto *flight : {&sample, &direct, &original})
+                flight->tick(input);
+            check(!sample.crashed && sample.a.p == direct.a.p && sample.w == direct.w &&
+                      sample.rpm == direct.rpm,
+                  "Controller matches direct physics");
+        }
+        check((sample.a.p != original.a.p) == (mode == ACRO), "Only manual Acro trajectory changes");
+    }
+    s.fpvAero = 0;
+    p.configure(s);
+    check(!f.acroAirActive() && !f.controller().acroDrive && !f.controller().acroRoll &&
+              f.acro == AcroProfile{} && s.fpvCurve == 1,
+          "Restore dependent controls only when available");
+    s.fpvProfile = LaunchSettings::Original;
+    p.configure(s);
+    check(!f.launchAcro && &f.controller() == &f.c, "Remove all overrides");
+}
+
 static void manual(bool alpine) {
     Pilot p(!alpine, 0, false, false, true, alpine);
     check(SDL_Init(SDL_INIT_GAMEPAD), "Initialisation SDL Gamepad");
@@ -436,6 +511,9 @@ static void manual(bool alpine) {
     e.gdevice.which = id;
     p.event(e);
     check(p.paused && !p.radio.dev, "Pause après déconnexion");
+    // Both calls to manual() must construct their Pilot before SDL can
+    // auto-select a physical controller instead of the next virtual one.
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 static void trafficClock() {
     gpu::HudLayout hud;
@@ -610,6 +688,7 @@ int main() {
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
     alpineFlight();
     configuredFlight();
+    fpvPhysics();
     cameraViews();
     cameraObstacles();
     route(true, true);
@@ -624,5 +703,5 @@ int main() {
     manual(true);
     SDL_Quit();
     std::cout
-        << "4 caméras • 4 parcours, 27 sites, matrices, commandes et manette virtuelle vérifiés sur CPU\n";
+        << "4 caméras • 4 parcours, 28 sites, matrices, commandes et manette virtuelle vérifiés sur CPU\n";
 }

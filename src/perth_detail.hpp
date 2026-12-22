@@ -1,4 +1,5 @@
 #pragma once
+#include "vegetation.hpp"
 #include "perth_boughs.hpp"
 #include "resources.hpp"
 namespace ik {
@@ -268,13 +269,13 @@ struct Lawn {
     F anchor{1e6f};
     std::vector<Patch> patches;
     void init() {
-        program.make(R"GL(#version 330 core
+        program.make(std::string("#version 330 core\n") + vegetation::plantGLSL + R"GL(
 layout(location=0) in vec3 center;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 tint;
 uniform mat4 vp,lightVP;
 uniform vec3 aircraft;
-uniform float time,wash;
+uniform float time;
 uniform int lighting;
 uniform sampler2DShadow shade;
 out vec3 green;
@@ -293,16 +294,16 @@ void main() {
     vec3 delta=root-aircraft;
     if(dot(delta,delta)>19.) {green=vec3(0.); gl_Position=vec4(0.,2.,0.,1.); return;}
     float fade=1.-smoothstep(1.7,4.35,length(delta));
-    float flatten=min(1.,wash)*exp(-4.2*dot(delta,delta));
+    vec3 gust=downwash(root);
     uint angle=hash(seed+1339u);
     vec2 dir=normalize(vec2(float(angle&255u),float((angle>>8u)&255u))-127.5);
     float tip=corner==2 ? 1.:0.;
     float wave=sin(root.x*3.+root.z*1.6+time*2.2);
-    vec2 lean=vec2(.005*wave+.006,.004*wave)+dir*(.002+.016*r.w);
-    lean+=delta.xz*flatten*.15;
+    vec2 lean=breeze(vec2(.005*wave+.006,.004*wave))+dir*(.002+.016*r.w);
+    lean+=.17*gust.xz;
     vec3 p=root;
     p.xz+=fade*mix((float(corner)*2.-1.)*vec2(-dir.y,dir.x)*(.0011+.0014*r.x),lean,tip);
-    p.y+=tip*fade*(.013+.026*r.z)*(1.-.72*flatten)-.001;
+    p.y+=tip*fade*(.013+.026*r.z)*(1.+6.*gust.y)-.001;
     vec3 sc=(lightVP*vec4(root,1.)).xyz*.5+.5;
     float lit=texture(shade,sc-vec3(0.,0.,.00024));
     float contact=exp(-dot(delta.xz,delta.xz)*55.-3.*abs(delta.y));
@@ -360,7 +361,7 @@ void main(){color=vec4(green,1.);}
                     patches.push_back({F(s.point), F(s.normal), F(rgb[0], rgb[1], rgb[2]) / 255.f});
             }
     }
-    int draw(M vp, M lightVP, F aircraft, float time, float wash, const glm::vec4 (&planes)[6], int light) {
+    int draw(M vp, M lightVP, F aircraft, float time, const vegetation::Flow &plants, const glm::vec4 (&planes)[6], int light) {
         auto cell = glm::floor(aircraft);
         if (anchor != cell)
             rebuild(cell);
@@ -388,7 +389,7 @@ void main(){color=vec4(green,1.);}
         program.set("lightVP", lightVP);
         program.set("shade", 10);
         program.set("aircraft", aircraft);
-        program.set("wash", wash);
+        plants.apply(program);
         program.set("lighting", light);
         program.set("time", time);
         glBindVertexArray(vao);

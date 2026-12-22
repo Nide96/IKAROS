@@ -1,4 +1,5 @@
 #pragma once
+#include "vegetation.hpp"
 namespace ik {
 constexpr char screenVs[] = R"GL(#version 330 core
 out vec2 uv;
@@ -60,26 +61,28 @@ void main(){
  color=vec4(sky(d),1.);
 }
 )GL";
-constexpr char worldVs[] = R"GL(#version 330 core
+inline const std::string worldVs = std::string("#version 330 core\n") + vegetation::plantGLSL + R"GL(
 layout(location=0) in vec3 a;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
 layout(location=3) in float kind;
 uniform mat4 model,vp;
-uniform vec3 aircraft;
-uniform float time,spin;
+uniform vec3 eye;
+uniform float time;
 out vec3 pos,nor,col,local;flat out int mat;
 void main(){
  local=a;
  pos=(model*vec4(a,1.)).xyz;nor=mat3(model)*n;col=c;mat=int(kind+.1);
  if(mat==7){
-    float bend=n.y*max(0.,1.-distance(pos,aircraft)/2.6);
-    pos.xz+=.075*n.y*vec2(sin(time*2.7+pos.z),cos(time*1.3+pos.x))+.4*spin*bend*(pos.xz-aircraft.xz);
-    pos.y-=.13*spin*bend;
+    pos.xz+=.075*n.y*breeze(vec2(sin(time*2.7+pos.z),cos(time*1.3+pos.x)));
+    pos+=n.y*downwash(pos);
  }
  if(mat==2){
+  vec3 rest=pos;
   float shake=.11*sin(time*1.6+pos.z*.29)+.046*sin(3.*time+pos.x);
-  pos.xz+=n.y*n.y*(vec2(shake,.3*shake)+.075*spin*(pos.xz-aircraft.xz)*max(0.,1.-distance(pos,aircraft)*.2));
+  pos.xz+=n.y*n.y*breeze(vec2(shake,.14*shake));
+  pos+=n.y*n.y*downwash(pos);
+  pos+=leafFlutter(rest,eye,time,.55*n.y*(1.-.75*smoothstep(120.,165.,rest.y)));
  }
  gl_ClipDistance[0]=pos.y+.01;
  gl_Position=vp*vec4(pos,1.);

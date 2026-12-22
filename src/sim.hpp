@@ -4,9 +4,10 @@
 #include "street_contacts.hpp"
 #include "water_contacts.hpp"
 #include "weather.hpp"
-#include "rivoli.hpp"
+#include "city_trials.hpp"
 #include "acro_air.hpp"
 #include "acro_drive.hpp"
+#include <optional>
 #include <span>
 namespace ik {
 enum Mode { GPS, ALT, ANGLE, ACRO, SPORT };
@@ -202,8 +203,9 @@ inline V lowerPoint(Q orientation, double arm) {
 }
 enum class Approach { Ready, Slope, Edge, Speed, Attitude };
 struct Flight {
-    Rivoli rush;
+    TrialClock rush;
     Params c;
+    std::optional<Params> launchAcro;
     AcroProfile acro;
     World env;
     Mode mode = GPS;
@@ -261,11 +263,10 @@ struct Flight {
         rush = {};
         paris = inParis;
         (void)perthMap(paris);
-        if (!paris) {
-            // No archive access on the first fixed step or on the render worker.
-            (void)perthTraffic();
+        // Load both sets of spatial queries before the first fixed step.
+        (void)roadTraffic(paris);
+        if (!paris)
             (void)perth_life::footpaths();
-        }
         if (index >= sites().size())
             throw std::out_of_range("Départ inconnu");
         const auto &site = sites()[index];
@@ -287,15 +288,16 @@ struct Flight {
         }
         select(GPS);
     }
-    void launchRivoli(int sector = 0) {
+    void launchTrial(int course, int sector = 0) {
+        const auto &track = cityTrials.at(course);
         reset();
-        launchParis(16);
-        rush.begin(sector);
+        launchCity(track.map == 0, track.site);
+        rush.begin(course, sector);
         started = unlimited = true;
         grounded = false;
         resting = Site::None;
-        a.p = Rivoli::ring(rush.first) - 3. * Rivoli::axis;
-        a.q = glm::angleAxis(atan2(-Rivoli::axis.x, -Rivoli::axis.z), up);
+        a.p = track.gates[rush.first] - 3. * track.forward;
+        a.q = glm::angleAxis(atan2(-track.forward.x, -track.forward.z), up);
         select(SPORT);
         a.rpm = c.maxRPM * sqrt(c.totalMass() * gravity / (4. * c.maxN));
         rpm.fill(a.rpm);
@@ -303,12 +305,14 @@ struct Flight {
     std::string cause;
     void reset() {
         auto cfg = c;
+        auto overlay = launchAcro;
         auto controls = acro;
         auto weather = env;
         Mode m = mode;
         bool f = freeFly;
         *this = Flight{};
         c = cfg;
+        launchAcro = overlay;
         acro = controls;
         temperature = c.ambient;
         env = weather;
@@ -324,7 +328,7 @@ struct Flight {
         mode = m;
         anchor = a.p;
         integ = V(0);
-        if (acroAirActive() && c.acroPid)
+        if (acroAirActive() && acroParams().acroPid)
             filtered = w; // Avoid differentiating the previous mode's filter state.
         altI = 0;
     }
@@ -584,9 +588,14 @@ struct Flight {
         return gain;
     }
     bool freeAcroScope() const { return freeFly && unlimited && !rush.active; }
-    bool acroAirActive() const { return c.acroAero && mode == ACRO && freeAcroScope(); }
-    AcroProfile pilotProfile(AcroProfile user) const { return freeAcroScope() ? c.controls(user) : user; }
+    const Params &acroParams() const { return launchAcro && freeAcroScope() ? *launchAcro : c; }
+    const Params &controller() const { return mode == ACRO ? acroParams() : c; }
+    bool acroAirActive() const { return mode == ACRO && freeAcroScope() && acroParams().acroAero; }
+    AcroProfile pilotProfile(AcroProfile user) const {
+        return freeAcroScope() ? acroParams().controls(user) : user;
+    }
     void dynamics(Sticks u, double dt) {
+        const auto &ctrl = controller();
         const double weight = c.totalMass() * gravity;
         V f = flatForward(a.q), r = glm::cross(f, up);
         V top = a.q * up;
@@ -651,14 +660,14 @@ struct Flight {
                 sportUp = glm::normalize(demand);
             }
         } else {
-            double peak = 4 * c.maxN * sq(volts / 22.2);
+            double peak = 4 * ctrl.maxN * sq(volts / 22.2);
             bool raw = mode == ACRO ? acro.raw(c.raw) : c.raw;
             collective = raw         ? peak * sq(.5 + .5 * u.gas)
                          : u.gas < 0 ? weight * sq(1 + u.gas)
                                      : weight + (peak - weight) * (.46 * u.gas + .54 * sq(u.gas));
         }
         if (mode == ACRO)
-            desiredRate = acro.command(u, c.rates);
+            desiredRate = acro.command(u, ctrl.rates);
         else {
             V targetUp;
             if (sportControl)
@@ -696,10 +705,10 @@ struct Flight {
                 desiredRate.y = -u.yaw * (mode == GPS ? 1.98 : 3.26) * c.rates;
         }
         const bool acroAir = acroAirActive();
-        const bool rateControl = acroAir && c.acroPid;
-        const bool drive = rateControl && c.acroDrive;
-        const bool dynamicWake = drive && c.acroLift && c.acroWash;
-        const bool coupled = drive && c.acroLift && c.acroRoll;
+        const bool rateControl = acroAir && ctrl.acroPid;
+        const bool drive = rateControl && ctrl.acroDrive;
+        const bool dynamicWake = drive && ctrl.acroLift && ctrl.acroWash;
+        const bool coupled = drive && ctrl.acroLift && ctrl.acroRoll;
         const double rollHold = coupled ? acro_drive::rollWeight(desiredRate, w) : 0.;
         rollBrake = coupled ? acro_drive::brakingWeight(rollBrake, rollHold, desiredRate, dt) : 0.;
         if (drive)
@@ -708,21 +717,21 @@ struct Flight {
         V deriv = (w - filtered) / ((rateControl ? .002 : .014) + dt);
         filtered += deriv * dt;
         V potential = glm::clamp(integ + error * dt, V(-.6), V(.6));
-        const V proportionalIntegral = c.kp * error + c.ki * potential;
+        const V proportionalIntegral = ctrl.kp * error + ctrl.ki * potential;
         V tau;
-        double peak = c.maxN * sq(volts / 22.2), floorN = .043;
+        double peak = ctrl.maxN * sq(volts / 22.2), floorN = .043;
         if (rateControl) {
             // TII rate tracking, axes pitch/yaw/roll. Derivative on the gyro, not the setpoint.
             // Scale down for nonstandard inertias or motors faster than our racing preset.
             constexpr V piGain{10., 6., 10.}, dGain{12.5, 12., 12.5};
             const V response = glm::min(V(1.), c.inertia / (Params{}.inertia * .87)) *
-                               min(1., c.motorTau / (.79 * Params{}.motorTau));
-            tau = response * (piGain * proportionalIntegral - dGain * c.kd * deriv);
+                               min(1., ctrl.motorTau / (.79 * Params{}.motorTau));
+            tau = response * (piGain * proportionalIntegral - dGain * ctrl.kd * deriv);
             if (rollBrake > 0.) {
                 // Add only P and filtered gyro D. Keep the existing integrator,
                 // desaturation and the pilot's full yaw and pitch commands.
-                const V pd = piGain * c.kp * error;
-                const V damping = dGain * c.kd * deriv;
+                const V pd = piGain * ctrl.kp * error;
+                const V damping = dGain * ctrl.kd * deriv;
                 tau.y += response.y * rollHold * (acro_drive::yawP * pd.y - acro_drive::yawD * damping.y);
                 const double hold = rollBrake * (1. - sm(.10, .60, abs(desiredRate.x)));
                 tau.x += response.x * hold * acro_drive::pitchHold * (pd.x - damping.x);
@@ -732,7 +741,7 @@ struct Flight {
             tau.z = clamp(tau.z, -limit, limit);
             tau.x = clamp(tau.x, -limit, limit);
         } else
-            tau = proportionalIntegral - c.kd * deriv;
+            tau = proportionalIntegral - ctrl.kd * deriv;
         // Mixage en X. Ordre avant gauche, avant droit, arrière droit, arrière gauche.
         constexpr int X[] = {-1, 1, 1, -1}, Z[] = {-1, -1, 1, 1};
         double delta[4], scale, base;
@@ -745,13 +754,13 @@ struct Flight {
             base = clamp(collective * .25, floorN - lo * scale, max(floorN - lo * scale, peak - hi * scale));
         };
         mix();
-        const double hoverRpm = acroAir ? c.maxRPM * sqrt(weight / (4. * c.maxN)) : 0.;
+        const double hoverRpm = acroAir ? c.maxRPM * sqrt(weight / (4. * ctrl.maxN)) : 0.;
         if (rateControl) {
             // Predict only the yaw from unequal rotor drag in translation. Keep yaw damping.
             // Apply the correction through the same bounded mixer, never to the state.
             std::array<double, 4> demand;
             for (int i = 0; i < 4; ++i)
-                demand[i] = c.maxRPM * sqrt(clamp(base + delta[i] * scale, 0., peak) / c.maxN);
+                demand[i] = c.maxRPM * sqrt(clamp(base + delta[i] * scale, 0., peak) / ctrl.maxN);
             const double twist = acro_air::planar(air, V(0), c.arm, c.drag, demand, hoverRpm).moment.y;
             const double reserve = .20 * 2. * (peak - floorN) * c.kYaw;
             double correction = .5 * twist;
@@ -784,8 +793,8 @@ struct Flight {
         std::array<double, 4> goals{};
         if (battery() > 0.)
             for (int i = 0; i < 4; ++i)
-                goals[i] = c.maxRPM * sqrt(clamp(base + delta[i] * scale, 0., peak) / c.maxN);
-        acro_drive::advance(rpm, goals, dt, c.motorTau, drive);
+                goals[i] = c.maxRPM * sqrt(clamp(base + delta[i] * scale, 0., peak) / ctrl.maxN);
+        acro_drive::advance(rpm, goals, dt, ctrl.motorTau, drive);
         double power = 6.;
         force = 0;
         bodyTorque = V(0);
@@ -796,9 +805,9 @@ struct Flight {
                 1 - propwash * (meanLoss + .065 * sin(64 * t + 2.45 * i) + .055 * cos(79 * t - 1.6 * i));
             if (acroAir)
                 ge = rotorGround(a.p + a.q * (acro_air::hub(i, c.arm) + .02 * up), top);
-            double load = c.maxN * sq(spin);
+            double load = ctrl.maxN * sq(spin);
             if (drive)
-                load = acro_drive::thrust(load, air + glm::cross(w, acro_air::hub(i, c.arm)), c.acroLift);
+                load = acro_drive::thrust(load, air + glm::cross(w, acro_air::hub(i, c.arm)), ctrl.acroLift);
             double n = load * health[i] * ge * wake;
             n *= 1. + (1. - health[i]) * .09 * sin(2 * pi * (31 + i * 3) * t);
             thrust[i] = n;
@@ -832,16 +841,19 @@ struct Flight {
         a.p += a.v * dt + .5 * acc * dt * dt;
         a.v += dt * acc;
     }
+    paris_walk::Aircraft streetDrone() const {
+        return {F(a.p), F(a.v), perth && started && !grounded && !crashed};
+    }
     ActorHit actorAt(V point, V radius, double seconds) const {
         if (perth) {
-            auto car = vehicleAt(point, radius, seconds, paris, liveTraffic);
+            auto car = vehicleAt(point, radius, seconds, paris);
             if (car.cause)
                 return car;
         }
         const F2 sky = worldForecast(paris, !perth, actorWeather, seconds);
         if (perth) {
             const int weather = paris ? (sky.x > .33f ? 1 : sky.y > .33f ? 2 : 0) : int(sky.x > .43f);
-            auto person = streetContact(point, radius, seconds, paris, liveTraffic, rush.active, weather, liveWaterfront);
+            auto person = streetContact(point, radius, seconds, paris, liveTraffic, rush.inGallery(), weather, liveWaterfront,streetDrone());
             if (person.cause)
                 return person;
         }
@@ -917,7 +929,7 @@ struct Flight {
         if (perth) {
             if (cityContact(prev))
                 return;
-            if (beacon < totalBeacons && glm::length(a.p - waypoint(beacon)) < 2.35)
+            if (!rush.active && beacon < totalBeacons && glm::length(a.p - waypoint(beacon)) < 2.35)
                 ++beacon;
         }
         double ground = perth ? -1. : height(a.p.x, a.p.z);
@@ -999,14 +1011,15 @@ struct Flight {
             anchor = a.p;
             anchor.y += .16;
             for (double &n : rpm)
-                n = c.maxRPM * sqrt(c.totalMass() * gravity / (4 * c.maxN));
+                n = c.maxRPM * sqrt(c.totalMass() * gravity / (4 * controller().maxN));
         }
         V before = a.p;
         flying += dt;
         dynamics(u, dt);
         contact(before, dt);
         if (rush.active && !crashed) {
-            const char *miss = grounded ? "Posé dans la galerie" : rush.advance(before, a.p, flying, dt);
+            const char *miss = grounded ? (rush.inGallery() ? "Posé dans la galerie" : "Atterrissage avant l’arrivée")
+                                        : rush.advance(before, a.p, flying, dt);
             if (miss) {
                 cause = miss;
                 drillMiss = true;

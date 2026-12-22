@@ -46,8 +46,8 @@ Les bases adaptées sont mises à disposition sous [Open Database License 1.0](h
 
 | Carte | Fichiers de la base adaptée | Préparation |
 |---|---|---|
-| [Paris](assets/paris/) | `seine.ikp`, `monuments.ikm`, `monuments.json`, `metro.iks`, `metro.iks.1`, `metro.iks.2`, `lamps.ikl`, `essences.ike`, `hiver.ikx`, `streets.iks`, `traffic.ikt` | [Sources](tools/paris_fetch.py) · [Conversion](tools/paris_pack.py) · [Modèles](tools/paris_models.py) · [Façades](tools/paris_fronts.py) |
-| [Perth](assets/perth/) | `quay.ikp`, `metro.iks`, `groves.ikg`, `central.ikt`, `streets.iks`, `traffic.ikt`, `walks.ikt` | [Sources](tools/perth_fetch.py) · [Conversion](tools/perth_pack.py) · [Secteurs](tools/perth_metro.py) · [Voirie](tools/perth_streets.py) · [Trajets simulés](tools/perth_traffic.py) |
+| [Paris](assets/paris/) | `seine.ikp`, `monuments.ikm`, `monuments.json`, `metro.iks`, `metro.iks.1`, `metro.iks.2`, `lamps.ikl`, `essences.ike`, `hiver.ikx`, `streets.iks`, `traffic.ikt`, `junctions.ikj` | [Sources](tools/paris_fetch.py) · [Conversion](tools/paris_pack.py) · [Modèles](tools/paris_models.py) · [Façades](tools/paris_fronts.py) · [Carrefours](tools/traffic_controls.py) |
+| [Perth](assets/perth/) | `quay.ikp`, `metro.iks`, `groves.ikg`, `central.ikt`, `streets.iks`, `traffic.ikt`, `walks.ikt`, `junctions.ikj` | [Sources](tools/perth_fetch.py) · [Conversion](tools/perth_pack.py) · [Secteurs](tools/perth_metro.py) · [Voirie](tools/perth_streets.py) · [Trajets simulés](tools/perth_traffic.py) · [Carrefours](tools/traffic_controls.py) |
 
 Pour partager une capture ou un film de ces villes, joindre les crédits de la carte concernée et un lien vers cette page et les données adaptées. Les [recommandations de la fondation OpenStreetMap](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) couvrent les jeux, les simulations et les vidéos.
 
@@ -80,6 +80,12 @@ Le moteur produit aussi les [effets de vol](src/flight_foley.hpp) et les [ambian
 ## Paris → Perth · FPV Freestyle
 
 **[Vol et galerie de la 0.20](docs/media/freestyle-020/README.md) · 2 min 38 s.** IKAROS simule la trajectoire, les moteurs et le vent. La séquence passe d’une carte à l’autre dans le ciel. Les images du film, de l’aperçu animé et des 16 captures reprennent les données de Paris et de Perth détaillées ci-dessus. Joindre les [crédits du film](docs/media/freestyle-020/CREDITS.txt) au partage.
+
+## Paris à fleur de pierre · Film 0.21
+
+Le [film et les captures](docs/media/paris-021/README.md) sont issus du moteur d’IKAROS. La bande originale *Parvis* a été composée et synthétisée pour ce montage, sans échantillons musicaux externes. Les plans sont programmés. Les images du film dérivent des données de Paris créditées ci-dessus.
+
+Les [onze photographies](tools/paris_arc_sources.json) de Gary Todd, Cactus0625, Pinacotecus, Vassil, John Martinez Pavliga et Julian Lupyan ont servi au recalage, au relief et aux textures des deux grandes façades. La [vue de John Martinez Pavliga](https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe%2C_Paris_7_August_2022_001.jpg) est sous [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). La [notice de Paris](assets/paris/NOTICE.txt) donne les sources et les transformations. Voir aussi la [méthode de reconstruction](docs/v54/README.md).
 
 ## Musique du film des trois cartes
 

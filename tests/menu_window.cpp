@@ -22,6 +22,30 @@ static void snapshot(Artwork &art, const fs::path &dir, int tab) {
     c.save(dir / (tab == Audio ? "audio.png" : "vol.png"));
 }
 
+static void fpvSnapshots(Artwork &art, const fs::path &dir) {
+    auto draw = [&](const char *name, int profile, int page, int lang, int width, int height) {
+        Settings s;
+        s.fpvProfile = profile;
+        s.fpvPage = page;
+        s.language = lang;
+        s.map = page == Settings::Air ? 2 : lang;
+        if (profile != Settings::Original)
+            s.mode = ik::ACRO;
+        Model m(s, true);
+        m.switchTab(Physics);
+        Canvas c{art, width, height};
+        View view{m, c};
+        view.draw();
+        c.save(dir / name);
+    };
+    draw("physique.png", Settings::Original, Settings::Motors, 0, 1280, 800);
+    draw("moteurs.png", Settings::Expert, Settings::Motors, 0, 1280, 800);
+    draw("pid.png", Settings::Expert, Settings::Gains, 0, 1280, 800);
+    draw("aero.png", Settings::Expert, Settings::Air, 0, 1280, 800);
+    draw("aero-en.png", Settings::Expert, Settings::Air, 1, 960, 540);
+    draw("racing.png", Settings::Racing, Settings::Motors, 1, 1280, 800);
+}
+
 static void simulate(const fs::path &captures) {
     check(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "dummy video");
     check(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "dummy audio");
@@ -55,6 +79,42 @@ static void simulate(const fs::path &captures) {
         fs::create_directories(captures);
         snapshot(app.art, captures, FlightPlan);
         snapshot(app.art, captures, Audio);
+        for (int city : {0, 1}) {
+            Settings plan;
+            plan.map = city;
+            Controls controls(plan, true);
+            controls.key(SDLK_M);
+            for (int zoom : {0, 1, 2}) {
+                auto &m = controls.m;
+                m.s.language = zoom == 2;
+                m.rebuild();
+                if (zoom)
+                    m.popup = city ? 2 : 9;
+                m.zoomBy(zoom);
+                Canvas canvas(app.art, zoom == 2 ? 960 : 1280, zoom == 2 ? 540 : 800);
+                View chart(m, canvas);
+                chart.pad = zoom == 2;
+                chart.draw();
+                canvas.save(captures / ((city ? "perth-" : "paris-") + std::to_string(zoom) + ".png"));
+            }
+        }
+        for (const auto &trial : ik::cityTrials) {
+            Settings plan;
+            plan.map = trial.map;
+            plan.site = trial.site;
+            Controls controls(plan, true);
+            Canvas canvas(app.art, 1280, 800);
+            controls.key(SDLK_M);
+            View chart(controls.m, canvas);
+            chart.draw();
+            canvas.save(captures / (std::string(trial.key) + "-map.png"));
+            controls.key(SDLK_X);
+            check(controls.m.s.activity == 3 && controls.m.s.departure() == trial.site, "Map to time trial");
+            View profile(controls.m, canvas);
+            profile.draw();
+            canvas.save(captures / (std::string(trial.key) + ".png"));
+        }
+        fpvSnapshots(app.art, captures);
         Settings lake;
         lake.map = 2;
         lake.activity = 4;
@@ -106,6 +166,46 @@ static void simulate(const fs::path &captures) {
     hit(RowBody, 4);
     hit(Pick, 11);
     check(app.m.s.language == 1 && app.m.s.engine == 0 && app.m.s.site == 11, "scaled clicks");
+    hit(OpenChart, 0);
+    check(app.m.chartOpen(), "Scaled map button");
+    app.paint();
+    auto tower = std::find_if(app.hits.begin(), app.hits.end(),
+                              [](auto &h) { return h.kind == Marker && h.index == 2; });
+    check(tower != app.hits.end(), "Eiffel pin");
+    SDL_Event hover{};
+    hover.type = SDL_EVENT_MOUSE_MOTION;
+    hover.motion.x = (tower->rect.x + 15) / app.ux;
+    hover.motion.y = (tower->rect.y + 15) / app.uy;
+    app.event(hover);
+    check(app.m.popup == 2 && app.m.s.site == 11 && app.dirty, "Hover previews only");
+    SDL_Event mapWheel{};
+    mapWheel.type = SDL_EVENT_MOUSE_WHEEL;
+    mapWheel.wheel.mouse_x = hover.motion.x;
+    mapWheel.wheel.mouse_y = hover.motion.y;
+    mapWheel.wheel.y = 1;
+    app.event(mapWheel);
+    check(app.m.zoom == 1 && app.m.chartAnchor == 2 && app.m.s.site == 11, "Wheel centres the preview pin");
+    mapWheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+    app.event(mapWheel);
+    check(!app.m.zoom, "Natural scrolling");
+    hit(ChartCity, 1);
+    check(app.m.chartMap == 1 && !app.m.s.map, "Switch only the preview");
+    app.event(hover);
+    check(app.m.popup == app.m.s.perthSite, "Do not hover a stale pin from the other city");
+    hit(ChartCity, 0);
+    hit(Zoom, 1);
+    check(app.m.zoom == 1, "Zoom button");
+    hit(Zoom, -1);
+    hit(Marker, 19);
+    check(app.m.popup < 0 && app.m.s.site == 19 && app.result == Stay, "Scaled Paris marker");
+    hit(SetMap, 1);
+    hit(OpenChart, 0);
+    hit(Marker, 3);
+    check(!app.m.chartOpen() && app.m.s.site == 3 && app.result == Stay, "Scaled Perth marker");
+    hit(SetMap, 0);
+    check(app.m.s.site == 19, "Restore Paris departure");
+    hit(OpenChart, 0);
+    hit(Marker, 11);
     hit(SetTab, Audio);
     hit(Scale, 1);
     check(app.m.s.volume == 50, "slider midpoint");
