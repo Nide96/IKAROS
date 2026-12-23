@@ -10,6 +10,17 @@
 
 Fly **9.89 km in 11 min 30 s** from the Luxembourg pond to the top of the République monument. Slip under the porch of the Sainte-Chapelle, skim the Carrousel skylight and dive beneath the Canopée at Les Halles. One take-off, in first-person view throughout.
 
+<p align="center">
+  <a href="docs/media/paris-022/README.en.md">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/715e7b5182d4021b3fbfe596bc866fef3d77fdc5/docs/media/paris-022/images/marianne.webp">
+      <img src="docs/media/paris-022/vol-fpv.webp" width="100%" alt="Six glimpses of the FPV flight from the Saint-Michel fountain to Marianne, past the Sainte-Chapelle, the Bourse, Saint-Eustache and the Centre Pompidou">
+    </picture>
+  </a>
+</p>
+
+*Six moments from the 11 min 30 s flight in a 12-second preview. Open the preview to follow the route on the map.*
+
 | Saint-Eustache | Centre Pompidou | Place de la République |
 | :---: | :---: | :---: |
 | [![The south façade of Saint-Eustache from the Nelson Mandela Garden](docs/media/paris-022/images/saint-eustache.webp)](docs/media/paris-022/README.en.md) | [![The red escalator above the Piazza at the Centre Pompidou](docs/media/paris-022/images/pompidou.webp)](docs/media/paris-022/README.en.md) | [![Marianne holding an olive branch at sunset](docs/media/paris-022/images/marianne.webp)](docs/media/paris-022/README.en.md) |

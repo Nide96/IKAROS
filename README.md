@@ -10,6 +10,17 @@
 
 Du bassin du Luxembourg au sommet du monument à la République, le drone parcourt **9,89 km en 11 min 30**. Il entre sous le porche de la Sainte-Chapelle, rase la verrière du Carrousel puis plonge sous la Canopée des Halles. Un seul décollage, en caméra FPV du début à la fin.
 
+<p align="center">
+  <a href="docs/media/paris-022/README.md">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/715e7b5182d4021b3fbfe596bc866fef3d77fdc5/docs/media/paris-022/images/marianne.webp">
+      <img src="docs/media/paris-022/vol-fpv.webp" width="100%" alt="Six extraits du vol FPV entre la fontaine Saint-Michel et le rameau de Marianne, en passant par la Sainte-Chapelle, la Bourse, Saint-Eustache et le Centre Pompidou">
+    </picture>
+  </a>
+</p>
+
+*Six extraits du vol de 11 min 30, réunis en 12 secondes. Ouvre l’aperçu pour suivre le parcours sur la carte.*
+
 | Saint-Eustache | Centre Pompidou | Place de la République |
 | :---: | :---: | :---: |
 | [![La façade sud de Saint-Eustache côté jardin Nelson-Mandela](docs/media/paris-022/images/saint-eustache.webp)](docs/media/paris-022/README.md) | [![La Chenille rouge du Centre Pompidou au-dessus de la Piazza](docs/media/paris-022/images/pompidou.webp)](docs/media/paris-022/README.md) | [![Marianne et son rameau au soleil couchant](docs/media/paris-022/images/marianne.webp)](docs/media/paris-022/README.md) |
