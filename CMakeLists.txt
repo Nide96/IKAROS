@@ -263,6 +263,20 @@ endif()
 add_executable(launch_gl_test tests/launch_gl.cpp)
 target_link_libraries(launch_gl_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
 add_test(NAME launch_gl COMMAND launch_gl_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+if(IKAROS_GLSLC)
+    # Check every OpenGL city variant offline, including Perth without PARIS_IRON.
+    set(gl_test_dir "${CMAKE_CURRENT_BINARY_DIR}/gl-city")
+    file(MAKE_DIRECTORY "${gl_test_dir}")
+    add_test(NAME gl_city_sources COMMAND launch_gl_test --city-shaders WORKING_DIRECTORY "${gl_test_dir}")
+    set_tests_properties(gl_city_sources PROPERTIES FIXTURES_SETUP gl_city_sources)
+    foreach(variant IN ITEMS perth-base perth-super paris-base paris-super)
+        add_test(NAME gl_city_${variant}
+            COMMAND "${IKAROS_GLSLC}" --target-env=opengl -fauto-bind-uniforms -fauto-map-locations
+                    -c "${variant}.frag" -o "${variant}.spv"
+            WORKING_DIRECTORY "${gl_test_dir}")
+        set_tests_properties(gl_city_${variant} PROPERTIES FIXTURES_REQUIRED gl_city_sources)
+    endforeach()
+endif()
 foreach(test IN ITEMS launch_menu menu_window)
     add_executable(${test}_test tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE glm::glm PkgConfig::FlightDeps)

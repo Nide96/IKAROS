@@ -399,11 +399,13 @@ void main(){
       gloss=.24*damp*weight;
    }
    if(mat==25) rgb=glassPyramid(pos,n,d,shadow,gloss);
+#ifdef PARIS_IRON
    if(resident==0 && lighting==2 && (mat==21 || mat==38 || mat==0)){
       float beam=pow(.5+.5*cos(dot(pos.xz,vec2(.7,.57))),2.);
       vec3 outside=mat==21?rgb+vec3(.421,.228,.088)*(.35+beam)*(.26+.74*abs(n.y-1.)):rgb;
       rgb=coeurNight(pos,n,c,rgb,outside);
    }
+#endif
    if(mat==17) {
      rgb+=vec3(.26,.177,.09)*pow(max(0.,dot(reflect(d,n),solar)),23.)*shadow;
      if(lighting==2) {
@@ -655,6 +657,15 @@ void main(){
 #endif
 }
 )GL";
+inline std::string urbanFragment(bool paris, bool supersampled) {
+    std::string source(riverLight);
+    if (supersampled)
+        source += "\n#define QUAY_SUPER\n";
+    if (paris)
+        source += "#define PARIS_IRON\n";
+    return source + quayLightFs + surfaceFS + parisFS + urbanFS;
+}
+
 struct PerthRenderer {
     bool paris = false;
     Shader urban, horizon, supersampled, shadow, leaves;
@@ -792,9 +803,7 @@ struct PerthRenderer {
     void loadCentral() {
         if (supersampled.id)
             return;
-        supersampled.make(urbanVS, std::string(riverLight) + "\n#define QUAY_SUPER\n" +
-                                       (paris ? "#define PARIS_IRON\n" : "") + quayLightFs + surfaceFS +
-                                       parisFS + urbanFS);
+        supersampled.make(urbanVS, urbanFragment(paris, true));
         if (paris)
             return;
         std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(resource("assets/perth/central.ikt").c_str(), "rb"), gzclose);
@@ -815,8 +824,7 @@ struct PerthRenderer {
         if (vao)
             return;
         const auto &map = perthMap(paris);
-        urban.make(urbanVS, std::string(riverLight) + (paris ? "#define PARIS_IRON\n" : "") + quayLightFs +
-                                surfaceFS + parisFS + urbanFS);
+        urban.make(urbanVS, urbanFragment(paris, false));
         metro.paris = paris;
         if (!paris)
             lawn.init();
