@@ -1,12 +1,12 @@
 # IKAROS · The First Flight
 
-[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [0.21 time trials](#time-trials-in-paris-and-perth) · [Vulkan](#vulkan-controls) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
+[Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Time trials](#time-trials-in-paris-and-perth) · [Vulkan](#vulkan-controls) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
 **FPV drone simulator for Linux** · C++20 · SDL3 · OpenGL · Experimental Vulkan
 
-**[0.21.0-rc.1 pre-release](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1)** · Linux x86-64 · [AppImage or Flatpak](#play-without-compiling) · [Build from source](#build-from-source)
+**[0.22.0-rc.1 pre-release](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1)** · Linux x86-64 · [AppImage or Flatpak](#play-without-compiling) · [Build from source](#build-from-source)
 
-## Paris in one flight · 0.22 in development
+## Paris in one flight · IKAROS 0.22
 
 Fly **9.89 km in 11 min 30 s** from the Luxembourg pond to the top of the République monument. Slip under the porch of the Sainte-Chapelle, skim the Carrousel skylight and dive beneath the Canopée at Les Halles. One take-off, in first-person view throughout.
 
@@ -27,7 +27,7 @@ Fly **9.89 km in 11 min 30 s** from the Luxembourg pond to the top of the Répub
 
 **[Route map, 40 game screenshots and reference photographs](docs/media/paris-022/README.en.md)** &nbsp; · &nbsp; [Before and after the sculpture update](docs/v61/sculptures.md)
 
-From the 0.22 sources on a Radeon 780M under Wayland, run `./jouer.sh --vulkan --visite-monuments` for the full-screen tour. Press **Esc** to exit. The 0.21 binaries linked above retain their original routes.
+**Fly it yourself.** In the launcher, choose **Paris → Free flight → 30 · Jardin du Luxembourg** to start by the pond. Ten new launch sites, numbered **21–30**, let you explore the route in short hops.
 
 ## Paris à fleur de pierre · IKAROS 0.21
 
@@ -50,7 +50,7 @@ Fly under Pont d’Iéna, skim the Louvre Pyramid and follow the Rivoli arcades.
 | [![Arc de Triomphe from the Champs-Élysées](docs/media/paris-021/images/arc.webp)](docs/media/paris-021/images/arc.webp) | [![Eiffel Tower at blue hour](docs/media/paris-021/images/crepuscule.webp)](docs/media/paris-021/images/crepuscule.webp) |
 | `00:42` · Arc de Triomphe from the Champs-Élysées | `01:09` · Eiffel Tower at blue hour |
 
-**Fly the central arch yourself** in the 0.21 launcher. Choose **Flight → Auto → Paris → Time trials → Triumphal dive**. To explore the sculptures at your own pace, choose **Free flight → 20 · Arc de Triomphe**. [All five Paris and Perth time trials](#time-trials-in-paris-and-perth).
+**Fly the central arch yourself** in the launcher. Choose **Flight → Auto → Paris → Time trials → Triumphal dive**. To explore the sculptures at your own pace, choose **Free flight → 20 · Arc de Triomphe**. [All five Paris and Perth time trials](#time-trials-in-paris-and-perth).
 
 <details>
 <summary>Paris and Perth · 0.20 freestyle film and stills</summary>
@@ -136,7 +136,7 @@ Press **3** in the launcher’s **Flight** tab to set up a free Acro flight in F
 
 **Flight model 0.20** · [Rotor physics (FR)](docs/v38/README.md) · [Stick response and heading control (FR)](docs/v39/README.md) · [Motor response and thrust (FR)](docs/v40/README.md) · [Translational lift and Paris flips (FR)](docs/v42/README.md) · [Propwash and rolls (FR)](docs/v43/README.md)
 
-In the 0.21 launcher, choose **Original** for this comparison. In [flight.cfg](flight.cfg), set `acro_wash = 0` and `acro_roll = 0` to restore phase 4. You can try either change independently. Set `acro_lift = 0` for phase 3 or `acro_drive = 0` for phase 2. The [TII curves (FR)](docs/v39/README.md#essayer-les-réglages) are optional. Restart the game after editing.
+In the launcher, choose **Original** for this comparison. In [flight.cfg](flight.cfg), set `acro_wash = 0` and `acro_roll = 0` to restore phase 4. You can try either change independently. Set `acro_lift = 0` for phase 3 or `acro_drive = 0` for phase 2. The [TII curves (FR)](docs/v39/README.md#essayer-les-réglages) are optional. Restart the game after editing.
 
 </details>
 
@@ -167,7 +167,7 @@ In the [bilingual launcher](#bilingual-launcher), keep **Auto**, choose a map an
 | [![Drone over Val d’Or lake between two wooded shores](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![The Swan River and Perth skyline at sunset](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![The façade and dome of the Palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![A slalom gate framed by the FPV camera](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![Low approach to the illuminated Elizabeth Quay Bridge](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Banking past the Eiffel Tower at blue hour](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak and wake by the chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry approaching Elizabeth Quay Bridge](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur at blue hour in the snow](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 piers and 3 gates | 113 km² and 6 launch sites | 50.27 km² and 20 launch sites in 0.21, 30 in 0.22 |
+| 2 piers and 3 gates | 113 km² and 6 launch sites | 50.27 km² and 30 launch sites |
 
 Select a screenshot for the full-size image. The first two rows come from the [original OpenGL footage](docs/media/flight-019/README.en.md). The last row shows all three maps in Vulkan at 1920 × 1200.
 
@@ -235,16 +235,16 @@ For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`.
 
 ### Play without compiling
 
-Downloads appear on the [0.21.0-rc.1 pre-release page](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1) once the [automated Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) pass.
+[Download IKAROS 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml)
 
 Choose **one package** for Linux x86-64. Both include the bilingual launcher, all three maps and both renderers. The **Dynamic medium** preset needs a Vulkan driver. The OpenGL renderer requires OpenGL 3.3 and EGL.
 
 | Download | Requirements |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/IKAROS-0.21.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/IKAROS-0.21.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/IKAROS-0.22.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/IKAROS-0.22.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
 
-Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -253,15 +253,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Make the file executable and open the launcher.
 
 ```bash
-chmod +x IKAROS-0.21.0-rc.1-x86_64.AppImage
-./IKAROS-0.21.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.22.0-rc.1-x86_64.AppImage
+./IKAROS-0.22.0-rc.1-x86_64.AppImage
 ```
 Without FUSE, add `--appimage-extract-and-run` after the AppImage filename.
 
 **Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.21.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.22.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
@@ -352,7 +352,7 @@ The drone brakes as it approaches the map boundary or altitude limit. You can fl
 
 ## Time trials in Paris and Perth
 
-In the **0.21 launcher**, select **Flight → Auto → Paris or Perth → Time trials → Course**. The profile shows each gate’s height and lateral offset from the start. In free flight, open the launch map with **M** and click the gold ring next to a site, or hover over the site and press **X**. Select **Start** when ready.
+In the **launcher**, select **Flight → Auto → Paris or Perth → Time trials → Course**. The profile shows each gate’s height and lateral offset from the start. In free flight, open the launch map with **M** and click the gold ring next to a site, or hover over the site and press **X**. Select **Start** when ready.
 
 | City and site | Course | Axial distance | Flight line |
 |---|---|---:|---|
@@ -378,21 +378,24 @@ On a controller, **Square** (Xbox **X**) selects a trial on the map or retries a
 
 [Compare the terrain, bridges and underpasses](docs/v18/relief.html) · [LiDAR checks and limitations (in French)](docs/v18/README.md)
 
-Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to open the map directly in OpenGL. This offline map covers **50.27 km²** along the Seine, from the Trocadéro to central Paris. The 20 launch sites in 0.21 include the Louvre, Notre-Dame, Sacré-Cœur, and the roof of the Tour Montparnasse.
+Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to open the map directly in OpenGL. This offline map covers **50.27 km²** along the Seine, from the Trocadéro to central Paris. The 30 launch sites include the Louvre, Notre-Dame, Sacré-Cœur, and the roof of the Tour Montparnasse.
 
-**In development · 0.22** — [Les Halles](docs/v57/halles.md) is the 21st Paris launch site. Choose **Paris → Free flight → 21 · Les Halles** or run `./jouer.sh --vulkan --medium --paris 21` from a source build. Take off from Jardin Nelson-Mandela facing the Canopée, with Saint-Eustache to your left.
+**Ten new launch sites** · Choose **Paris → Free flight**, then pick a marker on the map.
 
-On the Radeon 780M test machine under Wayland, `./jouer.sh --vulkan --benchmark-halles` starts an 80-second automated FPV flight. It descends into the patio, flies under both footbridges and circles Saint-Eustache. Keep the game in focus during the run.
+| Launch site | Try this in FPV |
+| --- | --- |
+| [21 · Les Halles](docs/v57/halles.md) | Cross Jardin Nelson-Mandela, drop into the patio under the Canopée and slip below the two footbridges. |
+| [22 · Centre Pompidou](docs/v58/beaubourg.md) | Follow the red escalator up from the Piazza and turn towards the Stravinsky fountain. |
+| [23 · Sainte-Chapelle](docs/v60/cite.md) | Fly through the lower porch and climb along the stained glass to the spire. |
+| [24 · République](docs/v61/sculptures.md) | Start at the lion and spiral up to the olive branch in Marianne’s hand. |
+| [25 · Bourse de Commerce](docs/v60/cite.md) | Skim the glass dome and circle the Medici column. |
+| [26 · Fontaine Saint-Michel](docs/v61/sculptures.md) | Line up between the chimeras, then climb towards the archangel. |
+| [27 · Saint-Germain-l’Auxerrois](docs/v61/rives.md) | Cross the porch and bank towards the belfry. |
+| [28 · Palais-Royal · Colonnes](docs/v61/rives.md) | Weave between the striped columns. |
+| [29 · Palais-Royal · Bassin](docs/v61/rives.md) | Fly low over the pond and return along the garden arcades. |
+| [30 · Jardin du Luxembourg](docs/v61/rives.md) | Follow the octagonal rim and skim the model sailboats. |
 
-For [Centre Pompidou](docs/v58/beaubourg.md), choose **Paris → Free flight → 22 · Centre Pompidou** or run `./jouer.sh --vulkan --medium --paris 22`. Take off from the Piazza. On the 780M, `./jouer.sh --vulkan --visite-pompidou` flies a 90-second FPV route through the Forum entrance, alongside the Chenille and over the roof, then past the Stravinsky fountain and Saint-Merri. The tour stays fullscreen while the keyboard is used on a second monitor. The timed `--benchmark-pompidou` run requires focus.
-
-The [Cœur de Paris flight](docs/v59/coeur.md) connects Les Halles and the Tuileries in **3 min 50 s**. Run `./jouer.sh --vulkan --visite-coeur` on the 780M. Circle the Fontaine des Innocents, pass Beaubourg, fly under the Tour Saint-Jacques and dive towards the sphinxes at Châtelet. Follow the Seine past the Louvre and skim both ponds. The jets are flyable. Hitting the stone rims or the water ends the flight.
-
-Run `./jouer.sh --vulkan --visite-cite` on the 780M for the [flight from Île de la Cité to République](docs/v60/cite.md). In **4 min 15 s**, the drone flies under the porch of the Sainte-Chapelle, climbs past its spire, crosses the Seine and circles the Colonne Médicis and the glass dome of the Bourse de Commerce. The flight ends above the lion and Marianne. For free flight, choose **23 · Sainte-Chapelle**, **24 · République** or **25 · Bourse de Commerce**.
-
-Run `./jouer.sh --vulkan --visite-rives` on the 780M for the **4 min 55 s** [flight from the Luxembourg Garden to the Palais-Royal](docs/v61/rives.md). Skim the model sailboats, circle the Fontaine Saint-Michel, fly under the porch of Saint-Germain-l’Auxerrois and weave through Buren’s striped columns. Free flight starts at **26 · Fontaine Saint-Michel**, **27 · Saint-Germain-l’Auxerrois**, **28 · Palais-Royal, columns**, **29 · Palais-Royal, pool** or **30 · Jardin du Luxembourg**.
-
-The [Paris grand tour](docs/media/paris-022/README.en.md) links the five districts in one continuous flight. Look for the [sculptures](docs/v61/sculptures.md) at Saint-Michel around **01:06**, Sainte-Chapelle around **01:37** and République around **11:00**.
+For a longer flight, head from [Châtelet to the Tuileries](docs/v59/coeur.md) via the Seine and the Louvre. You can fly through the fountain jets. The stone rims and water surface are solid.
 
 - **Beaugrenelle** · Run `./jouer.sh --paris 2 100 5` to start on the Île aux Cygnes. Turn toward the riverbank lined with high-rises. [Compare the Front de Seine façades](docs/v12/comparatif.html) or [check the Sport mode measurements](docs/v12/README.md).
 - **Fontaine de Varsovie** · Run `./jouer.sh --paris 2 100 2` and press **Space** to take off. Fly from the Trocadéro toward the Eiffel Tower. You can fly through the jets, but hitting the water in the pools or the stone rims ends the flight. Launch site **8** takes you to the two fountains on the Place de la Concorde.

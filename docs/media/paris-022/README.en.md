@@ -2,15 +2,9 @@
 
 [Français](README.md) · **English** &nbsp; · &nbsp; [Back to IKAROS](../../../README.en.md)
 
-**IKAROS 0.22.0-dev** &nbsp; · &nbsp; **11 min 30 s** &nbsp; · &nbsp; **9.89 km** &nbsp; · &nbsp; **FPV Acro**
+**IKAROS 0.22.0-rc.1** &nbsp; · &nbsp; **11 min 30 s** &nbsp; · &nbsp; **9.89 km** &nbsp; · &nbsp; **FPV Acro**
 
 Start level with the toy sailboats on the Luxembourg pond. Fly under the porch of the Sainte-Chapelle, cross the Seine, pass through the Forum des Halles and climb to the olive branch held by Marianne.
-
-To fly the tour from the 0.22 sources on the Radeon 780M under Wayland, run the command below. Keep the game visible. Click the game and press **Esc** to exit.
-
-```sh
-./jouer.sh --vulkan --visite-monuments
-```
 
 [![The line follows the aircraft from Luxembourg in the south to République in the north-east.](parcours.webp)](parcours.webp)
 

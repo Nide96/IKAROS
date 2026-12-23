@@ -2,15 +2,9 @@
 
 **Français** · [English](README.en.md) &nbsp; · &nbsp; [Retour à IKAROS](../../../README.md)
 
-**IKAROS 0.22.0-dev** &nbsp; · &nbsp; **11 min 30 s** &nbsp; · &nbsp; **9,89 km** &nbsp; · &nbsp; **FPV Acro**
+**IKAROS 0.22.0-rc.1** &nbsp; · &nbsp; **11 min 30 s** &nbsp; · &nbsp; **9,89 km** &nbsp; · &nbsp; **FPV Acro**
 
 Le vol commence à hauteur des voiliers du Luxembourg. Il entre sous le porche de la Sainte-Chapelle, coupe la Seine, traverse le Forum des Halles et s’élève jusqu’au rameau d’olivier de Marianne.
-
-Depuis les sources de la 0.22, sur la Radeon 780M sous Wayland, lance le vol en plein écran avec la commande ci-dessous. Laisse la fenêtre visible. Pour quitter, clique dans le jeu puis appuie sur **Échap**.
-
-```sh
-./jouer.sh --vulkan --visite-monuments
-```
 
 [![La ligne reprend les positions du drone, du Luxembourg au sud jusqu’à République au nord-est.](parcours.webp)](parcours.webp)
 

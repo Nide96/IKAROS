@@ -273,6 +273,17 @@ class PompidouRelay(unittest.TestCase):
             data.write_bytes(reference.read_bytes())
         with patch.object(course, code.upper() + "_COUNT", len(legs)):
             text = reader.summary(self.root, bench.MODEL, job, stem)
+            if monuments and tour:
+                current = report.read_text()
+                report.write_text(current.replace(reader.sdl.VERSION, "0.22.0-dev"))
+                archived = reader.summary(self.root, bench.MODEL, job, stem)
+                self.assertNotEqual(archived, text)
+                with self.assertRaisesRegex(ValueError, "Profil"):
+                    reader.summary(
+                        self.root, bench.MODEL, job, stem,
+                        reader.startup_device(checks.read_text(), bench.MODEL),
+                    )
+                report.write_text(current)
             self.assertEqual("sans chronométrage" in text, tour)
             self.assertEqual("FPS en moyenne" in text, not tour)
             with self.assertRaises(ValueError):
