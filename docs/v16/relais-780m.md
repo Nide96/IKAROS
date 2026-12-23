@@ -29,6 +29,16 @@ Ces commandes s’exécutent dans le dossier du jeu depuis la session de dévelo
 | Mesurer les mêmes trajets avec le filtre temporel Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --taa --attendre` |
 | Tester [Perth et le lac alpin](../v27/README.md) une fois chacun | `python3 tools/codex_780m.py demander --sdl-gpu --medium --mondes --passes 1 --attendre` |
 | Voir et enregistrer le vol FPV Paris → Perth sur la 780M | `python3 tools/codex_780m.py demander --sdl-gpu --medium --freestyle --enregistrer --passes 1 --attendre` |
+| Voir la [visite de Beaubourg](../v58/beaubourg.md) pendant 90 s, clavier libre sur le second écran | `python3 tools/codex_780m.py demander --sdl-gpu --medium --visite-pompidou --passes 1 --attendre` |
+| Chronométrer le vol de Beaubourg en gardant le jeu au premier plan | `python3 tools/codex_780m.py demander --sdl-gpu --medium --pompidou --passes 1 --attendre` |
+| Suivre le [vol Cœur de Paris](../v59/coeur.md) en plein écran pendant 3 min 50 | `python3 tools/codex_780m.py demander --sdl-gpu --medium --visite-coeur --passes 1 --attendre` |
+| Chronométrer ce vol sur une texture Vulkan, sans présentation à l’écran | `python3 tools/codex_780m.py demander --sdl-gpu --medium --rendu-coeur --passes 1 --attendre` |
+| Suivre le [vol Cité, Bourse et République](../v60/cite.md) en plein écran pendant 4 min 15 | `python3 tools/codex_780m.py demander --sdl-gpu --medium --visite-cite --passes 1 --attendre` |
+| Chronométrer ce vol sur une texture Vulkan, sans présentation à l’écran | `python3 tools/codex_780m.py demander --sdl-gpu --medium --rendu-cite --passes 1 --attendre` |
+| Suivre le [vol du Luxembourg au Palais-Royal](../v61/rives.md) en plein écran pendant 4 min 55 | `python3 tools/codex_780m.py demander --sdl-gpu --medium --visite-rives --passes 1 --attendre` |
+| Chronométrer le même trajet sans présentation à l’écran | `python3 tools/codex_780m.py demander --sdl-gpu --medium --rendu-rives --passes 1 --attendre` |
+| Voir le [grand tour de Paris](../media/paris-022/README.md) en plein écran pendant 11 min 30 | `python3 tools/codex_780m.py demander --sdl-gpu --medium --visite-monuments --passes 1 --attendre` |
+| Chronométrer les 41 400 images du grand tour sans occuper l’écran | `python3 tools/codex_780m.py demander --sdl-gpu --medium --rendu-monuments --passes 1 --attendre` |
 | Comparer les phases 4 et 5 en [vol Acro](../v43/README.md) sur les trois cartes, profil Moyen | `python3 tools/codex_780m.py demander --sdl-gpu --acro --medium --passes 1 --attendre` |
 | Refaire cette série Acro en Standard sans limiteur | `python3 tools/codex_780m.py demander --sdl-gpu --acro --passes 1 --attendre` |
 | Tester le rendu Acro Moyen sur une texture Vulkan, sans présentation | `python3 tools/codex_780m.py demander --sdl-gpu --acro --hors-ecran --medium --passes 1 --attendre` |
@@ -40,6 +50,12 @@ Ces commandes s’exécutent dans le dossier du jeu depuis la session de dévelo
 Avec `--attendre`, la commande exige une liaison confirmée, affiche l’identifiant et suit la même demande pendant dix minutes. Le délai de lecture n’annule aucune mesure. Sans cette option, une demande peut attendre le démarrage du relais pendant quinze minutes. Une demande identique déjà active reprend le même identifiant. Le relais ne renvoie pas un message dont la livraison reste incertaine.
 
 ## Contrôler le résultat
+
+Pour Beaubourg, le jeu vérifie la Radeon active, le plein écran et la trajectoire des 5 400 images. Le mode `--visite-pompidou` affiche le vol tant que la fenêtre reste visible, même si le clavier est sur un autre écran. Sa trace `pompidou-visite-*.csv` contient uniquement la physique et les commandes. Le mode `--pompidou` chronomètre le vol avec le clavier sur la fenêtre du jeu et produit une trace distincte `pompidou-ecran-*.csv`. Chaque demande utilise un seul mode. Pour quitter la visite, sélectionne la fenêtre du jeu et appuie sur Échap.
+
+Pour les vols **Cœur de Paris** (13 800 images), **Cité, Bourse et République** (15 300 images), **du Luxembourg au Palais-Royal** (17 700 images) et **Grand tour de Paris** (41 400 images), envoie une demande à la fois. Les modes `--visite-coeur`, `--visite-cite`, `--visite-rives` et `--visite-monuments` affichent les lieux en plein écran et enregistrent les commandes et la trajectoire, sans mesurer la cadence. Laisse la fenêtre visible. La ligne `Focused frames` du rapport indique sur combien d’images le jeu avait aussi le clavier.
+
+Les modes `--rendu-coeur`, `--rendu-cite`, `--rendu-rives` et `--rendu-monuments` rejouent les commandes en dessinant sur une texture Vulkan, sans présentation à l’écran. Ils vérifient le périphérique actif et comparent les données de chaque image à la référence physique. Les temps comprennent la simulation, les attentes et le limiteur. Ils ne mesurent ni la latence de l’écran ni le seul temps du GPU. Le rapport par secteur et les traces correspondantes sont décrits dans [Cœur de Paris](../v59/coeur.md), [De la Cité à République](../v60/cite.md), [Du Luxembourg au Palais-Royal](../v61/rives.md) et [Grand tour de Paris](../v62/monuments.md).
 
 Avec `--freestyle`, la session affiche un vol continu en plein écran de 9 480 images. Les deux cartes sont chargées avant le départ. Le changement de ville se fait caméra levée, sans relancer la physique. Une perte de focus suspend la lecture au maximum une minute, sans recommencer la figure. **Échap** interrompt le vol. Le bilan compare chaque pose affichée à la référence CPU et indique les pauses ainsi que le temps de présentation au changement de carte.
 

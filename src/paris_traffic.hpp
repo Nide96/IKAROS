@@ -337,6 +337,14 @@ class ParisTraffic {
         for (unsigned id = 0; id < total; ++id) {
             const auto &route = routes[id];
             const auto &points = route.points;
+            // The former service loop crosses the pedestrian promenade of
+            // the Jardin Nelson-Mandela. Omit the entire loop from the shared
+            // drawing/contact index, preserving IKT/IKJ IDs for nearby streets.
+            if (!perth && route.service && std::any_of(points.begin(), points.end(), [](const auto &q) {
+                    F2 d = F2(q.p.x, q.p.z) - F2(4119.34f, -619.73f);
+                    return glm::dot(d, d) < 36.f;
+                }))
+                continue;
             unsigned n = unsigned(points.size());
             for (unsigned i = 0; i < n; i += step) {
                 Slot s{{}, id, i / step};

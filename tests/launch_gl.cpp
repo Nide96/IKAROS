@@ -1,4 +1,5 @@
 #include "launch_gl.hpp"
+#include <fstream>
 
 using namespace ik;
 namespace fs = std::filesystem;
@@ -257,7 +258,21 @@ static void settings() {
     }
 }
 
-int main() {
+int main(int argc, char **argv) {
+    // Export the exact sources passed to OpenGL without opening a graphics device.
+    if (argc == 2 && std::string_view(argv[1]) == "--city-shaders") {
+        for (bool paris : {false, true})
+            for (bool supersampled : {false, true}) {
+                std::string name = paris ? "paris" : "perth";
+                name += supersampled ? "-super.frag" : "-base.frag";
+                std::ofstream out(name);
+                out << urbanFragment(paris, supersampled);
+                out.close();
+                check(out.good(), "write city fragment shader");
+            }
+        return 0;
+    }
+    check(argc == 1, "unexpected launch_gl_test argument");
     // Demo and workshop write local state. Keep user preferences and runs out
     // of this test, which deliberately never opens an SDL or OpenGL device.
     const auto root = fs::current_path();

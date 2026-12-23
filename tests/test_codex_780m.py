@@ -816,8 +816,8 @@ class RelayTests(unittest.TestCase):
         report = self.root / out.split("Rapport • ")[1].strip()
         current = report.read_text()
         for version in (
-            "0.21.0-dev", "0.20.0-rc.1", "0.20.0-dev", "0.19.0-rc.1",
-            "0.19.0-dev", "0.18.0-dev", "0.17.1-dev",
+            "0.22.0-dev", "0.21.0-rc.1", "0.21.0-dev", "0.20.0-rc.1",
+            "0.20.0-dev", "0.19.0-rc.1", "0.19.0-dev", "0.18.0-dev", "0.17.1-dev",
         ):
             with self.subTest(version=version):
                 archived = current.replace(bench.sdl.VERSION, version)

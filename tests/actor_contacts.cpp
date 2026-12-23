@@ -80,9 +80,12 @@ static void streets() {
             V hip(paris_walk::hipAt(paris_walk::phaseFor(walk, seed)));
             V center = V(p.point) + scale * (hip.y + .25) * up;
             expect(streetContact(center, r, t, true, f.liveTraffic, false, 0), "Impact avec un passant");
-            if (covered) {
+            if (covered && paris_walk::nearCourse(paris_walk::courses[0], p.point, 3.f)) {
                 check(!streetContact(center, r, t, true, false, true, 0).cause,
                       "Piéton invisible dans la course");
+            } else if (covered) {
+                // A race at Rivoli does not close the Forum galleries.
+                expect(streetContact(center, r, t, true, false, true, 0), "Impact avec un passant");
             }
             if (paris_walk::hasUmbrella(seed, 1, covered)) {
                 V peak = V(p.point) + scale * ((hip.y + 1.201) * up + .131 * V(p.forward) +
@@ -129,7 +132,8 @@ static void streets() {
             ++bikes;
         });
     }
-    check(base == 4 * 181 && extras && umbrellas && bikes == 4 * cycles::count, "Échantillons manquants");
+    check(base == 4 * (181 + 81 + 86 + 103 + 154 + 164) && extras && umbrellas && bikes == 4 * cycles::count,
+          "Échantillons manquants");
     std::cout << base + extras << " passants, " << umbrellas << " parapluies, " << bikes << " vélos\n";
 }
 static void vehicles() {

@@ -111,8 +111,10 @@ def summary(root, model, job, stem, startup=None):
     report = dict(s.split(" = ", 1) for s in lines)
     profile = PROFILE
     # Fresh captures must identify the build being published. Accept the
-    # older builds only when re-reading an archived result.
-    if startup is None and report.get("IKAROS") in ("0.20.0-dev", "0.20.0-rc.1", "0.21.0-dev"):
+    # previous builds only when re-reading an archived result.
+    if startup is None and report.get("IKAROS") in (
+        "0.20.0-dev", "0.20.0-rc.1", "0.21.0-dev", "0.21.0-rc.1", "0.22.0-dev",
+    ):
         profile = PROFILE | {"IKAROS": report["IKAROS"]}
     if len(report) != len(lines) or any(report.get(k) != v for k, v in profile.items()):
         raise ValueError("Profil Freestyle incompatible")

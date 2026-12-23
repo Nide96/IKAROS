@@ -1,0 +1,2 @@
+# Preserve map fragments byte for byte even if a chunk has no leading NUL.
+/assets/parts/**/*.part[0-9][0-9] binary

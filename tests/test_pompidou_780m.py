@@ -1,0 +1,320 @@
+"""Synthetic files only. No GPU or Codex session is used by these tests."""
+
+import csv
+import hashlib
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools import codex_780m as bridge
+from tools import mesurer_780m as bench
+from tools import mesurer_pompidou as reader
+from tools import verifier_halles as course
+
+
+class PompidouRelay(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.runs = self.root / "runs"
+        for target, name, value in [
+            (bridge, "BOX", self.runs / "codex-780m"),
+            (bench, "ROOT", self.root),
+        ]:
+            p = patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.args = {"sdl_gpu": True, "medium": True, "pompidou": True}
+
+    def test_only_one_visible_flight(self):
+        for opt in (
+            {"medium": False},
+            {"sdl_gpu": False},
+            {"offscreen": True},
+            {"freestyle": True},
+            {"mondes": True},
+            {"acro": True},
+            {"record": True},
+            {"pompidou": 1},
+        ):
+            with self.subTest(opt=opt), self.assertRaises(ValueError):
+                bridge.request(1, **(self.args | opt))
+        with self.assertRaises(ValueError):
+            bridge.request(3, **self.args)
+        job = bridge.request(1, **self.args)
+        self.assertEqual(bridge.request(1, **self.args)["id"], job["id"])
+        self.assertIn("Beaubourg", bridge.describe(job))
+        self.assertTrue(job["taa"])
+        for opt in ({"pompidou": False}, {"pompidou": False, "freestyle": True}):
+            with self.assertRaises(ValueError):
+                bridge.request(1, **(self.args | opt))
+        with (
+            patch.object(bridge, "pompidou_source_id", return_value="changed"),
+            self.assertRaises(ValueError),
+        ):
+            bridge.check_sources(job)
+        for key, value in (
+            ("passes", 3),
+            ("offscreen", True),
+            ("medium", False),
+            ("freestyle", True),
+            ("pompidou", False),
+        ):
+            bridge.save(job["id"] + ".json", job | {key: value})
+            with self.assertRaises(ValueError):
+                bridge.load(job["id"])
+
+    def test_selected_physical_device(self):
+        line = "Contrôle Vulkan • wayland • AMD Radeon 780M Graphics (RADV PHOENIX) • radv\n"
+        self.assertEqual(reader.startup_device(line * 3, bench.MODEL)[2], "radv")
+        for bad in (
+            line,
+            line * 2,
+            line * 2 + line.replace("780M", "680M"),
+            line.replace("wayland", "x11") * 3,
+            line.replace("radv", "llvmpipe") * 3,
+        ):
+            with self.assertRaises(ValueError):
+                reader.startup_device(bad, bench.MODEL)
+
+    def test_trace_and_report_must_match(self):
+        self.check_trace(False)
+
+    def test_tour_is_visible_and_exports_no_timings(self):
+        self.check_trace(True)
+
+    def test_tour_cannot_replace_or_reuse_a_benchmark(self):
+        with self.assertRaises(ValueError):
+            bridge.request(1, sdl_gpu=True, medium=True, visite=True)
+        job = bridge.request(1, **self.args, visite=True)
+        self.assertIn("sans chronométrage", bridge.describe(job))
+        with self.assertRaises(ValueError):
+            bridge.request(1, **self.args)
+        with self.assertRaises(ValueError):
+            reader.profile(job | {"offscreen": True})
+
+    def test_coeur_profile_and_identity(self):
+        self.check_district("coeur", "cite")
+
+    def test_cite_profile_and_identity(self):
+        self.check_district("cite", "coeur")
+
+    def check_district(self, code, other):
+        opts = {"sdl_gpu": True, "medium": True, code: "rendu"}
+        for opt in (
+            {"sdl_gpu": False},
+            {"medium": False},
+            {code: 1},
+            {code: "inconnu"},
+            {"offscreen": True},
+            {"acro": True},
+            {"record": True},
+            {"pompidou": True},
+            {other: "visite"},
+            {"visite": True},
+            {"mondes": True},
+            {"freestyle": True},
+        ):
+            with self.subTest(opt=opt), self.assertRaises(ValueError):
+                bridge.request(1, **(opts | opt))
+        with self.assertRaises(ValueError):
+            bridge.request(3, **opts)
+        job = bridge.request(1, **opts)
+        self.assertIn("hors écran", bridge.describe(job))
+        self.assertEqual(bridge.load(job["id"])[code], "rendu")
+        self.assertEqual(bridge.request(1, **opts)["id"], job["id"])
+        with self.assertRaises(ValueError):
+            bridge.request(1, **(opts | {code: "visite"}))
+        with self.assertRaises(ValueError):
+            bridge.check_sources(job | {code: "visite"})
+        with self.assertRaises(ValueError):
+            reader.profile(job | {other: "rendu"})
+        with self.assertRaises(ValueError):
+            bridge.request(1, sdl_gpu=True, medium=True, **{other: "rendu"})
+        with self.assertRaises(ValueError):
+            bridge.check_sources(job | {code + "_sources": "changed"})
+        for key, value in (
+            (other, "visite"),
+            (other + "_sources", "changed"),
+            ("passes", 3),
+            (code, "ecran"),
+            ("visite", True),
+            ("offscreen", True),
+            ("medium", False),
+            ("taa", False),
+            ("backend", "opengl"),
+            ("acro", True),
+        ):
+            bridge.save(job["id"] + ".json", job | {key: value})
+            with self.assertRaises(ValueError):
+                bridge.load(job["id"])
+
+    def test_coeur_fullscreen(self):
+        self.check_trace(True, coeur=True)
+
+    def test_coeur_render_to_texture(self):
+        self.check_trace(False, coeur=True)
+
+    def test_cite_fullscreen(self):
+        self.check_trace(True, cite=True)
+
+    def test_cite_render_to_texture(self):
+        self.check_trace(False, cite=True)
+
+    def test_rives_profile_and_identity(self):
+        self.check_district("rives", "cite")
+
+    def test_rives_fullscreen(self):
+        self.check_trace(True, rives=True)
+
+    def test_rives_render_to_texture(self):
+        self.check_trace(False, rives=True)
+
+    def test_monuments_profile_and_identity(self):
+        self.check_district("monuments", "rives")
+
+    def test_monuments_fullscreen(self):
+        self.check_trace(True, monuments=True)
+
+    def test_monuments_render_to_texture(self):
+        self.check_trace(False, monuments=True)
+
+    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False):
+        code = "monuments" if monuments else "rives" if rives else "cite" if cite else "coeur" if coeur else "pompidou"
+        texture = (coeur or cite or rives or monuments) and not tour
+        zone_map = getattr(course, code.upper() + "_ZONES")
+        legs = [leg for phases in zone_map.values() for leg in phases]
+        if coeur or cite or rives or monuments:
+            opts = {code: "visite" if tour else "rendu"}
+            job = bridge.request(1, sdl_gpu=True, medium=True, **opts)
+            expected = (
+                [f"--visite-{code}"] if tour else [f"--benchmark-{code}", "--offscreen"]
+            )
+            self.assertEqual(reader.profile(job).seconds, 690 if monuments else 295 if rives else 255 if cite else 230)
+            self.assertEqual(reader.profile(job).arguments, expected)
+        else:
+            job = bridge.request(1, **self.args, visite=tour)
+        job["debut_ns"] = time.time_ns() - 1_000_000_000
+        presentation = "texture" if texture else "ecran"
+        stem = f"{code}-{presentation}-{time.time_ns() // 1_000_000}"
+        checks = self.runs / f"vulkan-{code}-{job['id']}.txt"
+        checks.write_text(f"Contrôle Vulkan • wayland • {bench.MODEL} • radv\n" * 3)
+        info = {
+            "IKAROS": reader.sdl.VERSION,
+            "API": "vulkan",
+            "Protocol": f"{code}-v1",
+            "Map": "Paris / Grand tour de Paris"
+            if monuments
+            else "Paris / Luxembourg, Saint-Michel, Auxerrois et Palais-Royal"
+            if rives
+            else "Paris / Cité, Bourse et République"
+            if cite
+            else "Paris / Cœur de Paris"
+            if coeur
+            else "Paris / Centre Pompidou",
+            "Renderer": bench.MODEL,
+            "Driver": "radv",
+            "Video driver": "wayland",
+            "Site": 30 if (rives or monuments) else 23 if cite else 21 if coeur else 22,
+            "Mode": "Acro",
+            "Camera": "fpv",
+            "Mount": 8,
+            "FOV": 78,
+            "Resolution": "1920 x 1200",
+            "Present": "offscreen" if texture else "immediate",
+            "Fullscreen": "no" if texture else "yes",
+            "Profile": "medium",
+            "Frame cap": 60,
+            "MSAA": 4,
+            "Temporal AA": "on",
+            "Weather": "clear",
+            "Lighting": "day",
+            "Dynamic city": "on",
+            "Warmup": 72,
+            "Ticks per frame": 8,
+            "Frames": len(legs),
+            "Mean FPS": 60,
+        }
+        if tour:
+            stem = stem.replace("ecran", "visite")
+            del info["Mean FPS"]
+            info.update(Protocol=f"{code}-visite-v1", Timing="none")
+            info["Focused frames"] = 0
+        report = self.runs / (stem + ".txt")
+        report.write_text("".join(f"{key} = {value}\n" for key, value in info.items()))
+        reference = self.runs / f"reference-{code}-{job['id']}.csv"
+        data = report.with_suffix(".csv")
+        with reference.open("w") as a, data.open("w") as b:
+            a.write(course.SAMPLE + "\n")
+            b.write(course.SAMPLE + "," + course.COSTS + "\n")
+            for i, leg in enumerate(legs):
+                row = [i, "Paris", leg, (i + 1) / 60, *[0] * 15]
+                csv.writer(a).writerow(row)
+                csv.writer(b).writerow(
+                    [
+                        *row,
+                        1000 / 60,
+                        0.1,
+                        1,
+                        7,
+                        0 if texture else 0.2,
+                        9,
+                        2,
+                        100,
+                        100,
+                        3,
+                        1,
+                    ]
+                )
+        if tour:
+            data.write_bytes(reference.read_bytes())
+        with patch.object(course, code.upper() + "_COUNT", len(legs)):
+            text = reader.summary(self.root, bench.MODEL, job, stem)
+            if monuments and tour:
+                current = report.read_text()
+                report.write_text(current.replace(reader.sdl.VERSION, "0.22.0-dev"))
+                archived = reader.summary(self.root, bench.MODEL, job, stem)
+                self.assertNotEqual(archived, text)
+                with self.assertRaisesRegex(ValueError, "Profil"):
+                    reader.summary(
+                        self.root, bench.MODEL, job, stem,
+                        reader.startup_device(checks.read_text(), bench.MODEL),
+                    )
+                report.write_text(current)
+            self.assertEqual("sans chronométrage" in text, tour)
+            self.assertEqual("FPS en moyenne" in text, not tour)
+            with self.assertRaises(ValueError):
+                course.verify(
+                    report,
+                    reference,
+                    pompidou=not (coeur or cite or rives or monuments),
+                    coeur=coeur,
+                    cite=cite,
+                    rives=rives,
+                    monuments=monuments,
+                    visite=not tour,
+                )
+            path = self.runs / f"bilan-{code}-780m-{job['id']}.txt"
+            path.write_text(text)
+            job.update(
+                bilan=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest()
+            )
+            self.assertEqual(bench.verified_summary(job), text.rstrip())
+            with self.assertRaises(ValueError):
+                reader.summary(self.root, bench.MODEL, job, "pompidou-ecran-1")
+            with self.assertRaises(ValueError):
+                reader.summary(
+                    self.root,
+                    bench.MODEL,
+                    job,
+                    stem.replace(
+                        "visite" if tour else presentation,
+                        "ecran" if texture else "texture",
+                    ),
+                )
+            reference.write_text(reference.read_text().replace(",depart,", ",errone,"))
+            with self.assertRaises(ValueError):
+                bench.verified_summary(job)

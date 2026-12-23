@@ -39,16 +39,29 @@ static void inspect(bool paris) {
             check(w == FacadeArchive::side, "Rivoli side");
         if (b == 5 && paris && w == FacadeArchive::side) {
             FacadeArchive walls;
+            FacadeArchive cite("assets/paris/cite.ikf");
+            FacadeArchive coeur("assets/paris/coeur.ikf");
+            FacadeArchive beaubourg("assets/paris/beaubourg.ikf");
+            FacadeArchive halles("assets/paris/halles.ikf");
             FacadeArchive arc("assets/paris/arc.ikf");
-            check(w == walls.side && arc.count == 13 && layers == int(walls.count + arc.count),
+            check(w == walls.side && arc.count == 13 && halles.count == 4 && beaubourg.count == 4 &&
+                      coeur.count == 4 && cite.count == 4 &&
+                      layers == int(walls.count + cite.count + coeur.count + beaubourg.count + halles.count + arc.count),
                   "Paris dimensions");
             for (int i = 0; i < layers; ++i) {
-                auto source = i < int(walls.count) ? walls.read() : arc.read();
+                auto source = walls.next < walls.count           ? walls.read()
+                              : cite.next < cite.count           ? cite.read()
+                              : coeur.next < coeur.count         ? coeur.read()
+                              : beaubourg.next < beaubourg.count ? beaubourg.read()
+                              : halles.next < halles.count       ? halles.read()
+                                                                 : arc.read();
                 size_t sample = size_t(w) * (w / 2) + 71;
                 auto pixel = rgba + 4 * (size_t(i) * w * h + sample);
                 check(!std::memcmp(pixel, source + 3 * sample, 3) && pixel[3] == 255, "Paris RGBA");
             }
-            check(arc.file.peek() == EOF, "Arc trailing data");
+            check(coeur.file.peek() == EOF && beaubourg.file.peek() == EOF && halles.file.peek() == EOF &&
+                      arc.file.peek() == EOF,
+                  "Paris elevation trailing data");
         }
         if (b == 6 && paris)
             check(w == MonumentAtlas::side && layers == MonumentAtlas::layers, "Landmark layers");

@@ -128,15 +128,18 @@ class CollisionMesh {
         case 4:
         case 10:
         case 22:
+        case 34: // Canopée. The real incline still determines landability.
             return Site::Roof;
         case 5:
         case 31:
+        case 41: // Beaubourg paving belongs to the terrain grid.
             return Site::Terrain;
         case 0:
         case 8:
         case 9:
         case 21:
         case 23:
+        case 36: // Stone paving and public walkways in Les Halles.
             return Site::Deck;
         default:
             return Site::Obstacle;

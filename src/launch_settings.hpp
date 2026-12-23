@@ -37,7 +37,7 @@ struct LaunchSettings {
         {&LaunchSettings::fpvPitchP, &LaunchSettings::fpvPitchI, &LaunchSettings::fpvPitchD},
         {&LaunchSettings::fpvYawP, &LaunchSettings::fpvYawI, &LaunchSettings::fpvYawD}};
     static constexpr const char *file = "local/launcher.cfg";
-    static constexpr int siteCounts[]{20, 6, 2};
+    static constexpr int siteCounts[]{30, 6, 2};
     static constexpr int topDown = 3; // Launcher index, not the OpenGL photo camera.
     struct Field {
         const char *key;

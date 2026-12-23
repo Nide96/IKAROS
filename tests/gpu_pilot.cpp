@@ -214,7 +214,7 @@ static void cameraViews() {
         tap(p, SDLK_R);
         check(p.viewId() == 2, "Caméra perdue au redémarrage");
     }
-    check(sites == 28, "Nombre de sites de lancement");
+    check(sites == 30 + 6 + 2, "Nombre de sites de lancement");
 }
 static void cameraObstacles() {
     Pilot p(false, 0, false, false, true, true);
@@ -703,5 +703,5 @@ int main() {
     manual(true);
     SDL_Quit();
     std::cout
-        << "4 caméras • 4 parcours, 28 sites, matrices, commandes et manette virtuelle vérifiés sur CPU\n";
+        << "4 caméras • 4 parcours, 33 sites, matrices, commandes et manette virtuelle vérifiés sur CPU\n";
 }

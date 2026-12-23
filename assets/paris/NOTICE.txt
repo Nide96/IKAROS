@@ -308,3 +308,166 @@ https://commons.wikimedia.org/wiki/File:Arc_de_Triomphe%2C_Paris_7_August_2022_0
 West Façade of North Leg, Low Angle, Arc de Triomphe, Paris.jpg
 Julian Lupyan · CC0
 https://commons.wikimedia.org/wiki/File:West_Fa%C3%A7ade_of_North_Leg%2C_Low_Angle%2C_Arc_de_Triomphe%2C_Paris.jpg
+
+Les Halles, Saint-Eustache et le jardin Nelson-Mandela · 23 décembre 2026
+halles.ikh, halles.ikf et le relevé dérivé tools/paris_halles.json.gz
+© IGN, BD TOPO®, orthophotographies et LiDAR HD, Licence Ouverte 2.0.
+Nuages de points 0651_6863 et 0652_6863 du bloc KE, édition du 6 juin 2025.
+https://geoservices.ign.fr/lidarhd
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+Les pentes, quelques profils et des hauteurs d’arbres sont issus de ces
+relevés. Les galeries masquées, le mobilier et la statuaire sont interprétés.
+Canopée de Patrick Berger et Jacques Anziutti. Étude des volumes d’après
+les vues du projet et les plans publics de la Ville de Paris.
+https://www.patrickberger.fr/Reamenagement-des-Halles-la-Canopee-Paris
+Évocation simplifiée d’Écoute, Henri de Miller, place René-Cassin.
+https://parismuseescollections.paris.fr/en/node/835391
+
+Détails de surface calculés à partir de quatre photographies. Les
+originaux ne sont pas distribués. Recadrage architectural, projection,
+normalisation des contrastes et estimation de deux pentes de surface.
+Wilfredor, CC0, Wikimedia Commons, façade sud de Saint-Eustache.
+https://commons.wikimedia.org/wiki/File:South_fa%C3%A7ade_of_%C3%89glise_Saint-Eustache_seen_from_Les_Halles%2C_Paris.jpg
+https://creativecommons.org/publicdomain/zero/1.0/
+© Immergis pour la Ville de Paris, Panoramax IGN, 8 mai 2025,
+Licence Ouverte 2.0. Portail et fenêtres de Saint-Eustache.
+https://panoramax.ign.fr/#pic=ed4280d2-a2be-4725-997e-2a5c2f35a0c4
+https://panoramax.ign.fr/#pic=75acccfd-4307-4e28-aad7-7c5ca19e6ab5
+© Contribution Panoramax IGN, 3 septembre 2025, Licence Ouverte 2.0.
+Vitrage de la Canopée, source et attribution de la prise de vue.
+https://panoramax.ign.fr/#pic=e7a14ea9-dd2c-46a6-a666-bb6cc0c60111
+Méthode et limites dans docs/v57/halles.md.
+
+Beaubourg et la place Igor-Stravinsky · 23 décembre 2026
+seine.ikp (Centre Pompidou), beaubourg.ikh, beaubourg.ikf et le relevé
+dérivé tools/paris_beaubourg.json.gz.
+© IGN, BD TOPO® et LiDAR HD, Licence Ouverte 2.0. Dalle 0652_6863,
+bloc KE, édition du 6 juin 2025. Niveaux, profils de toiture, emprises
+bâties, contours du bassin et pente de la Piazza.
+https://geoservices.ign.fr/lidarhd
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+
+Centre Georges-Pompidou, Renzo Piano et Richard Rogers, avec Gianfranco
+Franchini et l'équipe de conception. Charpente, façade et Piazza étudiées
+d'après les documents du Centre et de Renzo Piano Building Workshop.
+https://www.rpbw.com/project/centre-georges-pompidou
+https://mediation.centrepompidou.fr/education/ressources/ENS-architecture-Centre-Pompidou/comment_ca_fonctionne/p2.htm
+https://www.centrepompidou.fr/fr/pompidou-plus/magazine/article/secrets-darchi-la-piazza-du-centre-pompidou
+https://www.centrepompidou.fr/fr/pompidou-plus/magazine/article/secrets-darchi-la-chenille-du-centre-pompidou
+Fontaine Stravinsky de Niki de Saint Phalle et Jean Tinguely. Évocation
+par des formes abstraites originales et des jets animés. La statuaire,
+les peintures murales et les espaces masqués sont interprétés.
+https://www.paris.fr/pages/la-fontaine-stravinsky-retrouve-son-eclat-decouvrez-ses-secrets-24204
+
+© Contribution Panoramax IGN, 9 octobre 2025, Licence Ouverte 2.0.
+Galerie vitrée, baie de Saint-Merri, brique de l'Ircam et dallage.
+Les quadrilatères rectifiés servent à estimer luminance et relief.
+Les panoramas d'origine ne sont pas distribués. Sources et attribution
+des prises de vue de la Piazza et de la place Igor-Stravinsky.
+https://panoramax.ign.fr/#pic=c1af568c-b83b-4e62-b950-81696788f57d
+https://panoramax.ign.fr/#pic=4f173e06-d8fc-4f9e-b299-4ca9568839ab
+© Immergis, Panoramax IGN, 14 août 2025, Licence Ouverte 2.0.
+Références visuelles de la façade technique, rue Beaubourg.
+https://panoramax.ign.fr/#pic=0fac7ade-e35a-417a-920a-0d103068f4a1
+https://panoramax.ign.fr/#pic=7929f984-b4eb-4ced-a46b-1b1f3ababf7c
+Méthode et limites dans docs/v58/beaubourg.md.
+
+Tuileries, tour Saint-Jacques, Innocents et Châtelet · 23 décembre 2026
+tuileries.ikh, chatelet.ikh, coeur.ikf et le relevé dérivé
+tools/paris_coeur.json.gz.
+© IGN, BD TOPO® et LiDAR HD, Licence Ouverte 2.0. Dalles 0650_6863
+et 0652_6863 du bloc KE, édition du 6 juin 2025. Contours des deux
+bassins, profils des allées, emprise et niveaux de la tour, repères
+de hauteur des fontaines des Innocents et du Palmier.
+https://geoservices.ign.fr/lidarhd
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+
+© nassigny, Panoramax IGN, 29 octobre 2026, Licence Ouverte 2.0.
+Pierre et abat-son de la tour Saint-Jacques.
+https://panoramax.ign.fr/#pic=c23a2ac0-3ae5-4b82-ab1a-0307f7847f2b
+© Immergis pour la Ville de Paris, Panoramax IGN, 8 mai 2025,
+Licence Ouverte 2.0. Pierre de la fontaine des Innocents et fût de
+la fontaine du Palmier.
+https://panoramax.ign.fr/#pic=af5eae70-b5df-4f28-a08d-b60eb8c709b1
+https://panoramax.ign.fr/#pic=ad91f66f-0cdf-42e2-999a-62d12480e6ec
+Seules les variations de luminance et de relief de quatre extraits
+architecturaux rectifiés sont intégrées. Aucun panorama distribué.
+
+Statuaire, jets, chaises et végétation reproduits sous forme de
+modèles simplifiés à partir de références visuelles. Les photos
+de référence ne sont pas incluses. Méthode, sources et limites
+dans docs/v59/coeur.md.
+Détails visibles depuis la terrasse, couverture métallique et porte
+du palier supérieur d’après les vues du reportage de Dynamic Seniors.
+https://dynamic-seniors.eu/la-tour-saint-jacques-et-sa-vue-exceptionnelle-sur-paris/
+
+Place du Carrousel, correction du terrain côté jardin · 23 décembre 2026
+© IGN, LiDAR HD 0651_6863 et BD ORTHO®, Licence Ouverte 2.0, Etalab.
+L'emprise de la place, les quatre pans de la verrière et les deux
+escaliers sont intégrés dans tuileries.ikh. La géométrie des accès,
+les haies et les deux sculptures sont des interprétations simplifiées.
+Références visuelles uniquement, aucune photo de la place n'est distribuée.
+© Immergis pour la Ville de Paris, Panoramax IGN, 8 mai 2025.
+https://panoramax.ign.fr/#pic=8b9e7ee8-2087-47d8-bbfe-62232dc94f00
+https://panoramax.ign.fr/#pic=4d00fdf8-6aff-4802-9d60-79f1edc66bc6
+https://panoramax.ign.fr/#pic=c1ba24a4-c055-4e5d-a9cd-0f056a642796
+Dev Jadiya, vues de l'arc du Carrousel, 24 juillet 2026.
+https://commons.wikimedia.org/wiki/File%3AArc_de_Triomphe_du_Carrousel_near_the_Louvre_Museum_in_Paris%2C_July_2026_01.jpg
+https://commons.wikimedia.org/wiki/File%3AArc_de_Triomphe_du_Carrousel_near_the_Louvre_Museum_in_Paris%2C_July_2026_02.jpg
+Musée du Louvre, jardin du Carrousel et vue aérienne.
+https://www.louvre.fr/decouvrir/le-palais/un-jardin-au-coeur-du-louvre
+Fonds Atland, restauration de L'Histoire et de La France victorieuse.
+https://www.atland.fr/sites/default/files/2025-01/atland-reporting-la-conservation-restauration-des-statues-l-histoire-et-la-france-victorieuse-d-antoine-francois-gerard.pdf
+
+Cité, Bourse et République · 0.22, phase 4
+Extraction et adaptation du 23 décembre 2026.
+© IGN, LiDAR HD 0651_6862, 0651_6863 et 0653_6864, BD TOPO® et BD ORTHO®.
+Licence Ouverte 2.0, Etalab.
+https://geoservices.ign.fr/lidarhd
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+
+Les quatre couches de cite.ikf contiennent le relief et les variations de
+luminance de petits détails architecturaux redressés. Les photos complètes
+ne sont pas distribuées. Panoramax IGN, Licence Ouverte 2.0, Etalab.
+© vellu@reilukerho.net, 9 octobre 2025, pierre au chevet de la Sainte-Chapelle.
+https://panoramax.ign.fr/#pic=6fb35b34-7b01-4568-95eb-b63954343ea3
+© Immergis, 24 juillet 2025, relief en bronze du monument à la République.
+https://panoramax.ign.fr/#pic=b24709b5-08cd-4eca-ab52-f28c92b53a9c
+© Immergis, 8 mai 2025, frise et tympan de la Bourse de Commerce.
+https://panoramax.ign.fr/#pic=55db77bd-afc3-43ff-92e7-42546f48251d
+
+Références visuelles consultées pour les volumes et le décor, non incluses.
+Ibex73, Sainte-Chapelle, 2 novembre 2025. Shadowgate, ouest, 14 août 2013.
+https://commons.wikimedia.org/wiki/File:Sainte-Chapelle,_novembre_2025_3.jpg
+https://commons.wikimedia.org/wiki/File:Sainte-Chapelle,_novembre_2025_4.jpg
+https://commons.wikimedia.org/wiki/File:West_facade_of_Sainte-Chapelle,_14_August_2013.jpg
+Dr. Thomas Liptak, 14 août 2025. Jebulon, vue de détail du lion, 2 avril 2011.
+https://commons.wikimedia.org/wiki/File:Paris,_Place_de_la_R%C3%A9publique,_Monument_%C3%A0_la_R%C3%A9publique.jpg
+https://commons.wikimedia.org/wiki/File:Lion_R%C3%A9publique.jpg
+Мандрівниця, colonne Médicis, 21 juillet 2026.
+https://commons.wikimedia.org/wiki/File:Bourse_de_commerce._Colonne_M%C3%A9dicis_01.jpg
+https://commons.wikimedia.org/wiki/File:Bourse_de_commerce._Colonne_M%C3%A9dicis_06.jpg
+Les sculptures et les verrières sont interprétées. Voir docs/v60/cite.md.
+
+Du Luxembourg au Palais-Royal · 0.22, phase 5
+Extraction et adaptation du 23 décembre 2026.
+© IGN, BD TOPO® et LiDAR HD, dalles 0651_6861, 0651_6862, 0651_6863 et
+0651_6864. Licence Ouverte 2.0, Etalab.
+https://geoservices.ign.fr/lidarhd
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+
+Les archives michel.ikh, auxerrois.ikh, royal.ikh et luxembourg.ikh
+contiennent des maillages de jeu. Reliefs, statues, compositions florales
+et bateaux sont des interprétations. La cour du Palais-Royal représente
+Les Deux Plateaux de Daniel Buren et les fontaines de Pol Bury.
+Les photographies de la Ville de Paris, de la paroisse, de Panoramax et
+de Wikimedia Commons ont servi de références visuelles. Aucune de ces
+photographies n’est embarquée dans ces quatre archives.
+Sources, périmètres et limites dans docs/v61/rives.md.
+
+Sculptures de la place de la République, de la fontaine Saint-Michel et
+de la Sainte-Chapelle, 0.22. Les volumes, poses, drapés, attributs et
+reliefs ont été modelés pour le jeu à partir de vues photographiques et
+des repères d'échelle du relevé. Les photographies de référence ne sont
+pas incluses. Les visages et les parties cachées sont interprétés.
+Sources photographiques et méthode dans docs/v61/sculptures.md.

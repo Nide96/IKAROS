@@ -8,9 +8,11 @@ static void check(bool valid, const char *why) {
         throw std::runtime_error(why);
 }
 
-static void terraces(bool paris) {
+static void terraces(bool paris, int square = -1, bool central = false) {
     const auto &map = perthMap(paris);
-    F center = (paris ? cafe::rivoli : cafe::quay)[1].center;
+    F center = central       ? cafe::coeur[square].center
+               : square >= 0 ? cafe::stravinsky[square].center
+                             : (paris ? cafe::rivoli : cafe::quay)[1].center;
     int checked = 0, guests = 0, sips = 0, gestures = 0;
     for (int k = 0; k < 320; ++k) {
         double time = .25 * k;
@@ -82,7 +84,9 @@ static void terraces(bool paris) {
     check(checked == 243 && guests == 1920 && sips && gestures, "Incomplete terrace sample");
     Mesh first, later, replay;
     for (auto *m : {&first, &later, &replay}) {
-        check(cafe::append(*m, paris, center, m == &later ? 2. : 0., 0, 2, {}) == 6, "Missing guests");
+        check(cafe::append(*m, paris, center, m == &later ? 2. : 0., 0, 2, {}) ==
+                  (square >= 0 && !central ? 12u : 6u),
+              "Missing guests");
         for (auto &v : m->v)
             check(std::isfinite(glm::length(v.p)) && std::isfinite(glm::length(v.n)), "Invalid geometry");
     }
@@ -92,8 +96,12 @@ static void terraces(bool paris) {
                           [](auto a, auto b) { return a.p == b.p && a.n == b.n; });
     };
     check(same(replay) && !same(later), "Terrace animation or replay");
-    std::cout << (paris ? "Rivoli" : "Quay") << " ground " << checked << " guest poses " << guests << " sips "
-              << sips << " gestures " << gestures << '\n';
+    std::cout << (central       ? "Coeur"
+                  : square >= 0 ? "Stravinsky"
+                  : paris       ? "Rivoli"
+                                : "Quay")
+              << " ground " << checked << " guest poses " << guests << " sips " << sips << " gestures "
+              << gestures << '\n';
 }
 
 static void riders() {
@@ -170,4 +178,8 @@ int main() {
     leafResponse();
     terraces(true);
     terraces(false);
+    terraces(true, 1);
+    terraces(true, 4);
+    terraces(true, 1, true);
+    terraces(true, 4, true);
 }

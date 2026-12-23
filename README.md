@@ -1,10 +1,33 @@
 # IKAROS · The First Flight
 
-**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Défis et carte 0.21](#défis-chrono-à-paris-et-perth) · [Vulkan](#commandes-vulkan) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
+**Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Défis et carte](#défis-chrono-à-paris-et-perth) · [Vulkan](#commandes-vulkan) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Préversion 0.21.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
+**[Préversion 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
+
+## Paris en un seul vol · IKAROS 0.22
+
+Du bassin du Luxembourg au sommet du monument à la République, le drone parcourt **9,89 km en 11 min 30**. Il entre sous le porche de la Sainte-Chapelle, rase la verrière du Carrousel puis plonge sous la Canopée des Halles. Un seul décollage, en caméra FPV du début à la fin.
+
+<p align="center">
+  <a href="docs/media/paris-022/README.md">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Nide96/IKAROS/715e7b5182d4021b3fbfe596bc866fef3d77fdc5/docs/media/paris-022/images/marianne.webp">
+      <img src="docs/media/paris-022/vol-fpv.webp" width="100%" alt="Six extraits du vol FPV entre la fontaine Saint-Michel et le rameau de Marianne, en passant par la Sainte-Chapelle, la Bourse, Saint-Eustache et le Centre Pompidou">
+    </picture>
+  </a>
+</p>
+
+*Six extraits du vol de 11 min 30, réunis en 12 secondes. Ouvre l’aperçu pour suivre le parcours sur la carte.*
+
+| Saint-Eustache | Centre Pompidou | Place de la République |
+| :---: | :---: | :---: |
+| [![La façade sud de Saint-Eustache côté jardin Nelson-Mandela](docs/media/paris-022/images/saint-eustache.webp)](docs/media/paris-022/README.md) | [![La Chenille rouge du Centre Pompidou au-dessus de la Piazza](docs/media/paris-022/images/pompidou.webp)](docs/media/paris-022/README.md) | [![Marianne et son rameau au soleil couchant](docs/media/paris-022/images/marianne.webp)](docs/media/paris-022/README.md) |
+
+**[Carte, 40 captures du jeu et photos de référence](docs/media/paris-022/README.md)** &nbsp; · &nbsp; [Sculptures avant et après](docs/v61/sculptures.md)
+
+**Pour prendre les commandes**, choisis **Paris → Vol libre → 30 · Jardin du Luxembourg** dans le lanceur. Tu décolles au bord du bassin. Les dix nouveaux départs, du **21 au 30**, te permettent aussi de parcourir la ville par étapes.
 
 ## Paris à fleur de pierre · IKAROS 0.21
 
@@ -27,7 +50,7 @@ Le vol passe sous le pont d’Iéna, frôle la pyramide du Louvre et longe les a
 | [![L’Arc côté Champs-Élysées](docs/media/paris-021/images/arc.webp)](docs/media/paris-021/images/arc.webp) | [![La tour Eiffel à l’heure bleue](docs/media/paris-021/images/crepuscule.webp)](docs/media/paris-021/images/crepuscule.webp) |
 | `00:42` · L’Arc côté Champs-Élysées | `01:09` · La tour Eiffel à l’heure bleue |
 
-**Pour refaire la traversée**, ouvre le lanceur 0.21 et choisis **Vol → Auto → Paris → Défis chrono → Percée de l’Étoile**. Pour examiner les sculptures à ton rythme, passe en **Vol libre → 20 · Arc de triomphe**. [Les cinq chronos de Paris et Perth](#défis-chrono-à-paris-et-perth).
+**Pour refaire la traversée**, ouvre le lanceur et choisis **Vol → Auto → Paris → Défis chrono → Percée de l’Étoile**. Pour examiner les sculptures à ton rythme, passe en **Vol libre → 20 · Arc de triomphe**. [Les cinq chronos de Paris et Perth](#défis-chrono-à-paris-et-perth).
 
 <details>
 <summary>Paris et Perth · Film freestyle et captures de la 0.20</summary>
@@ -113,7 +136,7 @@ Dans l’onglet **Vol** du lanceur, appuie sur **3** pour préparer un vol libre
 
 **Modèle de vol 0.20** · [Physique des rotors](docs/v38/README.md) · [Réponse aux manches et tenue du cap](docs/v39/README.md) · [Réponse moteur et poussée](docs/v40/README.md) · [Portance et flips à Paris](docs/v42/README.md) · [Sillage et tonneaux](docs/v43/README.md)
 
-Dans le lanceur 0.21, sélectionne **Origine** pour faire cette comparaison. Dans [flight.cfg](flight.cfg), mets `acro_wash = 0` et `acro_roll = 0` pour retrouver la phase 4. Chaque option peut être testée séparément. Le réglage `acro_lift = 0` rétablit la phase 3 et `acro_drive = 0` la phase 2. Les [deux courbes TII](docs/v39/README.md#essayer-les-réglages) restent facultatives. Relance le jeu après une modification.
+Dans le lanceur, sélectionne **Origine** pour faire cette comparaison. Dans [flight.cfg](flight.cfg), mets `acro_wash = 0` et `acro_roll = 0` pour retrouver la phase 4. Chaque option peut être testée séparément. Le réglage `acro_lift = 0` rétablit la phase 3 et `acro_drive = 0` la phase 2. Les [deux courbes TII](docs/v39/README.md#essayer-les-réglages) restent facultatives. Relance le jeu après une modification.
 
 </details>
 
@@ -144,7 +167,7 @@ Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, ch
 | [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 20 départs |
+| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 30 départs |
 
 Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
@@ -212,16 +235,16 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-Les téléchargements apparaissent sur la [page de la préversion 0.21.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1) une fois les [tests automatisés Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) réussis.
+[Télécharger IKAROS 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml)
 
 Choisis **un seul paquet** pour Linux x86-64. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Le profil **Moyen dynamique** nécessite un pilote Vulkan. Le moteur OpenGL requiert OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/IKAROS-0.21.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/IKAROS-0.21.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/IKAROS-0.22.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/IKAROS-0.22.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.21.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -230,15 +253,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.21.0-rc.1-x86_64.AppImage
-./IKAROS-0.21.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.22.0-rc.1-x86_64.AppImage
+./IKAROS-0.22.0-rc.1-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.21.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.22.0-rc.1-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
@@ -329,7 +352,7 @@ Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la
 
 ## Défis chrono à Paris et Perth
 
-Dans le lanceur **0.21**, choisis **Vol → Auto → Paris ou Perth → Défis chrono → Parcours**. Le profil montre la hauteur et le décalage de chaque porte par rapport au départ. En vol libre, ouvre la carte avec **M** et clique sur l’anneau doré à droite du lieu, ou survole le lieu et appuie sur **X**. Valide avec **Démarrer**.
+Dans le lanceur, choisis **Vol → Auto → Paris ou Perth → Défis chrono → Parcours**. Le profil montre la hauteur et le décalage de chaque porte par rapport au départ. En vol libre, ouvre la carte avec **M** et clique sur l’anneau doré à droite du lieu, ou survole le lieu et appuie sur **X**. Valide avec **Démarrer**.
 
 | Ville et repère | Parcours | Distance dans l’axe | Manœuvre |
 |---|---|---:|---|
@@ -355,7 +378,24 @@ Le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte t
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 20 départs donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 30 départs donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+
+**Dix nouveaux départs** · Choisis **Paris → Vol libre**, puis un repère sur la carte.
+
+| Départ | À essayer en FPV |
+| --- | --- |
+| [21 · Les Halles](docs/v57/halles.md) | Traverse le jardin Nelson-Mandela, plonge sous la Canopée et passe sous les deux passerelles du patio. |
+| [22 · Centre Pompidou](docs/v58/beaubourg.md) | Remonte la Chenille rouge depuis la Piazza et vire vers la fontaine Stravinsky. |
+| [23 · Sainte-Chapelle](docs/v60/cite.md) | Franchis le porche inférieur, puis longe les vitraux en remontant vers la flèche. |
+| [24 · République](docs/v61/sculptures.md) | Pars du lion et monte en spirale jusqu’au rameau d’olivier de Marianne. |
+| [25 · Bourse de Commerce](docs/v60/cite.md) | Frôle la verrière et fais le tour de la colonne Médicis. |
+| [26 · Fontaine Saint-Michel](docs/v61/sculptures.md) | Aligne-toi entre les chimères, puis remonte vers l’archange. |
+| [27 · Saint-Germain-l’Auxerrois](docs/v61/rives.md) | Traverse le porche et vire vers le beffroi. |
+| [28 · Palais-Royal · Colonnes](docs/v61/rives.md) | Slalome entre les colonnes rayées de Buren. |
+| [29 · Palais-Royal · Bassin](docs/v61/rives.md) | Rase le bassin et reviens le long des arcades du jardin. |
+| [30 · Jardin du Luxembourg](docs/v61/rives.md) | Suis la margelle octogonale au ras des petits voiliers. |
+
+Pour prolonger le vol, rejoins [les Tuileries depuis le Châtelet](docs/v59/coeur.md) par la Seine et le Louvre. Les jets d’eau sont traversables. Les margelles et la surface de l’eau restent des obstacles.
 
 Pour rejoindre **Beaugrenelle**, lancer `./jouer.sh --paris 2 100 5` depuis l’île aux Cygnes et se tourner vers la rive bordée de tours. [Comparer les façades du Front de Seine](docs/v12/comparatif.html) et [consulter les mesures du mode Sport](docs/v12/README.md).
 

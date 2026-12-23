@@ -39,7 +39,8 @@ static void checkWalks(const Perth &map) {
             ++samples;
         }
     }
-    check(total == 181, "Nombre de piétons");
+    check(total == 181 + 81 + 86 + 103 + 154 + 164,
+          "Nombre de piétons, dont 164 sur les sites des deux rives");
     std::cout << total << " piétons, " << samples << " positions, écart maximal au sol " << worst << " m\n";
 }
 int main() {

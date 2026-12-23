@@ -109,6 +109,10 @@ static void reflection() {
     check(!swan.distance(F(76, 8, -75)) && !swan.distance(F(20, 2, 350)) && !swan.distance(F(9900, 25, -500)),
           "Perth mirror clipped at the quay or beyond the map");
     check(water.distance(F(2911, 16, -842)) > 128, "Rivoli dry ground");
+    // Keep the patio and access wells in the dry terrain. Adding a lower
+    // floor only to the building layer renders a false full-size river pass.
+    for (F p : {F(4018.68, 11., -585.91), F(4160., 14., -535.), F(4234., 43., -522.)})
+        check(water.distance(p) > 256.f, "False water surface at Les Halles");
     check(!water.distance(F(9999, 1, 1)) && !water.distance(F(0, 1, 0)), "Open water and unknown tiles");
     constexpr int height = 1200;
     for (float roll : {0.f, 17.f, 85.f, 90.f, 135.f, 180.f})

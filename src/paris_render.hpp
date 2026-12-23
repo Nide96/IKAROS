@@ -11,6 +11,377 @@ float parisNoise(vec2 p) {
 #ifdef PARIS_IRON
 uniform sampler2DArray monumentMaps;
 uniform sampler2DArray elevations;
+// Halles immediately before the Arc, Coeur before Beaubourg. R is local response,
+// GB are slopes in the architectural plane. No extra texture binding.
+void hallesSurvey(int mat,int tag,vec2 st,float dist,inout vec3 c,inout vec3 n) {
+    int index=mat==38 ? tag : (mat==35 ? 2 : 3);
+    vec2 p=st;
+    if(index==2) p=vec2(st.x/4.33,1.-st.y/6.18);
+    if(index==3) p=vec2(st.x/9.3,1.-st.y/8.47);
+    vec2 dx=dFdx(p),dy=dFdy(p);
+    vec2 q=index==3?abs(mod(p+1.,2.)-1.):clamp(p,vec2(.002),vec2(.998));
+    // Tags 8..11 are the Cité, République and Bourse observations.
+    // Each new group of four is inserted before the previous one.
+    float layerId=float(textureSize(elevations,0).z-(index>=8?37:index>=4?29:17)+index);
+    vec3 data=textureGrad(elevations,vec3(q,layerId),dx,dy).rgb;
+    float weight=1.-smoothstep(102.,221.,dist);
+    if(index!=3) {
+        vec2 border=min(p,1.-p);
+        weight*=smoothstep(0.,.024,min(border.x,border.y));
+    }
+    float strength=index==3?.88:index==2?1.14:1.55;
+    c*=1.+(data.r-.5)*strength*weight;
+    vec3 tangent=vec3(n.z,0.,-n.x);
+    vec3 bump=(data.g-.5)*tangent-vec3(0.,data.b-.5,0.);
+    n=normalize(n+bump*weight*(index==3?.28:.78));
+}
+// Halles and Saint-Eustache. Local metre UVs rotate with the surveyed
+// panels. Average the lead, glass joints and tile pattern as soon as the
+// footprint approaches a pixel, also in oblique FPV views.
+float hallesJoint(vec2 p,vec2 widths) {
+    vec2 d=abs(fract(p+.5)-.5);
+    vec2 aa=max(fwidth(p),vec2(.0001));
+    vec2 line=1.-smoothstep(widths-aa*.58,widths+aa*.58,d);
+    line=mix(line,2.*widths,smoothstep(.19,.62,aa));
+    return max(line.x,line.y);
+}
+// Ground projectors at the three new monuments. Keep the wash on stone,
+// below the upper ledges, independent of eye direction or time of day.
+vec3 coeurNight(vec3 p,vec3 n,vec3 c,vec3 rgb,vec3 outside) {
+    vec2 d=p.xz-vec2(4329.704,-92.789);
+    bool tower=dot(d,d)<132.;
+    if(!tower){
+        d=p.xz-vec2(4266.51,-386.809);
+        if(dot(d,d)>73.) d=p.xz-vec2(4209.341,-38.203);
+        if(dot(d,d)>62.) {
+            vec2 chapel=p.xz-vec2(4043.484,196.969);
+            vec2 statue=p.xz-vec2(5432.001,-1140.94);
+            vec2 exchange=p.xz-vec2(3887.502,-632.115);
+            if(dot(chapel,chapel)<538.) d=chapel;
+            else if(dot(statue,statue)<112.) d=statue;
+            else if(dot(exchange,exchange)<1521.) d=exchange;
+            else {
+                vec2 fountain=p.xz-vec2(3941.95,440.395);
+                vec2 church=p.xz-vec2(3750.,-295.);
+                vec2 gallery=p.xz-vec2(3478.,-758.);
+                vec2 garden=p.xz-vec2(3459.55,1132.219);
+                if(dot(fountain,fountain)<87.) d=fountain;
+                else if(dot(church,church)<1580.) d=church;
+                else if(dot(gallery,gallery)<1388.) d=gallery;
+                else if(dot(garden,garden)<8.) d=garden;
+                else return outside;
+            }
+        }
+    }
+    float h=max(p.y-10.,0.);
+    float face=1.-.56*max(n.y,0.);
+    float beam=.5+.5*cos(dot(d,vec2(1.43,.934)));
+    float fade=tower?.64+.36*cos((h-7.)*.254):.91;
+    return rgb+c*vec3(.453,.296,.147)*face*(.45+.55*beam*beam)*fade;
+}
+// Beaubourg. The four observation layers precede Halles and Arc. The
+// window pattern stays in the facade frame, independent of camera tilt.
+void beaubourgSurvey(int mat,int tag,vec2 st,float dist,inout vec3 c,inout vec3 n) {
+    int index=mat==39?0:mat==40?tag:3;
+    vec2 p=mat==39?vec2(st.x/12.8,(16.28-st.y)/7.):mat==41?st*.53:st;
+    vec2 dx=dFdx(p),dy=dFdy(p);
+    vec2 q=mat==40?clamp(p,vec2(.002),vec2(.998)):
+           mat==39?abs(mod(p+1.,2.)-1.):fract(p);
+    float slot=float(textureSize(elevations,0).z-21+index);
+    vec3 data=textureGrad(elevations,vec3(q,slot),dx,dy).rgb;
+    float weight=1.-smoothstep(68.,185.,dist);
+    if(mat==40) {
+        vec2 edge=min(p,1.-p);
+        weight*=smoothstep(0.,.019,min(edge.x,edge.y));
+    }
+    c*=1.+(data.r-.5)*weight*(mat==39?.77:mat==41?.65:1.55);
+    vec3 t=mat==41?vec3(.938,0.,.346):vec3(n.z,0.,-n.x);
+    vec3 b=mat==41?vec3(-.346,0.,.938):vec3(0.,-1.,0.);
+    n=normalize(n+((data.g-.5)*t+(data.b-.5)*b)*weight*(mat==40?.74:.29));
+}
+
+float beaubourgGlass(int tag,vec3 n,vec3 ray,float dist) {
+    float rim=1.-abs(dot(n,ray));
+    float face=tag==241?.225:.16;
+    return (face+.40*rim*rim)*(1.-smoothstep(290.,498.,dist));
+}
+
+vec3 beaubourgFinish(int mat,int tag,vec2 st,vec3 pos,vec3 c,vec3 rgb,vec3 n,vec3 ray,
+                     float vis,float dist,inout float gloss) {
+    float gain=1.-smoothstep(79.,174.,dist);
+    float rim=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
+    vec3 r=reflect(ray,n);
+    if(mat==41) {
+        if(tag==3 || tag==4) {
+            // Palais-Royal. Local metres, aligned with the two guide ranks.
+            vec2 grid=(st-vec2(-31.193,143.454))/3.19;
+            vec2 aa=fwidth(grid);
+            float lane=max(stripeCoverage(grid.x-.5,.03,aa.x),stripeCoverage(grid.y-.5,.03,aa.y));
+            float joint=hallesJoint(grid*2.,vec2(.004));
+            if(tag==3) {
+                vec2 q=grid*18.;
+                float tile=abs(stripeCoverage(q.x,.5,aa.x*18.)-stripeCoverage(q.y,.5,aa.y*18.));
+                rgb*=1.-.24*joint+lane*mix(.28,1.63,tile);
+            } else {
+                vec2 q=st*vec2(16.2,22.);
+                float grate=hallesJoint(q,vec2(.23,.18));
+                rgb*=.51+.91*grate+.33*lane;
+                if(lighting==2) rgb+=vec3(.13,.25,.18)*(.72-.56*grate);
+            }
+            gloss=max(gloss,.085*gain);
+            return rgb;
+        }
+        // Granite setts down the slope. Wider slabs around Stravinsky.
+        vec2 p=tag==1?st/vec2(1.38,.83):st/vec2(.248,.156);
+        float shift=1.-smoothstep(.2,.52,fwidth(p.y));
+        if(tag!=1) p.x+=.5*mod(floor(p.y),2.)*shift;
+        float grain=(parisNoise(floor(p))-.5)*shift;
+        float joint=hallesJoint(p,tag==1?vec2(.005,.007):vec2(.022,.023));
+        float band=hallesJoint(st/vec2(3.2,6.4),vec2(.004,.003));
+        if(tag==2) {
+            // Place du Carrousel: setts without transverse concrete seams.
+            float radius=length(st);
+            float track=(1.-smoothstep(.0,1.2,abs(mod(radius+.2,3.8)-1.9)))*
+                        (1.-smoothstep(36.,40.,radius));
+            float stone=layer(st*.23,1.).a-.67;
+            rgb*=1.+gain*(.163*grain-.34*joint+.71*stone-.076*track);
+        } else rgb*=1.+gain*(.107*grain-.31*joint-.19*band);
+        gloss=max(gloss,.045*gain);
+    } else if(mat==42) {
+        float grid=hallesJoint(st*23.,vec2(.092));
+        rgb*=.52+.71*grid;
+    } else if(mat==43 || mat==44) {
+        float spec=pow(max(0.,dot(r,solar)),mat==44?47.:29.);
+        if(tag==221) {
+            // Gilt on the wreaths, palms and the Victory above Châtelet.
+            vec3 sky=min(atmosphere(r),vec3(1.));
+            float band=.5+.5*cos(r.y*8.6+r.x*2.7);
+            rgb=rgb*.76+c*(.048+sky*(.16+.31*band)+.26*rim)+vec3(.98,.78,.39)*spec*vis;
+            gloss=max(gloss,.11*gain);
+            if(lighting==2) rgb+=c*vec3(.42,.29,.12);
+        } else if(tag==222 || tag==226) {
+            // Weathered bronze. The two groups face different directions.
+            vec3 sky=min(atmosphere(r),vec3(.91,.97,.99));
+            float high=smoothstep(-.4,.74,r.y);
+            vec3 beam=tag==226?vec3(.544,-.24,-.802):vec3(-.663,-.24,.709);
+            float front=max(0.,dot(n,beam));
+            vec3 tint=mix(vec3(.82,.73,.60),vec3(.54,.84,.83),high);
+            rgb=rgb*(.83+.18*high)+sky*tint*(.027+.072*high+.13*rim);
+            if(tag==226) {
+                // In the recess, keep the patina dark in the folds. A low
+                // frequency variation is fixed to the casting in world space.
+                vec2 bronzeUV=vec2(pos.x-.47*pos.z,pos.y+.21*pos.z+.08*pos.x);
+                float patina=layer(bronzeUV*.417,1.).a-.69;
+                rgb*=vec3(1.055,.978,.918)+vec3(.25,.42,.354)*patina*gain;
+                // Broad reflected light from the pale facing of the niche.
+                float bounce=max(0.,dot(n,vec3(-.233,.562,-.793)));
+                rgb+=c*(vec3(.133,.096,.067)+.223*front+.186*rim+
+                         vec3(.225,.216,.175)*bounce);
+            }
+            rgb+=vec3(.396,.371,.305)*spec*vis;
+            if(lighting==2) rgb+=c*vec3(.64,.487,.337)*(.19+.87*front+.27*rim);
+            gloss=max(gloss,.075*gain);
+        } else if(tag==223) {
+            // Eleven black/white pairs per cylinder. Integrate both materials
+            // over a pixel before lighting the polished edge at grazing angles.
+            float aa=fwidth(st.x);
+            float white=mix(stripeCoverage(st.x,.5,aa),.5,smoothstep(.85,2.,aa));
+            rgb*=mix(vec3(.124,.132,.146),vec3(1.,.992,.967),white);
+            rgb+=vec3(.18,.17,.16)*(spec*vis+.18*rim);
+            gloss=max(gloss,.078*gain);
+        } else if(tag==224) {
+            // Mirrored steel. The horizon moves continuously across the
+            // spheres even in the preview pass without screen reflections.
+            vec3 sky=min(atmosphere(r),vec3(1.));
+            float band=smoothstep(-.13,.14,r.y);
+            vec3 ground=vec3(.19,.168,.141)*(.8+.2*sin(12.*r.x+4.*r.z));
+            rgb=.21*rgb+mix(ground,sky,.18+.66*band)+vec3(.62,.54,.42)*spec*vis;
+            gloss=max(gloss,.38*gain);
+        } else if(tag==225) {
+            // Veins stay in the stone, including around the back of a shaft.
+            vec2 d=pos.xz-vec2(3941.95,440.395);
+            vec2 stone=vec2(dot(d,vec2(.83,.56)),pos.y+.23*d.x-.46*d.y);
+            float grain=layer(stone*.649,1.).a-.69;
+            float vein=layer(stone*vec2(.171,.41),2.).a-.42;
+            rgb*=1.+gain*(.66*grain+.59*vein);
+            rgb+=vec3(.24,.205,.181)*(.14*rim+spec*vis);
+            if(lighting==2) rgb+=c*vec3(.285,.173,.11);
+            gloss=max(gloss,.065*gain);
+        } else if(tag==227) {
+            // Carved limestone. A broad diffuse highlight on the rounded
+            // folds, with a fine, fixed grain that dies off in flight.
+            vec2 cut=vec2(pos.x-.47*pos.z,pos.y+.21*pos.z+.08*pos.x);
+            float grain=layer(cut*1.14,1.).a-.69;
+            float detail=1.-smoothstep(5.,29.,dist);
+            rgb=rgb*(.953+.16*grain*detail)+c*(.05+.037*rim);
+            if(lighting==2) rgb+=c*vec3(.124,.093,.062);
+        } else rgb=rgb*(.96+.04*gain)+vec3(.17,.18,.19)*(spec*vis+.28*rim);
+        if(lighting==2) rgb+=c*(.062+.046*max(-n.y,0.));
+    } else if(mat==39) {
+        vec2 pane=(st-vec2(.86,9.28))/vec2(1.6,3.50);
+        float bars=hallesJoint(pane,vec2(.026,.015));
+        vec3 t=vec3(n.z,0.,-n.x);
+        vec2 room=pane-.37*vec2(dot(ray,t),ray.y)/max(.29,abs(dot(ray,n)));
+        float inner=hallesJoint(room*vec2(.33,.51),vec2(.031,.035));
+        vec3 glass=rgb*(.74-.31*inner);
+        vec3 sky=min(atmosphere(r),vec3(.91,.97,.99));
+        glass=mix(glass,sky*vec3(.57,.72,.81),.14+.19*smoothstep(-.11,.41,r.y)+.22*rim);
+        if(lighting==2) {
+            float warm=parisNoise(floor(pane*vec2(.41,.5)));
+            glass+=vec3(.48,.315,.16)*(.07+.49*warm*warm)*(1.-inner*.91);
+        }
+        rgb=mix(glass,rgb*.33,bars*.93);
+        gloss=max(gloss,.084*(1.-bars));
+    } else if(mat==24 && (tag==241 || tag==242)) {
+        vec3 sky=min(atmosphere(r),vec3(1.));
+        rgb=mix(rgb*.76,sky*vec3(.77,.91,.97),.26+.43*rim);
+        rgb+=vec3(.28,.29,.26)*pow(max(0.,dot(r,solar)),44.)*vis;
+        if(lighting==2)rgb+=vec3(.22,.19,.15);
+    }
+    return rgb;
+}
+
+
+float hallesGlass(vec3 n,vec3 ray,float dist) {
+    float rim=1.-abs(dot(n,ray));
+    return (.24+.5*rim*rim)*(1.-smoothstep(80.,160.,dist));
+}
+vec3 mandelaGrass(vec3 pos,vec3 base,vec3 light,float dist) {
+    vec4 grass=layer(pos.xz*.31,2.);
+    float colour=layer(pos.xz*.036,1.).a-.69;
+    float tufts=layer(pos.xz*.064,2.).a-.42;
+    float nearDetail=1.-smoothstep(66.,187.,dist);
+    vec3 turf=mix(base,grass.rgb*light,.41*nearDetail);
+    return turf*(1.+.82*colour+vec3(1.13,.77,.56)*tufts+.68*(grass.a-.42)*nearDetail);
+}
+vec3 clippedHedge(vec3 pos,vec3 base,vec3 n,float dist) {
+    // Sample all faces of the low box hedges, including the vertical sides.
+    vec2 p=pos.xz*(1.-abs(n.xz))+pos.y*n.xz;
+    float grain=layer(p*1.916,2.).a-.42;
+    float clump=layer(p*.591,2.).a-.42;
+    return base*(1.+(.73*grain+.79*clump)*(1.-smoothstep(41.,112.,dist)));
+}
+vec3 parisHalles(int mat,int tag,vec2 st,vec3 c,vec3 rgb,vec3 light,vec3 n,vec3 view,float vis) {
+    if(mat==36){
+        vec2 p=st*vec2(.78,1.58);
+        float weight=1.-smoothstep(.19,.83,max(fwidth(p.x),fwidth(p.y)));
+        float variation=parisNoise(floor(p))-.5;
+        float mortar=hallesJoint(p,vec2(.006,.011));
+        float undulation=layer(st*.029,1.).a-.69;
+        float grain=layer(st*.575,1.).a-.69;
+        if(tag==5) {
+            // Light compacted gravel on the octagon and the garden paths.
+            float grit=layer(st*1.263,1.).a-.69;
+            return rgb*(1.+.39*undulation+.52*grain+.72*grit*weight);
+        }
+        return rgb*(1.+variation*.10*weight-.24*mortar+.54*undulation+.67*grain*weight);
+    }
+    vec3 r=reflect(view,n);
+    vec3 sky=min(atmosphere(r),vec3(1.));
+    float rim=pow(clamp(1.+dot(view,n),0.,1.),3.);
+    float day=lighting==2?.27:1.;
+    if(mat==34 && tag==2) {
+        // Carrousel. st is in metres relative to the skylight. Refract the
+        // view towards four sloping faces below the shallow weather cover.
+        // The signed distances to their planes give a continuous inner seam.
+        vec3 through=refract(view,n,.67);
+        vec2 dir=mat2(.93210,-.36219,.36219,.93210)*through.xz;
+        vec4 ray4=vec4(dir,-dir);
+        vec4 t=(7.55-vec4(st,-st))/max(vec4(.001),ray4-through.y*1.52);
+        vec2 inner=st+dir*min(min(t.x,t.y),min(t.z,t.w));
+        vec2 grid=vec2(st.x+st.y,st.x-st.y)*.66667;
+        float seam=abs(abs(st.x)-abs(st.y));
+        float aa=max(.002,.58*length(fwidth(st)));
+        float ridge=1.-smoothstep(.064-aa,.064+aa,seam);
+        float cap=max(hallesJoint(grid,vec2(.014)),ridge*(1.-smoothstep(.06,.32,aa)));
+        float steel=hallesJoint(vec2(inner.x+inner.y,inner.x-inner.y)*.585,vec2(.024));
+        float diagonal=abs(abs(inner.x)-abs(inner.y));
+        float bevel=1.-smoothstep(.0,.09+fwidth(diagonal),diagonal);
+        vec3 hall=mix(vec3(.109,.192,.242),vec3(.29,.393,.427),smoothstep(-2.,5.,inner.x));
+        if(lighting==2) hall=vec3(.91,.514,.185)*(.69+.26*cos(inner.y*.63));
+        hall=mix(hall,vec3(.101,.144,.161),max(steel*.76,bevel*.54));
+        vec3 glass=mix(hall,sky*vec3(.82,.93,.97),.24+.52*rim);
+        glass+=vec3(.96,.80,.52)*pow(max(0.,dot(r,solar)),98.)*vis*day;
+        return mix(glass,vec3(.47,.52,.52)*light,cap*.91);
+    }
+    if(mat==34 && tag==3) {
+        // The circular glass roof has a continuous 68-sector grid. Filter
+        // the secondary horizontal panes as they recede in oblique flight.
+        float frame=hallesJoint(st*vec2(2.,3.),vec2(.035,.044));
+        float pane=1.-smoothstep(.085,.56,max(fwidth(st.x),fwidth(st.y)));
+        float tint=parisNoise(floor(st*vec2(2.,3.)))-.5;
+        vec3 interior=lighting==2 ? vec3(.86,.548,.224) : vec3(.107,.176,.214)*(.67+.39*n.y);
+        vec3 colour=mix(interior,sky*vec3(.872,.935,.966),.31+.46*rim);
+        colour+=vec3(.91,.802,.655)*pow(max(0.,dot(r,solar)),113.)*vis*day;
+        return mix(colour*(1.+pane*tint*.122),vec3(.51,.54,.56)*light,frame*.87);
+    }
+    if(mat==34){
+        vec2 p=st*vec2(1.,.808);
+        float joint=hallesJoint(p,vec2(.033,.022));
+        float tone=(parisNoise(floor(p))-.5)*(1.-smoothstep(.2,.8,max(fwidth(p.x),fwidth(p.y))));
+        vec3 steel=vec3(.86,.738,.495)*light;
+        vec3 glass=mix(rgb*vec3(.98,.96,.78),sky*vec3(.92,.9,.81),.22+.32*rim);
+        // The translucent concertina glows underneath the canopy. Use
+        // an opaque, double-sided approximation in the existing depth pass.
+        if(n.y<0.) glass=mix(glass,vec3(.93,.847,.663)*(lighting==2?.54:.91),.69);
+        if(lighting==2) glass+=vec3(.201,.119,.043)*(.76+.24*abs(n.y));
+        glass+=vec3(.86,.694,.418)*pow(max(0.,dot(r,solar)),72.)*vis*day;
+        return mix(glass*(1.+.14*tone),steel*(n.y<0.?.72:1.),joint);
+    }
+    if(mat==35){
+        vec2 p=st*vec2(3.55,3.98);
+        float lead=hallesJoint(vec2(p.x+p.y,p.x-p.y)*.71,vec2(.039));
+        float weight=1.-smoothstep(.31,.99,max(fwidth(p.x),fwidth(p.y)));
+        vec2 cell=floor(p);
+        float a=parisNoise(cell);
+        vec3 dye=mix(vec3(.146,.236,.315),vec3(.324,.183,.143),smoothstep(.66,.93,a));
+        dye=mix(dye,vec3(.63,.482,.207),smoothstep(.92,.99,a));
+        if(tag==3) {
+            // Small, alternating fragments of ruby and cobalt behind the
+            // exterior tracery. Filter both the lead and the coloured tiles.
+            vec2 uv=st*vec2(1.82,1.107);
+            vec2 q=vec2(uv.x+uv.y,uv.x-uv.y);
+            float ribs=hallesJoint(uv,vec2(.018,.013));
+            vec2 detail=vec2(p.x*1.72,p.y*1.63);
+            float nearGlass=1.-smoothstep(.21,.98,max(fwidth(detail.x),fwidth(detail.y)));
+            float shard=parisNoise(floor(detail)*vec2(3.21,1.77));
+            float group=parisNoise(floor(q)*vec2(3.57,2.39));
+            float edge=hallesJoint(q,vec2(.045));
+            vec3 glass=mix(vec3(.071,.117,.231),vec3(.26,.061,.058),
+                           smoothstep(.49,.81,group*.56+shard*.44));
+            glass=mix(glass,vec3(.446,.341,.185),smoothstep(.88,.994,shard)*.69);
+            glass*=.65+.62*a;
+            glass=mix(vec3(.109,.116,.169),glass,nearGlass);
+            glass*=lighting==2 ? vec3(1.15,1.04,1.28) : .93*light;
+            return mix(glass,sky,.105+.33*rim)*(1.-.39*lead-.34*ribs-.26*edge);
+        }
+        vec3 panel=mix(c*.68,dye,weight*.88);
+        panel*=lighting==2?vec3(1.04,.91,.79):light*.72;
+        return mix(panel,sky,.089+.19*rim)*(1.-.4*lead);
+    }
+    vec2 p=st*vec2(tag==0?.775:1.04,tag==0?.294:.217);
+    float frame=hallesJoint(p,vec2(.031,.01));
+    // Let the display and the backlit shop interior move behind the
+    // exterior mullions. Filter both layers during passes at grazing angles.
+    float facing=max(.23,-dot(view,n));
+    vec2 slope=vec2(dot(view.xz,vec2(n.z,-n.x)),view.y)/facing;
+    vec2 room=st+1.26*slope;
+    float interior=hallesJoint(room*vec2(.41,.44),vec2(.042,.035));
+    vec3 glass=mix(rgb*.66,sky*vec3(.76,.87,.94),.11+.31*smoothstep(-.2,.35,r.y)+.32*rim);
+    vec2 bay=vec2(room.x*.162,(room.y+.5)*.24);
+    float aa=max(fwidth(bay.x),fwidth(bay.y));
+    float shopTint=parisNoise(floor(bay)+vec2(1.7,3.8));
+    vec3 shop=mix(vec3(.22,.37,.45),vec3(1.,.693,.37),shopTint);
+    shop=mix(shop,vec3(.58,.47,.35),smoothstep(.06,.3,aa));
+    float reveal=smoothstep(.04,.18,fract(bay.y))*(1.-smoothstep(.8,.92,fract(bay.y)));
+    float lamp=1.-smoothstep(.023,.037+aa,abs(fract(bay.y)-.813));
+    float display=1.-hallesJoint((st+.27*slope)*vec2(.89,1.31),vec2(.12,.061));
+    float trim=(.18+.63*reveal)*(1.-interior)*(.53+.47*display)+.97*lamp;
+    trim=mix(trim,.4,smoothstep(.043,.21,aa));
+    glass+=shop*(lighting==2?1.18:.57)*trim*(tag==0?1.:.52)*(1.-rim);
+    vec3 metal=tag==0?vec3(.21,.22,.21):vec3(.675,.607,.464);
+    return mix(glass,metal*light,frame);
+}
 // The last 13 layers are the Arc. R is local reflectance, GB store
 // the two detail slopes in the rectified photograph (V points down).
 // Apply them before lighting, in the actual frame of each facade.
@@ -328,7 +699,7 @@ float mistNoise(vec2 p) {
 }
 // The fountain surfaces sit at several heights above the river. Use local wave
 // normals for the sky, keeping screen-space geometry reflections in the main pass.
-vec3 poolSurface(vec3 p,vec3 d,float dist,float shade,out float gloss) {
+vec3 poolSurface(vec3 p,vec3 d,vec2 impact,int tag,float dist,float shade,out float gloss) {
  vec2 q=p.xz;
  float width=max(length(dFdx(q)),length(dFdy(q)));
  float small=1.-smoothstep(.06,.42,width);
@@ -349,13 +720,29 @@ vec3 poolSurface(vec3 p,vec3 d,float dist,float shade,out float gloss) {
  float ripple=dot(wave,vec2(.7,.5));
  float sparkle=pow(max(0.,dot(ray,solar)),86.)*shade;
  vec3 tint=lighting==2?vec3(.024,.121,.156):vec3(.071,.33,.324)*(.68+.32*shade);
+ if(lighting!=2 && (tag==2 || tag==3)){
+    vec3 floorColour=p.x<3000.?vec3(.246,.364,.326):vec3(.146,.331,.313);
+    if(p.z>1070.) floorColour=vec3(.218,.306,.183); // Grand bassin, Luxembourg
+    tint=floorColour*(.71+.29*shade);
+ }
  vec3 water=mix(tint*(1.+ripple),atmosphere(ray),.14+.62*edge);
  if(lighting==2) {
    float pool=pow(.5+.5*cos(axis.y*.76+wave.y*4.),3.);
    water+=vec3(.09,.31,.38)*pool*(.48+.52*wide);
  } else water+=vec3(.77,.57,.36)*sparkle;
  float froth=0.;
- if(abs(axis.x)<21. && axis.y>140. && axis.y<243.) {
+ if(tag==2 || (tag==1 && p.x>4490. && p.x<4550.)) {
+    // The shortest jet-to-pixel vector is baked in metres.
+    // Fade by projected width instead of switching on a distance boundary.
+    float radius=length(impact);
+    float foam=mix(.5,mistNoise(q*8.4+flow*.78-time*.51),small);
+    float radial=radius+.092*swell+.07*foam;
+    froth=(1.-smoothstep(.15,.55,radial))*(.33+.63*foam);
+    float wavelet=.5+.5*cos(24.*radial-7.3*time);
+    froth+=.19*pow(wavelet,3.)*small*(1.-smoothstep(.28,1.56,radius));
+    water*=vec3(.87,.86,.92);
+    water=mix(water,lighting==2?vec3(.48,.79,.92):vec3(.82,.93,.95),froth);
+ } else if(abs(axis.x)<21. && axis.y>140. && axis.y<243.) {
     // Both rows of vertical jets and the five groups of four 50 m throws.
     float u=abs(axis.x);
     vec2 sep=vec2(15.8,79./27.);
@@ -660,6 +1047,19 @@ vec3 concordeGround(vec3 base,vec2 p,float dist) {
 // A small palette of cut limestone, laid at the angle of the palace or
 // cathedral. Replace temporary work sites baked into the aerial imagery.
 vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
+ // The river shares a tile with the Palmier. Keep the surveyed slope
+ // and the shoreline and replace only the baked image of the square.
+ vec2 local=p-vec2(4209.341,-38.203);
+ if(dot(local,local)<376.) {
+    vec2 q=mat2(.994281,-.106796,.106796,.994281)*local;
+    float edge=max(abs(q.x),abs(q.y)*.87);
+    float aa=max(.008,.58*length(fwidth(q)));
+    float mortar=slab(q,vec2(1.055,.648),.009,aa);
+    float trim=band(length(q)-8.66,.196,aa);
+    float grain=layer(q*.45,1.).a-.66;
+    vec3 stone=vec3(.584,.535,.487)*(1.+.67*grain-.276*mortar-.27*trim);
+    return mix(base,stone,(1.-smoothstep(12.42,14.95,edge))*(1.-smoothstep(17.,19.3,length(q))));
+ }
  // Place Vendôme. Cover the photographed shadow beneath the solid column.
  vec2 plaza=mat2(.834,-.5518,.5518,.834)*(p-vec2(2908.925,-1158.165));
  float radiusV=length(plaza);
@@ -693,7 +1093,9 @@ vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
  }
  vec2 q=mat2(.93666,-.35021,.35021,.93666)*(p-vec2(3373.7,-436.));
  vec2 church=mat2(.894,-.448,.448,.894)*(p-vec2(4282.,418.));
- float court=1.-smoothstep(-2.,1.,max(max(q.x-94.,-151.-q.x),abs(q.y)-68.));
+ // Stop the court at the eastern pavement of the Place du Carrousel.
+ // Extending it another 58 m used to erase the eastern half of the road.
+ float court=1.-smoothstep(-2.,1.,max(max(q.x-94.,-93.-q.x),abs(q.y)-68.));
  float square=1.-smoothstep(-2.,1.,max(abs(church.x)-60.,abs(church.y)-36.));
  if(max(court,square)<.001)return base;
  vec2 plane=mix(q,church,square);

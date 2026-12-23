@@ -446,7 +446,8 @@ struct View {
                     232);
             if (m.s.renderer != Settings::vulkan && trialAt(map, i) >= 0) {
                 // A gold ring marks a site that also offers a timed course.
-                button({lx + 259, mid - 14, 28, 28}, ChartTrial, i);
+                const float hitH = std::min(rowH, 28.f);
+                button({lx + 259, mid - hitH / 2, 28, hitH}, ChartTrial, i);
                 c.box({lx + 266, mid - 7, 14, 14}, amber, 1, 7);
                 c.box({lx + 269, mid - 4, 8, 8}, ink, 1, 4);
             }
