@@ -2,13 +2,17 @@
 #include "rivoli.hpp"
 #include "rivoli_gallery.hpp"
 #include "paris_richelieu.hpp"
+#include <thread>
 // Included after CollisionMesh. The core stays resident. The archive is seekable
 // so a replay, a new launch site or a fast dive never depends on GPU residency.
 namespace ik {
 struct District : Bounds {
     unsigned layer, count, bytes, part = 0;
     std::streamoff offset;
-    unsigned detail = 0; // IKA1 only, drawing radius in metres. Contacts use the full mesh.
+    unsigned detail = 0; // Drawing radius in metres. Contacts use the full mesh.
+    bool clippedGround = false;
+    uint8_t overlayArea = 0; // One-based. Warm up only the districts on approach.
+    uint16_t contactSlot = 0;
     float reach(float normal) const { return detail ? float(detail) : normal; }
     float distance2(F p) const {
         auto q = p - glm::clamp(p, lo, hi);
@@ -200,6 +204,88 @@ class Metro {
         if (!stream || stream.tellg() != offset)
             throw std::runtime_error("Paris • taille du relief incohérente");
     }
+    // IKH1 replaces a few complete sectors, including the terrain under the
+    // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
+    // shadows, offline lighting, picking and collision) see the same index.
+    static constexpr std::array<const char *, 11> districtFiles{
+        "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
+        "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh"};
+    static constexpr unsigned districts = districtFiles.size();
+    void overlay(const std::filesystem::path &path, unsigned area) {
+        auto &stream = chunks.emplace_back(path, std::ios::binary);
+        auto readField = [&](auto &field) {
+            if (!stream.read(reinterpret_cast<char *>(&field), sizeof(field)))
+                throw std::runtime_error("Paris • reconstruction du quartier absente ou tronquée");
+        };
+        char magic[4];
+        unsigned base, count;
+        readField(magic);
+        readField(base);
+        readField(count);
+        if (memcmp(magic, "IKH1", 4) || base != blocks.size() || !count || count > 2048)
+            throw std::runtime_error("Paris • index du quartier incompatible");
+        std::streamoff at = 12 + count * 52;
+        localContacts[area] = std::make_unique<ContactSlot[]>(count);
+        unsigned remaining = 220000; // Upper bound in triangles, including expanded crowns.
+        unsigned previous = 0;
+        for (unsigned r = 0; r < count; ++r) {
+            unsigned id, oldCount, oldBytes;
+            readField(id);
+            readField(oldCount);
+            readField(oldBytes);
+            unsigned kind;
+            readField(kind);
+            // A second cut of a dry ground tile must explicitly match the
+            // immediately preceding surface, including its 128 m footprint.
+            const bool recut = kind == 256;
+            // A building may be split across an earlier district boundary.
+            // Match both prior payloads before replacing the entire building.
+            const bool rebuild = kind == 257;
+            const bool shared = id < blocks.size() && blocks[id].overlayArea;
+            if ((r && id <= previous) || id > blocks.size() || (recut || rebuild) != shared ||
+                (recut && !blocks[id].clippedGround) ||
+                (rebuild && blocks[id].layer != 1) ||
+                (id == blocks.size() ? oldCount || oldBytes
+                                     : oldCount != blocks[id].count || oldBytes != blocks[id].bytes ||
+                                           galleries.corrected.count(id)))
+                throw std::runtime_error("Paris • secteur du quartier incompatible avec la carte");
+            previous = id;
+            auto &b = id == blocks.size() ? blocks.emplace_back() : blocks[id];
+            const auto priorLo = recut ? b.lo : F(0), priorHi = recut ? b.hi : F(0);
+            b.layer = rebuild ? 1 : recut ? 0 : kind;
+            readField(b.detail);
+            readField(b.count);
+            readField(b.bytes);
+            readField(b.lo);
+            readField(b.hi);
+            if (recut && (b.lo.x != priorLo.x || b.lo.z != priorLo.z || b.hi.x != priorHi.x ||
+                          b.hi.z != priorHi.z || b.lo.y <= .01f))
+                throw std::runtime_error("Paris • emprise de sol discontinue");
+            if (b.layer > 3 || !b.count || b.count > (b.layer == 3 ? 512u : 50000u) ||
+                !b.bytes || b.bytes > 4000000 ||
+                (b.detail && (b.layer != 2 || b.detail < 32 || b.detail > 300 || b.count > 7000)) ||
+                !glm::all(glm::lessThanEqual(b.lo, b.hi)) ||
+                !glm::all(glm::greaterThanEqual(b.lo, F(-8192))) ||
+                !glm::all(glm::lessThanEqual(b.hi, F(8192))))
+                throw std::runtime_error("Paris • géométrie du quartier invalide");
+            b.part = chunks.size();
+            b.offset = at;
+            b.clippedGround = b.layer == 0;
+            b.overlayArea = uint8_t(area + 1);
+            b.contactSlot = 0;
+            // The archive reader caps a tree prototype at 512 vertices.
+            const unsigned faces = b.layer == 3 ? b.count * (512 / 3) : b.count;
+            if (faces <= remaining) {
+                remaining -= faces;
+                localContacts[area][contactCount[area]].index = id;
+                b.contactSlot = uint16_t(++contactCount[area]);
+            }
+            at += b.bytes;
+        }
+        stream.seekg(0, std::ios::end);
+        if (!stream || stream.tellg() != at)
+            throw std::runtime_error("Paris • taille du quartier incohérente");
+    }
     std::array<std::vector<QuayVertex>, 3> trees;
     void read(void *dst, size_t size) const {
         if (!file.read(static_cast<char *>(dst), size))
@@ -227,6 +313,47 @@ class Metro {
     mutable std::vector<Local> nearby;
     mutable std::vector<unsigned> traffic;
     mutable F anchor{1e8f};
+    struct ContactSlot {
+        unsigned index = 0;
+        std::once_flag ready;
+        std::unique_ptr<CollisionMesh> mesh;
+    };
+    std::array<std::unique_ptr<ContactSlot[]>, districts> localContacts;
+    std::array<unsigned, districts> contactCount{};
+    std::unique_ptr<CollisionMesh> buildContacts(unsigned id) const {
+        auto mesh = std::make_unique<CollisionMesh>();
+        mesh->vertices = load(id);
+        mesh->buildIndex();
+        return mesh;
+    }
+    const CollisionMesh &prepared(ContactSlot &slot) const {
+        std::call_once(slot.ready, [&] { slot.mesh = buildContacts(slot.index); });
+        return *slot.mesh;
+    }
+    // Called under cacheGuard once a patched block enters the nearby set.
+    // The worker never takes cacheGuard. A query arriving first still builds
+    // the exact mesh on demand. Retain the immutable index across U-turns.
+    void anticipateContacts(unsigned area) const {
+        if (preparationStarted[area])
+            return;
+        preparationStarted[area] = true;
+        try {
+            preparation[area] = std::jthread([this, area](std::stop_token stop) {
+                for (unsigned i = 0; i < contactCount[area] && !stop.stop_requested(); ++i)
+                    try {
+                        const auto &slot = localContacts[area][i];
+                        if (blocks[slot.index].overlayArea == area + 1)
+                            prepared(localContacts[area][i]);
+                    } catch (const std::exception &) {
+                        // Leave the slot uninitialised. A real contact query
+                        // retries the load and reports the error to the caller.
+                        break;
+                    }
+            });
+        } catch (const std::system_error &) {
+            // Thread quota exhausted. Synchronous queries remain available.
+        }
+    }
     // Keep an overlap on every side of the active cell. Use actual triangle
     // bounds, never the block's centre, for roofs crossing a seam.
     void focus(F p) const {
@@ -238,6 +365,8 @@ class Metro {
         for (unsigned i = 0; i < blocks.size(); ++i) {
             if (!blocks[i].overlaps(box))
                 continue;
+            if (blocks[i].contactSlot)
+                anticipateContacts(blocks[i].overlayArea - 1);
             Local slot{i, nullptr};
             for (auto &old : nearby)
                 if (old.index == i)
@@ -253,12 +382,10 @@ class Metro {
         }
     }
     const CollisionMesh &physics(Local &s) const {
-        if (!s.mesh) {
-            auto mesh = std::make_unique<CollisionMesh>();
-            mesh->vertices = load(s.index);
-            mesh->buildIndex();
-            s.mesh = std::move(mesh);
-        }
+        if (auto slot = blocks[s.index].contactSlot)
+            return prepared(localContacts[blocks[s.index].overlayArea - 1][slot - 1]);
+        if (!s.mesh)
+            s.mesh = buildContacts(s.index);
         return *s.mesh;
     }
 
@@ -270,6 +397,13 @@ class Metro {
     std::vector<Car> cars;
     std::vector<F> lampPositions;
     std::vector<unsigned char> atlas;
+
+  private:
+    // Declared last so the worker joins before its input data is destroyed.
+    mutable std::array<bool, districts> preparationStarted{};
+    mutable std::array<std::jthread, districts> preparation;
+
+  public:
     explicit Metro(const std::filesystem::path &path) : file(path, std::ios::binary) {
         char magic[4];
         unsigned count, ncars, bytes;
@@ -347,6 +481,8 @@ class Metro {
             for (const auto &[id, section] : galleries.corrected)
                 blocks[id].count = unsigned(section.size() / 3);
             architecture(path.parent_path() / "relief.ikd");
+            for (unsigned area = 0; area < districts; ++area)
+                overlay(path.parent_path() / districtFiles[area], area);
             std::ifstream lights(path.parent_path() / "lamps.ikl", std::ios::binary);
             unsigned n;
             if (!lights.read(magic, 4) || memcmp(magic, "IKL1", 4) ||

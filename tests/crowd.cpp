@@ -307,7 +307,7 @@ static void circuits(bool paris, int steps) {
             perth_life::visit(F(0), seconds, 1000, inspect);
         previous.swap(positions);
     }
-    check(count == steps * (paris ? 234 : 62), "Missing walker");
+    check(count == steps * (paris ? 234 + 81 + 86 + 103 + 154 + 164 : 62), "Missing walker");
     check(yielding > 0 && passing > 0, "No pedestrian avoidance on real routes");
     std::cout << yielding << " yielding, " << passing << " passing, " << seams << " deck joints\n";
     check(stops > 0 && phones > 0 && looks > 0 && stops < count / 4, "No diversity in behaviour");

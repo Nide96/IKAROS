@@ -11,12 +11,14 @@ static void city(std::array<gi::Grid, 2> &fields, const Perth &map) {
     auto add = [&](std::span<const QuayVertex> data) {
         for (size_t j = 0; j + 2 < data.size(); j += 3) {
             const auto *v = data.data() + j;
-            if (v->id == 7 || v->id == 14 || v->id == 30)
+            if (v->id == 7 || v->id == 14 || v->id == 30 ||
+                (v->id == 24 && (v->params == 241 || v->params == 242)))
                 continue;
             F tint = F(v->rgb[0], v->rgb[1], v->rgb[2]) / 255.f;
             F albedo = glm::clamp(tint * tint, F(.035f), F(.79f));
+            bool ground = v->id == 5 || v->id == 31 || v->id == 36 || v->id == 41;
             for (auto &field : fields)
-                field.triangle(v[0].p, v[1].p, v[2].p, albedo, v->id == 5);
+                field.triangle(v[0].p, v[1].p, v[2].p, albedo, ground);
         }
     };
     for (const auto &s : map.cells)

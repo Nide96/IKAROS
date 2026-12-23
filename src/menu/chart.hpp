@@ -29,16 +29,18 @@ struct Chart {
             pins.push_back({frame.x + frame.w * .5f + float(site.probe.x - x) / metres - 15,
                             frame.y + frame.h * .5f + float(site.probe.z - z) / metres - 15, 30, 30});
         }
-        // Separate only overlapping hit boxes at overview scale (Iéna / Eiffel).
-        // Zoomed pins stay exactly on their probes.
-        if (zoom == 0)
+        // Moving one pin can push another into its neighbour around the Louvre.
+        // Relax the overview only. Zoomed pins stay exactly on their probes.
+        for (size_t pass = 0; !zoom && pass < pins.size(); ++pass) {
+            bool moved = false;
             for (size_t i = 0; i < pins.size(); ++i)
                 for (size_t j = 0; j < i; ++j) {
                     auto &a = pins[i], &b = pins[j];
                     const float dx = a.x - b.x, dy = a.y - b.y;
                     const float overlap = 34.f - std::max(std::abs(dx), std::abs(dy));
-                    if (overlap <= 0)
+                    if (overlap < .25f)
                         continue;
+                    moved = true;
                     if (std::abs(dx) > std::abs(dy)) {
                         float shift = std::copysign(overlap * .5f, dx);
                         a.x += shift;
@@ -49,6 +51,9 @@ struct Chart {
                         b.y -= shift;
                     }
                 }
+            if (!moved)
+                break;
+        }
     }
     bool shown(Rect pin) const {
         return pin.x >= frame.x && pin.y >= frame.y && pin.x + pin.w <= frame.x + frame.w &&

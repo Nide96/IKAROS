@@ -237,7 +237,10 @@ void main() {
     if(dot(ray,n)>0.&&mat!=5) n=-n;
     float vis=sceneVisibility(pos,n,dist);
     vec3 c=tint.rgb;
+    if(paris==1 && mat>=39 && mat<=41) beaubourgSurvey(mat,tag,st,dist,c,n);
     if(paris==1 && mat==33) parisArc(pos,st,tag,dist,c,n);
+    if(paris==1 && (mat==38 || (mat==35 && tag==2) || (mat==37 && tag==1)))
+        hallesSurvey(mat,tag,st,dist,c,n);
     if(resident && tag==9 && abs(n.y)<.52 && dist<210.) parisArc(pos,st,12,dist,c,n);
     float storm=options.z+options.w;
     float gloss=0.;
@@ -316,11 +319,17 @@ void main() {
         if(mat==26) rgb=surveyedWall(st,float(tag),pos,ray,n,light,vis,dist,gloss);
         if(mat==27 && dist<220.) rgb=parisGable(rgb,pos,n,dist);
         if(mat==32) rgb=parisRailing(c,light,ray,dist);
+        if((mat>=39 && mat<=44) || (mat==24 && (tag==241 || tag==242)))
+            rgb=beaubourgFinish(mat,tag,st,pos,c,rgb,n,ray,vis,dist,gloss);
+        if(mat>=34 && mat<=37) rgb=parisHalles(mat,tag,st,c,rgb,light,n,ray,vis);
+        if(!resident && lighting==2 && (mat==21 || mat==38 || mat==0))
+            rgb=coeurNight(pos,n,c,rgb,rgb);
         if(mat==33 && lighting==2) rgb+=c*vec3(.244,.146,.071)*
             (.54+.46*cos(dot(pos.xz,vec2(.59,.43))))*(1.-smoothstep(50.,110.,pos.y));
         if(mat==10 || mat==22) rgb=parisRoof(rgb,pos,n,ray,dist,vis,mat==10?tag:0,st);
 #ifndef IK_OPAQUE
-        if(mat==24) coverage=ironCoverage(st,dist);
+        if(mat==24) coverage=tag==240?hallesGlass(n,ray,dist):
+            (tag==241 || tag==242)?beaubourgGlass(tag,n,ray,dist):ironCoverage(st,dist);
 #endif
         if(mat==25) rgb=glassPyramid(pos,n,ray,vis,gloss);
         if(mat==28) {
@@ -329,7 +338,7 @@ void main() {
             rgb=mix(rgb,light*vec3(.84,.789,.69),stripe*.67*(1.-smoothstep(.2,.52,aa)));
             if(lighting==2) rgb+=vec3(.25,.113,.048)*st.y;
         }
-        if(mat==29) rgb=poolSurface(pos,ray,dist,vis,gloss);
+        if(mat==29) rgb=poolSurface(pos,ray,st,tag,dist,vis,gloss);
 #ifndef IK_OPAQUE
         if(mat==30) {
             vec4 spray=fountainSpray(st,pos,ray,n,dist,tag,vis);
@@ -337,7 +346,9 @@ void main() {
             rgb=spray.rgb;
         }
 #endif
-        if(mat==31 && dist<187.) {
+        if(mat==31 && tag==22) rgb=mandelaGrass(pos,rgb,light,dist);
+        else if(mat==31 && tag==23) rgb=clippedHedge(pos,rgb,n,dist);
+        else if(mat==31 && dist<187.) {
             vec4 turf=layer(pos.xz*.31,2.);
             rgb=mix(rgb,turf.rgb*light,.44*(1.-smoothstep(66.,187.,dist)));
         }
@@ -352,7 +363,7 @@ void main() {
             rgb=parisStone(rgb,pos,n,dist);
             if(mat==8 && dist<85.) rgb=galleryStone(rgb,pos,n,dist);
         }
-        if(resident && mat!=25 && mat!=29) {
+        if(resident && mat<39 && mat!=25 && mat!=29) {
             rgb=monumentFinish(rgb,pos,n,ray,st,tag,dist,vis,gloss);
             if(effects.w>.5 && tag>0 && mat!=17 && mat!=14) rgb=festiveStone(rgb,tag,n);
         }
@@ -362,7 +373,7 @@ void main() {
     // during temporal filtering. Keep the water and vehicle codes reserved.
     if (effects.z>.5) coverage=clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.);
 #else
-    if(coverage<=0. || ((tiles.x<1.5 || mirror) && coverage<.48)) discard;
+    if(coverage<=0. || ((mirror || (tiles.x<1.5 && !(mat==24 && (tag==241 || tag==242)))) && coverage<.48)) discard;
     if(mirror) coverage=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
 #endif
     vec3 bare=rgb;

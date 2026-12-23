@@ -157,7 +157,7 @@ struct Page : Bounds {
     // wet, incomplete, steep or non-terrain blocks.
     static Range groundFan(const District &b, Range full, const std::vector<QuayVertex> &data,
                            std::vector<uint16_t> &indices) {
-        if (b.layer || b.lo.y <= .01f || b.hi.y - b.lo.y > 16.f || b.hi.x - b.lo.x != 128.f ||
+        if (b.layer || b.clippedGround || b.lo.y <= .01f || b.hi.y - b.lo.y > 16.f || b.hi.x - b.lo.x != 128.f ||
             b.hi.z - b.lo.z != 128.f || !full.count)
             return {};
         const F2 centre(b.lo.x + 64.f, b.lo.z + 64.f);

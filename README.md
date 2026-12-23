@@ -6,6 +6,18 @@
 
 **[Préversion 0.21.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
 
+## Paris en un seul vol · 0.22 en développement
+
+Du bassin du Luxembourg au sommet du monument à la République, le drone parcourt **9,89 km en 11 min 30**. Il entre sous le porche de la Sainte-Chapelle, rase la verrière du Carrousel puis plonge sous la Canopée des Halles. Un seul décollage, en caméra FPV du début à la fin.
+
+| Saint-Eustache | Centre Pompidou | Place de la République |
+| :---: | :---: | :---: |
+| [![La façade sud de Saint-Eustache côté jardin Nelson-Mandela](docs/media/paris-022/images/saint-eustache.webp)](docs/media/paris-022/README.md) | [![La Chenille rouge du Centre Pompidou au-dessus de la Piazza](docs/media/paris-022/images/pompidou.webp)](docs/media/paris-022/README.md) | [![Marianne et son rameau au soleil couchant](docs/media/paris-022/images/marianne.webp)](docs/media/paris-022/README.md) |
+
+**[Carte, 40 captures du jeu et photos de référence](docs/media/paris-022/README.md)** &nbsp; · &nbsp; [Sculptures avant et après](docs/v61/sculptures.md)
+
+Depuis les sources 0.22 sur la Radeon 780M sous Wayland, lance la visite en plein écran avec `./jouer.sh --vulkan --visite-monuments`. **Échap** pour quitter. Les binaires 0.21 ci-dessus conservent leurs parcours d’origine.
+
 ## Paris à fleur de pierre · IKAROS 0.21
 
 <p align="center">
@@ -144,7 +156,7 @@ Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, ch
 | [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 20 départs |
+| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 20 départs en 0.21, 30 en 0.22 |
 
 Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
@@ -355,7 +367,21 @@ Le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte t
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 20 départs donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 20 départs de la 0.21 donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+
+**En développement · 0.22** — [Les Halles](docs/v57/halles.md) est le 21ᵉ départ de Paris. Sélectionne **Paris → Vol libre → 21 · Les Halles** ou lance `./jouer.sh --vulkan --medium --paris 21` depuis la version compilée. Décolle du jardin Nelson-Mandela face à la Canopée. Saint-Eustache se trouve à gauche.
+
+Sur la machine de test Radeon 780M sous Wayland, `./jouer.sh --vulkan --benchmark-halles` lance un vol automatique de 80 s en caméra FPV. Il descend dans le patio, passe sous les deux passerelles puis contourne Saint-Eustache. Garde la fenêtre au premier plan pendant la mesure.
+
+Au [Centre Pompidou](docs/v58/beaubourg.md), sélectionne **Paris → Vol libre → 22 · Centre Pompidou** ou lance `./jouer.sh --vulkan --medium --paris 22`. Le départ donne sur la Piazza. Sur la 780M, `./jouer.sh --vulkan --visite-pompidou` enchaîne 90 s en FPV à travers l’entrée du Forum, le long de la Chenille, au-dessus du toit puis vers la fontaine Stravinsky et Saint-Merri. La visite peut rester en plein écran pendant que le clavier sert sur un deuxième écran. Le test chronométré `--benchmark-pompidou` exige le premier plan.
+
+Le [vol Cœur de Paris](docs/v59/coeur.md) relie les Halles aux Tuileries en **3 min 50**. Lance `./jouer.sh --vulkan --visite-coeur` sur la 780M. Le drone contourne la fontaine des Innocents, longe Beaubourg, passe sous la tour Saint-Jacques, descend vers les sphinx du Châtelet et rejoint les deux bassins par la Seine et le Louvre. Les jets sont traversables. Les margelles et la surface de l’eau restent des obstacles.
+
+Pour la [visite de la Cité à République](docs/v60/cite.md), lance `./jouer.sh --vulkan --visite-cite` sur la 780M. En **4 min 15**, le drone entre sous le porche de la Sainte-Chapelle, remonte le long de la flèche et franchit la Seine. Il longe la colonne Médicis, survole la verrière de la Bourse de Commerce et rejoint le lion et Marianne. En vol libre, choisis le départ **23 · Sainte-Chapelle**, **24 · République** ou **25 · Bourse de Commerce**.
+
+Le [vol du Luxembourg au Palais-Royal](docs/v61/rives.md) dure **4 min 55**. Lance `./jouer.sh --vulkan --visite-rives` sur la 780M pour frôler les voiliers du bassin, contourner la fontaine Saint-Michel et passer sous le porche de Saint-Germain-l’Auxerrois, puis entre les colonnes de Buren. Pour piloter, choisis **26 · Fontaine Saint-Michel**, **27 · Saint-Germain-l’Auxerrois**, **28 · Palais-Royal, colonnes**, **29 · Palais-Royal, bassin** ou **30 · Jardin du Luxembourg**.
+
+Le [grand tour de Paris](docs/media/paris-022/README.md) réunit les cinq secteurs dans un vol continu. Repère les [sculptures](docs/v61/sculptures.md) à Saint-Michel vers **01:06**, à la Sainte-Chapelle vers **01:37** et à République vers **11:00**.
 
 Pour rejoindre **Beaugrenelle**, lancer `./jouer.sh --paris 2 100 5` depuis l’île aux Cygnes et se tourner vers la rive bordée de tours. [Comparer les façades du Front de Seine](docs/v12/comparatif.html) et [consulter les mesures du mode Sport](docs/v12/README.md).
 

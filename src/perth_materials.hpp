@@ -192,19 +192,30 @@ struct FacadeArchive {
     }
 };
 
-// Append the Arc layers to keep every existing elevation index stable.
-// Both renderers use the same allocation, decoder and layer order.
+// Keep Rivoli indices stable from the start, and the Arc's 13 layers
+// stable from the end. Both renderers consume the same decoder order.
 struct ParisElevations {
     static constexpr int side = FacadeArchive::side;
-    static constexpr unsigned arcLayers = 13;
-    FacadeArchive walls, arc{"assets/paris/arc.ikf"};
-    const unsigned count = walls.count + arc.count;
+    static constexpr unsigned arcLayers = 13, hallesLayers = 4, beaubourgLayers = 4, coeurLayers = 4,
+                              citeLayers = 4;
+    FacadeArchive walls, cite{"assets/paris/cite.ikf"}, coeur{"assets/paris/coeur.ikf"}, beaubourg{"assets/paris/beaubourg.ikf"},
+        halles{"assets/paris/halles.ikf"}, arc{"assets/paris/arc.ikf"};
+    const unsigned count = walls.count + cite.count + coeur.count + beaubourg.count + halles.count + arc.count;
     ParisElevations() {
-        if (arc.count != arcLayers || count > 256)
-            throw std::runtime_error("Paris • couches de l’Arc invalides");
+        if (arc.count != arcLayers || halles.count != hallesLayers || beaubourg.count != beaubourgLayers ||
+            coeur.count != coeurLayers || cite.count != citeLayers || count > 256)
+            throw std::runtime_error("Paris • couches des façades invalides");
     }
     const uint8_t *read(int resolution = side) {
-        return walls.next < walls.count ? walls.read(resolution) : arc.read(resolution);
+        if (walls.next < walls.count)
+            return walls.read(resolution);
+        if (cite.next < cite.count)
+            return cite.read(resolution);
+        if (coeur.next < coeur.count)
+            return coeur.read(resolution);
+        if (beaubourg.next < beaubourg.count)
+            return beaubourg.read(resolution);
+        return halles.next < halles.count ? halles.read(resolution) : arc.read(resolution);
     }
 };
 
@@ -220,8 +231,8 @@ struct MonumentAtlas {
             std::memcmp(header.data(), "IKM1", 4) || header[1] != side || header[2] != layers)
             throw std::runtime_error("Paris • index des monuments invalide");
         rgba.resize(side * side * layers * 4);
-        if (gzread(f.get(), rgba.data(), unsigned(rgba.size())) != int(rgba.size()) || gzgetc(f.get()) != -1 ||
-            !gzeof(f.get()))
+        if (gzread(f.get(), rgba.data(), unsigned(rgba.size())) != int(rgba.size()) ||
+            gzgetc(f.get()) != -1 || !gzeof(f.get()))
             throw std::runtime_error("Paris • textures de monuments incomplètes");
     }
 };
@@ -278,8 +289,8 @@ struct SurfaceMaps {
                     // carry perceptual roughness and fine cavity visibility.
                     // Estimate these from the wrapped image at two scales.
                     constexpr int roughness[]{209, 184, 230, 166, 168, 198, 94, 214};
-                    int local = (height(x - 2, y) + height(x + 2, y) + height(x, y - 2) +
-                                 height(x, y + 2)) / 4;
+                    int local =
+                        (height(x - 2, y) + height(x + 2, y) + height(x, y - 2) + height(x, y + 2)) / 4;
                     int pit = local - height(x, y);
                     int gradient = std::abs(int(q[0]) - 128) + std::abs(int(q[1]) - 128);
                     q[2] = std::clamp(roughness[id] + pit / 2 + gradient / 5 - 4, 64, 250);

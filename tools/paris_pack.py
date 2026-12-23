@@ -416,6 +416,13 @@ def landmarks(ground, canopy):
     # visible LODs and the resident collision mesh receive the survey fit.
     terrain = raster("MNT") - DATUM
     heritage.bake(pairs, terrain, terrain + canopy, OFFSET, DATUM, OUT, mesh)
+    # Preserve the legacy atlas' projection, but replace both level-zero
+    # meshes before serialising the shared draw and collision archive.
+    from paris_beaubourg import update_manifest, controls
+    from paris_pompidou import model
+
+    pairs[0], _ = model(controls()["museum"])
+    update_manifest(OUT, OUT, pairs[0])
     # IKP2 appends a draw-only proxy per cell after the resident BVH source.
     with gzip.open(ROOT / "assets/perth/quay.ikp", "rb") as src:
         src.seek(-2048 * 512 * 3, 2)

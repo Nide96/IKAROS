@@ -19,6 +19,7 @@ BOX = ROOT / "runs" / "codex-780m"
 PENDING = {"attente", "envoi", "transmise", "incertaine"}
 ACTIVE = PENDING | {"mesure"}
 TTL = 15 * 60
+DISTRICTS = ("coeur", "cite", "rives", "monuments")
 
 
 @contextlib.contextmanager
@@ -95,6 +96,28 @@ def freestyle_source_id():
     return digest.hexdigest()
 
 
+def pompidou_source_id():
+    digest = hashlib.sha256()
+    for name in ("tools/mesurer_pompidou.py", "tools/verifier_halles.py", "tools/mesurer_acro.py", "tests/pompidou.cpp", "flight.cfg"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def district_source_id(code, mode):
+    # A distinct protocol, including presentation mode. A trip to screen
+    # cannot be substituted for a measurement, even with identical inputs.
+    digest = hashlib.sha256(mode.encode("ascii"))
+    for name in (
+        "tools/mesurer_pompidou.py",
+        "tools/verifier_halles.py",
+        "tools/mesurer_acro.py",
+        f"tests/{code}.cpp",
+        "flight.cfg",
+    ):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def validate_id(key):
     if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{24}", key):
         raise ValueError("Identifiant de demande invalide.")
@@ -126,6 +149,39 @@ def load(key=None):
         or type(job.get("mondes", False)) is not bool
         or type(job.get("acro", False)) is not bool
         or type(job.get("freestyle", False)) is not bool
+        or sum(code in job for code in DISTRICTS) > 1
+        or any(
+            (code in job) != (code + "_sources" in job)
+            or (
+                code in job
+                and (
+                    job[code] not in ("rendu", "visite")
+                    or job["passes"] != 1
+                    or job.get("backend") != "sdlgpu"
+                    or not job.get("medium")
+                    or any(job.get(k) for k in (
+                        "visite", "pompidou", "freestyle", "acro", "record", "offscreen", "mondes"
+                    ))
+                )
+            )
+            for code in DISTRICTS
+        )
+        or type(job.get("pompidou", False)) is not bool
+        or type(job.get("visite", False)) is not bool
+        or (job.get("visite") and not job.get("pompidou"))
+        or job.get("pompidou", False) != ("pompidou_sources" in job)
+        or (
+            job.get("pompidou")
+            and (
+                job["passes"] != 1
+                or not job.get("medium")
+                or job.get("freestyle")
+                or job.get("record")
+                or job.get("acro")
+                or job.get("mondes")
+                or job.get("offscreen")
+            )
+        )
         or type(job.get("record", False)) is not bool
         or (job.get("record") and not job.get("freestyle"))
         or job.get("freestyle", False) != ("freestyle_sources" in job)
@@ -177,9 +233,34 @@ def request(
     mondes=False,
     acro=False,
     freestyle=False,
+    pompidou=False,
+    coeur=None,
+    cite=None,
+    rives=None,
+    monuments=None,
+    visite=False,
     record=False,
     offscreen=False,
 ):
+    districts = {"coeur": coeur, "cite": cite, "rives": rives, "monuments": monuments}
+    selected = [(k, v) for k, v in districts.items() if v is not None]
+    if len(selected) > 1:
+        raise ValueError("Choisir un seul parcours.")
+    mode = selected[0][1] if selected else None
+    if mode is not None and (
+        mode not in ("rendu", "visite")
+        or not sdl_gpu
+        or not medium
+        or passes != 1
+        or any((acro, mondes, offscreen, freestyle, record, visite, pompidou))
+    ):
+        raise ValueError("Ce parcours nécessite --sdl-gpu --medium --passes 1 et un seul parcours.")
+    if type(visite) is not bool or (visite and not pompidou):
+        raise ValueError("Visite réservée au parcours de Beaubourg.")
+    if type(pompidou) is not bool or (
+        pompidou and (not sdl_gpu or not medium or passes != 1 or acro or mondes or offscreen or freestyle or record)
+    ):
+        raise ValueError("--pompidou nécessite --sdl-gpu --medium --passes 1, en plein écran uniquement.")
     if type(record) is not bool or (record and not freestyle):
         raise ValueError("--enregistrer nécessite --freestyle.")
     if type(freestyle) is not bool or (
@@ -205,6 +286,11 @@ def request(
         extra = sdl_source_id() if sdl_gpu else None
         course = acro_source_id() if acro else None
         flight = freestyle_source_id() if freestyle else None
+        beaubourg = pompidou_source_id() if pompidou else None
+        district = {}
+        for code, presentation in selected:
+            district[code] = presentation
+            district[code + "_sources"] = district_source_id(code, presentation)
         if last and last["etat"] in ACTIVE:
             if (
                 last["sources"] == signature
@@ -215,6 +301,10 @@ def request(
                 and last.get("mondes", False) == mondes
                 and last.get("acro_sources") == course
                 and last.get("freestyle_sources") == flight
+                and last.get("pompidou_sources") == beaubourg
+                and all(last.get(k) == v for k, v in districts.items())
+                and all(last.get(k) == v for k, v in district.items())
+                and last.get("visite", False) == visite
                 and last.get("record", False) == record
                 and last.get("offscreen", False) == offscreen
             ):
@@ -231,6 +321,9 @@ def request(
         }
         if sdl_gpu:
             job.update(backend="sdlgpu", sdl_sources=extra)
+            job.update(district)
+            if pompidou:
+                job.update(pompidou=True, pompidou_sources=beaubourg, visite=visite)
             if freestyle:
                 job.update(freestyle=True, freestyle_sources=flight, record=record)
             if acro:
@@ -270,6 +363,11 @@ def check_sources(job):
         or (job.get("backend") == "sdlgpu" and job["sdl_sources"] != sdl_source_id())
         or (job.get("acro") and job["acro_sources"] != acro_source_id())
         or (job.get("freestyle") and job["freestyle_sources"] != freestyle_source_id())
+        or (job.get("pompidou") and job["pompidou_sources"] != pompidou_source_id())
+        or any(
+            job.get(code) and job[code + "_sources"] != district_source_id(code, job[code])
+            for code in DISTRICTS
+        )
     ):
         raise ValueError(
             "Sources modifiées depuis la demande. Nouvelle mesure nécessaire."
@@ -438,6 +536,20 @@ def describe(job):
         + ("• Moyen dynamique limité à 60 FPS " if job.get("medium") else "")
         + ("• Perth et lac alpin " if job.get("mondes") else "")
         + ("• Freestyle FPV Paris → Perth en plein écran " if job.get("freestyle") else "")
+        + ("• Beaubourg FPV 90 s en plein écran " if job.get("pompidou") else "")
+        + ("• Cœur de Paris FPV 230 s • rendu hors écran " if job.get("coeur")=="rendu" else "")
+        + ("• Cœur de Paris FPV 230 s • visite en plein écran sans chronométrage "
+           if job.get("coeur")=="visite" else "")
+        + ("• Grand tour de Paris FPV 690 s • rendu hors écran " if job.get("monuments") == "rendu" else "")
+        + ("• Grand tour de Paris FPV 690 s • visite en plein écran sans chronométrage "
+           if job.get("monuments") == "visite" else "")
+        + ("• Luxembourg au Palais-Royal FPV 295 s • rendu hors écran " if job.get("rives") == "rendu" else "")
+        + ("• Luxembourg au Palais-Royal FPV 295 s • visite en plein écran sans chronométrage "
+           if job.get("rives") == "visite" else "")
+        + ("• Cité, Bourse et République FPV 255 s • rendu hors écran " if job.get("cite") == "rendu" else "")
+        + ("• Cité, Bourse et République FPV 255 s • visite en plein écran sans chronométrage "
+           if job.get("cite") == "visite" else "")
+        + ("• visite sans chronométrage " if job.get("visite") else "")
         + ("• enregistrement MP4 " if job.get("record") else "")
         + (
             (
@@ -506,6 +618,49 @@ def main():
         action="store_true",
         help="avec --freestyle, enregistrer les images du jeu et ses sons dans captures/",
     )
+    district = ask.add_mutually_exclusive_group()
+    district.add_argument(
+        "--rendu-monuments", dest="monuments", action="store_const", const="rendu",
+        help="mesurer le grand tour de Paris hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-monuments", dest="monuments", action="store_const", const="visite",
+        help="grand tour FPV de 11 min 30 en plein écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--rendu-rives", dest="rives", action="store_const", const="rendu",
+        help="mesurer le vol du Luxembourg au Palais-Royal hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-rives", dest="rives", action="store_const", const="visite",
+        help="vol FPV de 295 s en plein écran sans chronométrage, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--rendu-cite", dest="cite", action="store_const", const="rendu",
+        help="mesurer Cité, Bourse et République hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-cite", dest="cite", action="store_const", const="visite",
+        help="vol FPV de 255 s en plein écran sans chronométrage, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--rendu-coeur", dest="coeur", action="store_const", const="rendu",
+        help="mesurer le vol des Halles aux Tuileries hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-coeur", dest="coeur", action="store_const", const="visite",
+        help="vol FPV de 230 s en plein écran sans chronométrage, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--pompidou",
+        action="store_true",
+        help="un vol FPV à Beaubourg en plein écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-pompidou",
+        action="store_true",
+        help="visite FPV visible sans chronométrage, avec --sdl-gpu --medium --passes 1",
+    )
     ask.add_argument(
         "--freestyle",
         action="store_true",
@@ -563,11 +718,17 @@ def main():
                 mondes=opt.mondes,
                 acro=opt.acro,
                 freestyle=opt.freestyle,
+                pompidou=opt.pompidou or opt.visite_pompidou,
+                visite=opt.visite_pompidou,
+                coeur=opt.coeur,
+                cite=opt.cite,
+                rives=opt.rives,
+                monuments=opt.monuments,
                 record=opt.enregistrer,
                 offscreen=opt.hors_ecran,
             )
             if opt.attendre:
-                wait_for(job["id"], 600)
+                wait_for(job["id"], 1200 if job.get("monuments") else 600)
                 return
         elif opt.action in ("annuler", "refuser"):
             job = cancel(opt.id, refused=opt.action == "refuser")

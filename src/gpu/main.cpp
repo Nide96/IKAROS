@@ -1,6 +1,7 @@
 #include "gpu/renderer.hpp"
 #include "gpu/flight_stability.hpp"
 #include "gpu/acro_benchmark.hpp"
+#include "gpu/halles_benchmark.hpp"
 #include "gpu/freestyle.hpp"
 #include "hardware.hpp"
 #include "launch_settings.hpp"
@@ -11,9 +12,9 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.21.0-rc.1";
-constexpr auto usage = R"(IKAROS 0.21.0-rc.1 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..20] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
+constexpr auto version = "0.22.0-dev";
+constexpr auto usage = R"(IKAROS 0.22.0-dev • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..30] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
   --freestyle [--record]   vol FPV Paris → Perth, plein écran 780M, Échap pour quitter
@@ -22,7 +23,18 @@ constexpr auto usage = R"(IKAROS 0.21.0-rc.1 • SDL GPU / Vulkan
   --eco                    désactiver le MSAA
   --taa                    filtre temporel (T pour basculer en vol)
   --benchmark-acro-{alpine,perth,paris} --medium | --taa    essai FPV des phases 4 et 5
-  --offscreen              après le profil Acro, rendu Vulkan sans présentation
+  --benchmark-halles       80 s en Acro, jardin, patio et Saint-Eustache, profil Moyen
+  --visite-cite            Sainte-Chapelle, Bourse et République en FPV, plein écran, 255 s
+  --benchmark-cite         même vol chronométré, option --offscreen pour le rendu seul
+  --visite-monuments       grand tour de Paris, du Luxembourg à République, plein écran, 11 min 30
+  --benchmark-monuments    même vol chronométré, option --offscreen pour le rendu seul
+  --visite-rives           du Luxembourg au Palais-Royal en FPV, plein écran, 295 s
+  --benchmark-rives        même vol chronométré, option --offscreen pour le rendu seul
+  --visite-coeur           Paris, des Halles aux Tuileries en FPV, plein écran, 230 s
+  --benchmark-coeur        même vol chronométré, option --offscreen pour le rendu seul
+  --visite-pompidou        visite plein écran, clavier libre sur le second écran, sans mesure
+  --benchmark-pompidou     90 s en Acro, Piazza, Forum, toit et Stravinsky, profil Moyen
+  --offscreen              après un benchmark Acro ou de quartier, sans présentation
   --benchmark-rivoli       mesure sur Radeon 780M sous Wayland
   --benchmark-paris        mesure sur la Seine, même configuration
   --benchmark-perth --medium     Elizabeth Quay et Swan River
@@ -33,8 +45,8 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.21.0-rc.1 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..20] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.22.0-dev • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..30] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually
   --medium                 dynamic scene, 60 FPS cap, changing weather, temporal AA
@@ -43,7 +55,18 @@ constexpr auto englishUsage = R"(IKAROS 0.21.0-rc.1 • SDL GPU / Vulkan
   --taa                    temporal AA (press T to toggle during flight)
   --benchmark-acro-{alpine,perth,paris} --medium | --taa    phase 4 and 5 FPV test
   --freestyle [--record]   fullscreen 780M FPV flight from Paris to Perth, Esc to exit
-  --offscreen              after the Acro profile, render to a Vulkan texture without presentation
+  --benchmark-halles       80 s Acro flight over the garden, patio and church, Medium
+  --visite-cite            Sainte-Chapelle, Bourse and République in FPV, fullscreen, 255 s
+  --benchmark-cite         timed tour, add --offscreen for a render to texture
+  --visite-monuments       Paris grand tour from Luxembourg to République, fullscreen, 11 min 30
+  --benchmark-monuments    timed tour, add --offscreen for a render to texture
+  --visite-rives           Luxembourg to Palais-Royal in FPV, fullscreen, 295 s
+  --benchmark-rives        timed tour, add --offscreen for a render to texture
+  --visite-coeur           Paris, Les Halles to the Tuileries in FPV, fullscreen, 230 s
+  --benchmark-coeur        timed tour, add --offscreen for a render to texture
+  --visite-pompidou        fullscreen tour, keyboard focus optional, no timing
+  --benchmark-pompidou     90 s Acro flight over Beaubourg and Stravinsky, Medium
+  --offscreen              after an Acro or district benchmark, no presentation
   --benchmark-rivoli       Radeon 780M benchmark under Wayland
   --benchmark-paris        Seine benchmark with the same settings
   --benchmark-perth --medium     Elizabeth Quay and the Swan River
@@ -57,7 +80,8 @@ P  pause   H  HUD   M  mute   F9  FPS   F11  fullscreen   F12  screenshot   Esc 
 struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
-    bool freestyle = false, record = false;
+    bool freestyle = false, record = false, districtBench = false, districtTour = false;
+    bool monuments = false;
     int site = 0;
     std::optional<LaunchSettings> configured;
     // Keep the original fixed benchmark comparable. A normal Standard
@@ -66,6 +90,28 @@ struct Options {
         return configured ? configured->dynamicWorld() : acroBench || medium || (!bench && !eco);
     }
     Options(int argc, char **argv) {
+        const std::string_view routeName = argc >= 2 ? argv[1] : "";
+        districtTour = routeName == "--visite-pompidou" || routeName == "--visite-coeur" ||
+                       routeName == "--visite-cite" || routeName == "--visite-rives" ||
+                       routeName == "--visite-monuments";
+        monuments = routeName == "--benchmark-monuments" || routeName == "--visite-monuments";
+        const bool rives = routeName == "--benchmark-rives" || routeName == "--visite-rives";
+        const bool coeur = routeName == "--benchmark-coeur" || routeName == "--visite-coeur";
+        const bool cite = routeName == "--benchmark-cite" || routeName == "--visite-cite";
+        const bool pompidou = routeName == "--benchmark-pompidou" || routeName == "--visite-pompidou";
+        if (pompidou || rives || cite || coeur || monuments || routeName == "--benchmark-halles") {
+            if (argc != 2 && (districtTour || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
+                throw std::invalid_argument(usage);
+            districtBench = bench = medium = taa = true;
+            offscreen = argc == 3;
+            site = monuments  ? int(monuments_course::site)
+                   : rives    ? int(rives_course::site)
+                   : cite     ? int(cite_course::site)
+                   : coeur    ? int(coeur_course::site)
+                   : pompidou ? int(pompidou_course::site)
+                              : int(halles_course::site);
+            return;
+        }
         if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--freestyle") {
             if (argc == 3 && std::string_view(argv[2]) != "--record")
                 throw std::invalid_argument(usage);
@@ -222,7 +268,7 @@ struct Display {
         requireGPU(dev, tr("Création du périphérique SDL GPU / Vulkan", "Creating SDL GPU / Vulkan device"));
         verify(bench);
         if (renderOnly) {
-            // Explicit Acro laboratory only. Same Vulkan device checks as
+            // Explicit offscreen bench only. Same Vulkan device checks as
             // fullscreen. A missing window can never trigger this implicitly.
             SDL_GPUTextureCreateInfo ci{};
             ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -1428,7 +1474,19 @@ int main(int argc, char **argv) try {
             next.paris = false;
             auto perth = std::make_unique<Game>(d, next);
             flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
-        } else if (options.acroBench)
+        } else if (options.monuments)
+            flyDistrict<ik::monuments_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.districtBench && options.site == int(ik::rives_course::site))
+            flyDistrict<ik::rives_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.districtBench && options.site == int(ik::cite_course::site))
+            flyDistrict<ik::cite_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.districtBench && options.site == int(ik::coeur_course::site))
+            flyDistrict<ik::coeur_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.districtBench && options.site == int(ik::pompidou_course::site))
+            flyDistrict<ik::pompidou_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.districtBench)
+            flyDistrict<ik::halles_course::Course>(game, stamp(), version, false);
+        else if (options.acroBench)
             benchmarkAcro(game, stamp(), version);
         else if (options.bench)
             game.benchmark();

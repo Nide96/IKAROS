@@ -64,6 +64,12 @@ static void charts() {
                 Chart chart(area, city, n, level);
                 auto r = chart.pins[n];
                 check(chart.shown(r), "Focused site remains on the chart");
+                for (int j = 0; j < int(pads.size()); ++j) {
+                    const auto &p = chart.pins[j];
+                    if (j != n && chart.shown(p))
+                        check(std::abs(r.x - p.x) >= r.w || std::abs(r.y - p.y) >= r.h,
+                              "Zoomed departure hit boxes overlap");
+                }
                 const float worldX = chart.x + (r.x + 15 - area.x - area.w / 2) * chart.metres;
                 const float worldZ = chart.z + (r.y + 15 - area.y - area.h / 2) * chart.metres;
                 check(std::abs(pads[n].probe.x - worldX) < .01 && std::abs(pads[n].probe.z - worldZ) < .01,
@@ -116,6 +122,12 @@ static void charts() {
             return h.kind == ChartTrial && h.index == track.site;
         });
         check(button != chart.hits.end(), "Missing trial button");
+        auto row = std::find_if(chart.hits.begin(), chart.hits.end(), [&](const Hit &h) {
+            return h.kind == Pick && h.index == track.site;
+        });
+        check(row != chart.hits.end() && button->rect.y >= row->rect.y &&
+                  button->rect.y + button->rect.h <= row->rect.y + row->rect.h,
+              "Trial badge takes clicks from a neighbouring departure");
         if (id % 2)
             input.pad(SDL_GAMEPAD_BUTTON_WEST);
         else
@@ -296,7 +308,7 @@ static void flightPlan() {
             }
             check(m.s.site == 0, "Wrap to first site");
         }
-        check(visited == 28, "Site count");
+        check(visited == 38, "Site count");
         m.chooseMap(0);
         m.row = field(m, &Settings::activity);
         input.key(SDLK_LEFT);
@@ -404,6 +416,18 @@ static void navigation() {
     c.key(SDLK_KP_ENTER);
     c.key(SDLK_RIGHT);
     check(m.chartOpen() && m.zoom == 1 && m.popup == 0, "Zoom keeps the departure in focus");
+    for (auto name : {"JARDIN DU LUXEMBOURG", "PALAIS-ROYAL · BASSIN", "PALAIS-ROYAL · COLONNES",
+                      "SAINT-GERMAIN-L’AUXERROIS", "FONTAINE SAINT-MICHEL", "BOURSE DE COMMERCE",
+                      "RÉPUBLIQUE", "SAINTE-CHAPELLE"}) {
+        c.key(SDLK_UP);
+        check(std::string_view(ik::parisSites.at(m.popup).name) == name, "New Paris departures");
+    }
+    c.key(SDLK_UP);
+    check(m.popup == 21 && std::string_view(ik::parisSites[m.popup].name) == "CENTRE POMPIDOU",
+          "Centre Pompidou follows Les Halles");
+    c.key(SDLK_UP);
+    check(m.popup == 20 && std::string_view(ik::parisSites[m.popup].name) == "LES HALLES",
+          "Les Halles follows Arc de Triomphe without renumbering saved departures");
     c.key(SDLK_UP);
     c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
     check(m.zoom == 2 && m.popup == 19, "Zoom on Arc de Triomphe after wraparound");
@@ -413,6 +437,14 @@ static void navigation() {
     c.key(SDLK_SPACE);
     check(m.s.site == 19 && m.popup == -1 && c.result == Stay, "Space confirms popup only");
     c.key(SDLK_RETURN);
+    c.key(SDLK_DOWN, false, true);
+    check(m.popup == 20, "Repeat arrow reaches Les Halles");
+    c.key(SDLK_DOWN, false, true);
+    check(m.popup == 21, "Repeat arrow reaches Centre Pompidou");
+    for (int site = 22; site <= 29; ++site) {
+        c.key(SDLK_DOWN, false, true);
+        check(m.popup == site, "Repeat arrow reaches the new Paris sites");
+    }
     c.key(SDLK_DOWN, false, true);
     check(m.popup == 0, "Repeat arrow");
     c.pad(SDL_GAMEPAD_BUTTON_EAST);
@@ -753,7 +785,7 @@ int main() try {
     audio();
     check(!SDL_WasInit(SDL_INIT_VIDEO), "No window or GPU required");
     SDL_Quit();
-    std::cout << "Launcher: settings, 28 sites, controls, CPU view and dummy audio OK\n";
+    std::cout << "Launcher: settings, 38 sites, controls, CPU view and dummy audio OK\n";
 } catch (const std::exception &e) {
     std::cerr << "Launcher: " << e.what() << '\n';
     SDL_Quit();

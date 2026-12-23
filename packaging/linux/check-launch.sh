@@ -44,7 +44,9 @@ for start in "$r/jouer.sh" "$app/bin/ikaros"; do
     check_launch 'ikaros<--deck><--check-maps>' --deck --check-maps
     check_launch 'ikaros<--smoke>' --smoke
     check_launch 'ikaros_gpu<--paris><12><--medium>' --sdl-gpu --paris 12 --medium
+    check_launch 'ikaros_gpu<--paris><21><--medium>' --sdl-gpu --paris 21 --medium
     check_launch 'ikaros_gpu<--paris><12><--medium>' --vulkan --paris 12 --medium
+    check_launch 'ikaros_gpu<--visite-monuments>' --vulkan --visite-monuments
     check_launch 'ikaros<--benchmark-rivoli><2><100><1>' --benchmark-rivoli 2 100 1
 done
 # Simulate a source rebuild with stale executables. Only the interactive

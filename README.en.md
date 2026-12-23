@@ -6,6 +6,18 @@
 
 **[0.21.0-rc.1 pre-release](https://github.com/Nide96/IKAROS/releases/tag/v0.21.0-rc.1)** · Linux x86-64 · [AppImage or Flatpak](#play-without-compiling) · [Build from source](#build-from-source)
 
+## Paris in one flight · 0.22 in development
+
+Fly **9.89 km in 11 min 30 s** from the Luxembourg pond to the top of the République monument. Slip under the porch of the Sainte-Chapelle, skim the Carrousel skylight and dive beneath the Canopée at Les Halles. One take-off, in first-person view throughout.
+
+| Saint-Eustache | Centre Pompidou | Place de la République |
+| :---: | :---: | :---: |
+| [![The south façade of Saint-Eustache from the Nelson Mandela Garden](docs/media/paris-022/images/saint-eustache.webp)](docs/media/paris-022/README.en.md) | [![The red escalator above the Piazza at the Centre Pompidou](docs/media/paris-022/images/pompidou.webp)](docs/media/paris-022/README.en.md) | [![Marianne holding an olive branch at sunset](docs/media/paris-022/images/marianne.webp)](docs/media/paris-022/README.en.md) |
+
+**[Route map, 40 game screenshots and reference photographs](docs/media/paris-022/README.en.md)** &nbsp; · &nbsp; [Before and after the sculpture update](docs/v61/sculptures.md)
+
+From the 0.22 sources on a Radeon 780M under Wayland, run `./jouer.sh --vulkan --visite-monuments` for the full-screen tour. Press **Esc** to exit. The 0.21 binaries linked above retain their original routes.
+
 ## Paris à fleur de pierre · IKAROS 0.21
 
 <p align="center">
@@ -144,7 +156,7 @@ In the [bilingual launcher](#bilingual-launcher), keep **Auto**, choose a map an
 | [![Drone over Val d’Or lake between two wooded shores](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![The Swan River and Perth skyline at sunset](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![The façade and dome of the Palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![A slalom gate framed by the FPV camera](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![Low approach to the illuminated Elizabeth Quay Bridge](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Banking past the Eiffel Tower at blue hour](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak and wake by the chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry approaching Elizabeth Quay Bridge](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur at blue hour in the snow](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 piers and 3 gates | 113 km² and 6 launch sites | 50.27 km² and 20 launch sites |
+| 2 piers and 3 gates | 113 km² and 6 launch sites | 50.27 km² and 20 launch sites in 0.21, 30 in 0.22 |
 
 Select a screenshot for the full-size image. The first two rows come from the [original OpenGL footage](docs/media/flight-019/README.en.md). The last row shows all three maps in Vulkan at 1920 × 1200.
 
@@ -355,7 +367,21 @@ On a controller, **Square** (Xbox **X**) selects a trial on the map or retries a
 
 [Compare the terrain, bridges and underpasses](docs/v18/relief.html) · [LiDAR checks and limitations (in French)](docs/v18/README.md)
 
-Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to open the map directly in OpenGL. This offline map covers **50.27 km²** along the Seine, from the Trocadéro to central Paris. The 20 launch sites include the Louvre, Notre-Dame, Sacré-Cœur, and the roof of the Tour Montparnasse.
+Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to open the map directly in OpenGL. This offline map covers **50.27 km²** along the Seine, from the Trocadéro to central Paris. The 20 launch sites in 0.21 include the Louvre, Notre-Dame, Sacré-Cœur, and the roof of the Tour Montparnasse.
+
+**In development · 0.22** — [Les Halles](docs/v57/halles.md) is the 21st Paris launch site. Choose **Paris → Free flight → 21 · Les Halles** or run `./jouer.sh --vulkan --medium --paris 21` from a source build. Take off from Jardin Nelson-Mandela facing the Canopée, with Saint-Eustache to your left.
+
+On the Radeon 780M test machine under Wayland, `./jouer.sh --vulkan --benchmark-halles` starts an 80-second automated FPV flight. It descends into the patio, flies under both footbridges and circles Saint-Eustache. Keep the game in focus during the run.
+
+For [Centre Pompidou](docs/v58/beaubourg.md), choose **Paris → Free flight → 22 · Centre Pompidou** or run `./jouer.sh --vulkan --medium --paris 22`. Take off from the Piazza. On the 780M, `./jouer.sh --vulkan --visite-pompidou` flies a 90-second FPV route through the Forum entrance, alongside the Chenille and over the roof, then past the Stravinsky fountain and Saint-Merri. The tour stays fullscreen while the keyboard is used on a second monitor. The timed `--benchmark-pompidou` run requires focus.
+
+The [Cœur de Paris flight](docs/v59/coeur.md) connects Les Halles and the Tuileries in **3 min 50 s**. Run `./jouer.sh --vulkan --visite-coeur` on the 780M. Circle the Fontaine des Innocents, pass Beaubourg, fly under the Tour Saint-Jacques and dive towards the sphinxes at Châtelet. Follow the Seine past the Louvre and skim both ponds. The jets are flyable. Hitting the stone rims or the water ends the flight.
+
+Run `./jouer.sh --vulkan --visite-cite` on the 780M for the [flight from Île de la Cité to République](docs/v60/cite.md). In **4 min 15 s**, the drone flies under the porch of the Sainte-Chapelle, climbs past its spire, crosses the Seine and circles the Colonne Médicis and the glass dome of the Bourse de Commerce. The flight ends above the lion and Marianne. For free flight, choose **23 · Sainte-Chapelle**, **24 · République** or **25 · Bourse de Commerce**.
+
+Run `./jouer.sh --vulkan --visite-rives` on the 780M for the **4 min 55 s** [flight from the Luxembourg Garden to the Palais-Royal](docs/v61/rives.md). Skim the model sailboats, circle the Fontaine Saint-Michel, fly under the porch of Saint-Germain-l’Auxerrois and weave through Buren’s striped columns. Free flight starts at **26 · Fontaine Saint-Michel**, **27 · Saint-Germain-l’Auxerrois**, **28 · Palais-Royal, columns**, **29 · Palais-Royal, pool** or **30 · Jardin du Luxembourg**.
+
+The [Paris grand tour](docs/media/paris-022/README.en.md) links the five districts in one continuous flight. Look for the [sculptures](docs/v61/sculptures.md) at Saint-Michel around **01:06**, Sainte-Chapelle around **01:37** and République around **11:00**.
 
 - **Beaugrenelle** · Run `./jouer.sh --paris 2 100 5` to start on the Île aux Cygnes. Turn toward the riverbank lined with high-rises. [Compare the Front de Seine façades](docs/v12/comparatif.html) or [check the Sport mode measurements](docs/v12/README.md).
 - **Fontaine de Varsovie** · Run `./jouer.sh --paris 2 100 2` and press **Space** to take off. Fly from the Trocadéro toward the Eiffel Tower. You can fly through the jets, but hitting the water in the pools or the stone rims ends the flight. Launch site **8** takes you to the two fountains on the Place de la Concorde.

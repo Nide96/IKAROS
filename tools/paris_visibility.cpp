@@ -12,9 +12,58 @@
 using V = glm::vec3;
 static_assert(sizeof(V) == 12);
 
+struct Probe {
+    V position, normal;
+};
+static_assert(sizeof(Probe) == 24);
+
+// Stone, garments and feathers include two-sided surfaces. Choose the
+// more exposed hemisphere at a seam, irrespective of the artist's winding.
+// The result is a short range light-access term, never a fixed sun shadow.
+static void contact(RTCScene scene, const std::vector<Probe> &probes, float *visibility) {
+    std::array<V, 96> directions;
+    for (unsigned i = 0; i < directions.size(); ++i) {
+        float a = i * 2.39996323f, y = 2 * (i + .5f) / directions.size() - 1.f;
+        float r = std::sqrt(1.f - y * y);
+        directions[i] = {r * std::cos(a), y, r * std::sin(a)};
+    }
+#pragma omp parallel for schedule(dynamic, 128)
+    for (size_t i = 0; i < probes.size(); ++i) {
+        auto [p, normal] = probes[i];
+        V n = normal / std::max(glm::length(normal), .00001f);
+        float total[] = {.00001f, .00001f}, blocked[] = {0, 0};
+        for (V d : directions) {
+            float cosine = glm::dot(n, d);
+            int face = cosine < 0.f;
+            float w = std::abs(cosine);
+            if (w < .045f)
+                continue;
+            V origin = p + n * (face ? -.0021f : .0021f);
+            RTCRayHit q{};
+            q.ray.org_x = origin.x;
+            q.ray.org_y = origin.y;
+            q.ray.org_z = origin.z;
+            q.ray.dir_x = d.x;
+            q.ray.dir_y = d.y;
+            q.ray.dir_z = d.z;
+            q.ray.tnear = .0011f;
+            q.ray.tfar = .415f;
+            q.ray.mask = ~0u;
+            q.hit.geomID = RTC_INVALID_GEOMETRY_ID;
+            rtcIntersect1(scene, &q);
+            total[face] += w;
+            if (q.hit.geomID != RTC_INVALID_GEOMETRY_ID) {
+                float t = 1.f - q.ray.tfar / .415f;
+                blocked[face] += w * t * t;
+            }
+        }
+        visibility[i] = 1.f - std::min(blocked[0] / total[0], blocked[1] / total[1]);
+    }
+}
+
 static int survey(const V *vertices, unsigned count, unsigned side, const float *bounds, float *top,
-                  float *visibility) {
-    if (!count || count % 3 || !side)
+                  float *visibility, const std::vector<Probe> &probes) {
+    if (!count || count % 3 || (!side && probes.empty()))
         return 1;
     RTCDevice device = rtcNewDevice("threads=6");
     if (!device)
@@ -37,6 +86,13 @@ static int survey(const V *vertices, unsigned count, unsigned side, const float 
     rtcAttachGeometry(scene, geom);
     rtcReleaseGeometry(geom);
     rtcCommitScene(scene);
+    if (!probes.empty()) {
+        contact(scene, probes, visibility);
+        int result = rtcGetDeviceError(device);
+        rtcReleaseScene(scene);
+        rtcReleaseDevice(device);
+        return result;
+    }
     // Project in the Lambert grid, north at the top. Voids such as the central
     // opening of the Eiffel Tower and museum courtyards are never infilled.
 #pragma omp parallel for schedule(static)
@@ -103,20 +159,29 @@ static int survey(const V *vertices, unsigned count, unsigned side, const float 
 // A separate process keeps the parallel Embree runtime out of GDAL/Python.
 // Input: number of vertices, tile side, XZWH bounds, then packed XYZ floats.
 // Output: row-major top elevations, followed by one visibility per vertex.
-int main() {
-    unsigned count, side;
-    float bounds[4];
-    if (std::fread(&count, sizeof(count), 1, stdin) != 1 || std::fread(&side, sizeof(side), 1, stdin) != 1 ||
-        std::fread(bounds, sizeof(float), 4, stdin) != 4 || !count || count > 10000000 || count % 3 ||
-        !side || side > 4096)
+// --carvings: two counts (vertices, probes), XYZ vertices, then position
+// and normal per probe. Returns one float per probe without an elevation map.
+int main(int argc, char **argv) {
+    bool carvings = argc == 2 && std::strcmp(argv[1], "--carvings") == 0;
+    unsigned count, length;
+    float bounds[4]{};
+    if ((argc != 1 && !carvings) || std::fread(&count, sizeof(count), 1, stdin) != 1 ||
+        std::fread(&length, sizeof(length), 1, stdin) != 1 || !count || count > 10000000 || count % 3 ||
+        !length || length > (carvings ? 1000000u : 4096u))
         return 1;
+    if (!carvings && std::fread(bounds, sizeof(float), 4, stdin) != 4)
+        return 1;
+    unsigned side = carvings ? 0 : length;
     std::vector<V> points(count);
+    std::vector<Probe> probes(carvings ? length : 0);
     if (std::fread(points.data(), sizeof(V), count, stdin) != count)
         return 1;
-    std::vector<float> height(side * side), visibility(count);
-    int status = survey(points.data(), count, side, bounds, height.data(), visibility.data());
+    if (carvings && std::fread(probes.data(), sizeof(Probe), length, stdin) != length)
+        return 1;
+    std::vector<float> height(side * side), visibility(carvings ? length : count);
+    int status = survey(points.data(), count, side, bounds, height.data(), visibility.data(), probes);
     if (status)
         return status;
-    return std::fwrite(height.data(), sizeof(float), height.size(), stdout) != height.size() ||
-           std::fwrite(visibility.data(), sizeof(float), count, stdout) != count;
+    return (!height.empty() && std::fwrite(height.data(), sizeof(float), height.size(), stdout) != height.size()) ||
+           std::fwrite(visibility.data(), sizeof(float), visibility.size(), stdout) != visibility.size();
 }

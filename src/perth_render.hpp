@@ -206,7 +206,10 @@ void main(){
  vec3 c=albedo.rgb;
 #ifdef PARIS_IRON
  int arcTag=int(albedo.a*255.+.5);
+ if(mat>=39 && mat<=41) beaubourgSurvey(mat,arcTag,uv,dist,c,n);
  if(mat==33) parisArc(pos,uv,arcTag,dist,c,n);
+ if(mat==38 || (mat==35 && arcTag==2) || (mat==37 && arcTag==1))
+    hallesSurvey(mat,arcTag,uv,dist,c,n);
  if(resident==1 && arcTag==9 && abs(n.y)<.52 && dist<210.) parisArc(pos,uv,12,dist,c,n);
 #endif
  vec3 localLight=vec3(0.);
@@ -362,8 +365,13 @@ void main(){
    if(mat==15||mat==16)rgb=parisWall(rgb,c,pos,n,d,uv,mat,int(albedo.a*255.+.5),dist,shadow,gloss);
 #ifdef PARIS_IRON
    if(mat==3) rgb=parisTower(uv,int(albedo.a*255.+.5),c,pos,d,n,bounce+direct,shadow,dist,gloss);
-   if(mat==29) rgb=poolSurface(pos,d,dist,shadow,gloss);
-   if(mat==31 && materialPass==1) {
+   if((mat>=39 && mat<=44) || (mat==24 && (arcTag==241 || arcTag==242)))
+      rgb=beaubourgFinish(mat,arcTag,uv,pos,c,rgb,n,d,shadow,dist,gloss);
+   if(mat>=34 && mat<=37) rgb=parisHalles(mat,arcTag,uv,c,rgb,bounce+direct,n,d,shadow);
+   if(mat==29) rgb=poolSurface(pos,d,uv,arcTag,dist,shadow,gloss);
+   if(mat==31 && arcTag==22) rgb=mandelaGrass(pos,rgb,bounce+direct,dist);
+   else if(mat==31 && arcTag==23) rgb=clippedHedge(pos,rgb,n,dist);
+   else if(mat==31 && materialPass==1) {
       vec4 turf=layer(pos.xz*.31,2.);
       float patch=layer(pos.xz*.036,1.).a-.69;
       float blades=1.-smoothstep(66.,187.,dist);
@@ -391,9 +399,10 @@ void main(){
       gloss=.24*damp*weight;
    }
    if(mat==25) rgb=glassPyramid(pos,n,d,shadow,gloss);
-   if(resident==0 && mat==21 && lighting==2){
+   if(resident==0 && lighting==2 && (mat==21 || mat==38 || mat==0)){
       float beam=pow(.5+.5*cos(dot(pos.xz,vec2(.7,.57))),2.);
-      rgb+=vec3(.421,.228,.088)*(.35+beam)*(.26+.74*abs(n.y-1.));
+      vec3 outside=mat==21?rgb+vec3(.421,.228,.088)*(.35+beam)*(.26+.74*abs(n.y-1.)):rgb;
+      rgb=coeurNight(pos,n,c,rgb,outside);
    }
    if(mat==17) {
      rgb+=vec3(.26,.177,.09)*pow(max(0.,dot(reflect(d,n),solar)),23.)*shadow;
@@ -415,7 +424,7 @@ void main(){
      }
    }
 #ifdef PARIS_IRON
-   if(resident==1 && albedo.a>0. && materialPass==1 && mat!=25 && mat!=29)
+   if(resident==1 && albedo.a>0. && materialPass==1 && mat<39 && mat!=25 && mat!=29)
      rgb=monumentFinish(rgb,pos,n,d,uv,int(albedo.a*255.+.5),dist,shadow,gloss);
 #endif
  }
@@ -641,7 +650,8 @@ void main(){
  // Alpha above one marks reflective pixels in the floating-point scene.
  color=vec4(rgb,1.+(reflection==0 ? gloss : 0.));
 #ifdef PARIS_IRON
- if(mat==24) color.a=ironCoverage(uv,dist);
+ if(mat==24) color.a=arcTag==240?hallesGlass(n,d,dist):
+    (arcTag==241 || arcTag==242)?beaubourgGlass(arcTag,n,d,dist):ironCoverage(uv,dist);
 #endif
 }
 )GL";

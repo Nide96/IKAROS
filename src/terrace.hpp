@@ -1,6 +1,7 @@
 #pragma once
 #include "street_motion.hpp"
 #include "actor_probe.hpp"
+#include <span>
 
 namespace ik::cafe {
 struct Table {
@@ -16,29 +17,54 @@ constexpr Table rivoli[]{{{2912.4207f, 6.8790f, -819.4031f}, cycles::axis, 2047}
 constexpr Table quay[]{{{38, 2.4f, -124}, {1, 0, 0}, 3256},
                        {{41, 2.4f, -124}, {1, 0, 0}, 3393},
                        {{44, 2.4f, -124}, {1, 0, 0}, 3530}};
+// Both terraces lie on the walkable slabs around the basin. Groups are
+// disjoint from the two pedestrian circuits and the fountain's rim.
+constexpr Table stravinsky[]{
+    {{4498.58109f, 9.52f, -257.75193f}, {-.475032f, 0, .879969f}, 4832},
+    {{4497.03724f, 9.52f, -254.89203f}, {-.475032f, 0, .879969f}, 4969},
+    {{4495.49338f, 9.52f, -252.03213f}, {-.475032f, 0, .879969f}, 5106},
+    {{4496.14557f, 9.52f, -230.88387f}, {.879969f, 0, .475032f}, 5243},
+    {{4499.00547f, 9.52f, -229.34002f}, {.879969f, 0, .475032f}, 5380},
+    {{4501.86537f, 9.52f, -227.79616f}, {.879969f, 0, .475032f}, 5517},
+};
+// Two groups outside the walking circuits, east of the Innocents and
+// south of the Palmier. Contacts and patrons use the same local datum.
+constexpr Table coeur[]{
+    {{4278.63282f, 8.46153f, -385.56355f}, {-0.37092047f, 0, 0.92866464f}, 9104},
+    {{4277.45330f, 8.47584f, -382.61040f}, {-0.37092047f, 0, 0.92866464f}, 9241},
+    {{4276.26635f, 8.49024f, -379.63867f}, {-0.37092047f, 0, 0.92866464f}, 9378},
+    {{4201.08567f, 9.25835f, -24.45602f}, {0.99428096f, 0, 0.10679594f}, 9515},
+    {{4204.14805f, 9.25089f, -24.12709f}, {0.99428096f, 0, 0.10679594f}, 9652},
+    {{4207.21044f, 9.24200f, -23.79815f}, {0.99428096f, 0, 0.10679594f}, 9789},
+};
 constexpr float seat = .78f, top = .755f, radius = .451f, height = 2.62f, rim = 2.19f;
 inline void visit(bool paris, F eye, float range, double time, auto table, auto guest) {
-    for (auto &t : paris ? rivoli : quay) {
-        F delta = t.center - eye;
-        if (glm::dot(delta, delta) > range * range)
-            continue;
-        table(t);
-        double turn = time * (.62 + .18 * unit(t.seed)) + 2. * pi * unit(t.seed + 11);
-        for (int i = 0; i < 2; ++i) {
-            unsigned seed = t.seed + 51 * i;
-            F forward = i ? -t.axis : t.axis;
-            paris_walk::Place p{t.center - seat * forward, forward, {}};
-            auto &m = p.manner;
-            m.seated = true;
-            m.moving = 0;
-            // Each pair alternates talking and listening. A drink interrupts
-            // the hand gesture and briefly brings the gaze back to the cup.
-            double phase = turn + i * pi;
-            m.sip = float(sm(.73, .98, sin(.73 * phase + 6.28 * unit(seed + 13))));
-            m.gesture = (1.f - m.sip) * float(sm(-.17, .7, sin(phase)) * (.68 + .32 * sin(4.2 * phase)));
-            m.gaze = (1.f - m.sip) * float(.14 * sin(1.7 * phase) + .39 * sm(.68, 1., cos(.57 * phase)));
-            m.lookUp = -.13f * m.sip + .065f * float(sin(3.2 * phase));
-            guest(p, 0., seed, true);
+    for (std::span<const Table> tables :
+         {std::span<const Table>(paris ? rivoli : quay, std::size(quay)),
+          std::span<const Table>(stravinsky, paris ? std::size(stravinsky) : 0),
+          std::span<const Table>(coeur, paris ? std::size(coeur) : 0)}) {
+        for (auto &t : tables) {
+            F delta = t.center - eye;
+            if (glm::dot(delta, delta) > range * range)
+                continue;
+            table(t);
+            double turn = time * (.62 + .18 * unit(t.seed)) + 2. * pi * unit(t.seed + 11);
+            for (int i = 0; i < 2; ++i) {
+                unsigned seed = t.seed + 51 * i;
+                F forward = i ? -t.axis : t.axis;
+                paris_walk::Place p{t.center - seat * forward, forward, {}};
+                auto &m = p.manner;
+                m.seated = true;
+                m.moving = 0;
+                // Each pair alternates talking and listening. A drink interrupts
+                // the hand gesture and briefly brings the gaze back to the cup.
+                double phase = turn + i * pi;
+                m.sip = float(sm(.73, .98, sin(.73 * phase + 6.28 * unit(seed + 13))));
+                m.gesture = (1.f - m.sip) * float(sm(-.17, .7, sin(phase)) * (.68 + .32 * sin(4.2 * phase)));
+                m.gaze = (1.f - m.sip) * float(.14 * sin(1.7 * phase) + .39 * sm(.68, 1., cos(.57 * phase)));
+                m.lookUp = -.13f * m.sip + .065f * float(sin(3.2 * phase));
+                guest(p, 0., seed, true);
+            }
         }
     }
 }

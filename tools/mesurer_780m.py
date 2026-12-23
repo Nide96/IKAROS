@@ -495,6 +495,12 @@ def summary_label(sdl_gpu, medium, mondes=False):
 
 def verified_summary(job):
     """Relire exclusivement les couples TXT/CSV créés pour cette demande."""
+    if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments")):
+        if __package__:
+            from . import mesurer_pompidou
+        else:
+            import mesurer_pompidou
+        return mesurer_pompidou.verify(ROOT, MODEL, job)
     if job.get("freestyle"):
         if __package__:
             from . import mesurer_freestyle
@@ -560,6 +566,12 @@ def verified_summary(job):
 
 def measure(passes, job=None, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
     if job is not None:
+        if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments")):
+            if __package__:
+                from . import mesurer_pompidou
+            else:
+                import mesurer_pompidou
+            return mesurer_pompidou.run(ROOT, MODEL, job, build)
         if job.get("freestyle"):
             if __package__:
                 from . import mesurer_freestyle
