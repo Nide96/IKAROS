@@ -1,4 +1,4 @@
-"""Verify a halles-v1, pompidou-v1, coeur-v1, cite-v1, rives-v1 or monuments-v1 trace against the headless Acro flight.
+"""Verify a halles-v1, pompidou-v1, coeur-v1, cite-v1, rives-v1 or chatelet-v1 / monuments-v1 / marais-v1 / rivedroite-v1 trace against the headless Acro flight.
 
 Use the report and sibling CSV from the same district run
 and the matching test's --trace output. No GPU is opened here.
@@ -33,6 +33,38 @@ POMPIDOU_ZONES = {
     "stravinsky": ("bassin", "saint-merri", "ircam"),
 }
 POMPIDOU_COUNT = 5400
+RIVEDROITE_COUNT = 326 * 60
+RIVEDROITE_ZONES = {
+    "pontneuf": ("decollage", "pontneuf", "seine", "quai"),
+    "megisserie": ("megisserie", "fleurs", "vilmorin", "pepiniere", "gesvres"),
+    "miron": ("ville", "baudoyer", "miron", "pignons", "colombages", "ourscamp", "beauvais"),
+    "asnier": ("toits", "chalon", "asnier"),
+    "sens": ("sens", "forney", "porche", "cour", "tourelle", "parvis"),
+    "charlemagne": ("charlemagne", "enceinte", "rempart", "terrain", "sport", "jardins"),
+    "village": ("village", "passage", "boutiques", "portique", "saintpaul"),
+    "eginhard": ("eginhard", "grille", "fontaine"),
+    "vosges": ("francs", "montbrun", "vosges", "laffemas", "mule", "tournelles"),
+    "bastille": ("bastille", "juillet", "colonne", "arsenal"),
+    "morland": ("morland", "boulevard", "louviers", "jardin", "tour", "halle", "etals", "voutes"),
+}
+MARAIS_COUNT = 240 * 60
+MARAIS_ZONES = {
+    "republique": ("depart", "republique", "square"),
+    "bretagne": ("bretagne", "marche", "debelleyme"),
+    "picasso": ("sale", "jardin", "hotel", "picasso", "thorigny"),
+    "carnavalet": ("sevigne", "carnavalet", "roi", "jardins", "galeries"),
+    "commerces": ("francs", "temple", "rosiers", "pavee"),
+    "saint-paul": ("piste", "paul", "antoine"),
+    "sully": ("sully", "porche", "cour", "orangerie"),
+    "vosges": ("galerie", "vosges"),
+}
+CHATELET_COUNT = 120 * 60
+CHATELET_ZONES = {
+    "forum": ("depart", "canopee", "lescot"),
+    "innocents": ("innocents", "denis", "ferronnerie"),
+    "gare": ("navarre", "opportune", "rivoli"),
+    "place": ("chatelet", "ville", "palmier", "pont"),
+}
 MONUMENTS_COUNT = 690 * 60
 MONUMENTS_ZONES = {
     "luxembourg": ("luxembourg", "latin"),
@@ -132,10 +164,16 @@ def summary(rows):
     }
 
 
-def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite=False, rives=False, monuments=False):
-    if sum((pompidou, coeur, cite, rives, monuments)) > 1:
+def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False):
+    if sum((pompidou, coeur, cite, rives, monuments, chatelet, marais, rivedroite)) > 1:
         raise ValueError("Choisir un seul parcours")
-    if monuments:
+    if rivedroite:
+        code, name, count, zones = "rivedroite", "Rive droite", RIVEDROITE_COUNT, RIVEDROITE_ZONES
+    elif marais:
+        code, name, count, zones = "marais", "Le Marais", MARAIS_COUNT, MARAIS_ZONES
+    elif chatelet:
+        code, name, count, zones = "chatelet", "Les Halles et Châtelet", CHATELET_COUNT, CHATELET_ZONES
+    elif monuments:
         code, name, count, zones = "monuments", "Grand tour de Paris", MONUMENTS_COUNT, MONUMENTS_ZONES
     elif rives:
         code, name, count, zones = (
@@ -178,7 +216,7 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         "API": "vulkan",
         "Video driver": "wayland",
         "Protocol": f"{code}-v1",
-        "Site": "30" if (rives or monuments) else "23" if cite else "22" if pompidou else "21",
+        "Site": "11" if rivedroite else "24" if marais else "30" if (rives or monuments) else "23" if cite else "22" if pompidou else "21",
         "Map": "Paris / " + name,
         "Camera": "fpv",
         "Mode": "Acro",
@@ -198,7 +236,7 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         "Frames": str(count),
     }
     if visite:
-        if not (pompidou or coeur or cite or rives or monuments) or offscreen:
+        if not (pompidou or coeur or cite or rives or monuments or chatelet or marais or rivedroite) or offscreen:
             raise ValueError("Visite FPV en plein écran uniquement")
         expected.update(Protocol=f"{code}-visite-v1", Timing="none")
     for k, v in expected.items():
@@ -290,6 +328,12 @@ if __name__ == "__main__":
     district = parser.add_mutually_exclusive_group()
     district.add_argument("--pompidou", action="store_true")
     district.add_argument("--visite-pompidou", action="store_true")
+    district.add_argument("--rivedroite", action="store_true")
+    district.add_argument("--visite-rivedroite", action="store_true")
+    district.add_argument("--marais", action="store_true")
+    district.add_argument("--visite-marais", action="store_true")
+    district.add_argument("--chatelet", action="store_true")
+    district.add_argument("--visite-chatelet", action="store_true")
     district.add_argument("--monuments", action="store_true")
     district.add_argument("--visite-monuments", action="store_true")
     district.add_argument("--rives", action="store_true")
@@ -307,9 +351,12 @@ if __name__ == "__main__":
                 pompidou=args.pompidou or args.visite_pompidou,
                 coeur=args.coeur or args.visite_coeur,
                 cite=args.cite or args.visite_cite,
+                rivedroite=args.rivedroite or args.visite_rivedroite,
+                marais=args.marais or args.visite_marais,
+                chatelet=args.chatelet or args.visite_chatelet,
                 monuments=args.monuments or args.visite_monuments,
                 rives=args.rives or args.visite_rives,
-                visite=args.visite_pompidou or args.visite_coeur or args.visite_cite or args.visite_rives or args.visite_monuments,
+                visite=args.visite_rivedroite or args.visite_marais or args.visite_chatelet or args.visite_pompidou or args.visite_coeur or args.visite_cite or args.visite_rives or args.visite_monuments,
             ),
             ensure_ascii=False,
             indent=2,

@@ -303,15 +303,15 @@ inline constexpr Knot ground[]{
 };
 // clang-format on
 
-inline Place position(const Course &c, Track path) {
+inline Place position(const Course &c, Track path, const Knot *profile = ground) {
     const float along = path.along, co = path.lane / c.radius;
     F2 side(-c.axis.y, c.axis.x);
     F2 at = c.start + c.axis * along + side * path.lane;
     F2 facing = glm::normalize(c.axis * path.dx + side * path.dy);
     int first = c.first, end = c.first + c.count - 1;
-    while (first + 1 < end && ground[first + 1].station < 100.f * along)
+    while (first + 1 < end && profile[first + 1].station < 100.f * along)
         ++first;
-    auto a = ground[first], b = ground[first + 1];
+    auto a = profile[first], b = profile[first + 1];
     float u = (100.f * along - a.station) / float(b.station - a.station);
     float v = .5f + .5f * co;
     float low = a.inner + u * (b.inner - a.inner), high = a.outer + u * (b.outer - a.outer);
@@ -391,8 +391,10 @@ inline Limbs standingLimbs(int i, F hip, float phase, float stride, F slope, boo
         // The free foot follows the sampled rotations. During stance subtract
         // distance exactly, preserving the planted sole for every stride.
         auto swing = gesture::swing(t);
-        advance = stride * (.5f * gesture::stance - t + swing.x);
+        advance = (pose.stairStride ? pose.stairStride : stride) * (.5f * gesture::stance - t + swing.x);
         lift = swing.y * pose.moving;
+        if (pose.stairStride)
+            lift *= 1.f + 1.6f * std::abs(slope.z);
         arc = sqrtf(lift / .127f);
         lateral = sign * (.118f + (swing.w - .026f) * pose.moving);
     }

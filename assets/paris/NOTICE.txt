@@ -1,6 +1,32 @@
 IKAROS 0.14.0-dev • Paris / La Seine
 Données extraites et adaptées du 18 au 25 décembre 2026.
 
+0.31 · Entre la rue de Rivoli et la Seine
+Les calques sens, miron, morland, village, asnier, passages, megisserie
+et charlemagne complètent les bâtiments et les voies déjà présents.
+© IGN, LiDAR HD (Licence Ouverte 2.0), © contributeurs OpenStreetMap
+(ODbL). Les photographies de terrain, vues Panoramax et documents
+architecturaux ont guidé le dessin des façades et des cours. Les portes
+et les volumes sous les passages restent en partie interprétés. Aucune
+photo de référence ni donnée LiDAR brute n’est intégrée au jeu.
+Voir docs/v81 pour les sources et les contrôles par lieu.
+
+Le Marais
+Les calques maraissud.ikh, maraisrues.ikh, maraisnord.ikh et le relief de
+la place des Vosges utilisent le LiDAR HD de l’IGN, les emprises et axes
+© contributeurs OpenStreetMap (ODbL), le plan de voirie et les données de
+la Ville de Paris. Les photos de Panoramax, des musées et du Centre des
+monuments nationaux servent de références visuelles. Les sculptures et
+les commerces sont des interprétations. Aucune photo n’est incorporée.
+Inventaire, licences et limites des relevés dans docs/v80.
+
+Les Halles et Châtelet
+Les calques navarre.ikh et hallespie.ikh utilisent les relevés LiDAR HD
+de l’IGN et des emprises OpenStreetMap. Les photographies de la porte et
+des théâtres, ainsi que les vues de rue Panoramax, servent de références
+visuelles. Aucune photographie n’est incorporée aux textures. Sources et
+limites dans docs/v79.
+
 0.23 · Guichets du Louvre
 Le calque guichets.ikh et les deux niveaux du palais dans seine.ikp
 s’appuient sur les hauteurs du LiDAR HD de l’IGN, les axes des passages

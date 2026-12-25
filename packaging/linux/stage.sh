@@ -35,7 +35,7 @@ if [[ -x "$build/ikaros_gpu" ]]; then
     mkdir "$libs/gpu"
     install -m644 "$build"/gpu/*.spv "$build"/gpu/*.ikb "$libs/gpu/"
     install -m644 "$build/gpu/paris.i7c" "$build/gpu/paris.iko" "$build/gpu/rivoli.ikm" "$libs/gpu/"
-    for zone in rivoli halles quay chalet; do
+    for zone in rivoli halles bretagne thorigny sevigne rosiers sully sens beauvais village eginhard morland megisserie quay chalet; do
         install -m644 "$build/gpu/$zone.ikz" "$libs/gpu/"
     done
 fi

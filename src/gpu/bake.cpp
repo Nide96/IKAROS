@@ -12,7 +12,7 @@ static void city(std::array<gi::Grid, 2> &fields, const Perth &map) {
         for (size_t j = 0; j + 2 < data.size(); j += 3) {
             const auto *v = data.data() + j;
             if (v->id == 7 || v->id == 14 || v->id == 30 ||
-                (v->id == 24 && (v->params == 241 || v->params == 242)))
+                (v->id == 24 && (v->params == 241 || v->params == 242 || v->params == 243)))
                 continue;
             F tint = F(v->rgb[0], v->rgb[1], v->rgb[2]) / 255.f;
             F albedo = glm::clamp(tint * tint, F(.035f), F(.79f));

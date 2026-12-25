@@ -6,7 +6,7 @@ layout(std140,set=3,binding=1) uniform LightField {
     vec4 localOrigin; // centre, normal offset (zero outside a loaded zone)
     vec4 localInverse; // 1 / (pitch * sample count), axis.x
     vec4 localHalf;    // distance to the outer probes in metres, axis.y
-    vec4 filmQuality;  // microrelief, wider shadow kernel
+    vec4 filmQuality;  // microrelief, wider shadow kernel, local fade (m)
 };
 
 float localCoverage=0.;
@@ -16,14 +16,14 @@ vec4 lobe(vec3 q,float face) {
     return textureLod(localLight,vec3(q.x,q.z,(q.y+face)/6.),0.);
 }
 vec3 surfaceTransfer(vec3 p,vec3 N,float dist,vec3 broad) {
-    if(localOrigin.w==0. || dist>=56. || options.y>.5) return broad;
+    if(localOrigin.w==0. || dist>=filmQuality.w || options.y>.5) return broad;
     vec3 d=(p-localOrigin.xyz)+N*localOrigin.w;
     vec2 axis=vec2(localInverse.w,localHalf.w);
     d.xz=vec2(dot(d.xz,axis),dot(d.xz,vec2(-axis.y,axis.x)));
     vec3 margin=localHalf.xyz-abs(d);
     float edge=min(margin.x,min(margin.y,margin.z));
     if(edge<=0.) return broad;
-    localCoverage=smoothstep(0.,1.2,edge)*(1.-smoothstep(32.,56.,dist));
+    localCoverage=smoothstep(0.,1.2,edge)*(1.-smoothstep(filmQuality.z,filmQuality.w,dist));
     vec3 q=.5+d*localInverse.xyz;
     // Probe directions are in world space even for a rotated gallery.
     // Squared weights sum to one and smoothly cross each signed axis.

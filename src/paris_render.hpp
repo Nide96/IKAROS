@@ -765,6 +765,14 @@ vec3 parisTower(vec2 st,int style,vec3 tint,vec3 pos,vec3 view,vec3 n,vec3 light
  return result;
 }
 
+// Charlemagne ball-stop net. Integrate wire area over the pixel footprint
+// so the grid fades into a light haze during oblique FPV passes.
+float netCoverage(vec2 cells,float dist) {
+ vec2 footprint=fwidth(cells);
+ float a=stripeCoverage(cells.x,.047,footprint.x);
+ float b=stripeCoverage(cells.y,.047,footprint.y);
+ return (a+b-a*b)*(1.-smoothstep(74.,132.,dist));
+}
 float ironCoverage(vec2 st,float dist) {
  vec2 dx=max(fwidth(st),vec2(.0001));
  float y=abs(st.y-.5);

@@ -26,7 +26,7 @@ target_link_libraries(ikaros_gpu PRIVATE ikaros_light_inputs)
 
 set(light_files "")
 set(light_samples "${shader_dir}")
-foreach(zone IN ITEMS rivoli halles quay chalet)
+foreach(zone IN ITEMS rivoli halles bretagne thorigny sevigne rosiers sully sens beauvais village eginhard morland megisserie quay chalet)
     set(input "${CMAKE_CURRENT_SOURCE_DIR}/assets/light/${zone}.ikz")
     if(EXISTS "${input}")
         set(output "${shader_dir}/${zone}.ikz")

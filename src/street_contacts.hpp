@@ -2,7 +2,9 @@
 #include "actor_probe.hpp"
 #include "rail.hpp"
 #include "voyageurs.hpp"
+#include "halles_social.hpp"
 #include "city_walks.hpp"
+#include "marais_vie.hpp"
 #include "furniture.hpp"
 #include "cycle_pose.hpp"
 #include "terrace.hpp"
@@ -128,6 +130,14 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
     roads.crossings(F(point), seconds, 3.f, walker);
     if (!hit.cause)
         voyageurs::visit(paris, F(point), seconds, 3.f, walker);
+    if (!hit.cause)
+        halles_social::visit(paris, F(point), seconds, 3.f, walker);
+    if (!hit.cause)
+        marais_vie::visit(paris, F(point), seconds, 3.f, drone,
+                          [&](const marais_vie::Way &, const city_walks::Person &p) {
+                              if (!hit.cause)
+                                  hit = city_walks::personContact(point, radius, p, weather, touchesWalker);
+                          });
     if (!hit.cause && (paris || waterfront))
         hit = city_walks::contact(point, radius, seconds, paris, weather, light, variableWeather,
                                   drone, touchesWalker);
@@ -170,6 +180,8 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
             cyclist(p, forward, gradient, d, i, 0.f, (cycles::distanceAt(i, seconds + step) - d) / step);
         });
         roads.linked().bicycle(F(point), seconds, 3.f, cyclist);
+        if (!hit.cause)
+            marais_vie::bicycle(F(point), seconds, 3.f, cyclist);
     }
     return hit;
 }

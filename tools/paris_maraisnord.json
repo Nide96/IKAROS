@@ -1,0 +1,119 @@
+{
+  "source": "LHD_FXX_0653_6863_PTS_LAMB93_IGN69.copc.laz",
+  "sha256": "2bc06b1c134de300747cfc6eeeefe33bf5ea8ea3de63ffed6608f82061e0004a",
+  "datum": "Lambert 93 E-647900, 6862100-N, IGN69-26.9",
+  "sale": {
+    "ridge": {
+      "count": 1157,
+      "height": 33.24
+    },
+    "hip": {
+      "count": 984,
+      "height": 30.11
+    },
+    "brisis": {
+      "count": 510,
+      "height": 29.62
+    },
+    "pavilion": {
+      "count": 261,
+      "height": 32.008
+    },
+    "gallery": {
+      "count": 1355,
+      "height": 15.78
+    },
+    "corner": {
+      "count": 657,
+      "height": 20.97
+    },
+    "west_gate": {
+      "count": 242,
+      "height": 15.66
+    },
+    "court": {
+      "count": 1137,
+      "height": 9.77
+    },
+    "garden": {
+      "count": 4132,
+      "height": 9.48
+    },
+    "entry": {
+      "count": 133,
+      "height": 8.94
+    }
+  },
+  "carnavalet": {
+    "gate": {
+      "count": 181,
+      "height": 21.62
+    },
+    "corner": {
+      "count": 132,
+      "height": 23.53
+    },
+    "side": {
+      "count": 466,
+      "height": 18.95
+    },
+    "central": {
+      "count": 508,
+      "height": 23.89
+    },
+    "garden_gallery": {
+      "count": 735,
+      "height": 17.59
+    },
+    "rear": {
+      "count": 273,
+      "height": 26.264
+    },
+    "north": {
+      "count": 1102,
+      "height": 25.16
+    },
+    "entry": {
+      "count": 81,
+      "height": 7.55
+    },
+    "court": {
+      "count": 1257,
+      "height": 7.67
+    },
+    "south_court": {
+      "count": 1828,
+      "height": 7.8
+    },
+    "north_garden": {
+      "count": 3238,
+      "height": 8.07
+    },
+    "south_garden": {
+      "count": 3814,
+      "height": 8.22
+    },
+    "fountain": {
+      "count": 77,
+      "height": 7.98
+    }
+  },
+  "bretagne": {
+    "shop": {
+      "count": 1202,
+      "height": 16.5
+    },
+    "eaves": {
+      "count": 309,
+      "height": 15.67
+    },
+    "paving": {
+      "count": 330,
+      "height": 9.11
+    },
+    "entry": {
+      "count": 166,
+      "height": 9.06
+    }
+  }
+}

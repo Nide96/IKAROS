@@ -255,13 +255,16 @@ def boundary(mesh):
     ends[flip] = ends[flip, ::-1]
     edges, count = np.unique(ends.reshape(-1, 6), axis=0, return_counts=True)
     if (count > 2).any():
-        raise ValueError("Overlapping Louvre ground faces")
+        raise ValueError("Overlapping ground faces")
     return edges[count == 1]
 
 
 def pave(source, patch):
+    recut(source, patch, Paving(), local, world, "Guichets")
+
+
+def recut(source, patch, plan, local, world, name, materials=(5,)):
     """Recut only the original street triangles in the active overlay."""
-    plan = Paving()
     tiles, pieces, owners = [], [], []
     for i, layer, _, size, bounds, mesh in nearby(
         source, sh.transform(plan.extent, world).bounds, include_relief=False
@@ -273,8 +276,8 @@ def pave(source, patch):
         hit = sh.intersects(plan.extent, poly)
         if not hit.any():
             continue
-        if not np.all(mesh["id"][hit] == 5) or mesh["p"][hit, :, 1].min() <= .01:
-            raise ValueError(f"Guichets intersect a structure or a wet bank in {i}")
+        if not np.isin(mesh["id"][hit], materials).all() or mesh["p"][hit, :, 1].min() <= .01:
+            raise ValueError(f"{name} intersects a structure or a wet bank in {i}")
         tiles.append((i, mesh, size, hit))
         pieces.append(mesh[hit])
         owners.append(np.full(hit.sum(), i))
@@ -298,6 +301,12 @@ def pave(source, patch):
     result = old[base].copy()
     result["p"][:, :, ::2] = world(unique)[inv.ravel()].reshape(st.shape)
     result["p"][:, :, 1] = y[inv.ravel()].reshape(height.shape)
+    if len(materials) > 1:
+        # A previous district may already have local metric paving UVs.
+        # Subdivide them on the same planes as the matching heights.
+        for axis in (0, 1):
+            uv = planes(xz, old["uv"][:, :, axis].astype(float))[base]
+            result["uv"][:, :, axis] = (st * uv[:, None, :2]).sum(2) + uv[:, 2:3]
     plan.label(st, result)
     # Determine winding and normals on the packed, not the survey, points.
     a, b, c = np.moveaxis(result["p"].astype(float), 1, 0)
@@ -310,12 +319,15 @@ def pave(source, patch):
     # A height mismatch on a seam has no planimetric area. Compare every
     # exposed packed edge, not just the areas of the eight source tiles.
     if not np.array_equal(boundary(old), boundary(result[valid])):
-        raise ValueError("Open joint or altered perimeter at the Louvre")
+        raise ValueError(f"Open joint or altered perimeter at {name}")
+    blocks = []
     for i, old, size, hit in tiles:
         new = np.concatenate([old[~hit], result[valid & (target == i)]])
         change = abs(area(new) - area(old))
         if change > .001 or len(new) > 50000:
-            raise ValueError(f"Guichets tile {i}: area changed by {change:.6f} m², {len(new)} faces")
+            raise ValueError(f"{name} tile {i}: area changed by {change:.6f} m², {len(new)} faces")
         patch.replace(i, len(old), size, 0, 0, new)
-    print(f"Guichets: {len(tiles)} tiles, {len(xz)} to {valid.sum()} street triangles.")
+        blocks.append(new)
+    print(f"{name}: {len(tiles)} tiles, {len(xz)} to {valid.sum()} street triangles.")
+    return blocks
 

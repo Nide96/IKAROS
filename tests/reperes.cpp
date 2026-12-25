@@ -311,6 +311,25 @@ int main() try {
         sweep(vosges.at(x, -61, 10.65), vosges.at(x, 62, 10.65), false, "Side gallery");
     sweep(vosges.at(1.38, 51, 10.89), vosges.at(1.38, 92, 10.89), false, "King's entrance");
     sweep(vosges.at(1.38, -59, 10.89), vosges.at(1.38, -99, 10.89), false, "Queen's entrance");
+    // Both carriage gates run north/south. The separate street along the
+    // northern edge of the square must stay open right up to the roofline.
+    for (double y : {9.8, 11.6, 18., 26.}) {
+        for (double offset : {-1.25, 0., 1.25}) {
+            V west = vosges.at(-58.5, -66.3 + offset, y);
+            V east = vosges.at(62.2, -67.6 + offset, y);
+            sweep(vosges.at(-95.7, -67.9 + offset, y), west, false, "Rue des Francs-Bourgeois");
+            sweep(west, east, false, "Place des Vosges east-west crossing");
+            sweep(east, vosges.at(113., -69.9 + offset, y), false, "Rue du Pas-de-la-Mule");
+        }
+    }
+    for (double x : {-71.63, 74.18})
+        sweep(vosges.at(x, -70, 10.65), vosges.at(x, -57, 10.65), false, "Side arcade entrance");
+    for (double x : {-71.34, 74.10}) {
+        sweep(vosges.at(x, -69, 10.65), vosges.at(x, -76.7, 10.65), false, "North corner arch");
+        sweep(vosges.at(x, -76.7, 10.65), vosges.at(1.38, -76.7, 10.65), false, "North corner walk");
+    }
+    for (double x : {-75., 78.})
+        sweep(vosges.at(x, -68, 11), vosges.at(x, -58, 11), true, "Corner building behind arcade");
     sweep(vosges.at(1.38, 2.1, 11.3), vosges.at(1.38, -4.3, 11.3), true, "Louis XIII pedestal");
 
     auto gardenWater = [&](V p) {

@@ -11,7 +11,7 @@ int main(int argc, char **argv) try {
         else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.30.0 • ./jouer.sh [--menu] [--deck]\n"
+            std::cout << "IKAROS 0.31.0 • ./jouer.sh [--menu] [--deck]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
                          "Aperçu FPV / FPV preview   P   Pause, reprendre, revoir / Pause, resume, replay\n"

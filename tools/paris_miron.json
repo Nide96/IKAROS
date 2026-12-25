@@ -1,0 +1,84 @@
+{
+  "tile": "LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz",
+  "sha256": "c2d222a761de157bf312c2bcbeff7cf454c73c551c1c88206c2ace4124be0ccd",
+  "houses": {
+    "street": {
+      "count": 42,
+      "height": 9.37
+    },
+    "faucheur": {
+      "count": 55,
+      "height": 28.81
+    },
+    "valley": {
+      "count": 35,
+      "height": 25.84
+    },
+    "mouton": {
+      "count": 45,
+      "height": 25.392
+    },
+    "eaves": {
+      "count": 49,
+      "height": 23.726
+    },
+    "rear": {
+      "count": 39,
+      "height": 28.42
+    },
+    "annex": {
+      "count": 33,
+      "height": 13.13
+    }
+  },
+  "hotel": {
+    "door": {
+      "count": 71,
+      "height": 8.42
+    },
+    "cornice": {
+      "count": 162,
+      "height": 28.566
+    },
+    "ridge": {
+      "count": 203,
+      "height": 33.98
+    },
+    "back": {
+      "count": 26,
+      "height": 29.18
+    },
+    "bow": {
+      "count": 16,
+      "height": 29.845
+    },
+    "wing": {
+      "count": 138,
+      "height": 30.469
+    },
+    "gallery": {
+      "count": 200,
+      "height": 22.17
+    },
+    "screen": {
+      "count": 188,
+      "height": 22.63
+    },
+    "terrace": {
+      "count": 58,
+      "height": 15.62
+    },
+    "portico": {
+      "count": 133,
+      "height": 9.15
+    },
+    "court": {
+      "count": 624,
+      "height": 9.23
+    },
+    "apse": {
+      "count": 187,
+      "height": 9.45
+    }
+  }
+}

@@ -92,6 +92,12 @@ Le moteur produit aussi les [effets de vol](src/flight_foley.hpp) et les [ambian
 
 **Archives audio.** Les [premiers extraits du jeu](docs/v29/README.md) conservent l’ancienne adaptation au piano électrique du *Prélude en do majeur* de Bach, BWV 846/1, mesures 1 à 19. Ce morceau ne fait plus partie de la sélection en vol. Sources du domaine public · [manuscrit autographe de 1722, P 415](https://commons.wikimedia.org/wiki/File:Bach-wtc1-prelude1-ms.jpg) et [édition Franz Kroll, Bach-Gesellschaft, volume XIV](https://imslp.org/wiki/Prelude_and_Fugue_in_C_major,_BWV_846_(Bach,_Johann_Sebastian)#IMSLP2206), Breitkopf & Härtel, Leipzig, 1866, planche B.W. XIV, IMSLP 02206.
 
+## Paris · Centre historique en 0.31
+
+Merci aux équipes de l’IGN pour le LiDAR HD et les orthophotographies, à la Ville de Paris pour ses données ouvertes, aux contributeurs d’OpenStreetMap pour les emprises et les voies, ainsi qu’aux photographes de Panoramax et de Wikimedia Commons. Les relevés aident à placer les toits, les cours et les seuils. Les photographies, plans et vues de rue guident le dessin des détails, y compris les parties masquées depuis le ciel.
+
+Les fiches des [Halles et de Châtelet](docs/v79/README.md), du [Marais](docs/v80/README.md) et de la [rive droite](docs/v81/README.md) précisent les sources, les auteurs disponibles et les limites de chaque restitution. Les licences des données sont rappelées dans la [notice de Paris](assets/paris/NOTICE.txt). Les images de la [galerie 0.31](docs/media/paris-031/README.md) sont des captures du jeu. Les photos de référence des nouveaux décors restent chez leurs auteurs.
+
 ## Paris · Horizon et terrasses
 
 Le [catalogue des 200 lieux](tools/paris-200.csv) combine les contrôles de la carte et une sélection géolocalisée issue d’un extrait Geofabrik du 23 décembre 2026, © [les contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les détails de la [place du Tertre](docs/v63/reperes.md) utilisent les vues déjà référencées. Les [volumes lointains](docs/v70/README.md) et le terrain utilisent les relevés IGN de la [série des toitures](docs/v63/toitures.md), sous Licence Ouverte 2.0.

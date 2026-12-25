@@ -33,6 +33,7 @@ class ParisTraffic {
         float length;
         unsigned phase;
         bool service;
+        bool delivery = false, precinct = false;
         std::vector<traffic::Driver> rules;
     };
     struct Slot {
@@ -50,6 +51,7 @@ class ParisTraffic {
     unsigned calibratedApproaches = 0;
     std::array<std::vector<unsigned>, side * side> junctionCells;
     std::vector<Slot> slots;
+    unsigned spareSlots = 0;
     deuche::Tour tour;
     traffic::Corridor corridor;
     Bounds corridorBounds;
@@ -90,7 +92,7 @@ class ParisTraffic {
     // Keep the original short slots for wheel tracks. In the linked block
     // a driver can wait much longer than eight seconds, so cull the block
     // once and resolve each of its drivers exactly once, in both solvers.
-    bool vehicles(F eye, float radius, auto visit) const {
+    bool vehicles(F eye, double seconds, float radius, auto visit) const {
         if (corridor.active() && corridorBounds.overlaps({eye - F(radius), eye + F(radius)}))
             for (unsigned i = 0; i < corridor.drivers(); ++i)
                 if (visit(Slot{corridorBounds, corridor.route, i}))
@@ -98,6 +100,15 @@ class ParisTraffic {
         return query(eye, radius, [&](const Slot &s) {
             if (s.route != stationary && s.route == corridor.route)
                 return false;
+            // Thin the fleet by permanent driver identity, never by distance
+            // or street segment. Keep all swept slots for contact queries:
+            // the van crosses each seam on the original SUMO clock.
+            if (s.route != stationary && routes[s.route].delivery) {
+                const auto &r = routes[s.route];
+                auto cycle = uint64_t((std::max(0., seconds) * 4. + .25 * r.phase) / step);
+                if (s.index != cycle % (r.points.size() / step))
+                    return false;
+            }
             return visit(s);
         });
     }
@@ -131,7 +142,7 @@ class ParisTraffic {
             lap = clock.lap;
             motion.rate = clock.rate;
             motion.brake = clock.brake;
-            if (clock.rate < .9) {
+            if (clock.rate < .9 && corridor.drivers() > 1) {
                 // Driver IDs keep their cyclic order on the single lane.
                 const unsigned leader = (driver + corridor.drivers() - 1) % corridor.drivers();
                 double headway = traffic::wrap(corridor.driver(leader, seconds).station - station, n * .25);
@@ -188,6 +199,8 @@ class ParisTraffic {
             stride->distance = travel;
         }
         int model = r.service || (key % 11 == 0) ? 14 + int(key % 3) : int((key ^ (key >> 6)) % 12);
+        if (r.delivery)
+            model = 15; // one delivery van instead of a taxi/shuttle convoy
         // The archived turn cue assumes cruising speed. Suppress it when
         // pulling away from a stop, where the car is still accelerating.
         float curve = glm::mix(a.brake, b.brake, f);
@@ -314,6 +327,9 @@ class ParisTraffic {
             // opposing stop, signs and the entire measured walking strip.
             if (site.paired())
                 require(glm::distance(a.center, b.center) < 46.f);
+            // Retain pedestrian crossings, archived SUMO profile indices
+            // and IDs even when a former vehicle circuit is now pedestrian.
+            site.footOnly = routes[a.route].precinct && !site.paired();
             junctionCells[row(a.center) * side + col(a.center)].push_back(id);
             sites.push_back(site);
         }
@@ -357,6 +373,7 @@ class ParisTraffic {
         // Expand by a spline control arm beyond the sampled route.
         corridorBounds.lo -= F(2.f);
         corridorBounds.hi += F(2.f);
+        plan.deliveryOnly = routes[plan.route].delivery;
         corridor = std::move(plan);
     }
 
@@ -399,8 +416,23 @@ class ParisTraffic {
                 read(p.p);
                 require(valid(p.p));
             }
-            if (!perth)
+            if (!perth) {
                 champs::alignLanes(points, [](Point &p) -> F & { return p.p; });
+                // Identify the complete loops by their surveyed origin and
+                // length, not by their order in a particular IKT export.
+                const auto starts = [&](float x, float z, unsigned slots) {
+                    F2 d = F2(points.front().p.x, points.front().p.z) - F2(x, z);
+                    return n == slots * step && glm::dot(d, d) < 1.f;
+                };
+                // The service loop at Debelleyme uses the pedestrian link
+                // from Poitou to Vieille-du-Temple. Keep its walker and SUMO
+                // reference, but no circulating drivers or vehicle contacts.
+                route.precinct = (!service && starts(4212.01f, -3.94f, 4)) || // Palmier
+                                 (service && starts(5376.58f, -443.92f, 7)); // Debelleyme
+                route.delivery = service && (starts(4320.68f, -265.15f, 5) || // Saint-Denis
+                                             starts(4313.40f, -627.72f, 4) || // Lescot
+                                             starts(4315.84f, -635.77f, 3));  // Rambuteau
+            }
             float distance = 0;
             for (unsigned i = 0; i < n; ++i) {
                 auto &q = points[i];
@@ -426,6 +458,10 @@ class ParisTraffic {
         for (unsigned id = 0; id < total; ++id) {
             const auto &route = routes[id];
             const auto &points = route.points;
+            if (route.precinct)
+                continue;
+            if (route.delivery && id != corridor.route)
+                spareSlots += unsigned(points.size()) / step - 1;
             // The former service loop crosses the pedestrian promenade of
             // the Jardin Nelson-Mandela. Omit the entire loop from the shared
             // drawing/contact index, preserving IKT/IKJ IDs for nearby streets.
@@ -460,8 +496,22 @@ class ParisTraffic {
             read(axis);
             require(valid(p) && std::abs(glm::length(F2(axis.x, axis.z)) - 1.f) < .001f &&
                     std::abs(axis.y) < .2f);
+            // Rue de Bretagne: no parking on the north side of the
+            // two-way section. Free the delivery space at the market too.
+            // Match surveyed positions so other IKT exports and vehicle
+            // liveries retain their identities. Both solvers use this list.
+            if (!perth && p.x > 5140.f && p.x < 5310.f && p.z < -641.f && p.z > -814.f) {
+                constexpr F2 removed[] = {{5147.02f, -812.65f}, {5163.21f, -794.94f},
+                                          {5183.76f, -772.02f}, {5199.66f, -754.05f},
+                                          {5215.57f, -736.08f}, {5309.21f, -642.16f}};
+                if (std::any_of(std::begin(removed), std::end(removed), [&](F2 target) {
+                        F2 delta = F2(p.x, p.z) - target;
+                        return glm::dot(delta, delta) < .04f;
+                    }))
+                    continue;
+            }
+            insert({{p, p}, stationary, unsigned(fixed.size())});
             fixed.push_back({p, axis, 0, 0, int((i * 7) % 12), true});
-            insert({{p, p}, stationary, i});
         }
         require(in.peek() == std::char_traits<char>::eof());
         if (!perth && !tourFile.empty())
@@ -536,7 +586,12 @@ class ParisTraffic {
     bool paris() const { return !perth; }
     size_t moving() const {
         size_t local = corridor.active() ? routes[corridor.route].points.size() / step : 0;
-        return slots.size() - fixed.size() + tour.active() - local + corridor.drivers();
+        return slots.size() - fixed.size() - spareSlots + tour.active() - local + corridor.drivers();
+    }
+    // Number of seconds between free-flow arrivals for a local road.
+    unsigned headway(unsigned route) const {
+        const auto &r = routes.at(route);
+        return r.precinct ? 0u : r.delivery ? unsigned(r.points.size()) / 4u : step / 4u;
     }
     size_t parked() const { return fixed.size(); }
     size_t circuits() const { return routes.size() + tour.active(); }
@@ -595,7 +650,7 @@ class ParisTraffic {
                 callback(p, d2);
             }
         }
-        vehicles(eye, radius, [&](const Slot &s) {
+        vehicles(eye, seconds, radius, [&](const Slot &s) {
             const Pose p = pose(s, seconds);
             F delta = p.position - eye;
             float d2 = glm::dot(delta, delta);
@@ -661,7 +716,7 @@ class ParisTraffic {
                 return hit;
             }
         }
-        vehicles(F(p), 3.f + 2.f * float(radius.x), [&](const Slot &s) {
+        vehicles(F(p), seconds, 3.f + 2.f * float(radius.x), [&](const Slot &s) {
             V velocity(0);
             const Pose q = pose(s, seconds, &velocity);
             if (!Car::touchesPose(p, radius.x, &hit.normal, {q.position, q.axis, 0.}, false, q.tall(),

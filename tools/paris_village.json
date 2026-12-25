@@ -1,0 +1,79 @@
+{
+  "source": "LHD_FXX_0653_6862_PTS_LAMB93_IGN69.copc.laz",
+  "sha256": "8c6a9fd5374c6ae451cd253efce29e7fc9ee332e2ff727df917ca6c8e94e5f43",
+  "datum": "Lambert 93 E-647900, 6862100-N, IGN69-26.9",
+  "heights": {
+    "central_west": {
+      "count": 28,
+      "height": 8.3
+    },
+    "central_inner_w": {
+      "count": 29,
+      "height": 8.68
+    },
+    "central_inner_e": {
+      "count": 56,
+      "height": 7.63
+    },
+    "central_east": {
+      "count": 31,
+      "height": 7.43
+    },
+    "rabelais_west": {
+      "count": 46,
+      "height": 7.94
+    },
+    "rabelais_inner_w": {
+      "count": 53,
+      "height": 8.46
+    },
+    "rabelais_inner_e": {
+      "count": 18,
+      "height": 7.555
+    },
+    "rabelais_east": {
+      "count": 29,
+      "height": 7.11
+    },
+    "rabelais": {
+      "count": 72,
+      "height": 8.48
+    },
+    "terrace": {
+      "count": 95,
+      "height": 7.56
+    },
+    "link": {
+      "count": 181,
+      "height": 8.04
+    },
+    "charlemagne": {
+      "count": 302,
+      "height": 8.05
+    },
+    "west_ridge": {
+      "count": 71,
+      "height": 27.94
+    },
+    "east_ridge": {
+      "count": 60,
+      "height": 28.47
+    },
+    "central_west_roof": {
+      "count": 103,
+      "height": 28.85
+    },
+    "central_east_roof": {
+      "count": 66,
+      "height": 26.8
+    },
+    "rabelais_crown": {
+      "count": 949,
+      "height": 20.12
+    },
+    "charlemagne_crown": {
+      "count": 2246,
+      "height": 20.255
+    }
+  }
+}

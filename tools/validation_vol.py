@@ -201,7 +201,16 @@ def local_light(route):
         return "quay", 149 * 27 * 73 * 24
     if route == "lac":
         return "chalet", 111 * 29 * 95 * 24
-    return "rivoli,halles", (401 * 25 * 33 + 65 * 21 * 57) * 24
+    marais = 57 * 15 * 25 + 33 * 17 * 37 + 37 * 19 * 57 + 159 * 17 * 25 + 29 * 17 * 125
+    passages = (
+        55 * 17 * 27 + 29 * 21 * 63 + 89 * 15 * 125
+        + 51 * 15 * 21 + 23 * 17 * 201 + 75 * 15 * 21
+    )
+    zones = (
+        "rivoli,halles,bretagne,thorigny,sevigne,rosiers,sully,"
+        "sens,beauvais,village,eginhard,morland,megisserie"
+    )
+    return zones, (401 * 25 * 33 + 65 * 21 * 57 + marais + passages) * 24
 
 
 def visual_checks(root, start, route, stem, sums):

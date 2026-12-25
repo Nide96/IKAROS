@@ -19,7 +19,7 @@ BOX = ROOT / "runs" / "codex-780m"
 PENDING = {"attente", "envoi", "transmise", "incertaine"}
 ACTIVE = PENDING | {"mesure"}
 TTL = 15 * 60
-DISTRICTS = ("coeur", "cite", "rives", "monuments")
+DISTRICTS = ("coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite")
 
 
 @contextlib.contextmanager
@@ -291,6 +291,9 @@ def request(
     cite=None,
     rives=None,
     monuments=None,
+    chatelet=None,
+    marais=None,
+    rivedroite=None,
     visite=False,
     record=False,
     offscreen=False,
@@ -300,7 +303,8 @@ def request(
     validation=None,
     startup=False,
 ):
-    districts = {"coeur": coeur, "cite": cite, "rives": rives, "monuments": monuments}
+    districts = {"coeur": coeur, "cite": cite, "rives": rives, "monuments": monuments, "chatelet": chatelet,
+                 "marais": marais, "rivedroite": rivedroite}
     selected = [(k, v) for k, v in districts.items() if v is not None]
     if type(startup) is not bool or (startup and (
         not sdl_gpu or passes != 1 or selected or profiles or validation is not None
@@ -647,6 +651,15 @@ def describe(job):
         + ("• Cœur de Paris FPV 230 s • rendu hors écran " if job.get("coeur")=="rendu" else "")
         + ("• Cœur de Paris FPV 230 s • visite en plein écran sans chronométrage "
            if job.get("coeur")=="visite" else "")
+        + ("• Rive droite FPV 326 s • visite en plein écran sans chronométrage "
+           if job.get("rivedroite") == "visite" else "")
+        + ("• Rive droite FPV 326 s • rendu hors écran " if job.get("rivedroite") == "rendu" else "")
+        + ("• Le Marais FPV 240 s • visite en plein écran sans chronométrage "
+           if job.get("marais") == "visite" else "")
+        + ("• Le Marais FPV 240 s • rendu hors écran " if job.get("marais") == "rendu" else "")
+        + ("• Les Halles et Châtelet FPV 120 s • visite en plein écran sans chronométrage "
+           if job.get("chatelet") == "visite" else "")
+        + ("• Les Halles et Châtelet FPV 120 s • rendu hors écran " if job.get("chatelet") == "rendu" else "")
         + ("• Grand tour de Paris FPV 690 s • rendu hors écran " if job.get("monuments") == "rendu" else "")
         + ("• Grand tour de Paris FPV 690 s • visite en plein écran sans chronométrage "
            if job.get("monuments") == "visite" else "")
@@ -742,6 +755,30 @@ def main():
         help="avec --freestyle, enregistrer les images du jeu et ses sons dans captures/",
     )
     district = ask.add_mutually_exclusive_group()
+    district.add_argument(
+        "--visite-rivedroite", dest="rivedroite", action="store_const", const="visite",
+        help="du pont Neuf à Morland via les Vosges, 5 min 26 à l’écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--rendu-rivedroite", dest="rivedroite", action="store_const", const="rendu",
+        help="rive droite hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-marais", dest="marais", action="store_const", const="visite",
+        help="de République à la place des Vosges, vol FPV de 4 min à l’écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--rendu-marais", dest="marais", action="store_const", const="rendu",
+        help="Marais hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--visite-chatelet", dest="chatelet", action="store_const", const="visite",
+        help="des Halles au pont au Change, vol FPV de 2 min à l’écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--rendu-chatelet", dest="chatelet", action="store_const", const="rendu",
+        help="des Halles au pont au Change hors écran, avec --sdl-gpu --medium --passes 1",
+    )
     district.add_argument(
         "--rendu-monuments", dest="monuments", action="store_const", const="rendu",
         help="mesurer le grand tour de Paris hors écran, avec --sdl-gpu --medium --passes 1",
@@ -852,6 +889,9 @@ def main():
                 cite=opt.cite,
                 rives=opt.rives,
                 monuments=opt.monuments,
+                chatelet=opt.chatelet,
+                marais=opt.marais,
+                rivedroite=opt.rivedroite,
                 record=opt.enregistrer,
                 offscreen=opt.hors_ecran,
             )

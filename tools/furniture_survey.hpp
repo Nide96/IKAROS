@@ -3,6 +3,7 @@
 // of this code, tile reads or actor sampling runs in flight.
 #include "city_walks_paths.hpp"
 #include "furniture_layout.hpp"
+#include "marais_vie.hpp"
 #include "perth.hpp"
 #include "perth_materials.hpp"
 #include "perth_walk.hpp"
@@ -108,17 +109,21 @@ class Survey {
             reserved[{cell(p.x), cell(p.z)}].push_back({p, .61f, true});
         // Reserve the entire swept strip, including passing pairs, leashes
         // and both semicircular turns. Worker-generated samples aren't needed.
-        for (unsigned j = 0; j < std::size(city_walks::courses); ++j) {
-            if ((j < city_walks::parisCount) != paris)
-                continue;
-            const auto &c = city_walks::courses[j];
-            const float floor = .001f * city_walks::levels[c.first].height[3];
-            int n = int(std::ceil(c.length / .31f));
+        auto reserveWalk = [&](const city_walks::Course &c, const city_walks::Level *levels) {
+            const float floor = .001f * levels[c.first].height[3];
+            const int n = int(std::ceil(c.length / .31f));
             for (int k = 0; k <= n; ++k) {
                 F2 q = c.start + c.axis * (k * c.length / n);
                 avoid({q.x, floor, q.y}, c.width + 1.14f);
             }
-        }
+        };
+        for (unsigned j = 0; j < std::size(city_walks::courses); ++j)
+            if ((j < city_walks::parisCount) == paris)
+                reserveWalk(city_walks::courses[j], city_walks::levels);
+        // Keep the new walks clear, including the east alley at Sully.
+        if (paris)
+            for (const auto &way : marais_vie::ways)
+                reserveWalk(way.route, marais_vie::grades);
         for (auto tables :
              {std::span<const cafe::Table>(paris ? cafe::rivoli : cafe::quay, 3),
               std::span<const cafe::Table>(cafe::champsTables, paris ? std::size(cafe::champsTables) : 0),

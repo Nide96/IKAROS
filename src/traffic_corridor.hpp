@@ -138,7 +138,11 @@ class Corridor {
     unsigned route = ~0u, original = ~0u;
     bool active() const { return bool(lights); }
     bool peak() const { return mode == Flow::Peak; }
-    unsigned drivers() const { return lines * (1 + unsigned(left)); }
+    // Keep every recorded line for source validation. On the pedestrian
+    // access at Les Halles only the first delivery run is in service.
+    bool deliveryOnly = false;
+    unsigned recordedDrivers() const { return lines * (1 + unsigned(left)); }
+    unsigned drivers() const { return deliveryOnly ? 1u : recordedDrivers(); }
     double duration() const { return .1 * ticks; }
     double period() const { return lights ? lights->period() : 0.; }
 

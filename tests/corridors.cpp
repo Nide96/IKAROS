@@ -85,7 +85,9 @@ static void trial(bool paris, int hz) {
     check(plan.active() && plan.hasBike() == paris, "No connected network");
     const auto &a = net.junctions().at(plan.original), &b = net.junctions().back();
     const auto n = plan.drivers();
-    check(n == (paris ? (plan.peak() ? 11u : 5u) : (plan.peak() ? 36u : 12u)), "Wrong vehicle count");
+    check(plan.recordedDrivers() == (paris ? (plan.peak() ? 11u : 5u) : (plan.peak() ? 36u : 12u)),
+          "Wrong SUMO archive size");
+    check(n == (paris ? 1u : plan.recordedDrivers()), "Wrong active vehicle count");
     check(a.path && b.path && a.a.route == plan.route && b.a.route == plan.route && a.paired() == !paris &&
               b.paired() == !paris,
           "Disconnected lights");
@@ -194,14 +196,20 @@ static void trial(bool paris, int hz) {
             double lo = .25 * upstream.stop, hi = .25 * downstream.stop;
             unsigned queue = 0;
             bool held = false;
-            for (const auto &p : cars) {
-                if (p.rate >= .025)
+            // Validate congestion in the complete SUMO archive, separately
+            // from the single active delivery in the pedestrian precinct.
+            for (unsigned j = 0; j < plan.recordedDrivers(); ++j) {
+                const auto record = plan.driver(j, stamp);
+                if (record.rate >= .025)
                     continue;
-                double x = p.station;
+                double x = record.station;
                 if (abs(x - lo) < .20)
                     held = true;
                 else if (lo < hi ? (x > lo && x <= hi + .01) : (x > lo || x <= hi + .01))
                     ++queue;
+                if (j >= n)
+                    continue;
+                const auto &p = cars[j];
                 float ahead = glm::dot(p.position - upstream.center, upstream.forward);
                 if (ahead > 1.f && ahead < 11.f && glm::distance(p.position, upstream.center) < 11.f)
                     check(glm::dot(p.axis, upstream.forward) < .6f, "Blocked exit");
@@ -287,12 +295,13 @@ static void trial(bool paris, int hz) {
     for (unsigned i = 0; i < n; ++i)
         longest = std::max(longest, wait[i] + prefix[i]);
     check(entries == int(n) * (paris ? 2 : 4) && walks > 0 && (!paris || yields > 0), "Missing movement");
-    check(longest < steps && stops && braking && camera.seen[0] && camera.seen[1], "Frozen convoy or camera");
+    check(longest < steps && stops && (n == 1 ? !braking : braking > 0) && camera.seen[0] && camera.seen[1],
+          "Frozen convoy, phantom leader or camera");
     for (unsigned i = 0; i < (paris ? 1u : 2u); ++i)
         check(plan.peak() ? blocked[i] > 0 && queues[i] == (paris ? 8 : 16) : queues[i] < 4,
               "Missing peak or unexpected queue");
     std::cout << (paris ? "Paris" : "Perth") << " " << (plan.peak() ? "peak" : "calm") << " | " << hz
-              << " Hz | " << n << " cars • " << plan.duration() << " s | queue " << queues[0] << "/"
+              << " Hz | " << n << " cars • " << plan.duration() << " s | recorded queue " << queues[0] << "/"
               << queues[1] << " • held " << double(blocked[0]) / hz << "/" << double(blocked[1]) / hz
               << " s | longest stop " << double(longest) / hz << " s | entries " << entries
               << " • red 0 • walks " << walks << " | clearance car " << carMargin << " walker " << footMargin;

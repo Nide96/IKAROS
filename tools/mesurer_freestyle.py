@@ -114,7 +114,7 @@ def summary(root, model, job, stem, startup=None):
     # previous builds only when re-reading an archived result.
     if startup is None and report.get("IKAROS") in (
         "0.20.0-dev", "0.20.0-rc.1", "0.21.0-dev", "0.21.0-rc.1", "0.22.0-rc.1", "0.22.0-dev",
-        "0.22.0-rc.1+paris", "0.23.0-dev",
+        "0.22.0-rc.1+paris", "0.23.0-dev", "0.30.0",
     ):
         profile = PROFILE | {"IKAROS": report["IKAROS"]}
     if len(report) != len(lines) or any(report.get(k) != v for k, v in profile.items()):

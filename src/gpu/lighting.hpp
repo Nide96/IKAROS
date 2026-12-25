@@ -9,19 +9,21 @@ struct alignas(16) LightField {
     M closeVP{1};
     glm::vec4 grid{}, params{};
     glm::vec4 origin{}, inverseExtent{}, halfExtent{};
-    glm::vec4 quality{}; // Near material relief, extended penumbra
-    static constexpr float reach = 56.f;
+    glm::vec4 quality{}; // Near relief, penumbra, local fade start and end (m)
     // The local texture covers a short section of a street. Don't switch
     // volumes while a pixel in the current one can still contribute.
     bool select(const local::Volume &v, F eye) {
         F outside = glm::max(glm::abs(v.coordinates(eye)) - v.halfSize(), F(0.f));
-        const float bias = (v.pitch.x + v.pitch.y + v.pitch.z) * (.95f / 3.f);
+        const float bias = v.normalBias();
         // A visible receiver may lie just outside the box when its normal
         // moves the lookup inside. Leave that margin to the shader fade.
-        if (glm::dot(outside, outside) >= (reach + bias) * (reach + bias)) {
+        if (glm::dot(outside, outside) >= (v.reach + bias) * (v.reach + bias)) {
             origin.w = 0.f;
             return false;
         }
+        // Preserve the original 32 to 56 metre fade for every legacy zone.
+        quality.z = v.reach * 4.f / 7.f;
+        quality.w = v.reach;
         origin = {v.center, bias};
         inverseExtent = {1.f / (v.pitch * v.dimensions()), v.axis.x};
         halfExtent = {v.halfSize(), v.axis.y};

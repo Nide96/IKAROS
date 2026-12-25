@@ -108,8 +108,10 @@ class PublishedRoofs(unittest.TestCase):
             r'"([\w-]+)\.ikh"', spec.split("districtFiles", 1)[1].split("};", 1)[0]
         )
         self.assertEqual(
-            names[-10:],
-            ["faubourg", "nation", "arsenal", "vincennes", "toits", "sommets", "montmartre", "ponts", "champs", "guichets"],
+            names[-23:],
+            ["faubourg", "nation", "arsenal", "vincennes", "toits", "sommets", "montmartre", "ponts", "champs", "guichets",
+             "navarre", "hallespie", "maraissud", "maraisrues", "maraisnord",
+             "sens", "miron", "morland", "village", "asnier", "passages", "megisserie", "charlemagne"],
         )
         blocks = {}
         for name in names[: names.index("toits")]:
@@ -159,6 +161,19 @@ class PublishedRoofs(unittest.TestCase):
             "ponts.ikh",
             "champs.ikh",
             "guichets.ikh",
+            "navarre.ikh",
+            "hallespie.ikh",
+            "maraissud.ikh",
+            "maraisrues.ikh",
+            "maraisnord.ikh",
+            "sens.ikh",
+            "miron.ikh",
+            "morland.ikh",
+            "village.ikh",
+            "asnier.ikh",
+            "passages.ikh",
+            "megisserie.ikh",
+            "charlemagne.ikh",
         ):
             path = PARIS / part
             self.assertLessEqual(path.stat().st_size, 80 * 1024**2)

@@ -319,7 +319,7 @@ def verify(root, model, job):
     version = sdl.VERSION
     for archived in (
         "0.20.0-dev", "0.20.0-rc.1", "0.21.0-dev", "0.21.0-rc.1", "0.22.0-rc.1", "0.22.0-dev",
-        "0.22.0-rc.1+paris", "0.23.0-dev",
+        "0.22.0-rc.1+paris", "0.23.0-dev", "0.30.0",
     ):
         if text.startswith(f"IKAROS {archived} • "):
             version = archived

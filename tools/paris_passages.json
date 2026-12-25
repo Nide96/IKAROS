@@ -1,0 +1,38 @@
+{
+  "tile": "LHD_FXX_0653_6862_PTS_LAMB93_IGN69.copc.laz",
+  "sha256": "8c6a9fd5374c6ae451cd253efce29e7fc9ee332e2ff727df917ca6c8e94e5f43",
+  "sections": {
+    "saint_paul": {
+      "count": 23,
+      "height": 7.88
+    },
+    "passage": {
+      "count": 27,
+      "height": 8.14
+    },
+    "garden": {
+      "count": 86,
+      "height": 8.4
+    },
+    "bend": {
+      "count": 38,
+      "height": 8.68
+    },
+    "fountain": {
+      "count": 20,
+      "height": 8.755
+    },
+    "return": {
+      "count": 40,
+      "height": 8.59
+    },
+    "ridge": {
+      "count": 88,
+      "height": 29.9
+    },
+    "eaves": {
+      "count": 59,
+      "height": 19.36
+    }
+  }
+}

@@ -8,7 +8,7 @@ using paris_walk::Aircraft;
 using paris_walk::Place;
 using paris_walk::Track;
 
-enum class Role { Runner, Courier, Shopper, Guide, Tourist, Camera, Owner, Rest };
+enum class Role { Runner, Courier, Shopper, Guide, Tourist, Camera, Owner, Rest, Youth, Customer };
 
 // Bench anchors, © OpenStreetMap contributors (ODbL 1.0), see
 // furniture_data.inc. Match by location, independent of the tile order.
@@ -63,9 +63,9 @@ inline bool near(bool paris, F eye, int quality) {
 
 // Bilinear lookup in the surveyed profile. Used by the person and the dog
 // independently so the outside track can follow a different cross slope.
-inline Place ground(const Course &c, Track p) {
+inline Place ground(const Course &c, Track p, const Level *profile = levels) {
     float station = 100.f * p.along;
-    const auto *start = levels + c.first;
+    const auto *start = profile + c.first;
     const auto *b = std::lower_bound(start + 1, start + c.count - 1, station,
                                      [](const Level &row, float t) { return row.station < t; });
     const auto *a = b - 1;
@@ -137,22 +137,32 @@ struct Person {
     double walk, distance;
     bool covered;
     unsigned order = 0;
+    // Younger companions take more steps over the same ground. Their
+    // walking distance is normalised once, before the two pose consumers.
+    float stature = 1.f;
+    bool carriesBag = false;
+    float bodyTurn = 0.f; // Angle from the direction of travel while coming to a stop.
     float phase() const { return paris_walk::phaseFor(walk, seed); }
     F hip() const { return paris_walk::hipAt(phase(), place.manner); }
     F side() const { return glm::cross(place.forward, F(up)); }
     F slope() const {
         return {glm::dot(place.gradient, side()), 0.f, glm::dot(place.gradient, place.forward)};
     }
-    float scale() const { return place.manner.seated ? 1.f : paris_walk::scaleFor(seed); }
+    float scale() const { return place.manner.seated ? 1.f : stature * paris_walk::scaleFor(seed); }
     F world(F p) const { return place.point + scale() * (p.x * side() + p.y * F(up) + p.z * place.forward); }
     F camera() const {
         return glm::mix(hip() + F(0, .282f, .236f),
                         paris_walk::headAt(hip(), place.manner) + F(0, -.031f, .208f), place.manner.photo);
     }
     F pack() const { return hip() + F(0, .303f, -.245f); }
+    F shoppingBag() const {
+        auto arm =
+            paris_walk::limbs(1, hip(), phase(), paris_walk::strideFor(seed), slope(), false, place.manner);
+        return arm.hand + F(.052f, -.284f, -.028f);
+    }
     bool stowUmbrella() const {
-        return covered || role == Role::Runner || role == Role::Owner || role == Role::Camera ||
-               role == Role::Courier || role == Role::Rest;
+        return covered || carriesBag || role == Role::Runner || role == Role::Owner || role == Role::Camera ||
+               role == Role::Courier || role == Role::Rest || role == Role::Customer || role == Role::Youth;
     }
 };
 
@@ -464,6 +474,26 @@ inline V velocity(const Place &p) {
     v.y = glm::dot(v, V(p.gradient));
     return v;
 }
+inline V velocity(const Person &p) {
+    if (p.bodyTurn == 0.f)
+        return velocity(p.place);
+    // A turn towards a window or a monument does not add lateral speed.
+    V v = p.place.speed * V(cosf(p.bodyTurn) * p.place.forward - sinf(p.bodyTurn) * p.side());
+    v.y = glm::dot(v, V(p.place.gradient));
+    return v;
+}
+
+inline ActorHit personContact(V point, V radius, const Person &p, int weather, auto touchesWalker) {
+    glm::dmat3 basis(V(p.side()), up, V(p.place.forward));
+    double size = p.scale();
+    ActorProbe body{glm::transpose(basis) * (point - V(p.place.point)) / size, radius / size};
+    if (touchesWalker(body, p.place, p.walk, p.seed, weather, p.stowUmbrella()) ||
+        (p.carriesBag && body.box(V(p.shoppingBag()), V(.066, .13, .123))) ||
+        (p.role == Role::Courier && body.box(V(p.pack()), V(.204, .226, .139))) ||
+        (p.role == Role::Camera && body.box(V(p.camera()), V(.084, .056, .075))))
+        return {"Impact avec un passant", basis * body.normal, velocity(p)};
+    return {};
+}
 
 inline ActorHit contact(V point, V radius, double seconds, bool paris, int weather, int light, bool variable,
                         const Aircraft &drone, auto touchesWalker) {
@@ -473,14 +503,8 @@ inline ActorHit contact(V point, V radius, double seconds, bool paris, int weath
           [&](const Course &c, const Person &p) {
               if (result.cause)
                   return;
-              glm::dmat3 basis(V(p.side()), up, V(p.place.forward));
-              double size = p.scale();
-              ActorProbe body{glm::transpose(basis) * (point - V(p.place.point)) / size, radius / size};
-              if (touchesWalker(body, p.place, p.walk, p.seed, weather, p.stowUmbrella()) ||
-                  (p.role == Role::Courier && body.box(V(p.pack()), V(.204, .226, .139))) ||
-                  (p.role == Role::Camera && body.box(V(p.camera()), V(.084, .056, .075)))) {
-                  result = {"Impact avec un passant", basis * body.normal, velocity(p.place)};
-              } else if (p.role == Role::Owner) {
+              result = personContact(point, radius, p, weather, touchesWalker);
+              if (!result.cause && p.role == Role::Owner) {
                   ActorProbe test{point, radius};
                   auto d = dog(c, p);
                   if (touchesDog(test, d))

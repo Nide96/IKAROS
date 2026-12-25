@@ -230,7 +230,11 @@ class LongFlight(unittest.TestCase):
         self.assertNotEqual(
             reader.workload("inspection")[2], reader.workload("vols")[2]
         )
-        self.assertEqual(reader.local_light("rivoli"), ("rivoli,halles", 9807120))
+        paris = (
+            "rivoli,halles,bretagne,thorigny,sevigne,rosiers,sully,"
+            "sens,beauvais,village,eginhard,morland,megisserie"
+        )
+        self.assertEqual(reader.local_light("rivoli"), (paris, 23251224))
         self.assertEqual(reader.local_light("perth"), ("quay", 7048296))
         self.assertEqual(reader.local_light("lac"), ("chalet", 7339320))
 

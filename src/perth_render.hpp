@@ -652,7 +652,8 @@ void main(){
  color=vec4(rgb,1.+(reflection==0 ? gloss : 0.));
 #ifdef PARIS_IRON
  if(mat==24) color.a=arcTag==240?hallesGlass(n,d,dist):
-    (arcTag==241 || arcTag==242)?beaubourgGlass(arcTag,n,d,dist):ironCoverage(uv,dist);
+    (arcTag==241 || arcTag==242)?beaubourgGlass(arcTag,n,d,dist):
+    arcTag==243?netCoverage(uv,dist):ironCoverage(uv,dist);
 #endif
 }
 )GL";

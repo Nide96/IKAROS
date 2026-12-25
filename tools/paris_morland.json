@@ -1,0 +1,135 @@
+{
+  "source": "LHD_FXX_0653_6862_PTS_LAMB93_IGN69.copc.laz",
+  "sha256": "8c6a9fd5374c6ae451cd253efce29e7fc9ee332e2ff727df917ca6c8e94e5f43",
+  "datum": "Lambert 93 E-647900, 6862100-N, IGN69-26.9",
+  "heights": {
+    "entrance": {
+      "count": 178,
+      "height": 7.57
+    },
+    "garden": {
+      "count": 8668,
+      "height": 7.71
+    },
+    "annex": {
+      "count": 1114,
+      "height": 10.12
+    },
+    "court": {
+      "count": 1059,
+      "height": 7.69
+    },
+    "gate": {
+      "count": 116,
+      "height": 6.715
+    },
+    "hostel": {
+      "count": 3326,
+      "height": 32.19
+    },
+    "arcade": {
+      "count": 1970,
+      "height": 13.56
+    },
+    "west": {
+      "count": 3766,
+      "height": 38.1
+    },
+    "east": {
+      "count": 3297,
+      "height": 38.08
+    },
+    "plant_room": {
+      "count": 180,
+      "height": 42.79
+    },
+    "terrace": {
+      "count": 931,
+      "height": 57.24
+    },
+    "upper": {
+      "count": 7134,
+      "height": 61.49
+    },
+    "market": {
+      "count": 213,
+      "height": 17.3
+    },
+    "residence": {
+      "count": 2215,
+      "height": 28.56
+    },
+    "river": {
+      "count": 1696,
+      "height": 31.03
+    },
+    "pavilion_paving": {
+      "count": 56,
+      "height": 7.32
+    },
+    "pavilion_ridge": {
+      "count": 421,
+      "height": 22.78
+    },
+    "pavilion_eaves": {
+      "count": 335,
+      "height": 18.58
+    },
+    "pavilion_pediment": {
+      "count": 52,
+      "height": 22.129
+    },
+    "crown_0": {
+      "count": 363,
+      "height": 15.618
+    },
+    "crown_1": {
+      "count": 330,
+      "height": 16.124
+    },
+    "crown_2": {
+      "count": 104,
+      "height": 11.762
+    },
+    "crown_3": {
+      "count": 305,
+      "height": 14.452
+    },
+    "crown_4": {
+      "count": 118,
+      "height": 11.835
+    },
+    "crown_5": {
+      "count": 55,
+      "height": 11.401
+    },
+    "crown_6": {
+      "count": 212,
+      "height": 15.475
+    },
+    "crown_7": {
+      "count": 191,
+      "height": 15.845
+    },
+    "crown_8": {
+      "count": 71,
+      "height": 12.44
+    },
+    "crown_9": {
+      "count": 126,
+      "height": 13.875
+    },
+    "crown_10": {
+      "count": 215,
+      "height": 14.417
+    },
+    "crown_11": {
+      "count": 184,
+      "height": 13.247
+    },
+    "crown_12": {
+      "count": 281,
+      "height": 14.37
+    }
+  }
+}

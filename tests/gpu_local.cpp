@@ -1,6 +1,7 @@
 // File, shader and coordinate contracts only. This test never creates a GPU device.
 #include "gpu/fragment_layout.hpp"
 #include "gpu/lighting.hpp"
+#include <string_view>
 
 using namespace ik;
 using namespace ik::gpu;
@@ -76,6 +77,23 @@ static void mapping(const local::Volume &v) {
     check(v.nx <= 1024 && v.nz <= 1024 && v.ny * 6 <= 1024, "3D texture extent");
     LightField field;
     check(field.origin.w == 0 && field.select(v, v.center), "Local selection");
+    const std::string_view name(v.name);
+    const bool close = name == "sens" || name == "village" || name == "eginhard";
+    for (float cinema : {0.f, 1.f}) {
+        field.quality = {cinema, cinema, 0.f, 0.f};
+        check(field.select(v, v.center) && field.quality.x == cinema && field.quality.y == cinema,
+              "Local selection changed the material or shadow mode");
+        check(field.quality.z == (close ? 12.f : 32.f) && field.quality.w == (close ? 21.f : 56.f),
+              "Unexpected local fade");
+        float previous = 1.f;
+        for (int i = 0; i <= 100; ++i) {
+            float distance = v.reach * float(i) / 100.f;
+            const float coverage = 1.f - glm::smoothstep(field.quality.z, field.quality.w, distance);
+            check(coverage <= previous && previous - coverage < .04f, "Local fade discontinuity");
+            previous = coverage;
+        }
+        check(previous == 0.f, "Local illumination still visible at cutoff");
+    }
     for (unsigned x : {0u, v.nx / 2, v.nx - 1})
         for (unsigned y : {0u, v.ny / 2, v.ny - 1})
             for (unsigned z : {0u, v.nz / 2, v.nz - 1}) {
@@ -87,15 +105,16 @@ static void mapping(const local::Volume &v) {
                           "Cross-face filtering");
                 // Even with the normal offset the final active fragment
                 // must be fully faded before unbinding a volume.
-                check(field.select(v, p + F(0, 55.99f, 0)), "Early camera cutoff");
+                check(field.select(v, p + F(0, v.reach - .01f, 0)), "Early camera cutoff");
             }
-    F limit = v.center + F(0, v.halfSize().y + LightField::reach, 0);
+    F limit = v.center + F(0, v.halfSize().y + v.reach, 0);
     check(field.select(v, limit + F(0, .1f, 0)), "Missing margin for normal offset");
     check(!field.select(v, limit + F(0, 1, 0)) && field.origin.w == 0.f, "Late cutoff");
     for (const auto &other : local::volumes)
         if (&v != &other && v.map == other.map)
             check(glm::distance(v.center, other.center) >
-                      glm::length(v.halfSize()) + glm::length(other.halfSize()) + 2 * LightField::reach,
+                      glm::length(v.halfSize()) + glm::length(other.halfSize()) + v.reach + v.normalBias() +
+                          other.reach + other.normalBias(),
                   "Two local volumes visible at once");
 }
 

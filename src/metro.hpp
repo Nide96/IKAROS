@@ -208,7 +208,7 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 84> districtFiles{
+    static constexpr std::array<const char *, 97> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
         "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
         "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
@@ -225,7 +225,9 @@ class Metro {
         "chaillot.ikh", "horloge.ikh", "hotel.ikh", "invalides.ikh", "napoleon.ikh",
         "alexandre.ikh", "sacre.ikh", "concorde.ikh", "faubourg.ikh", "nation.ikh", "arsenal.ikh",
         "vincennes.ikh", "toits.ikh", "sommets.ikh", "montmartre.ikh", "ponts.ikh",
-        "champs.ikh", "guichets.ikh"};
+        "champs.ikh", "guichets.ikh", "navarre.ikh", "hallespie.ikh", "maraissud.ikh",
+        "maraisrues.ikh", "maraisnord.ikh", "sens.ikh", "miron.ikh", "morland.ikh",
+        "village.ikh", "asnier.ikh", "passages.ikh", "megisserie.ikh", "charlemagne.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -248,7 +250,13 @@ class Metro {
         const bool roofs = path.filename() == "toits.ikh";
         const bool scattered = path.filename() == "faubourg.ikh" || path.filename() == "sommets.ikh" ||
                                path.filename() == "montmartre.ikh" || path.filename() == "ponts.ikh" ||
-                               path.filename() == "champs.ikh";
+                               path.filename() == "champs.ikh" || path.filename() == "navarre.ikh" ||
+                               path.filename() == "hallespie.ikh" || path.filename() == "maraissud.ikh" ||
+                               path.filename() == "maraisrues.ikh" || path.filename() == "maraisnord.ikh" ||
+                               path.filename() == "sens.ikh" || path.filename() == "miron.ikh" ||
+                               path.filename() == "morland.ikh" || path.filename() == "village.ikh" ||
+                               path.filename() == "asnier.ikh" || path.filename() == "passages.ikh" ||
+                               path.filename() == "megisserie.ikh" || path.filename() == "charlemagne.ikh";
         unsigned remaining = skyline || roofs || scattered ? 0u : 220000u;
         unsigned previous = 0;
         for (unsigned r = 0; r < count; ++r) {
@@ -266,7 +274,10 @@ class Metro {
             const bool rebuild = kind == 257;
             // Roof-mounted stacks and balconies follow their supporting
             // walls. Their draw distance must survive the final replacement.
-            const bool trim = roofs && kind == 258;
+            // Ourscamp shares only these original accessory blocks with Miron.
+            const bool asnier = kind == 258 && path.filename() == "asnier.ikh" &&
+                                (id == 7409 || id == 21218 || id == 24804 || id == 28389 || id == 31974);
+            const bool trim = kind == 258 && (roofs || path.filename() == "maraissud.ikh" || asnier);
             const bool shared = id < blocks.size() && blocks[id].overlayArea;
             if ((r && id <= previous) || id > blocks.size() || (recut || rebuild || trim) != shared ||
                 (roofs && !(rebuild || trim)) ||
@@ -285,14 +296,19 @@ class Metro {
             const F upper = east ? F(10240, 8192, 8192) : F(8192);
             b.layer = trim ? 2 : rebuild ? 1 : recut ? 0 : kind;
             readField(b.detail);
-            if (roofs && b.detail != priorDetail)
+            if ((roofs || trim) && b.detail != priorDetail)
                 throw std::runtime_error("Paris • portée d’une toiture incompatible");
             readField(b.count);
             readField(b.bytes);
             readField(b.lo);
             readField(b.hi);
+            // Châtelet and the abutment of Pont au Change share one tile.
+            // Only a recut of that bridge tile may inherit its river bed.
+            const bool bridgeTile = recut && id == 2032 && path.filename() == "hallespie.ikh" &&
+                                    b.overlayArea && std::string_view(districtFiles[b.overlayArea - 1]) == "ponts.ikh" &&
+                                    b.lo == priorLo && b.hi == priorHi;
             if (recut && (b.lo.x != priorLo.x || b.lo.z != priorLo.z || b.hi.x != priorHi.x ||
-                          b.hi.z != priorHi.z || b.lo.y <= .01f))
+                          b.hi.z != priorHi.z || (b.lo.y <= .01f && !bridgeTile)))
                 throw std::runtime_error("Paris • emprise de sol discontinue");
             if (b.layer > 3 || !b.count || b.count > (b.layer == 3 ? 512u : 50000u) ||
                 !b.bytes || b.bytes > 4000000 ||

@@ -182,18 +182,45 @@ class PompidouRelay(unittest.TestCase):
     def test_monuments_render_to_texture(self):
         self.check_trace(False, monuments=True)
 
-    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False):
-        code = "monuments" if monuments else "rives" if rives else "cite" if cite else "coeur" if coeur else "pompidou"
-        texture = (coeur or cite or rives or monuments) and not tour
+    def test_rivedroite_profile_and_identity(self):
+        self.check_district("rivedroite", "marais")
+
+    def test_rivedroite_fullscreen(self):
+        self.check_trace(True, rivedroite=True)
+
+    def test_rivedroite_render_to_texture(self):
+        self.check_trace(False, rivedroite=True)
+
+    def test_marais_profile_and_identity(self):
+        self.check_district("marais", "chatelet")
+
+    def test_marais_fullscreen(self):
+        self.check_trace(True, marais=True)
+
+    def test_marais_render_to_texture(self):
+        self.check_trace(False, marais=True)
+
+    def test_chatelet_profile_and_identity(self):
+        self.check_district("chatelet", "coeur")
+
+    def test_chatelet_fullscreen(self):
+        self.check_trace(True, chatelet=True)
+
+    def test_chatelet_render_to_texture(self):
+        self.check_trace(False, chatelet=True)
+
+    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False):
+        code = "rivedroite" if rivedroite else "marais" if marais else "chatelet" if chatelet else "monuments" if monuments else "rives" if rives else "cite" if cite else "coeur" if coeur else "pompidou"
+        texture = (coeur or cite or rives or monuments or chatelet or marais or rivedroite) and not tour
         zone_map = getattr(course, code.upper() + "_ZONES")
         legs = [leg for phases in zone_map.values() for leg in phases]
-        if coeur or cite or rives or monuments:
+        if coeur or cite or rives or monuments or chatelet or marais or rivedroite:
             opts = {code: "visite" if tour else "rendu"}
             job = bridge.request(1, sdl_gpu=True, medium=True, **opts)
             expected = (
                 [f"--visite-{code}"] if tour else [f"--benchmark-{code}", "--offscreen"]
             )
-            self.assertEqual(reader.profile(job).seconds, 690 if monuments else 295 if rives else 255 if cite else 230)
+            self.assertEqual(reader.profile(job).seconds, 326 if rivedroite else 240 if marais else 120 if chatelet else 690 if monuments else 295 if rives else 255 if cite else 230)
             self.assertEqual(reader.profile(job).arguments, expected)
         else:
             job = bridge.request(1, **self.args, visite=tour)
@@ -214,11 +241,17 @@ class PompidouRelay(unittest.TestCase):
             if cite
             else "Paris / Cœur de Paris"
             if coeur
+            else "Paris / Rive droite"
+            if rivedroite
+            else "Paris / Le Marais"
+            if marais
+            else "Paris / Les Halles et Châtelet"
+            if chatelet
             else "Paris / Centre Pompidou",
             "Renderer": bench.MODEL,
             "Driver": "radv",
             "Video driver": "wayland",
-            "Site": 30 if (rives or monuments) else 23 if cite else 21 if coeur else 22,
+            "Site": 11 if rivedroite else 24 if marais else 30 if (rives or monuments) else 23 if cite else 21 if coeur or chatelet else 22,
             "Mode": "Acro",
             "Camera": "fpv",
             "Mount": 8,
@@ -290,8 +323,11 @@ class PompidouRelay(unittest.TestCase):
                 course.verify(
                     report,
                     reference,
-                    pompidou=not (coeur or cite or rives or monuments),
+                    pompidou=not (coeur or cite or rives or monuments or chatelet or marais or rivedroite),
                     coeur=coeur,
+                    chatelet=chatelet,
+                    marais=marais,
+                    rivedroite=rivedroite,
                     cite=cite,
                     rives=rives,
                     monuments=monuments,

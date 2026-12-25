@@ -114,6 +114,16 @@ static void landmarks(const std::filesystem::path &dir) {
                 previous = head;
             }
         };
+        // A low receiver inside the opening and one on the adjacent
+        // paving. Both must be in the full-strength region of the grid.
+        auto contrast = [&](F shade, F open, float minimum, const char *why) {
+            for (auto point : {shade, open}) {
+                F margin = v.halfSize() - glm::abs(v.coordinates(point));
+                check(glm::all(glm::greaterThanEqual(margin, F(1.2f))), "Faded contrast landmark");
+            }
+            auto sheltered = at(shade, 2), exposed = at(open, 2);
+            check(sheltered.a + minimum < exposed.a && exposed.r > .01f, why);
+        };
         std::string_view name(v.name);
         if (name == "rivoli") {
             auto station = [&](float distance, float y, float side, unsigned face = 2) {
@@ -135,6 +145,53 @@ static void landmarks(const std::filesystem::path &dir) {
                 return at(F(4026.666f, 9.1f, -445.524f) + d * F(-.19383282f, 0, .98103458f), 2);
             };
             check(terrace(.45f).a + .12f < terrace(3).a, "Missing shop awning");
+        } else if (name == "bretagne") {
+            auto stall = at({5298.343f, 10.25f, -643.709f}, 2);
+            auto street = at({5300.18f, 10.25f, -646.08f}, 2);
+            check(stall.a + .25f < street.a, "Missing market awning");
+        } else if (name == "thorigny") {
+            check(at({5329.561f, 10.f, -262.349f}, 2).a + .23f < at({5324.132f, 10.f, -266.786f}, 2).a,
+                  "Picasso entrance and forecourt have the same exposure");
+        } else if (name == "sevigne") {
+            check(at({5348.704f, 8.35f, 17.696f}, 2).a + .20f < at({5342.41f, 8.35f, 14.634f}, 2).a,
+                  "Carnavalet passage should shield the paving");
+        } else if (name == "rosiers") {
+            auto paving = at({5056.17f, 9.30f, -29.42f}, 2);
+            check(paving.a > .04f && paving.a < .34f && paving.r > .01f, "Narrow street or diffuse bounce missing");
+        } else if (name == "sully") {
+            auto court = at({5418.062f, 8.79f, 299.624f}, 2);
+            check(at({5411.305f, 8.79f, 314.127f}, 2).a + .21f < court.a &&
+                      at({5427.775f, 8.79f, 278.776f}, 2).a + .21f < court.a,
+                  "Sully carriage openings need independent sky occlusion");
+        } else if (name == "sens") {
+            contrast({5075.670f, 8.48f, 422.470f}, {5066.400f, 8.48f, 417.800f}, .14f,
+                     "Sens vaulted gate and court");
+        } else if (name == "beauvais") {
+            contrast({5021.637f, 10.46f, 209.445f}, {5020.210f, 10.46f, 221.360f}, .16f,
+                     "Beauvais vestibule and court");
+        } else if (name == "village") {
+            contrast({5198.893f, 9.33f, 413.596f}, {5206.714f, 9.33f, 418.051f}, .22f,
+                     "Timber passage from Jardins-Saint-Paul");
+            contrast({5236.829f, 8.31f, 435.896f}, {5228.139f, 8.31f, 430.946f}, .17f,
+                     "Central passage to Saint-Paul");
+            contrast({5177.921f, 9.07f, 446.372f}, {5186.610f, 9.07f, 451.322f}, .2f,
+                     "Rabelais entrance arch");
+            contrast({5215.623f, 8.23f, 465.040f}, {5208.456f, 8.23f, 459.439f}, .2f,
+                     "Rabelais east passage");
+        } else if (name == "eginhard") {
+            F porch(5284.002f, 8.78f, 364.099f);
+            contrast(porch, {5291.291f, 8.78f, 367.397f}, .23f, "Éginhard street entrance");
+            contrast(porch, {5274.891f, 8.78f, 359.977f}, .09f, "Éginhard inner lane");
+        } else if (name == "morland") {
+            contrast({5369.112f, 8.37f, 810.908f}, {5375.283f, 8.37f, 805.817f}, .26f,
+                     "Morland boulevard colonnade");
+            contrast({5338.257f, 8.37f, 836.363f}, {5356.770f, 8.37f, 821.090f}, .2f,
+                     "Morland tower and garden");
+            contrast({5298.145f, 8.37f, 869.455f}, {5285.803f, 8.37f, 879.637f}, .34f,
+                     "Morland river portal");
+        } else if (name == "megisserie") {
+            contrast({4059.146f, 9.27f, -78.737f}, {4057.981f, 9.27f, -75.918f}, .27f,
+                     "Quai de la Mégisserie awning");
         } else if (name == "quay") {
             check(at({61, 4.7f, -84}, 2).a < .1f && at({61, 6.2f, -84}, 2).a > .75f,
                   "Bridge deck and underpass mixed");

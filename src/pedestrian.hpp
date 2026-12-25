@@ -81,6 +81,8 @@ struct Manner {
     float sway = 1.f, armLag = 0.f, nod = 0.f;
     // A level seat may sit above or below the table's pavement datum.
     float floorOffset = 0.f;
+    // On the Forum flights each step spans one tread, independent of stature.
+    float stairStride = 0.f;
     float seatedFraction() const { return seated ? sit : 0.f; }
     bool hasCup() const { return seated && sit >= 1.f; }
 };
@@ -156,11 +158,11 @@ struct Aircraft {
     F position{}, velocity{};
     bool airborne = false;
 };
-inline Manner react(const Place &p, const Aircraft &drone, unsigned seed, bool covered) {
+inline Manner react(const Place &p, const Aircraft &drone, unsigned seed, bool covered, float scale = 1.f) {
     Manner pose = p.manner;
     if (!drone.airborne)
         return pose;
-    F delta = drone.position - p.point - F(0, 1.58f - .35f * pose.seatedFraction(), 0);
+    F delta = drone.position - p.point - F(0, scale * (1.58f - .35f * pose.seatedFraction()), 0);
     float d2 = glm::dot(delta, delta);
     if (d2 >= 32.f * 32.f || delta.y < -2.f || (covered && delta.y > 2.4f))
         return pose;

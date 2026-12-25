@@ -17,6 +17,10 @@ struct Volume {
     uint32_t nx, ny, nz;
     uint32_t revision = 1; // bump when the source geometry or the bake changes
 
+    // Camera fade is a rendering parameter, independent of the IKZ1 data.
+    float reach = 56.f;
+    float normalBias() const { return (pitch.x + pitch.y + pitch.z) * (.95f / 3.f); }
+
     F dimensions() const { return F(nx, ny, nz); }
     F halfSize() const { return (dimensions() - 1.f) * pitch * .5f; }
     F point(unsigned x, unsigned y, unsigned z) const {
@@ -59,6 +63,33 @@ inline constexpr Volume volumes[] = {
      21,
      57,
      revisions[0]},
+    // Only the lower volumes need sub-metre samples. The camera binds a
+    // single nearby texture. No additional light loop in the fragment shader.
+    {"bretagne", 1, {5301.613f, 11.84f, -642.820f}, {.79060495f, .61232655f},
+     {.50f, .45f, .50f}, 57, 15, 25, revisions[0]},
+    {"thorigny", 1, {5328.455f, 12.22f, -263.363f}, {.67590820f, -.73698582f},
+     {.54f, .47f, .52f}, 33, 17, 37, revisions[0]},
+    {"sevigne", 1, {5347.334f, 10.77f, 17.085f}, {.43748177f, -.89922728f},
+     {.55f, .44f, .46f}, 37, 19, 57, revisions[0]},
+    {"rosiers", 1, {5056.17f, 10.65f, -29.42f}, {.7875050f, .6163091f},
+     {.49f, .44f, .46f}, 159, 17, 25, revisions[0]},
+    {"sully", 1, {5419.033f, 10.18f, 297.539f}, {.90644818f, .42231706f},
+     {.485f, .44f, .46f}, 29, 17, 125, revisions[0]},
+    // The four Village porches share a single rotated grid. Keep the
+    // short camera fades of its two close neighbours separate, even at
+    // the most oblique approach. Other fields retain their 56 m range.
+    {"sens", 1, {5074.350f, 10.57f, 421.750f}, {0.95414677f, 0.29933918f},
+     {0.46f, 0.435f, 0.46f}, 55, 17, 27, revisions[0], 21.f},
+    {"beauvais", 1, {5021.497f, 12.05f, 211.201f}, {0.99290668f, 0.11889628f},
+     {0.5f, 0.455f, 0.52f}, 29, 21, 63, revisions[0]},
+    {"village", 1, {5207.496f, 9.46f, 440.881f}, {0.49496654f, -0.86891203f},
+     {0.55f, 0.46f, 0.54f}, 89, 15, 125, revisions[0], 21.f},
+    {"eginhard", 1, {5282.089f, 9.87f, 363.234f}, {-0.91107520f, -0.41224019f},
+     {0.48f, 0.425f, 0.43f}, 51, 15, 21, revisions[0], 21.f},
+    {"morland", 1, {5330.428f, 10.36f, 843.327f}, {0.63638009f, 0.77137564f},
+     {0.56f, 0.52f, 0.63f}, 23, 17, 201, revisions[0]},
+    {"megisserie", 1, {4052.604f, 10.50f, -79.558f}, {0.92414683f, 0.38203747f},
+     {0.545f, 0.446f, 0.452f}, 75, 15, 21, revisions[0]},
     {"quay", 2, {65, 4, -84}, {1, 0}, {.5f, .4f, .5f}, 149, 27, 73, revisions[1]},
     {"chalet", 3, {20, 4, -91}, {1, 0}, {.35f, .35f, .35f}, 111, 29, 95, revisions[2]},
 };

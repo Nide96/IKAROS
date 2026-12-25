@@ -10,8 +10,10 @@
 #include "paris_vans.hpp"
 #include "rail_render.hpp"
 #include "voyageurs.hpp"
+#include "halles_social.hpp"
 #include "furniture.hpp"
 #include "city_walks_render.hpp"
+#include "marais_vie.hpp"
 #include "paris_cycles.hpp"
 #include "paris_promeneurs.hpp"
 #include "paris_illuminations.hpp"
@@ -46,7 +48,8 @@ struct ParisMoment {
     int weather() const { return paris ? (sky.x > .33f ? 1 : sky.y > .33f ? 2 : 0) : int(sky.x > .43f); }
     float range() const { return quality == 0 ? 80.f : quality == 1 ? 142.f : 170.f; }
     bool hasLocalWalks() const {
-        return !alpine && (paris || dynamic) && city_walks::near(paris, eye, quality);
+        return !alpine && (paris || dynamic) &&
+               (city_walks::near(paris, eye, quality) || marais_vie::near(paris, eye, marais_vie::horizon));
     }
 };
 
@@ -191,16 +194,29 @@ struct ParisActivity {
                                    f.drone);
             ++mesh.walkers;
         };
-        if (station)
+        if (station) {
             voyageurs::visit(f.paris, f.eye, f.elapsed, f.range(), walker, true);
-        else {
+            // Keep the same population across adaptive detail changes.
+            halles_social::visit(f.paris, f.eye, f.elapsed, halles_social::horizon,
+                                 [&](const auto &p, double walk, unsigned seed, bool covered) {
+                                     F d = p.point - f.eye;
+                                     if (d.x * f.direction.x + d.z * f.direction.z < -10.f - .70f * glm::length(d))
+                                         return;
+                                     paris_walk::drawWalker(mesh, f.eye, p, halles_social::horizon, walk, seed,
+                                                            f.weather(), f.quality, covered, f.drone);
+                                     ++mesh.walkers;
+                                 });
+        } else {
             const auto &roads = f.traffic ? *f.traffic : roadTraffic(f.paris);
             traffic::signs(mesh, roads, f.eye, f.elapsed);
             roads.crossings(f.eye, f.elapsed, f.range(), walker);
-            if (f.paris && f.traffic)
-                roads.linked().bicycle(f.eye, f.elapsed, cycles::drawRange(f.quality), [&](auto... args) {
+            if (f.paris && f.traffic) {
+                auto bike = [&](auto... args) {
                     cycles::drawBike(mesh, f.elapsed, f.quality, f.drone, args...);
-                });
+                };
+                roads.linked().bicycle(f.eye, f.elapsed, cycles::drawRange(f.quality), bike);
+                marais_vie::bicycle(f.eye, f.elapsed, marais_vie::horizon, bike);
+            }
         }
     }
     void environment(const ParisMoment &f) {
@@ -242,6 +258,16 @@ struct ParisActivity {
     void neighbourhood(const ParisMoment &f) {
         local.walkers = city_walks::append(local, f.paris, f.eye, f.direction, f.elapsed, f.weather(),
                                            f.quality, f.light, f.variableWeather, f.drone);
+        marais_vie::visit(f.paris, f.eye, f.elapsed, marais_vie::horizon, f.drone,
+                          [&](const marais_vie::Way &way, const city_walks::Person &p) {
+                              F d = p.place.point - f.eye;
+                              float d2 = glm::dot(d, d);
+                              if (d.x * f.direction.x + d.z * f.direction.z < -10.f - .70f * sqrtf(d2))
+                                  return;
+                              city_walks::draw(local, way.route, p, f.weather(),
+                                               paris_walk::figureDetail(f.quality, d2));
+                              ++local.walkers;
+                          });
     }
     void district(const ParisMoment &f) {
         const F eye = f.eye, view = f.direction;
@@ -491,7 +517,8 @@ class ParisWorker {
             add(Task::BikesA);
             add(Task::BikesB);
         }
-        if (voyageurs::near(request.paris, request.eye, request.range()))
+        if (voyageurs::near(request.paris, request.eye, request.range()) ||
+            halles_social::near(request.paris, request.eye, halles_social::horizon))
             add(Task::Platform);
         if (request.hasLocalWalks())
             add(Task::People);

@@ -961,8 +961,8 @@ class Renderer {
                                : paris         ? F(-.93, .48, .64)
                                : alpine        ? F(-.78, .68, -.42)
                                                : F(-.685, .82, -1.));
-        selectLocal(p.eye);
         field.quality = budget.cinematic() ? glm::vec4(1,1,0,0) : glm::vec4(0);
+        selectLocal(p.eye);
         markFrame(trace, FrameTrace::Lights);
         shadows(cmd, p.eye, sun, climate.x + climate.y > 0, upcoming);
         Scene s{viewProjection,

@@ -2,6 +2,7 @@
 // street contact solver and replay, independent of the offline candidate filter.
 #include "street_contacts.hpp"
 #include "traffic_signs.hpp"
+#include <numeric>
 using namespace ik;
 using namespace ik::traffic;
 using Pose = ParisTraffic::Pose;
@@ -49,19 +50,29 @@ static void approach(const ParisTraffic &net, const traffic::Site &s, const Appr
     const auto hit = net.signalContact(V(lane.post) + 1.55 * up, V(.12));
     check(hit.cause && hit.velocity == V(0), "Missing sign contact");
     if (s.rule == Rule::GiveWay) {
-        double t = lane.arrival + 32.;
+        double normalGap =
+            wrap(.25 * lane.conflict - (.25 * lane.stop - lane.arrival) - s.b.arrival, interval);
+        // A sparse delivery route occupies one out of N possible slots.
+        // Exercise the first simultaneous reservation after two cycles.
+        double offset = 32.;
+        const unsigned periodA = net.headway(lane.route), periodB = net.headway(s.b.route);
+        while (std::fmod(offset, periodA) != 0. ||
+               std::remainder(offset + .25 * (double(lane.conflict) - lane.stop) + lane.arrival -
+                                  normalGap - s.b.arrival, periodB) != 0.) {
+            offset += interval;
+            check(offset <= 32. + std::lcm(periodA, periodB), "No shared delivery slot");
+        }
+        double t = lane.arrival + offset;
         bool yielded = false;
         net.visit(lane.center, t, 24.f, [&](const Pose &p, float) {
             if (p.route == lane.route && p.rate < .999 && p.rate > 0.)
                 yielded = true;
         });
-        double normalGap =
-            wrap(.25 * lane.conflict - (.25 * lane.stop - lane.arrival) - s.b.arrival, interval);
         check(yielded && lane.gap > 0. && normalGap + lane.gap >= 3.64, "Missing priority gap");
         // Check the actual delayed position at both arrivals, including
         // the case where the secondary crosses the seam of its route.
         double target = .25 * lane.conflict;
-        double mainTime = 32. + target - (.25 * lane.stop - lane.arrival) - normalGap;
+        double mainTime = offset + target - (.25 * lane.stop - lane.arrival) - normalGap;
         auto atConflict = [&](const Approach &l, double time) {
             double nearest = 100.;
             net.visit(lane.center, time, 55.f, [&](const Pose &p, float) {
@@ -91,6 +102,9 @@ static void approach(const ParisTraffic &net, const traffic::Site &s, const Appr
     // Query out of order, including beyond a circuit seam. The first
     // vehicle holds the same exact pose until the pedestrian has cleared.
     double release = lane.release + (s.emptySlot() == 2 ? 3 : 2) * period;
+    const unsigned cycle = std::lcm(net.headway(lane.route), unsigned(period));
+    if (cycle > period)
+        release = lane.release + cycle;
     if (s.emptySlot() >= 0) {
         double free =
             lane.release + (4 + s.emptySlot()) * period - wrap(lane.release - lane.arrival, interval);
@@ -124,7 +138,7 @@ static void approach(const ParisTraffic &net, const traffic::Site &s, const Appr
     });
     check(started, "Car did not leave after release");
     unsigned entries = 0;
-    for (int k = 0; k < 256; ++k) {
+    for (unsigned k = 0; k < 16 * cycle; ++k) {
         double time = k / 16.;
         net.visit(lane.center, time, 34.f, [&](const Pose &car, float) {
             if (car.route != lane.route)
@@ -215,7 +229,7 @@ static void city(bool paris) {
 }
 
 int main() {
-    // The local timetable has an 8 s headway. Exercise its entire fallback
+    // The local timetable has an 8 s base slot. Exercise its entire fallback
     // network. The independent corridor test follows the longer SUMO clocks.
     setenv("IKAROS_TRAFFIC","local",1);
     controller();

@@ -42,6 +42,26 @@ inline void courier(Dress body, const Person &p, F cloth, int detail) {
     }
 }
 
+inline void shoppingBag(Dress body, const Person &p, int detail) {
+    // Keep the handles in the positive-side hand throughout the arm swing.
+    auto bag = body.local(p.shoppingBag());
+    glm::mat3 basis(-body.x, body.y, body.z);
+    constexpr F paper[]{{.79, .58, .34}, {.94, .89, .78}, {.14, .43, .39}, {.66, .22, .17}};
+    F tint = paper[p.seed % std::size(paper)];
+    body.m.box(bag.at({}), body.size * F(.132, .26, .246), tint, 0, basis);
+    F grip = bag.at({-.052, .284, .028});
+    for (float a : {-1.f, 1.f}) {
+        F hook = bag.at({.048, .128, a * .074f});
+        body.m.tubeBetween(hook, grip, .007f * body.size, ivory, detail ? 5 : 3);
+        if (detail == 2)
+            body.m.tubeBetween(bag.at({-.048, .128, a * .074f}), grip, .006f * body.size, ivory, 5);
+    }
+    if (detail) {
+        body.m.box(bag.at({0, .13, 0}), body.size * F(.109, .004, .224), .29f * tint, 0, basis);
+        body.m.box(bag.at({0, -.081, 0}), body.size * F(.134, .019, .248), .68f * tint, 0, basis);
+    }
+}
+
 inline void camera(Dress body, const Person &p, int detail) {
     if (!detail)
         return;
@@ -227,6 +247,12 @@ inline void draw(Mesh &mesh, const Course &course, const Person &person, int wea
         suit.accent = F(.88, .365, .071);
     } else if (person.role == Role::Camera) {
         suit.scarf = false;
+    } else if (person.role == Role::Youth) {
+        suit.style = Outfit::Hood;
+        suit.hem = -.061f;
+        suit.cap = !weather;
+        suit.coat = glm::mix(suit.coat, F(.99, .56, .09), .38f);
+        suit.shoe = ivory;
     }
     paris_walk::Figure figure{mesh, p.point, person.side(), p.forward, p.gradient, scale, detail};
     figure.shadow();
@@ -235,6 +261,8 @@ inline void draw(Mesh &mesh, const Course &course, const Person &person, int wea
                        umbrella, weather, m, detail);
     if (umbrella)
         figure.canopy(hand, suit.accent);
+    if (person.carriesBag)
+        shoppingBag(body, person, detail);
     switch (person.role) {
     case Role::Runner:
         runner(body, person, suit, detail);

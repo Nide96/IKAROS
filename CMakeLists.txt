@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.30.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.31.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -169,11 +169,23 @@ add_test(NAME phase6 COMMAND phase6_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 add_executable(crowd_test tests/crowd.cpp)
 target_link_libraries(crowd_test PRIVATE glm::glm Threads::Threads)
 add_test(NAME crowd COMMAND crowd_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-foreach(check IN ITEMS people mobility rail ponts champs guichets voyageurs deuche city_walks furniture storefront sumo_queue
+foreach(check IN ITEMS people mobility rail ponts champs guichets chatelet navarre hallespie halles_social marais maraisnord maraissud maraisrues marais_vie
+        sens miron morland village asnier passages rive_sites rivedroite voyageurs deuche city_walks furniture storefront sumo_queue
                        terrace_paths street_intentions gestures street_views corridors)
     add_executable(${check}_test tests/${check}.cpp)
     target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps Threads::Threads)
     add_test(NAME ${check} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+endforeach()
+foreach(flow IN ITEMS local calm peak)
+    add_test(NAME hallespie_${flow} COMMAND hallespie_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(hallespie_${flow} PROPERTIES ENVIRONMENT "IKAROS_TRAFFIC=${flow}")
+endforeach()
+foreach(check IN ITEMS maraisrues marais_vie)
+    set_tests_properties(${check} PROPERTIES ENVIRONMENT "IKAROS_TRAFFIC=local")
+    foreach(flow IN ITEMS calm peak)
+        add_test(NAME ${check}_${flow} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        set_tests_properties(${check}_${flow} PROPERTIES ENVIRONMENT "IKAROS_TRAFFIC=${flow}")
+    endforeach()
 endforeach()
 set_tests_properties(corridors PROPERTIES ENVIRONMENT "IKAROS_TRAFFIC=peak")
 add_test(NAME corridors_calm COMMAND corridors_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
@@ -305,7 +317,10 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                        assets/paris/faubourg.ikh assets/paris/nation.ikh assets/paris/arsenal.ikh
                        assets/paris/vincennes.ikh assets/paris/toits.ikh assets/paris/sommets.ikh
                        assets/paris/montmartre.ikh assets/paris/ponts.ikh assets/paris/champs.ikh
-                       assets/paris/guichets.ikh)
+                       assets/paris/guichets.ikh assets/paris/navarre.ikh assets/paris/hallespie.ikh
+                       assets/paris/maraissud.ikh assets/paris/maraisrues.ikh assets/paris/maraisnord.ikh
+                       assets/paris/sens.ikh assets/paris/miron.ikh assets/paris/morland.ikh assets/paris/village.ikh
+                       assets/paris/asnier.ikh assets/paris/passages.ikh assets/paris/megisserie.ikh assets/paris/charlemagne.ikh)
     set(perth_geometry assets/perth/quay.ikp assets/perth/metro.iks assets/perth/bridge.ikv
                        src/perth_bridge.hpp)
     set(indirect_files "")

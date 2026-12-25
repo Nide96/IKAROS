@@ -20,8 +20,8 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.30.0";
-constexpr auto usage = R"(IKAROS 0.30.0 • SDL GPU / Vulkan
+constexpr auto version = "0.31.0";
+constexpr auto usage = R"(IKAROS 0.31.0 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..43] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
@@ -42,6 +42,12 @@ constexpr auto usage = R"(IKAROS 0.30.0 • SDL GPU / Vulkan
   --visite-cite            Sainte-Chapelle, Bourse et République en FPV, plein écran, 255 s
   --benchmark-cite         même vol chronométré, option --offscreen pour le rendu seul
   --visite-63              vol FPV des 63 lieux et de Nation, Espace pause, H légendes, Échap quitter
+  --visite-rivedroite      du pont Neuf à Morland via la place des Vosges, FPV, 5 min 26
+  --benchmark-rivedroite   même vol chronométré, option --offscreen pour le rendu seul
+  --visite-marais          de République à la place des Vosges en FPV, plein écran, 4 min
+  --benchmark-marais       même vol chronométré, option --offscreen pour le rendu seul
+  --visite-chatelet        des Halles au pont au Change en FPV, plein écran, 2 min
+  --benchmark-chatelet     même vol chronométré, option --offscreen pour le rendu seul
   --visite-monuments       grand tour de Paris, du Luxembourg à République, plein écran, 11 min 30
   --benchmark-monuments    même vol chronométré, option --offscreen pour le rendu seul
   --visite-rives           du Luxembourg au Palais-Royal en FPV, plein écran, 295 s
@@ -63,7 +69,7 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.30.0 • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.31.0 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..43] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually
@@ -84,6 +90,12 @@ constexpr auto englishUsage = R"(IKAROS 0.30.0 • SDL GPU / Vulkan
   --visite-cite            Sainte-Chapelle, Bourse and République in FPV, fullscreen, 255 s
   --benchmark-cite         timed tour, add --offscreen for a render to texture
   --visite-63              63 Paris landmarks plus Nation, Space pause, H captions, Esc exit
+  --visite-rivedroite      Pont Neuf to Morland via Place des Vosges, fullscreen FPV, 5 min 26
+  --benchmark-rivedroite   timed flight, add --offscreen for a render to texture
+  --visite-marais          République to Place des Vosges, fullscreen FPV, 4 min
+  --benchmark-marais       timed flight, add --offscreen for a render to texture
+  --visite-chatelet        Les Halles to Pont au Change, fullscreen FPV, 2 min
+  --benchmark-chatelet     timed flight, add --offscreen for a render to texture
   --visite-monuments       Paris grand tour from Luxembourg to République, fullscreen, 11 min 30
   --benchmark-monuments    timed tour, add --offscreen for a render to texture
   --visite-rives           Luxembourg to Palais-Royal in FPV, fullscreen, 295 s
@@ -109,7 +121,7 @@ struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
     bool freestyle = false, record = false, districtBench = false, districtTour = false;
-    bool monuments = false, surveyTour = false, profiles = false;
+    bool rivedroite = false, marais = false, chatelet = false, monuments = false, surveyTour = false, profiles = false;
     const ik::endurance::Route *longFlight = nullptr;
     bool makePreviews = false;
     bool startupTest = false, warmCache = false;
@@ -191,21 +203,28 @@ struct Options {
             return;
         }
         surveyTour = routeName == "--visite-63";
-        districtTour = surveyTour || routeName == "--visite-pompidou" || routeName == "--visite-coeur" ||
+        districtTour = surveyTour || routeName == "--visite-rivedroite" ||
+                       routeName == "--visite-marais" || routeName == "--visite-chatelet" || routeName == "--visite-pompidou" || routeName == "--visite-coeur" ||
                        routeName == "--visite-cite" || routeName == "--visite-rives" ||
                        routeName == "--visite-monuments";
+        rivedroite = routeName == "--visite-rivedroite" || routeName == "--benchmark-rivedroite";
+        marais = routeName == "--visite-marais" || routeName == "--benchmark-marais";
+        chatelet = routeName == "--visite-chatelet" || routeName == "--benchmark-chatelet";
         monuments = routeName == "--benchmark-monuments" || routeName == "--visite-monuments";
         const bool rives = routeName == "--benchmark-rives" || routeName == "--visite-rives";
         const bool coeur = routeName == "--benchmark-coeur" || routeName == "--visite-coeur";
         const bool cite = routeName == "--benchmark-cite" || routeName == "--visite-cite";
         const bool pompidou = routeName == "--benchmark-pompidou" || routeName == "--visite-pompidou";
-        if (surveyTour || pompidou || rives || cite || coeur || monuments ||
+        if (surveyTour || rivedroite || marais || chatelet || pompidou || rives || cite || coeur || monuments ||
             routeName == "--benchmark-halles") {
             if (argc != 2 && (districtTour || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
                 throw std::invalid_argument(usage);
             districtBench = bench = medium = taa = true;
             offscreen = argc == 3;
             site = surveyTour  ? int(survey::Route::site)
+                   : rivedroite ? int(rivedroite_course::Course::site)
+                   : marais    ? int(marais_course::Course::site)
+                   : chatelet  ? int(chatelet_course::Course::site)
                    : monuments ? int(monuments_course::site)
                    : rives     ? int(rives_course::site)
                    : cite      ? int(cite_course::site)
@@ -1822,6 +1841,12 @@ int main(int argc, char **argv) try {
             profiles::compare(game, stamp(), options.comparison);
         else if (options.surveyTour)
             flySurvey(game, stamp(), version);
+        else if (options.rivedroite)
+            flyDistrict<ik::rivedroite_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.marais)
+            flyDistrict<ik::marais_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.chatelet)
+            flyDistrict<ik::chatelet_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.monuments)
             flyDistrict<ik::monuments_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.districtBench && options.site == int(ik::rives_course::site))

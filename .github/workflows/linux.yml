@@ -73,7 +73,7 @@ jobs:
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/paris.i7c
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/paris.iko
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/rivoli.ikm
-          for zone in rivoli halles quay chalet; do
+          for zone in rivoli halles bretagne thorigny sevigne rosiers sully sens beauvais village eginhard morland megisserie quay chalet; do
             test -s "build/linux/AppDir/usr/lib/ikaros/gpu/$zone.ikz"
           done
       - name: Test the AppImage without FUSE
@@ -291,6 +291,11 @@ jobs:
           if grep -Fxq "refs/tags/$tag" <<< "$refs" || grep -Fxq "$tag" <<< "$releases"; then
             echo "$tag already exists. No files replaced." >&2
             exit 1
+          fi
+          if [[ $CHANNEL == stable && $VERSION == 0.31.0 ]]; then
+            gallery="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/media/paris-031/README.md"
+            en="Explore central Paris from Les Halles and Châtelet through the Marais to Morland. Both side streets at Place des Vosges are open again. [In-game screenshots]($gallery)"
+            fr="Des Halles à Morland en passant par Châtelet et le Marais, découvrez les cours, les passages et les deux rues rouvertes de la place des Vosges. [Captures du jeu]($gallery)"
           fi
           # Creating a ref is atomic. If another run creates the tag first, stop here.
           gh api --method POST "repos/$GH_REPO/git/refs" --silent \

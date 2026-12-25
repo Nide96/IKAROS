@@ -232,7 +232,9 @@ class Overlay:
                         if idx not in self.structures or self.structures[idx][2:4] != (old, size):
                             raise ValueError("Incompatible preceding building")
                     elif kind == 258:
-                        if (path.name != "toits.ikh" or idx not in self.accessories
+                        asnier = path.name == "asnier.ikh" and idx in (7409, 21218, 24804, 28389, 31974)
+                        if ((path.name not in ("toits.ikh", "maraissud.ikh") and not asnier)
+                            or idx not in self.accessories
                             or self.accessories[idx][2:4] != (old, size)
                             or self.accessories[idx][-1] != detail):
                             raise ValueError("Incompatible preceding roof accessory")

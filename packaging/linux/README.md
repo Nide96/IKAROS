@@ -8,7 +8,7 @@ For a source checkout, run `./packaging/linux/raccourci.sh` once to add IKAROS t
 
 ## Local lighting
 
-The Vulkan package includes four precomputed light volumes beside the shaders. The files cover Rivoli, Les Halles, Elizabeth Quay and the east chalet at Val d’Or. Each map loads its own volumes. If an individual file is missing, damaged or out of date, the renderer uses the map’s general lighting in that area. Embree 4 is only needed to [regenerate the volumes](../../docs/v67/cuisson.md). Include the new files and their checksums in the package after changing the baked geometry.
+The Vulkan package includes 15 precomputed light volumes beside the shaders. Paris loads 13 volumes covering Rivoli, Les Halles, the Marais and the [Right Bank passages](../../docs/v81/lumiere.md). Perth loads Elizabeth Quay and Val d’Or loads the east chalet. If a file is missing, damaged or out of date, the renderer uses the map’s general lighting in that area. Embree 4 is only needed to [regenerate the volumes](../../docs/v67/cuisson.md). Include the new files and their checksums in the package after changing the baked geometry.
 
 ## Building
 

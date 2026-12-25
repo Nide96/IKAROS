@@ -411,7 +411,8 @@ void main() {
         if(mat==10 || mat==22) rgb=parisRoof(rgb,pos,n,ray,dist,vis,mat==10?tag:0,st);
 #ifndef IK_OPAQUE
         if(mat==24) coverage=tag==240?hallesGlass(n,ray,dist):
-            (tag==241 || tag==242)?beaubourgGlass(tag,n,ray,dist):ironCoverage(st,dist);
+            (tag==241 || tag==242)?beaubourgGlass(tag,n,ray,dist):
+            tag==243?netCoverage(st,dist):ironCoverage(st,dist);
 #endif
         if(mat==25) rgb=glassPyramid(pos,n,ray,vis,gloss);
         if(mat==28) {
