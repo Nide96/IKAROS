@@ -1,4 +1,5 @@
 #include "paris_life.hpp"
+#include "paris_population.hpp"
 #include "camera.hpp"
 #include "city_routes.hpp"
 #include <chrono>
@@ -307,7 +308,7 @@ static void circuits(bool paris, int steps) {
             perth_life::visit(F(0), seconds, 1000, inspect);
         previous.swap(positions);
     }
-    check(count == steps * (paris ? 234 + 81 + 86 + 103 + 154 + 164 : 62), "Missing walker");
+    check(count == steps * (paris ? paris_population::all : 62), "Missing walker");
     check(yielding > 0 && passing > 0, "No pedestrian avoidance on real routes");
     std::cout << yielding << " yielding, " << passing << " passing, " << seams << " deck joints\n";
     check(stops > 0 && phones > 0 && looks > 0 && stops < count / 4, "No diversity in behaviour");
@@ -332,6 +333,8 @@ static void sameScene(const ParisActivity &ref, const ParisActivity &out) {
     auto a = ref.stats, b = out.stats;
     check(a.walkers == b.walkers && a.birds == b.birds && a.cars == b.cars && a.vans == b.vans &&
               a.boats == b.boats && a.festive == b.festive && ref.drops == out.drops &&
+              a.trains == b.trains && a.furniture == b.furniture && a.locals == b.locals &&
+              a.passengers == b.passengers &&
               ref.wakeCount == out.wakeCount && ref.nearby.size() == out.nearby.size(),
           "Activity totals");
     for (int i = 0; i < ref.wakeCount; ++i)
@@ -364,15 +367,20 @@ constexpr View views[]{{"Rivoli", {2833, 9, -881}, {.894, 0, .448}, true},
                        {"Eiffel", {334, 9, -142}, {1, 0, 0}, true},
                        {"Perth", {76, 8, -85}, {-.85f, 0, -.52f}, false},
                        {"Louvre", {3334, 9, -469}, {-.85, 0, -.52}, true},
-                       {"Seine", {191, 5, -284}, {.71f, 0, .71f}, true}};
+                       {"Seine", {191, 5, -284}, {.71f, 0, .71f}, true},
+                       {"GareEst", {5127.27, 20.74, -2257.28}, {-.5, -.11, -.86}, true},
+                       {"Halles", {3991.09, 9.53, -645.14}, {.18, .03, .98}, true},
+                       {"Bastille", {5787.6, 13.15, 502.85}, {-.42, -.04, -.91}, true},
+                       {"Quay", {220.43, 3.08, -66.04}, {-.51, .03, -.86}, false},
+                       {"Murray", {383.04, 16.15, -935.72}, {-.045, -.085, .995}, false}};
 
 static void workers() {
-    check(ParisWorker::budget(0) == 1 && ParisWorker::budget(4) == 2 && ParisWorker::budget(16) == 5,
+    check(ParisWorker::budget(0) == 1 && ParisWorker::budget(4) == 2 && ParisWorker::budget(16) == 8,
           "CPU budget");
-    ParisWorker serial(false), parallel(true, true, 5), upload(true, false, 5);
+    ParisWorker serial(false), parallel(true, true, 8), upload(true, false, 8);
     ParisActivity ref;
     const std::vector<Car> empty;
-    bool combined = false;
+    bool combined = false, platform = false, locals[2]{}, furniture[2]{};
     auto compare = [&](ParisMoment f, const std::vector<Car> &cars) {
         serial.submit(f, cars);
         parallel.submit(f, cars);
@@ -384,11 +392,17 @@ static void workers() {
         }
         if (f.alpine)
             check(upload.activeJobs() == 1, "Unnecessary lake jobs");
-        if (upload.activeJobs() == 5) {
-            bool complete = true;
-            for (auto *part : upload.result.parts())
-                complete &= !part->v.empty();
-            combined |= complete;
+        const auto &r = upload.result;
+        if (upload.activeJobs() == 8) {
+            combined |= !r.people.v.empty() && !r.secondWalk.v.empty() && !r.bikes[0].v.empty()
+                     && !r.bikes[1].v.empty() && !r.decor.v.empty() && !r.crossings.v.empty();
+        }
+        if (f.alpine) {
+            check(!r.stats.locals && !r.stats.passengers && !r.stats.furniture, "Stale city data at lake");
+        } else {
+            platform |= r.stats.passengers && !r.passengers.v.empty();
+            locals[f.paris] |= r.stats.locals && !r.local.v.empty();
+            furniture[f.paris] |= r.stats.furniture != 0;
         }
     };
     for (auto view : views) {
@@ -398,6 +412,8 @@ static void workers() {
             f.quality = i;
             f.sky = {float(i == 1), float(i == 2)};
             f.elapsed = i * 19.7;
+            f.light = i;
+            f.variableWeather = i == 2;
             f.cpuDrops = i == 1;
             f.drone = {f.eye + F(1, 1, 0), F(0, 0, 11), i > 0};
             compare(f, cars);
@@ -410,9 +426,10 @@ static void workers() {
         compare(f, empty);
     }
     check(combined, "Missing split Rivoli geometry");
+    check(platform && locals[0] && locals[1] && furniture[0] && furniture[1], "Missing district geometry");
     // Exercise every intermediate worker budget, both halves of the cycle
     // track, a race, a disabled traffic layer and the return to a dense view.
-    for (unsigned limit = 1; limit <= 5; ++limit) {
+    for (unsigned limit = 1; limit <= 8; ++limit) {
         ParisWorker worker(true, false, limit);
         auto f = views[0].frame();
         const auto &cars = perthMap(true).metro.cars;
@@ -505,6 +522,10 @@ int main(int argc, char **argv) {
         std::string_view mode(argv[1]);
         if (mode == "--serial" || mode == "--parallel") {
             benchmark(mode == "--parallel");
+            return 0;
+        }
+        if (mode == "--stream-one" || mode == "--stream-five" || mode == "--stream-eight") {
+            benchmark(true, false, mode == "--stream-one" ? 1 : mode == "--stream-five" ? 5 : 8);
             return 0;
         }
         if (mode == "--stream" || mode == "--stream-two") {

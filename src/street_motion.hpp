@@ -1,5 +1,6 @@
 #pragma once
 #include "pedestrian.hpp"
+#include "gesture_pose.hpp"
 
 namespace ik {
 // Half-open interval in the original route or rider table. Keep the global
@@ -49,7 +50,7 @@ inline constexpr Course courses[]{
     {{319.3119147f, -129.8440898f}, {0.7073883f, -0.7068252f}, 62, 1.65f, 12, 171, 2}, // Eiffel
     {{298.1088486f, -155.3083782f}, {0.7073883f, -0.7068252f}, 56, 1.25f, 8, 173, 2}, // Eiffel
     {{339.8143497f, -120.6435376f}, {0.7073883f, -0.7068252f}, 46, 1.25f, 8, 175, 2}, // Eiffel
-    {{3909.5363770f, -3238.1408691f}, {0.9976204f, 0.0689453f}, 25, 1.15f, 6, 177, 10, .35f}, // Sacre
+    {{3913.11516f, -3236.47772f}, {.99762059f, -.06894317f}, 28.724f, 1.15f, 6, 177, 10, .35f}, // Sacre
     {{1644.2025898f, 69.6903214f}, {0.9963897f, 0.0848977f}, 34, 1.25f, 6, 187, 4}, // Invalides
     {{1645.5833352f, 41.7065129f}, {0.9963897f, 0.0848977f}, 36, 1.25f, 7, 191, 4}, // Invalides
     {{3076.5656765f, -1580.3116576f}, {0.9925812f, -0.1215833f}, 16.7630546f, 0.87f, 4, 195, 4}, // Garnier
@@ -135,6 +136,11 @@ inline constexpr Course courses[]{
     {{3492.101267f, 1110.004033f}, {-0.04100350f, 0.99915900f}, 46, 1.177f, 14, 385, 2, .24f}, // Voiliers
     {{3436.060846f, 1056.747391f}, {-0.04100350f, 0.99915900f}, 31, 1.110f, 9, 387, 2, .24f}, // Parterre nord
     {{3485.222805f, 1179.039050f}, {-0.04100350f, 0.99915900f}, 32, 1.155f, 7, 389, 2, .24f}, // Parterre sud
+    // Tour Montparnasse. Keep the central blue disc free for takeoff.
+    {{2325.6822179f, 1660.3962404f}, {0.63792156f, -0.77010134f}, 22.53f, 0.511f, 7, 391, 2, .22f}, // Galerie nord
+    {{2336.1745322f, 1669.3720377f}, {0.63792156f, -0.77010134f}, 22.02f, 0.654f, 6, 393, 2, .22f}, // Galerie sud
+    {{2343.5401268f, 1641.8180949f}, {0.77010134f, 0.63792156f}, 10.653f, 0.831f, 4, 395, 2, .22f}, // Belvédère est
+#include "champs_courses.inc"
 };
 inline constexpr Knot ground[]{
     // Arcades 1
@@ -197,14 +203,13 @@ inline constexpr Knot ground[]{
     {-125, 699, 699}, {5725, 699, 699},
     // Eiffel 17
     {-125, 699, 699}, {4725, 699, 699},
-    // Sacre 18, 85 cm further from the rebuilt lower steps.
-    {-115, 9678, 9679}, {-43, 9679, 9680}, {157, 9681, 9675}, {334, 9677, 9671}, {598, 9681, 9665},
-    {1057, 9688, 9672}, {1858, 9689, 9673}, {2056, 9682, 9666}, {2320, 9680, 9657},
-    {2615, 9677, 9654},
-    // Invalides 19
-    {-125, 1090, 1091}, {379, 1077, 1078}, {2000, 1086, 1087}, {3525, 1082, 1083},
-    // Invalides 20
-    {-125, 1100, 1102}, {224, 1070, 1073}, {260, 1069, 1070}, {3725, 1074, 1075},
+    // Sacré-Cœur upper promenade. Slight east-west grade between the flights.
+    {-115, 9683, 9683}, {108, 9682, 9682}, {493, 9681, 9681}, {899, 9679, 9679},
+    {1218, 9678, 9678}, {1641, 9676, 9676}, {1985, 9675, 9675}, {2268, 9674, 9674},
+    {2657, 9672, 9672}, {2988, 9671, 9671},
+    // Both Invalides walks follow the continuous slope of the new court.
+    {-125, 1088, 1089}, {379, 1088, 1089}, {2000, 1088, 1089}, {3525, 1088, 1089},
+    {-125, 1077, 1078}, {224, 1077, 1078}, {1760, 1077, 1078}, {3725, 1077, 1078},
     // Garnier 21
     {-87, 898, 898}, {778, 898, 898}, {1139, 900, 904}, {1763, 902, 905},
     // Nelson-Mandela and the forecourt.
@@ -290,6 +295,11 @@ inline constexpr Knot ground[]{
     {-118, 1795, 1794}, {4718, 1814, 1813},
     {-111, 1786, 1786}, {3211, 1786, 1786},
     {-116, 1818, 1817}, {3316, 1818, 1817},
+    // Montparnasse observation deck, above the technical level.
+    {-52, 23459, 23459}, {2305, 23459, 23459},
+    {-66, 23459, 23459}, {2268, 23459, 23459},
+    {-84, 23459, 23459}, {1150, 23459, 23459},
+#include "champs_grades.inc"
 };
 // clang-format on
 
@@ -325,18 +335,23 @@ inline float phaseFor(double walk, unsigned seed) {
     double phase = walk / (scaleFor(seed) * strideFor(seed)) + unit(seed + 18);
     return float(phase - floor(phase));
 }
+inline constexpr float runStride = 1.33f, runStance = .386f;
 inline F hipAt(float phase, Manner pose = {}) {
-    if (pose.seated)
-        return {.023f * pose.gaze + .061f * pose.lean, .544f - .031f * pose.flinch, .032f * pose.gesture};
-    float offset = .018f * sinf(2.f * float(pi) * (phase + .14f));
-    float bob = .024f * cosf(4.f * float(pi) * (phase - .27f));
-    return {pose.moving * offset + .023f * pose.gaze + .061f * pose.lean,
+    if (pose.seated && pose.sit > 0.f) {
+        float support = gesture::chair(pose.sit).x;
+        return {
+            .023f * pose.gaze + .061f * pose.lean + std::lerp(.026f, .013f, support) * pose.weight,
+            std::lerp(.902f - .139f * pose.flinch, pose.bench ? .548f : .544f - .031f * pose.flinch, support),
+            .032f * pose.gesture * support};
+    }
+    float offset = .018f * pose.sway * sinf(2.f * float(pi) * (phase + .14f));
+    float bob = (.012f + .012f * pose.sway) * cosf(4.f * float(pi) * (phase - .27f));
+    if (pose.running) {
+        offset *= .68f;
+        bob = -.043f * cosf(4.f * float(pi) * (phase - .5f * runStance));
+    }
+    return {pose.moving * offset + .023f * pose.gaze + .061f * pose.lean + .026f * pose.weight,
             .902f + pose.moving * bob - .139f * pose.flinch, 0};
-}
-inline F headAt(F hip, Manner pose) {
-    return hip + F(.024f * pose.gaze + .022f * pose.lean,
-                   .692f - .031f * pose.flinch - (pose.phone ? .037f * pose.gesture : 0.f),
-                   .07f + (pose.phone ? .052f * pose.gesture : 0.f));
 }
 inline bool hasUmbrella(unsigned seed, int weather, bool covered) {
     return weather == 1 && !covered && unit(seed + 5) < .59;
@@ -345,54 +360,89 @@ inline bool hasUmbrella(unsigned seed, int weather, bool covered) {
 struct Limbs {
     F socket, knee, ankle, shoulder, elbow, hand;
 };
-inline Limbs limbs(int i, F hip, float phase, float stride, F slope, bool umbrella, Manner pose) {
+inline F kneeAt(F socket, F ankle, float length) {
+    F axis = ankle - socket;
+    float bend = sqrtf(max(.0009f, length * length - .25f * glm::dot(axis, axis)));
+    return .5f * (ankle + socket) + glm::normalize(glm::cross(axis, F(1, 0, 0))) * bend;
+}
+inline Limbs standingLimbs(int i, F hip, float phase, float stride, F slope, bool umbrella,
+                           const Manner &pose) {
     float sign = i ? 1.f : -1.f;
-    if (pose.seated) {
-        F socket = hip + F(.115f * sign, 0, 0);
-        F knee(.142f * sign, .509f, .438f), ankle(.145f * sign, .087f, .39f + .036f * sign);
-        F shoulder = hip + F(sign * .195f, .489f, .045f);
-        F hand(sign * .174f, .839f, .483f);
-        if (i)
-            hand = glm::mix(hand, headAt(hip, pose) + F(.063f, -.104f, .147f), pose.sip);
-        else
-            hand += pose.gesture * F(-.108f, .246f, -.087f);
-        // Keep the elbows bent as the cup rises to the mouth.
-        F axis = hand - shoulder;
-        F bend = glm::normalize(glm::cross(axis, F(1, 0, 0)));
-        F elbow = .5f * (hand + shoulder) - bend * sqrtf(max(0.f, .08f - .25f * glm::dot(axis, axis)));
-        return {socket, knee, ankle, shoulder, elbow, hand};
-    }
     float t = phase + i * .5f;
     t -= floorf(t);
-    float swing = clamp((t - .57f) / .43f, 0.f, 1.f);
-    float arc = sinf(float(pi) * swing);
-    float advance = stride * (.285f - t + swing * swing * (3.f - 2.f * swing));
-    // Feet settle parallel on the actual slope instead of freezing mid-stride.
-    advance = std::lerp(.047f * sign, advance, pose.moving);
-    arc *= pose.moving;
-    float lateral = sign * (.118f - .026f * pose.moving);
-    float floor = slope.x * lateral + slope.z * advance + .118f * arc * arc;
-    F ankle(lateral, .087f + floor, advance);
-    F socket = hip + F(lateral, 0, 0);
-    F axis = ankle - socket;
-    float bend = sqrtf(max(.0009f, .446f * .446f - .25f * glm::dot(axis, axis)));
-    F knee = .5f * (ankle + socket) + glm::normalize(glm::cross(axis, F(1, 0, 0))) * bend;
+    // The runner loses ground contact between push-off and the opposite
+    // heel strike. Scale both stride and phase so the loaded foot stays put.
+    float arc, advance, lift, lateral;
+    if (pose.running) {
+        float swing = clamp((t - runStance) / (1.f - runStance), 0.f, 1.f);
+        arc = sinf(float(pi) * swing);
+        advance = runStride * stride * (.5f * runStance - t + swing * swing * (3.f - 2.f * swing)) -
+                  .119f * arc * arc;
+        arc *= pose.moving;
+        lift = .232f * arc * arc;
+        lateral = sign * (.118f - .026f * pose.moving);
+    } else if (pose.sideOffset != 0.f) {
+        const auto foot = gesture::lateralFoot(sign, pose.sideOffset, pose.sideProgress);
+        lateral = foot.x;
+        advance = foot.z;
+        lift = foot.y;
+        arc = sqrtf(lift / .127f);
+    } else {
+        // The free foot follows the sampled rotations. During stance subtract
+        // distance exactly, preserving the planted sole for every stride.
+        auto swing = gesture::swing(t);
+        advance = stride * (.5f * gesture::stance - t + swing.x);
+        lift = swing.y * pose.moving;
+        arc = sqrtf(lift / .127f);
+        lateral = sign * (.118f + (swing.w - .026f) * pose.moving);
+    }
+    if (pose.sideOffset == 0.f) {
+        float rest = pose.seated ? gesture::footRest(sign) : .047f * sign;
+        advance = std::lerp(rest, advance, pose.moving);
+    }
+    F ankle(lateral, .087f + slope.x * lateral + slope.z * advance + lift, advance);
+    float amplitude = pose.running ? pose.moving : gesture::stop(pose.moving).x;
+    if (pose.sideOffset != 0.f)
+        amplitude *= .32f; // Keep fingertips clear of the rim during a side step.
+    float pendulum = -amplitude * pose.swing * cosf(2.f * float(pi) * (t - .05f - pose.armLag));
+    float socketX = pose.sideOffset != 0.f ? .118f * sign : lateral;
+    F socket = hip + F(socketX, .007f * pendulum, -.024f * pendulum);
+    F knee;
+    if (pose.sideOffset != 0.f) {
+        // Almost straight at the start and end. Drive the small lateral
+        // bend from the lift to avoid a snap at full leg extension.
+        F bend = glm::normalize(glm::cross(ankle - socket, F(1, 0, 0)));
+        knee = .5f * (socket + ankle) + (.030f + .118f * arc) * bend;
+    } else
+        knee = kneeAt(socket, ankle, .412f + .034f * arc);
     // The arm lags the opposite leg slightly. Keep segment lengths fixed
     // through the swing, including the transition into a resting stance.
-    float pendulum = -pose.moving * pose.swing * cosf(2.f * float(pi) * (t - .05f));
-    F shoulder = hip + F(sign * .195f, .489f + .012f * pendulum, .045f + .052f * pendulum);
+    F shoulder =
+        hip + F(sign * .195f, .489f + .012f * pendulum + .006f * pose.breath - sign * .009f * pose.weight,
+                .045f + .047f * pendulum - .023f * sign * pose.gaze);
+    if (pose.running) {
+        // Drive the elbow back while the opposite foot advances. Rotate
+        // both bones together, keeping a near-right angle at the elbow.
+        float angle = -.31f + .68f * pendulum;
+        float fore = angle + 1.67f;
+        F elbow = shoulder + F(sign * .043f, -.287f * cosf(angle), .287f * sinf(angle));
+        F hand = elbow + F(-sign * .052f, -.277f * cosf(fore), .277f * sinf(fore));
+        return {socket, knee, ankle, shoulder, elbow, hand};
+    }
     float upper = .114f * pendulum - .025f;
-    float forearm = .106f * pendulum + .087f;
+    float forearm = .102f * pendulum + .101f + .031f * (pose.swing - 1.f) +
+                    pose.moving * (.042f * (pose.sway - 1.f) + .39f * sign * pose.armLag);
     F elbow = shoulder + F(sign * .06f, -sqrtf(.289f * .289f - upper * upper), upper);
     F hand = elbow + F(-sign * .017f, -sqrtf(.278f * .278f - forearm * forearm), forearm);
-    float gesture = i ? 0.f : pose.gesture;
+    float gesture = (umbrella ? -1 : pose.gestureSide) == int(sign) ? pose.gesture : 0.f;
     // The umbrella occupies the positive-side hand throughout the pass.
     float shield = std::max(0.f, sign * (umbrella ? -std::abs(pose.shield) : pose.shield));
     if (gesture > 0 || shield > 0) {
         // Keep both arm segments at their physical length when raising
         // a phone or gesturing to the person walking alongside.
-        F target = hip + (pose.phone ? F(-.10f, .445f, .39f)
-                                     : F(-.32f + .11f * pose.gaze, .36f + .10f * pose.gesture, .465f));
+        F target = hip + (pose.phone ? F(-.10f, .445f + .009f * pose.breath, .39f)
+                                     : F(sign * (.285f + .057f * pose.emphasis),
+                                         .36f + .10f * gesture + .046f * pose.emphasis, .465f));
         hand = glm::mix(hand, target, gesture);
         hand = glm::mix(hand, hip + F(sign * .14f, .72f, .30f), shield);
         F reach = hand - shoulder;
@@ -401,11 +451,65 @@ inline Limbs limbs(int i, F hip, float phase, float stride, F slope, bool umbrel
                  bendDir * sqrtf(max(0.f, .285f * .285f - .25f * glm::dot(reach, reach)));
         elbow = glm::mix(elbow, bent, float(sm(0., .35, gesture + shield)));
     }
+    if (pose.leash && i) {
+        elbow = shoulder + F(.064f, -.276f, -.042f);
+        hand = elbow + F(.022f, -.137f, .238f + .023f * pose.emphasis);
+    }
+    if (pose.photo > 0.f) {
+        F lens = headAt(hip, pose) + F(.084f * sign, -.031f, .208f);
+        hand = glm::mix(hand, lens, pose.photo);
+        F reach = hand - shoulder;
+        F direction = glm::normalize(glm::cross(reach, F(-1, 0, 0)));
+        F bent = (hand + shoulder) * .5f +
+                 direction * sqrtf(max(0.f, .285f * .285f - .25f * glm::dot(reach, reach)));
+        elbow = glm::mix(elbow, bent, float(sm(0., .35, pose.photo)));
+    }
     if (umbrella && i) {
         elbow = hip + F(.278f, .231f, .115f);
         hand = hip + F(.185f, .391f, .276f);
     }
     return {socket, knee, ankle, shoulder, elbow, hand};
+}
+inline Limbs limbs(int i, F hip, float phase, float stride, F slope, bool umbrella, const Manner &pose) {
+    if (!pose.seated || pose.sit <= 0.f)
+        return standingLimbs(i, hip, phase, stride, slope, umbrella, pose);
+    const float sign = i ? 1.f : -1.f;
+    auto seat = gesture::chair(pose.sit);
+    F socket = hip + F(.118f * sign, 0, 0);
+    // The chair route backs the pelvis up by standOffset. Counter that
+    // displacement in both ankles, without dragging the feet underneath.
+    float depth = gesture::footRest(sign) + gesture::standOffset * float(sm(0., 1., pose.sit));
+    F ankle(.118f * sign, .087f, depth);
+    if (pose.bench)
+        ankle = F(.145f * sign, .087f, .39f + .036f * sign);
+    ankle.y += pose.floorOffset + slope.x * ankle.x + slope.z * ankle.z;
+    F knee = pose.bench ? F(.142f * sign, .553f, .438f) : kneeAt(socket, ankle, .412f + .022f * seat.x);
+    F shoulder =
+        hip + F(sign * .195f, .489f + .006f * pose.breath, .045f + .022f * pose.gesture + .62f * seat.y);
+    F hand = i ? cupAt(hip, pose).hand : pose.bench ? F(-.175f, .727f, .414f) : F(-.174f, .839f, .483f);
+    if (!i)
+        hand += pose.gesture * F(-.075f + .052f * pose.emphasis, .246f + .04f * pose.emphasis, -.087f);
+    auto elbowAt = [&] {
+        F axis = hand - shoulder;
+        F bend = glm::normalize(glm::cross(axis, F(1, 0, 0)));
+        if (!pose.bench) {
+            // Rotate the bend around the shoulder-hand line to bring the
+            // forearm over the table rim without lengthening either bone.
+            float open = .76f * sign * seat.w;
+            F side = glm::normalize(glm::cross(bend, axis));
+            bend = sqrtf(1.f - open * open) * bend - open * side;
+        }
+        return .5f * (hand + shoulder) - bend * sqrtf(max(0.f, .08f - .25f * glm::dot(axis, axis)));
+    };
+    if (pose.sit < 1.f) {
+        const auto start = standingLimbs(i, hip, phase, stride, slope, false, pose);
+        shoulder = glm::mix(start.shoulder, shoulder, seat.w);
+        hand = glm::mix(start.hand, hand, seat.w);
+        hand.y += 1.1f * seat.y;
+        return {socket, knee, ankle, shoulder, glm::mix(start.elbow, elbowAt(), float(sm(0., .3, seat.w))),
+                hand};
+    }
+    return {socket, knee, ankle, shoulder, elbowAt(), hand};
 }
 inline float walkRange(int quality) {
     return quality == 2 ? 138.f : quality == 1 ? 93.f : 57.f;
@@ -673,10 +777,12 @@ inline double distanceAt(unsigned i, double seconds) {
 }
 // Only the upper body can move away from an approaching aircraft. Both
 // the drawn rider and contact probes sample the same pose at this instant.
-inline F2 response(F p, F forward, unsigned index, double t, const paris_walk::Aircraft &aircraft) {
+inline F2 response(F p, F forward, unsigned index, double t, const paris_walk::Aircraft &aircraft,
+                   double speed = -1.) {
     if (!aircraft.airborne || glm::dot(aircraft.position - p, aircraft.position - p) > 34.f * 34.f)
         return {};
-    double speed = (distanceAt(index, t + step) - distanceAt(index, t)) / step;
+    if (speed<0.)
+        speed = (distanceAt(index, t + step) - distanceAt(index, t)) / step;
     auto reaction = paris_walk::react({p, forward, {}, speed}, aircraft, index + 237, false);
     return {reaction.lean, reaction.flinch};
 }

@@ -53,7 +53,7 @@ static std::vector<Uint8> verify(Grid &grid, const Metro &metro, F eye, double t
             auto hit = std::find_if(lights.begin(), lights.end(),
                                     [&](const Entry &e) { return F(e.source) == p && e.source.w >= 0; });
             check(hit != lights.end(), "Missing vehicle beam or parked shadow");
-            check(hit->axis == glm::vec4(axis, (car.parked ? 2.f : 0.f) + float(hatch)) &&
+            check(hit->axis == glm::vec4(axis, (car.parked ? 2.f : 0.f) + (car.deuche ? 4.f : float(hatch))) &&
                       hit->source.w == car.brake,
                   "Pose or brake phase drifted");
         }

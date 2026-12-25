@@ -152,6 +152,8 @@ class Temporal : public TemporalHistory {
             SDL_ReleaseGPUGraphicsPipeline(dev, filter);
     }
     void init(SDL_GPUDevice *device, SDL_GPUTextureFormat format) {
+        if (filter)
+            return;
         dev = device;
         color = format;
         SDL_GPUSamplerCreateInfo sample{};
@@ -170,7 +172,7 @@ class Temporal : public TemporalHistory {
         ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         ci.target_info.num_color_targets = 2;
         ci.target_info.color_target_descriptions = outputs;
-        filter = requireGPU(SDL_CreateGPUGraphicsPipeline(dev, &ci), "Anticrénelage temporel");
+        filter = requireGPU(createGraphicsPipeline(dev, &ci), "Anticrénelage temporel");
     }
 
     SDL_GPUTexture *begin(Uint32 w, Uint32 h) {

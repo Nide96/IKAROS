@@ -1,5 +1,51 @@
 IKAROS 0.14.0-dev • Paris / La Seine
-Données extraites et adaptées du 18 au 20 décembre 2026.
+Données extraites et adaptées du 18 au 25 décembre 2026.
+
+0.23 · Guichets du Louvre
+Le calque guichets.ikh et les deux niveaux du palais dans seine.ikp
+s’appuient sur les hauteurs du LiDAR HD de l’IGN, les axes des passages
+d’OpenStreetMap et le plan de voirie de la Ville de Paris. Les photos
+des deux façades ont guidé le dessin des décors. Aucune photographie
+n’est redistribuée. Sources, relevés et limites dans docs/v78.
+
+0.23 · Champs-Élysées et passage de l’Étoile
+Le calque champs.ikh utilise le plan de voirie (trottoirs et passages
+piétons) et les autorisations de terrasses de la Ville de Paris, les
+données d’OpenStreetMap pour le tunnel, les bassins et les escaliers
+et le LiDAR HD de l’IGN pour les rampes. Voir les liens et licences dans
+docs/v77. Les modèles des fontaines et des contre-terrasses ont été
+interprétés à partir de photographies. Aucun cliché n’est distribué.
+
+0.23 · Ponts de la Seine
+Les tabliers, les piles, les arcs et les ornements de ponts.ikh sont
+modélisés pour IKAROS. Leurs axes et leurs profils utilisent les données
+IGN BD TOPO®, LiDAR HD et BD ORTHO® (Licence Ouverte 2.0) citées ci-dessous.
+Les parties masquées et les sculptures sont interprétées. Références
+photographiques et mesures dans docs/v76. Aucune photo n’est incorporée.
+
+0.23 · Panorama et place du Tertre
+Le relief horizon.ikv et les volumes ilots.ikv dérivent des données de terrain,
+des bâtiments et des toitures de Paris (IGN, Licence Ouverte 2.0). Le rendu
+lointain simplifie les emprises et les hauteurs. En phase 10, les îlots
+IKB2 reprennent les teintes des façades proches, les relevés de toiture
+issus du LiDAR HD et les couleurs moyennes des orthophotographies IGN
+quand elles sont disponibles. Les silhouettes spéciales dérivent de nos
+maillages de proximité. Les façades et les stores
+du Tertre ont été dessinés pour IKAROS. Les vues de référence ne sont pas incluses.
+Les sept silhouettes de sommets.ikh et les aménagements de Montmartre
+(sommets.ikh, tertre.ikh, montmartre.ikh) utilisent des profils relevés
+sur les nuages de points LiDAR HD de l’IGN (Licence Ouverte 2.0). Les détails
+de pierre, les figures, les motifs et les dorures sont des interprétations.
+Les emprises des bâtiments, les cheminements et les voies du funiculaire
+reprennent l’extrait OpenStreetMap mentionné ci-dessous. Relevés, méthode
+et références visuelles dans docs/v73/sommets.md et docs/v73/butte.md.
+Repères du catalogue paris-200.csv, complément du 23 décembre 2026
+© les contributeurs d’OpenStreetMap, ODbL 1.0, extrait Geofabrik.
+https://www.openstreetmap.org/copyright
+
+Les aperçus de départ sont des rendus de ces données et des éléments de
+jeu décrits dans ce fichier et dans CREDITS.md. Les mouvements de caméra
+et l’animation de la ville sont créés pour IKAROS.
 
 Territoire
 © IGN, Géoplateforme. Licence Ouverte / Open Licence 2.0, Etalab.
@@ -239,6 +285,14 @@ junctions.ikj est dérivé de traffic.ikt et des maillages de la carte
 (© IGN, Licence Ouverte 2.0, sources citées ci-dessus). Les emplacements
 des feux, les priorités et les traversées sont des choix de simulation.
 Reconstruction commune aux deux villes avec tools/traffic_controls.py.
+Pour IKAROS 0.23, tools/sumo_traffic.py utilise ces circuits et ces règles
+pour calculer les profils de vitesse de queues.ikq avec Eclipse SUMO.
+La méthode et ses limites sont décrites dans docs/v66/sumo.md.
+Le fichier corridor.ikc reprend le circuit du boulevard de Sébastopol
+et le relief de la carte. Le tracé de la piste cyclable s’appuie sur
+© les contributeurs d’OpenStreetMap (https://www.openstreetmap.org/copyright,
+ODbL 1.0). Scénarios synthétiques produits avec tools/sumo_corridors.py
+et Eclipse SUMO. Voir docs/v69/README.md.
 
 Paris en vol rapproché, IKAROS 0.21
 relief.ikd complète les projections de Rivoli et du Louvre et les modèles
@@ -471,3 +525,39 @@ reliefs ont été modelés pour le jeu à partir de vues photographiques et
 des repères d'échelle du relevé. Les photographies de référence ne sont
 pas incluses. Les visages et les parties cachées sont interprétés.
 Sources photographiques et méthode dans docs/v61/sculptures.md.
+
+Paris après la RC 0.22 · Nouveaux secteurs de l’audit
+© IGN, BD TOPO® et LiDAR HD, mission KE, lot du 6 juin 2025.
+Licence Ouverte / Open Licence 2.0, Etalab.
+https://www.data.gouv.fr/datasets/nuages-de-points-lidar-hd
+https://www.data.gouv.fr/datasets/bd-topo-r
+Les hauteurs et les profils du terrain ont été calculés sur les points.
+Les façades, ouvertures, sculptures et ornements ont été interprétés à
+partir des vues citées dans docs/v63/reperes.md. Les photos de référence
+de ces secteurs et les nuages de points bruts ne sont pas redistribués.
+Les numéros de dalles et les empreintes SHA-256 sont conservés dans les
+outils de relevé des secteurs.
+
+Paris après la RC 0.22 · Bastille, Nation et toitures de la carte
+© IGN, BD TOPO®, LiDAR HD et orthophotographies. Licence Ouverte 2.0.
+Relevés du lot KE du 6 juin 2025, mission 22LHDKE, Lambert-93 et IGN69.
+Les points ont servi à mesurer les profils des places et à modéliser les
+pans de toiture. Les orthophotos orientent la teinte des matériaux.
+https://www.data.gouv.fr/datasets/nuages-de-points-lidar-hd
+https://www.data.gouv.fr/datasets/bd-topo-r
+https://geoservices.ign.fr/bdortho
+
+© Ville de Paris, Les arbres, Direction des espaces verts et de
+l’environnement. Open Database License (ODbL) 1.0.
+https://opendata.paris.fr/explore/dataset/les-arbres/
+https://opendatacommons.org/licenses/odbl/1-0/
+Les positions, hauteurs et essences dérivées pour le faubourg
+Saint-Antoine relèvent de la même licence. Sélection et reprojection
+dans tools/paris_est_survey.py et tools/paris_faubourg.py.
+
+Les statues, moulures, ouvertures et cheminées sont interprétées.
+Les photographies de référence ne sont pas redistribuées. Les fiches
+docs/v63/paris-est.md et docs/v63/toitures.md détaillent les sources,
+les contrôles et les limites. Le programme externe Roofer 1.0.0 a servi
+à la préparation des modèles. Il n’est pas livré avec le jeu.
+https://github.com/3DBAG/roofer/releases/tag/v1.0.0

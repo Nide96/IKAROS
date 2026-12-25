@@ -66,13 +66,15 @@ def swan():
     return np.asarray(water, dtype=bool)
 
 
-def streets(path):
-    # IKR1 tiles. Channels 1/2 mean wall and tree proximity only off the road.
-    layers = np.zeros((SIZE, SIZE, 3), np.float32)
+def streets(path, east=False):
+    # IKR1 core and IKR2 east tiles. Channels 1/2 mean wall and tree proximity only off the road.
+    cols, rows = (8, 12) if east else (32, 32)
+    count = cols * rows
+    layers = np.zeros((rows * 64, cols * 64, 3), np.float32)
     with path.open("rb") as f:
-        if f.read(4) != b"IKR1":
+        if f.read(4) != (b"IKR2" if east else b"IKR1"):
             raise ValueError(path)
-        for i, size in enumerate(struct.unpack("<1024I", f.read(4096))):
+        for i, size in enumerate(struct.unpack(f"<{count}I", f.read(count * 4))):
             a = np.frombuffer(zlib.decompress(f.read(size)), np.uint8).reshape(
                 256, 256, 4
             )
@@ -80,7 +82,7 @@ def streets(path):
             signals = a[:, :, :3].astype("f") / 255
             signals[curb >= 43, 1:] = 0
             signals[:, :, 0] = ((curb - 28) / 86).clip(0, 1)
-            y, x = divmod(i, 32)
+            y, x = divmod(i, cols)
             layers[64 * y : 64 * y + 64, 64 * x : 64 * x + 64] = signals.reshape(
                 64, 4, 64, 4, 3
             ).mean((1, 3))
@@ -92,6 +94,11 @@ def bake(city, water):
     road, wall, tree = streets(folder / "streets.iks")
     if not 0.005 < water.mean() < 0.5:
         raise ValueError("Check water coverage")
+    if city == "paris":
+        strip = np.zeros((3, SIZE, 512), dtype="f")
+        strip[:, 768:1536] = streets(folder / "faubourg.iks", True)
+        road, wall, tree = np.concatenate(((road, wall, tree), strip), axis=2)
+        water = np.pad(water, ((0, 0), (0, 512)))
     base = np.array([24, 42, 59], dtype="f")
     surface = base + wall[:, :, None] * [21, 26, 32]
 

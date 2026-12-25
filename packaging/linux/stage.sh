@@ -34,6 +34,10 @@ if [[ -x "$build/ikaros_gpu" ]]; then
     apps+=("$libs/ikaros_gpu")
     mkdir "$libs/gpu"
     install -m644 "$build"/gpu/*.spv "$build"/gpu/*.ikb "$libs/gpu/"
+    install -m644 "$build/gpu/paris.i7c" "$build/gpu/paris.iko" "$build/gpu/rivoli.ikm" "$libs/gpu/"
+    for zone in rivoli halles quay chalet; do
+        install -m644 "$build/gpu/$zone.ikz" "$libs/gpu/"
+    done
 fi
 install -m755 "$prefix/lib/libSDL3.so.0" "$libs/"
 for name in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libturbojpeg.so.0 libjson-c.so.5 \
@@ -52,10 +56,24 @@ for exe in "${apps[@]}"; do
     fi
 done
 install -m644 flight.cfg LICENSE CREDITS.md "$game/"
+mkdir -p "$game/src" "$game/tools"
+install -m644 src/{furniture_data,storefront_data}.inc "$game/src/"
+for chapter in v{63..78}; do
+    mkdir -p "$game/docs/$chapter"
+    install -m644 "docs/$chapter/"*.md "$game/docs/$chapter/"
+done
+install -m644 docs/v63/{paris-est.csv,perimetre.json,toitures.csv,toitures.json} "$game/docs/v63/"
+install -m644 docs/v73/points-ign.sha256 "$game/docs/v73/"
+install -m644 docs/v76/profils.csv "$game/docs/v76/"
+install -m644 tools/perth_freeways.csv tools/perth_walks.csv tools/paris-200.csv "$game/tools/"
 mkdir -p "$game/docs/media"
 install -m644 docs/media/{paris-eiffel,perth-blue-hour,val-d-or}.jpg "$game/docs/media/"
 cp -R fonts "$game/"
 cp -R assets/{IK04.mesh,paris,perth} "$game/assets/"
+if [[ -d assets/previews ]]; then
+    install -d "$game/assets/previews"
+    install -m644 assets/previews/*.ikclip "$game/assets/previews/"
+fi
 find "$game/assets" -type f -name '*.sha256' -delete
 for name in libepoxy0 libturbojpeg0 libfreetype6 libjson-c5 libbrotli1 zlib1g libpng16-16 libglm-dev; do
     install -m644 "$sys/usr/share/doc/$name/copyright" "$notices/$name.txt"

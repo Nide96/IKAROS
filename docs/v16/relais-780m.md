@@ -25,6 +25,7 @@ Ces commandes s’exécutent dans le dossier du jeu depuis la session de dévelo
 | Vérifier Rivoli et la Seine une fois chacun | `python3 tools/codex_780m.py demander --passes 1 --attendre` |
 | Mesurer trois fois chaque trajet et calculer les médianes | `python3 tools/codex_780m.py demander --attendre` |
 | Tester la variante [SDL GPU / Vulkan](../v22/README.md) une fois par trajet | `python3 tools/codex_780m.py demander --sdl-gpu --passes 1 --attendre` |
+| Mesurer le [démarrage à froid puis à chaud](../v75/README.md) des trois cartes hors écran, Extrême 110 % | `python3 tools/codex_780m.py demander --sdl-gpu --demarrage --passes 1 --attendre` |
 | Mesurer trois fois chaque trajet en Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --attendre` |
 | Mesurer les mêmes trajets avec le filtre temporel Vulkan | `python3 tools/codex_780m.py demander --sdl-gpu --taa --attendre` |
 | Tester [Perth et le lac alpin](../v27/README.md) une fois chacun | `python3 tools/codex_780m.py demander --sdl-gpu --medium --mondes --passes 1 --attendre` |

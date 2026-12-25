@@ -9,10 +9,10 @@ struct Sapin {
     float height;
 };
 inline constexpr Sapin sapins[]{
-    {{3910, 96.669f, -3248}, 8}, // Sacré-Cœur, west
-    {{3944, 96.577f, -3251}, 8}, // Sacré-Cœur, east
+    {{3913, 93.0642f, -3212}, 8}, // Sacré-Cœur, west
+    {{3945, 93.3637f, -3215}, 8}, // Sacré-Cœur, east
     {{5797, 11.651f, 476}, 11},  // Bastille
-    {{4502, 7.877f, 67}, 13},    // Hôtel de Ville
+    {{4502, 7.89255f, 67}, 13},    // Hôtel de Ville
     {{4520, 7.691f, -382}, 10},  // Beaubourg
     {{4271, 8.945f, 392}, 11},   // Notre-Dame
     {{4022, 30.995f, 1179}, 9},  // Panthéon
@@ -26,9 +26,9 @@ inline constexpr Sapin sapins[]{
     {{2354, 28.677f, 1630}, 12}, // Montparnasse
     {{2523, 8.478f, -1383}, 9},  // Madeleine
     {{2269, 5.877f, -933}, 13},  // Concorde
-    {{1684, 10.832f, 75}, 12},   // Invalides
+    {{1684, 10.894f, 75}, 12},   // Invalides
     {{1748, 6.272f, -1018}, 10}, // Grand Palais
-    {{520, 29.338f, -1854}, 10}, // Champs-Élysées
+    {{520, 29.4188f, -1854}, 10}, // Champs-Élysées
     {{361, 6.990f, -104}, 11},   // Tour Eiffel
     {{253, 2.651f, -311}, 9},    // Quai Branly
     {{-121, 34.240f, -610}, 12}, // Trocadéro

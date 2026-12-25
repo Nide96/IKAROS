@@ -5,6 +5,82 @@ static void check(bool valid, const char *label) {
     if (!valid)
         throw std::runtime_error(label);
 }
+// Draw through the real menu event path on the dummy 2D screen. This test
+// is independent of the 3D device used to author the footage.
+static void movieSnapshots(Window &app, const fs::path &captures) {
+    if (!fs::exists(ik::resource("assets/previews")))
+        return;
+    const Settings saved = app.m.s;
+    Uint64 now = 100;
+    for (int map = 0; map < 3; ++map) {
+        app.m.chooseMap(map);
+        if (map < 2)
+            app.key(SDLK_M);
+        else {
+            for (int i = 0; i < int(app.m.rows.size()); ++i)
+                if (app.m.rows[i].field == &Settings::site)
+                    app.m.row = i;
+            app.key(SDLK_RETURN);
+        }
+        for (int i = 0; i < int(sites(map).size()); ++i) {
+            app.m.popup = i;
+            app.m.chartAnchor = i;
+            app.animate(now);
+            check(app.film.key == ik::clip::Key{map, i} && app.film.state == SitePreview::Pending,
+                  "Stale image for new site");
+            now += 180;
+            app.animate(now);
+            check(app.film.state == SitePreview::Playing && app.film.shown == 1, "Missing launch movie");
+            app.paint();
+            check(app.video && app.screen.w > 0 && app.screen.h > 0 && !app.upload,
+                  "Movie texture unavailable");
+            if (!i) {
+                app.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+                app.animate(now + 1);
+                check(app.film.state == SitePreview::Paused && app.film.delay(now + 50) < 0,
+                      "R3 pauses movie");
+                app.key(SDLK_P);
+                app.animate(now + 2);
+                now += 2;
+            }
+            for (unsigned j = 1; j < ik::clip::frames; ++j) {
+                now += 50;
+                // Only present a few samples, while decoding all frames.
+                app.dirty = true;
+                app.animate(now);
+                check(app.film.shown == j + 1, "Bad frame in installed movie");
+                if (!captures.empty() && j == 29 &&
+                    (i == 0 || (map == 0 && (i == 9 || i == 19 || i >= 41)))) {
+                    app.paint();
+                    auto *raw = SDL_RenderReadPixels(app.renderer, nullptr);
+                    check(raw != nullptr, "Menu buffer unavailable");
+                    auto *pic = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_DestroySurface(raw);
+                    check(pic != nullptr, "Menu pixels unavailable");
+                    Canvas c{app.art, pic->w, pic->h};
+                    for (int y = 0; y < pic->h; ++y)
+                        std::memcpy(c.pixels.data() + y * pic->w,
+                                    static_cast<Uint8 *>(pic->pixels) + y * pic->pitch, size_t(pic->w) * 4);
+                    SDL_DestroySurface(pic);
+                    c.save(captures / (app.film.key.file() + ".png"));
+                }
+            }
+            check(app.film.state == SitePreview::Ended && app.film.delay(now) < 0 && app.result == Stay,
+                  "Movie loop should become idle");
+            app.key(SDLK_P);
+            app.animate(now + 1);
+            check(app.film.shown == 1, "Restart movie");
+            now += 2;
+        }
+        app.key(SDLK_ESCAPE);
+        app.animate(++now);
+        check(app.film.state == SitePreview::Idle && app.m.s.site == 0 && app.result == Stay,
+              "Video changed the user's plan");
+    }
+    app.m.s = saved;
+    app.m.switchTab(FlightPlan);
+    app.paint();
+}
 
 static void snapshot(Artwork &art, const fs::path &dir, int tab) {
     Settings s;
@@ -46,6 +122,50 @@ static void fpvSnapshots(Artwork &art, const fs::path &dir) {
     draw("racing.png", Settings::Racing, Settings::Motors, 1, 1280, 800);
 }
 
+static void loadingScreens(Window &app, const fs::path &dir) {
+    using ik::startup::Stage;
+    const Settings saved = app.m.s;
+    StartupView pending{Stage::Pipelines, true, false};
+    app.paint(&pending);
+    check(app.texture && !app.screen.w && !app.dirty, "Load progress has its own surface");
+    pending.stage = Stage::Frame;
+    pending.frame(app.art, 960, 540, saved).makeOpaque();
+    pending.stage = Stage::Textures;
+    auto &next = pending.frame(app.art, 960, 540, saved);
+    StartupView reference{Stage::Textures, true, false};
+    auto &expected = reference.frame(app.art, 960, 540, saved);
+    next.makeOpaque();
+    expected.makeOpaque();
+    check(next.pixels == expected.pixels,
+          "A resized progress view leaves no text or bar from a previous step");
+    SDL_Event e{};
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = SDLK_L;
+    check(SDL_PushEvent(&e), "Queue input while loading");
+    e.type = SDL_EVENT_WINDOW_EXPOSED;
+    check(SDL_PushEvent(&e) && app.loadingEvents() && app.dirty, "Refresh a loading screen on expose");
+    for (const auto &field : Settings::fields)
+        check(app.m.s.*field.member == saved.*field.member, "Input changed a departing flight");
+    app.paint();
+    if (dir.empty())
+        return;
+    auto draw = [&](std::string name, int map, int site, Stage stage, bool retry, bool en) {
+        ik::english = en;
+        auto s = saved;
+        s.map = map;
+        s.site = site;
+        s.vkQuality = Settings::Extreme110;
+        s.activity = 0;
+        StartupView view{stage, !retry, retry};
+        view.frame(app.art, en ? 960 : 1280, en ? 540 : 800, s).save(dir / name);
+    };
+    draw("depart-paris.png", 0, 16, Stage::Textures, false, false);
+    draw("depart-perth.png", 1, 0, Stage::Map, false, true);
+    draw("depart-lac.png", 2, 1, Stage::Frame, false, false);
+    draw("depart-gl.png", 0, 41, Stage::Map, true, false);
+    ik::english = saved.language;
+}
+
 static void simulate(const fs::path &captures) {
     check(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "dummy video");
     check(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "dummy audio");
@@ -79,6 +199,47 @@ static void simulate(const fs::path &captures) {
         fs::create_directories(captures);
         snapshot(app.art, captures, FlightPlan);
         snapshot(app.art, captures, Audio);
+        for (int cap : {0, 60, 120}) {
+            Settings plan;
+            plan.renderer = cap ? Settings::vulkan : Settings::gl;
+            plan.vkQuality = cap == 60 ? Settings::Extreme125 : Settings::Extreme150;
+            plan.maxFps = cap;
+            plan.language = !cap;
+            Controls controls(plan, true);
+            auto &m = controls.m;
+            m.switchTab(Image);
+            m.row = 1;
+            check(m.rows.at(m.row).field == &Settings::maxFps, "Frame limit follows quality");
+            Canvas canvas(app.art, cap ? 1280 : 960, cap ? 800 : 540);
+            View view(m, canvas);
+            view.draw();
+            canvas.save(captures / ("fps-" + std::to_string(cap) + ".png"));
+            if (cap == 120) {
+                controls.key(SDLK_RETURN);
+                View popup(m, canvas);
+                popup.draw();
+                canvas.save(captures / "fps.png");
+            }
+        }
+        for (auto quality : {Settings::Extreme110, Settings::Extreme125, Settings::Extreme150}) {
+            Settings plan;
+            plan.vkQuality = quality;
+            Controls controls(plan, true);
+            auto &m = controls.m;
+            m.switchTab(Image);
+            m.row = 0;
+            check(m.rows.front().field == &Settings::vkQuality, "Graphics quality");
+            Canvas canvas(app.art, 1280, 800);
+            View image(m, canvas);
+            image.draw();
+            canvas.save(captures / ("extreme-" + std::to_string(plan.cinemaScale()) + ".png"));
+            if (quality == Settings::Extreme110) {
+                controls.key(SDLK_RETURN);
+                View popup(m, canvas);
+                popup.draw();
+                canvas.save(captures / "profils.png");
+            }
+        }
         for (int city : {0, 1}) {
             Settings plan;
             plan.map = city;
@@ -113,6 +274,17 @@ static void simulate(const fs::path &captures) {
             View profile(controls.m, canvas);
             profile.draw();
             canvas.save(captures / (std::string(trial.key) + ".png"));
+            if (trial.map == 1) {
+                Settings en = controls.m.s;
+                en.language = 1;
+                en.trialGhost = ik::trial::Imported;
+                Model english(en, true);
+                Canvas small(app.art, 960, 540);
+                View pad(english, small);
+                pad.pad = true;
+                pad.draw();
+                small.save(captures / (std::string(trial.key) + "-en.png"));
+            }
         }
         fpvSnapshots(app.art, captures);
         Settings lake;
@@ -136,6 +308,8 @@ static void simulate(const fs::path &captures) {
         screen.save(captures / "flight.png");
         app.m.rebuild();
     }
+    loadingScreens(app, captures);
+    movieSnapshots(app, captures);
     check(SDL_SetWindowSize(app.window, 960, 540), "resize");
     app.paint();
     check(app.texture && app.texture->w == 960 && app.texture->h == 540, "resized menu texture");
@@ -164,6 +338,8 @@ static void simulate(const fs::path &captures) {
     hit(SetLang, 1);
     hit(SetEngine, 0);
     hit(RowBody, 4);
+    if (app.m.popup / app.m.chartRows() != 11 / app.m.chartRows())
+        hit(ChartPage, 1);
     hit(Pick, 11);
     check(app.m.s.language == 1 && app.m.s.engine == 0 && app.m.s.site == 11, "scaled clicks");
     hit(OpenChart, 0);
@@ -178,6 +354,12 @@ static void simulate(const fs::path &captures) {
     hover.motion.y = (tower->rect.y + 15) / app.uy;
     app.event(hover);
     check(app.m.popup == 2 && app.m.s.site == 11 && app.dirty, "Hover previews only");
+    check(app.m.previewSite() == ik::clip::Key{0, 2}, "Preview follows pointer rather than saved flight");
+    app.animate(0);
+    check(app.film.state == SitePreview::Pending && app.film.delay(5) == 175, "Debounced flight selection");
+    hit(ClipArea, 0);
+    check(app.m.popup == 2 && app.clipAction != app.lastAction && app.m.s.site == 11 && app.result == Stay,
+          "Movie controls must never initiate a flight");
     SDL_Event mapWheel{};
     mapWheel.type = SDL_EVENT_MOUSE_WHEEL;
     mapWheel.wheel.mouse_x = hover.motion.x;
@@ -332,6 +514,20 @@ static int child(int argc, char **argv) {
     int vk, gl;
     if (!(std::ifstream("exit-codes") >> vk >> gl))
         return 2;
+    if (fs::exists("progress")) {
+        using ik::startup::Stage;
+        if (!ik::startup::active())
+            return 3;
+        ik::startup::signal(Stage::Device);
+        ik::startup::signal(Stage::Pipelines);
+        ik::startup::signal(Stage::Map);
+        ik::startup::signal(Stage(255));
+        if (!(binary.filename() == "ikaros_gpu" ? vk : gl) || fs::exists("late-failure")) {
+            ik::startup::signal(Stage::Frame);
+            ik::startup::signal(Stage::Ready);
+        }
+    } else if (ik::startup::active())
+        return 3;
     if (binary.filename() == "ikaros_gpu") {
         if (!vk) {
             const auto flight = Settings::load();
@@ -355,6 +551,67 @@ static int child(int argc, char **argv) {
     return gl;
 }
 
+#ifdef __linux__
+static void progressChannel() {
+    using ik::startup::Stage;
+    StartupChannel link;
+    auto *env = SDL_CreateEnvironment(false);
+    check(env && link.prepare(env), "Prepare a private loading channel");
+    SDL_DestroyEnvironment(env);
+    auto send = [&](Stage slot, Stage value) {
+        check(pwrite(link.fd, &value, 1, sizeof ik::startup::signature + int(slot)) == 1,
+              "Write a loading milestone");
+    };
+    auto stage = Stage::Launch;
+    check(!link.update(stage), "No progress without a milestone");
+    send(Stage::Device, Stage::Device);
+    send(Stage::Textures, Stage::Textures);
+    send(Stage::Ready, Stage(255));
+    check(link.update(stage) && stage == Stage::Textures, "Coalesce progress and ignore an invalid event");
+    send(Stage::Map, Stage::Map);
+    send(Stage::Textures, Stage::Textures);
+    check(!link.update(stage) && stage == Stage::Textures, "Late and duplicate events don't rewind progress");
+    send(Stage::Terrain, Stage::Terrain);
+    check(link.update(stage) && stage == Stage::Terrain, "Terrain follows texture setup");
+    send(Stage::Frame, Stage::Frame);
+    check(link.update(stage) && stage == Stage::Frame, "A pending frame isn't ready");
+    send(Stage::Ready, Stage::Ready);
+    check(link.update(stage) && stage == Stage::Ready && !link.update(stage), "Only ready completes loading");
+}
+
+static void flightHandoff(const fs::path &dir, int vk, Outcome expected, bool ready, bool close = false) {
+    const auto root = fs::current_path();
+    check(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "dummy video");
+    check(SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE), "dummy renderer");
+    Settings s;
+    s.renderer = Settings::automatic;
+    s.engine = Settings::vulkan;
+    s.camera = Settings::topDown;
+    Window app(s, true);
+    app.paint();
+    fs::current_path(dir);
+    std::ofstream("exit-codes") << vk << " 0\n";
+    std::ofstream("progress") << "active";
+    if (ready)
+        std::ofstream("late-failure") << "ready";
+    check(s.save(), "save plan for progress test");
+    if (close) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        check(SDL_PushEvent(&event), "Dismiss loading without killing a flight");
+    }
+    const auto result = runGame(dir, s, false, Launch, &app);
+    check(result == expected, "handoff and fallback with the startup channel");
+    check(!app.controller && !app.preview.stream && !app.window && !app.renderer,
+          "Release launcher resources on first frame");
+    check(app.art.photo[0].rgb.empty() && app.film.pixels.empty(), "Release decoded images on first frame");
+    check(s.renderer == Settings::automatic && s.engine == Settings::vulkan, "Auto survives retry");
+    fs::remove("progress");
+    fs::remove("late-failure");
+    fs::current_path(root);
+}
+#endif
+
 int main(int argc, char **argv) try {
     const auto binary = fs::path(argv[0]).filename();
     if (binary == "ikaros" || binary == "ikaros_gpu")
@@ -366,6 +623,13 @@ int main(int argc, char **argv) try {
     auto self = fs::canonical("/proc/self/exe");
     for (auto exe : {"ikaros", "ikaros_gpu"})
         fs::create_symlink(self, dir / exe);
+#ifdef __linux__
+    progressChannel();
+    flightHandoff(dir, 0, Outcome::Normal, false);
+    flightHandoff(dir, Settings::startupFailure, Outcome::Recovered, false);
+    flightHandoff(dir, Settings::startupFailure, Outcome::Failed, true);
+    flightHandoff(dir, Settings::startupFailure, Outcome::Failed, true, true);
+#endif
     const auto root = fs::current_path();
     fs::current_path(dir);
     Settings config;

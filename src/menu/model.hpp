@@ -1,7 +1,9 @@
 #pragma once
 #include "launch_fpv.hpp"
+#include "trial_ghost.hpp"
 #include "city_routes.hpp"
 #include "flight_music.hpp"
+#include "site_clip.hpp"
 
 namespace ik::menu {
 using Settings = LaunchSettings;
@@ -91,10 +93,15 @@ inline const char *cameraName(int camera) {
     const char *names[]{tr("Poursuite", "Chase"), "FPV", tr("Cinéma", "Cinema"), tr("Verticale", "Top-down")};
     return names[camera];
 }
+inline const char *vulkanQuality(int id) {
+    const char *vk[]{tr("Éco", "Eco"), tr("Équilibré", "Balanced"), "Standard",
+                     tr("Extrême 150 %", "Extreme 150%"), tr("Extrême 125 %", "Extreme 125%"),
+                     tr("Extrême 110 %", "Extreme 110%")};
+    return vk[id];
+}
 inline const char *qualityName(const Settings &s) {
-    const char *vk[]{tr("Éco", "Eco"), tr("Moyen", "Medium"), "Standard"};
     const char *gl[]{tr("Éco", "Eco"), tr("Équilibré", "Balanced"), tr("Élevé", "High"), "Auto"};
-    return s.engine ? vk[s.vkQuality] : gl[s.glQuality];
+    return s.engine ? vulkanQuality(s.vkQuality) : gl[s.glQuality];
 }
 inline const char *fpvName(int profile) {
     const char *names[]{tr("Origine", "Original"), tr("École", "Training"), "Freestyle", "Racing", "Expert"};
@@ -110,9 +117,38 @@ struct Model {
     bool available;
     int tab = FlightPlan, row = -1, popup = -1;
     std::vector<Row> rows;
+    int displayedCourse = -1;
+    double recordTime = 0., importedTime = 0.;
+    void readTimes() {
+        if (displayedCourse == s.trial)
+            return;
+        displayedCourse = s.trial;
+        trial::Personal personal;
+        personal.load(s.trial);
+        recordTime = personal.best.seconds();
+        trial::Ghost other;
+        importedTime = trial::read(trial::name(s.trial, false), other, s.trial) ? other.seconds() : 0.;
+    }
     // Explore either city without changing the saved plan until a pin is chosen.
     int zoom = 0, chartAnchor = 0, chartMap = 0;
     int chartSite() const { return chartMap == s.map ? s.site : chartMap ? s.perthSite : s.parisSite; }
+    // Balance the pages so the final one never collapses to a single item.
+    int chartPages() const {
+        // Keep 40 logical pixels per click target above the 16:10 preview.
+        constexpr int perPage = 9;
+        return (int(sites(chartMap).size()) + perPage - 1) / perPage;
+    }
+    int chartRows() const {
+        return (int(sites(chartMap).size()) + chartPages() - 1) / chartPages();
+    }
+    void pageBy(int direction) {
+        if (!chartOpen() || chartPages() < 2)
+            return;
+        const int rowsPerPage = chartRows();
+        const int page = (popup / rowsPerPage + direction + chartPages()) % chartPages();
+        chartAnchor = popup = std::min(int(sites(chartMap).size()) - 1,
+                                       page * rowsPerPage + popup % rowsPerPage);
+    }
     void browseCity(int map) {
         chartMap = map;
         chartAnchor = popup = chartSite();
@@ -122,9 +158,14 @@ struct Model {
         return popup >= 0 && tab == FlightPlan && s.map < 2 && !s.activity && row >= 0 &&
                rows[row].field == &Settings::site;
     }
-    int chartTrial() const {
-        return chartOpen() && s.renderer != Settings::vulkan ? trialAt(chartMap, popup) : -1;
+    clip::Key previewSite() const {
+        if (popup < 0 || tab != FlightPlan || s.activity || row < 0 || row >= int(rows.size()) ||
+            rows[row].field != &Settings::site)
+            return {};
+        int map = s.map == 2 ? 2 : chartMap;
+        return popup < int(sites(map).size()) ? clip::Key{map, popup} : clip::Key{};
     }
+    int chartTrial() const { return chartOpen() ? trialAt(chartMap, popup) : -1; }
     void selectChartTrial() {
         int course = chartTrial();
         if (course < 0)
@@ -207,10 +248,13 @@ struct Model {
         rebuild();
     }
     void qualityOptions() {
-        if (s.engine)
-            options(tr("Qualité", "Quality"), &Settings::vkQuality,
-                    {tr("Éco", "Eco"), tr("Moyen dynamique", "Dynamic medium"), "Standard"});
-        else
+        if (s.engine) {
+            Row quality{tr("Qualité", "Quality"), &Settings::vkQuality, {}, true, Edit};
+            for (int id : {Settings::Eco, Settings::Balanced, Settings::Standard, Settings::Extreme110,
+                           Settings::Extreme125, Settings::Extreme150})
+                quality.choices.push_back({id, vulkanQuality(id)});
+            rows.push_back(std::move(quality));
+        } else
             options(tr("Qualité", "Quality"), &Settings::glQuality,
                     {tr("Éco", "Eco"), tr("Équilibré", "Balanced"), tr("Élevé", "High"), "Auto"});
     }
@@ -340,11 +384,15 @@ struct Model {
             }
             rows.push_back(std::move(types));
             if (race) {
+                readTimes();
                 Row courses{tr("Parcours", "Course"), &Settings::trial, {}, true, Edit};
                 for (int i = 0; i < int(cityTrials.size()); ++i)
                     if (cityTrials[i].map == s.map)
                         courses.choices.push_back({i, cityTrials[i].name()});
                 rows.push_back(std::move(courses));
+                options(tr("Fantôme", "Ghost"), &Settings::trialGhost,
+                        {tr("Désactivé", "Off"), tr("Record personnel", "Personal best"),
+                         tr("Importé", "Imported")});
             } else {
                 Row pads{tr("Départ", "Launch site"), &Settings::site, {}, !fixed, Edit};
                 auto list = sites(s.map);
@@ -355,7 +403,7 @@ struct Model {
                 }
                 rows.push_back(std::move(pads));
             }
-            if (!vk && fixed && s.activity != 4)
+            if (race || (!vk && fixed && s.activity != 4))
                 options(tr("Pilotage", "Flight mode"), nullptr,
                         {race ? "Sport" : tr("Automatique", "Automatic")}, false);
             else
@@ -370,6 +418,10 @@ struct Model {
         }
         case Image:
             qualityOptions();
+            rows.push_back({tr("FPS max", "Max FPS"), &Settings::maxFps,
+                            {{0, tr("Sans limite", "Unlimited")}, {60, tr("60 i/s", "60 FPS")},
+                             {120, tr("120 i/s", "120 FPS")}},
+                            true, Edit});
             if (!vk) {
                 if (s.glQuality != 3)
                     range(tr("Résolution 3D", "Render scale"), &Settings::scale, 50, 125);
@@ -408,7 +460,7 @@ struct Model {
                 toggle(tr("Décorations de Noël", "Christmas lights"), &Settings::christmas);
             else
                 options(tr("Décorations de Noël", "Christmas lights"), nullptr,
-                        {vk ? tr("Moyen ou Standard", "Medium or Standard")
+                        {vk ? tr("Désactiver Éco", "Disable Eco")
                             : tr("Vulkan requis", "Requires Vulkan")},
                         false);
             break;

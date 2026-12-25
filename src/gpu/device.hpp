@@ -1,5 +1,6 @@
 #pragma once
 #include "perth.hpp"
+#include "gpu/fragment_layout.hpp"
 #include <SDL3/SDL.h>
 #include <limits>
 #include <string_view>
@@ -16,13 +17,34 @@ struct alignas(16) Scene {
 };
 static_assert(sizeof(Scene) == 208 && offsetof(Scene, sunVP) == 112);
 struct LightMaps {
-    SDL_GPUTextureSamplerBinding detail, bounce, moving;
+    SDL_GPUTextureSamplerBinding detail, bounce, moving, localLight;
 };
 
 template <class T> inline T requireGPU(T result, const char *op) {
     if (!result)
         throw std::runtime_error(std::string(op) + " • " + SDL_GetError());
     return result;
+}
+
+// Only the startup workload asks for timings. Count actual driver calls,
+// including any pipeline created lazily on the first flight frames.
+struct PipelineStats {
+    bool enabled = false;
+    unsigned calls = 0;
+    Uint64 ns = 0;
+    auto create(auto function, SDL_GPUDevice *dev, const auto *info) {
+        if (!enabled)
+            return function(dev, info);
+        const auto start = SDL_GetTicksNS();
+        auto *result = function(dev, info);
+        ns += SDL_GetTicksNS() - start;
+        ++calls;
+        return result;
+    }
+};
+inline thread_local PipelineStats pipelineStats;
+inline auto *createGraphicsPipeline(SDL_GPUDevice *dev, const SDL_GPUGraphicsPipelineCreateInfo *info) {
+    return pipelineStats.create(SDL_CreateGPUGraphicsPipeline, dev, info);
 }
 
 inline std::vector<Uint32> spirv(const char *name) {
@@ -52,7 +74,7 @@ inline SDL_GPUComputePipeline *compute(SDL_GPUDevice *dev, const char *name, int
     info.num_uniform_buffers = uniforms;
     info.threadcount_x = threads;
     info.threadcount_y = info.threadcount_z = 1;
-    return requireGPU(SDL_CreateGPUComputePipeline(dev, &info), name);
+    return requireGPU(pipelineStats.create(SDL_CreateGPUComputePipeline, dev, &info), name);
 }
 
 inline SDL_GPUShader *shader(SDL_GPUDevice *dev, const char *name, int samplers = 0, int uniforms = 1,
@@ -68,25 +90,28 @@ inline SDL_GPUShader *shader(SDL_GPUDevice *dev, const char *name, int samplers 
     info.num_samplers = samplers;
     info.num_storage_buffers = buffers;
     info.num_uniform_buffers = uniforms;
+    if (info.stage == SDL_GPU_SHADERSTAGE_FRAGMENT && !fragmentLayout(code, samplers, uniforms, buffers))
+        throw std::runtime_error(std::string("SPIR-V • incompatible fragment layout • ") + name);
     return requireGPU(SDL_CreateGPUShader(dev, &info), name);
 }
 
 struct Transfer {
     SDL_GPUDevice *dev;
     SDL_GPUTransferBuffer *buffer;
-    Transfer(SDL_GPUDevice *device, size_t bytes, const void *src = nullptr) : dev(device) {
+    Transfer(SDL_GPUDevice *device, size_t bytes, SDL_GPUTransferBufferUsage usage) : dev(device) {
         if (!bytes || bytes > std::numeric_limits<Uint32>::max())
             throw std::length_error("Taille de transfert GPU");
         SDL_GPUTransferBufferCreateInfo info{};
-        info.usage = src ? SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD : SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        info.usage = usage;
         info.size = Uint32(bytes);
         buffer = requireGPU(SDL_CreateGPUTransferBuffer(dev, &info), "Transfert GPU");
+    }
+    Transfer(SDL_GPUDevice *device, size_t bytes, const void *src = nullptr)
+        : Transfer(device, bytes, src ? SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD : SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD) {
         if (src) {
             void *ptr = SDL_MapGPUTransferBuffer(dev, buffer, false);
-            if (!ptr) {
-                SDL_ReleaseGPUTransferBuffer(dev, buffer);
+            if (!ptr)
                 throw std::runtime_error(SDL_GetError());
-            }
             std::memcpy(ptr, src, bytes);
             SDL_UnmapGPUTransferBuffer(dev, buffer);
         }

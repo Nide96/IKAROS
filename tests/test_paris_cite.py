@@ -10,6 +10,72 @@ from test_paris_coeur import HEADER, PARIS, RECORD, TRIANGLE, ground
 
 RIVES = ("michel", "auxerrois", "royal", "luxembourg")
 
+REPERES = (
+    "antin",
+    "gervais",
+    "sulpice",
+    "bourgogne",
+    "germain",
+    "grace",
+    "sorbonne",
+    "etienne",
+    "arenes",
+    "samaritaine",
+    "orangerie",
+    "chevet",
+    "louis",
+    "trinite",
+    "vincent",
+    "lorette",
+    "roch",
+    "prieure",
+    "nicolas",
+    "laurent",
+    "rouge",
+    "galette",
+    "tertre",
+    "nord",
+    "est",
+    "lazare",
+    "montpar",
+    "auster",
+    "lafayette",
+    "brongniart",
+    "branly",
+    "canal",
+    "observatoire",
+    "jussieu",
+    "plantes",
+    "vosges",
+    "monceau",
+    "batignolles",
+    "champ",
+    "temple",
+    "beaugrenelle",
+    "expo",
+    "rex",
+    "ima",
+    "maillot",
+    "maine",
+    "arts",
+    "denis",
+    "martin",
+    "quadrige",
+    "vendome",
+    "dauphine",
+    "augustin",
+    "bastille",
+    "bourbon",
+    "chaillot",
+    "horloge",
+    "hotel",
+    "invalides",
+    "napoleon",
+    "alexandre",
+    "sacre",
+    "concorde",
+)
+
 
 def archive(name):
     data = (PARIS / (name + ".ikh")).read_bytes()
@@ -43,6 +109,7 @@ class CiteArchive(unittest.TestCase):
             "republique",
             "bourse",
             *RIVES,
+            *REPERES,
         )
         records = {}
         next_id = None
@@ -78,6 +145,27 @@ class CiteArchive(unittest.TestCase):
             ("republique", 3),
             ("royal", 5),
             ("luxembourg", 4),
+            ("sorbonne", 1),
+            ("arenes", 1),
+            ("nord", 8),
+            ("est", 12),
+            ("lazare", 8),
+            ("montpar", 10),
+            ("canal", 6),
+            ("plantes", 5),
+            ("vosges", 1),
+            ("jussieu", 5),
+            ("monceau", 4),
+            ("batignolles", 3),
+            ("champ", 18),
+            ("temple", 2),
+            ("dauphine", 1),
+            ("hotel", 4),
+            ("bastille", 2),
+            ("bourbon", 1),
+            ("invalides", 4),
+            ("sacre", 1),
+            ("concorde", 2),
         ):
             chunks = dict(ground(district))
             boundaries = collections.defaultdict(list)
@@ -105,7 +193,7 @@ class CiteArchive(unittest.TestCase):
     def test_no_superposed_faces(self):
         # Inspect the packed positions, including different detail levels
         # that are not necessarily submitted in the same GPU draw.
-        for district in ("chapelle", "republique", "bourse", *RIVES):
+        for district in ("chapelle", "republique", "bourse", *RIVES, *REPERES):
             faces = set()
             for entry, mesh in archive(district)[1].values():
                 if entry[3] not in (1, 2, 257):

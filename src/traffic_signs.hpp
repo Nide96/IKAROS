@@ -36,6 +36,23 @@ inline void signs(Mesh &mesh, const ParisTraffic &net, F eye, double seconds) {
                     mesh.tubeBetween(p - .038f * z, p - .054f * z, .122f, light, close ? 12 : 5,
                                      i == active ? 8 : 0);
                 }
+                if (close && s.path) {
+                    // A small pedestrian repeater facing the opposite curb.
+                    // Its clearance window is common to the two approaches.
+                    const bool go = s.walkSignal(seconds);
+                    F color = go ? lens[2] : lens[0];
+                    F out = glm::dot(x, s.start + s.end - 2.f * lane.post) > 0 ? x : -x;
+                    F p = lane.post + 1.83f * U;
+                    mesh.box(p, {.17f, .37f, .29f}, ink, 0, basis);
+                    p += .094f * out;
+                    mesh.tubeBetween(p + .092f * U, p + .092f * U + .015f * out, .032f, color, 8, 8);
+                    mesh.tubeBetween(p + .034f * U, p - .046f * U, .025f, color, 6, 8);
+                    for (float sign : {-1.f, 1.f}) {
+                        F spread = sign * (go ? .071f : .022f) * z;
+                        mesh.tubeBetween(p - .038f * U, p - .12f * U + spread, .015f, color, 5, 8);
+                        mesh.tubeBetween(p + .026f * U, p - .036f * U + spread * 1.35f, .012f, color, 5, 8);
+                    }
+                }
             } else if (s.rule == Rule::GiveWay) {
                 auto yield = [&](F p, float h, F color) {
                     mesh.tri(p - x * h + .72f * h * U, p + x * h + .72f * h * U, p - h * U, color);

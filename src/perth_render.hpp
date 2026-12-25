@@ -1,9 +1,12 @@
 #pragma once
 #include "resources.hpp"
+#include "airlight.hpp"
+#include "paris_horizon.hpp"
 #include "perth_detail.hpp"
 #include "metro_render.hpp"
 #include "perth_surfaces.hpp"
 #include "paris_render.hpp"
+#include "storefront_render.hpp"
 // Included after the renderer's GL helpers. IKP vertices remain packed on the GPU.
 namespace ik {
 inline const std::string urbanVS = std::string("#version 330 core\n") + vegetation::plantGLSL + R"GL(
@@ -16,6 +19,7 @@ layout(location=5) in vec4 base;
 layout(location=6) in vec4 angleTint;
 uniform int instanced;
 uniform vec3 translation;
+uniform float backgroundReach;
 uniform vec3 eye;
 uniform float time;
 
@@ -26,6 +30,10 @@ out vec4 albedo;
 flat out int mat;
 void main(){
  pos=position; localPoint=position; normal=n; albedo=tint; uv=st; mat=int(kind);
+ if((mat==57 || mat==58) && instanced==0) {
+   float t=smoothstep(backgroundReach-340.,backgroundReach,length(position-eye));
+   pos.y-=(1.-t)*255.*tint.a;
+ }
  if(instanced==2) pos+=translation;
  if(instanced==1){
    float angle=angleTint.x;
@@ -107,24 +115,17 @@ void main(){
     if(lighting==2) color.rgb*=vec3(.39,.50,.68);
 }
 )GL";
-constexpr char riverLight[] = R"GL(#version 330 core
+inline const std::string riverLight = std::string("#version 330 core\n") + airlightGLSL + R"GL(
 uniform sampler2D clouds;
 uniform vec3 eye,solar;
 uniform int lighting;
 uniform vec2 climate;
 uniform float skyTime;
 vec3 overcast(){
-    vec3 hue=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),climate.y);
-    return hue*(lighting==2?vec3(.43,.50,.66):vec3(1.));
+    return ikCloudRim(climate.y,lighting==2);
 }
 vec3 distantAir(vec3 d){
- if(climate.x+climate.y>.001){
-    vec3 base=lighting==2?vec3(.26,.32,.49):vec3(.762,.79,.819);
-    return mix(base,overcast(),climate.x+climate.y);
- }
- if(lighting==2)
-    return mix(vec3(.26,.32,.49),vec3(.92,.463,.293),pow(max(0.,dot(d,solar)),6.));
- return mix(vec3(.762,.79,.819),vec3(1.,.765,.574),pow(max(0.,dot(d,solar)),8.));
+ return ikRim(d,solar,lighting==2,climate);
 }
 vec3 atmosphere(vec3 d){
  float y=clamp(d.y,0.,1.);
@@ -202,10 +203,15 @@ void main(){
  vec3 delta=pos-eye;
  float dist=length(delta);
  vec3 d=delta/max(.001,dist);
+ if(mat==57 || mat==58){
+   vec3 base=mat==58?ikBlockColour(albedo.rgb,pos,d,solar,lighting==2,climate,uv):albedo.rgb;
+   color=vec4(ikBackdrop(base,d,solar,lighting==2,climate,dist,.5*(pos.y+abs(eye.y))),1.);
+   return;
+ }
  if(dot(d,n)>0.&&mat!=5)n=-n;
  vec3 c=albedo.rgb;
-#ifdef PARIS_IRON
  int arcTag=int(albedo.a*255.+.5);
+#ifdef PARIS_IRON
  if(mat>=39 && mat<=41) beaubourgSurvey(mat,arcTag,uv,dist,c,n);
  if(mat==33) parisArc(pos,uv,arcTag,dist,c,n);
  if(mat==38 || (mat==35 && arcTag==2) || (mat==37 && arcTag==1))
@@ -252,7 +258,7 @@ void main(){
     bounce+=vec3(.023,.021,.014);
  }
  if(mat==5 && paris==1){
-    c=texture(regional,(pos.xz-vec2(2048.,0.))/8192.+.5).rgb;
+    c=pos.x>=6144.?albedo.rgb:texture(regional,(pos.xz-vec2(2048.,0.))/8192.+.5).rgb;
     if(materialPass==1 && dist<380.) {
         vec3 photo=texture(land,pos.xz/1024.).rgb;
         c=mix(photo,c,smoothstep(243.,372.,dist));
@@ -263,7 +269,7 @@ void main(){
     c=mix(c,c*vec3(.88,1.12,.87),lawn);
     c=clamp(c*1.03+.013,0.,1.);
     if(materialPass==1 && dist<475.) c=concordeGround(c,pos.xz,dist);
-    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade);
+    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade,arcTag,uv.x);
     if(materialPass==1 && dist<410.) {
       c=parisPaving(c,pos.xz,dist,gloss);
       c=rivoliStreet(c,pos.xz,dist,gloss);
@@ -290,7 +296,7 @@ void main(){
 #endif
     float noise=noise21(floor(pos.xz*4.));
     c*=1.08+(.065*noise-.0325)*(1.-smoothstep(4.,38.,dist));
-    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade);
+    if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade,arcTag,uv.x);
  }
  if(mat==20 && paris==1){
     c=vec3(.575,.539,.478);
@@ -354,6 +360,8 @@ void main(){
     direct*=1.-.88*storm;
  }
  vec3 rgb=c*carShade*(bounce+direct)+localLight;
+ if(mat>=45 && mat<=49)
+     rgb=streetFront(rgb,uv,mat,int(albedo.a*255.+.5),pos,n,d,dist,lighting,gloss);
  if(paris==1){
    if(resident==0 && (mat==20 || mat==8 || (mat==21 && int(albedo.a*255.+.5)!=250)) && materialPass==1 && dist<220.)
      rgb=parisStone(rgb,pos,n,dist);
@@ -397,6 +405,7 @@ void main(){
       float weight=1.-smoothstep(91.,145.,dist);
       rgb*=1.+weight*(grit-.23*damp);
       gloss=.24*damp*weight;
+      if(resident!=0)rgb=alexandreDeck(rgb,pos,bounce+direct,dist,gloss);
    }
    if(mat==25) rgb=glassPyramid(pos,n,d,shadow,gloss);
 #ifdef PARIS_IRON
@@ -612,15 +621,11 @@ void main(){
        gloss*=1.-snow;
     }
  }
- float sun=max(0.,dot(d,solar));
- vec3 mist=distantAir(d);
- float density=reflection!=0?.00053:.00043;
- if(lighting!=0){
-    float low=exp(-.009*max(0.,.5*(pos.y+abs(eye.y))));
-    density*=.64+.35*low;
-    if(lighting==1)mist+=vec3(.21,.066,.007)*pow(sun,14.)*low;
- }
+ if(paris==1 && ((mat==20 && arcTag==226) || (mat==43 && (arcTag==227 || arcTag==228))))
+    rgb=etoileBore(arcTag,uv,albedo.rgb,rgb);
+ float optical=dist;
 #ifdef QUAY_SUPER
+ float sun=max(0.,dot(d,solar));
  // Integrate light reaching a ray through the static city shadow map.
  // A fixed sampling pattern avoids temporal noise when hovering.
  if(reflection==0 && dist>12.){
@@ -637,18 +642,12 @@ void main(){
     float forward=pow(sun,8.);
     float airborne=smoothstep(12.,330.,reach);
     float beam=light*forward*airborne;
-    density*=mix(.71,1.,light);
-    mist=mix(lighting==2?vec3(.13,.176,.32):vec3(.48,.57,.72),mist,.38+.62*light);
+    optical*=mix(.71,1.,light);
     if(lighting!=2) rgb+=vec3(.111,.065,.028)*beam;
  }
 #endif
- if(paris==1)density*=1.+.65*smoothstep(380.,1840.,dist);
- density+=climate.x*.00165+climate.y*.00205;
- mist=mix(mist,overcast(),storm);
- float fog=1.-exp(-dist*density);
- rgb=mix(rgb,mist,fog);
- float horizon=min(5210.,2920.+abs(eye.y)*1.85);
- rgb=mix(rgb,distantAir(d),smoothstep(.66*horizon,horizon,dist));
+ rgb=ikAir(rgb,d,solar,lighting==2,climate,paris,optical,
+           .5*(pos.y+abs(eye.y)),ikCityFade(dist,eye.y,paris));
  // Alpha above one marks reflective pixels in the floating-point scene.
  color=vec4(rgb,1.+(reflection==0 ? gloss : 0.));
 #ifdef PARIS_IRON
@@ -668,6 +667,8 @@ inline std::string urbanFragment(bool paris, bool supersampled) {
 
 struct PerthRenderer {
     bool paris = false;
+    storefront::Groups shops;
+    std::vector<panorama::Tile> skylineTiles;
     Shader urban, horizon, supersampled, shadow, leaves;
     F shadowFocus{1e8f};
     GLuint shadowFbo = 0, pendingDepth = 0;
@@ -841,8 +842,8 @@ struct PerthRenderer {
         {
             std::vector<unsigned> recent(32768, ~0u), indices;
             std::vector<QuayVertex> unique;
-            indices.reserve(map.vertices.size());
-            unique.reserve(map.vertices.size() * 3 / 4);
+            indices.reserve(map.vertices.size() + storefront::capacity(paris));
+            unique.reserve(map.vertices.size() * 3 / 4 + storefront::capacity(paris));
             for (const auto &v : map.vertices) {
                 unsigned bits[3];
                 std::memcpy(bits, &v.p, sizeof(bits));
@@ -853,6 +854,21 @@ struct PerthRenderer {
                     unique.push_back(v);
                 }
                 indices.push_back(slot);
+            }
+            unsigned start = unsigned(unique.size()), firstShop = unsigned(indices.size());
+            storefront::paint(unique, shops, paris);
+            for (auto &g : shops)
+                g.first = firstShop + (g.first - start);
+            for (unsigned i = start; i < unique.size(); ++i)
+                indices.push_back(i);
+            if (paris) {
+                auto background = panorama::load();
+                skylineTiles = std::move(background.tiles);
+                for (auto &tile : skylineTiles)
+                    tile.first += unsigned(indices.size());
+                for (auto i : background.indices)
+                    indices.push_back(unsigned(unique.size()) + i);
+                unique.insert(unique.end(), background.vertices.begin(), background.vertices.end());
             }
             glBufferData(GL_ARRAY_BUFFER, unique.size() * sizeof(QuayVertex), unique.data(), GL_STATIC_DRAW);
             glGenBuffers(1, &ebo);
@@ -1152,7 +1168,7 @@ struct PerthRenderer {
                 continue;
             F q = eye - glm::clamp(eye, s.lo, s.hi);
             float dd = glm::dot(q, q);
-            if (paris && dd > sq((pass ? 0.68f : 1.f) * (s.hi.y > 92.f ? 4900.f : 2900.f)))
+            if (paris && dd > sq(parisSectorReach(s.hi.y, pass)))
                 continue;
             if (!paris && dd > sq(s.surface ? std::min(5500.f, 3150.f + std::abs(eye.y) * 2) : limit))
                 continue;
@@ -1194,8 +1210,45 @@ struct PerthRenderer {
             next = offset + vertices;
             submitted += vertices;
         }
+        for (const auto &g : shops) {
+            const auto vertices = g.count(eye, pass);
+            if (!vertices)
+                continue;
+            bool visible = true;
+            for (auto p : planes) {
+                F corner = glm::mix(g.lo, g.hi, glm::greaterThan(F(p), F(0)));
+                if (glm::dot(F(p), corner) + p.w < 0.f) {
+                    visible = false;
+                    break;
+                }
+            }
+            if (visible) {
+                first.push_back(reinterpret_cast<const void *>(sizeof(unsigned) * g.first));
+                count.push_back(vertices);
+                submitted += vertices;
+            }
+        }
+        const float reachBackground = metro.reach(1, std::abs(eye.y)) * (pass ? .62f : 1.f);
+        for (const auto &tile : skylineTiles) {
+            if (!tile.inRange(eye, reachBackground - 340.f))
+                continue;
+            bool visible = true;
+            for (auto p : planes) {
+                F corner = glm::mix(tile.lo, tile.hi, glm::greaterThan(F(p), F(0.f)));
+                if (glm::dot(F(p), corner) + p.w < 0.f) {
+                    visible = false;
+                    break;
+                }
+            }
+            if (visible) {
+                first.push_back(reinterpret_cast<const void *>(sizeof(unsigned) * tile.first));
+                count.push_back(tile.count);
+                submitted += tile.count;
+            }
+        }
         bool finish = quality != 0 && (!pass || light) && surfaces.enabled;
         city.use();
+        city.set("backgroundReach", reachBackground);
         surfaces.bind(city, finish);
         city.set("paris", int(paris));
         city.set("parisDetail", int(quality != 0 && surfaces.enabled));

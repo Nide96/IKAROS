@@ -74,7 +74,7 @@ struct Artwork {
         }
         return charts.at(map);
     }
-    Artwork() {
+    explicit Artwork(int onlyPhoto = -1) {
         if (FT_Init_FreeType(&ft))
             throw std::runtime_error("FreeType");
         const char *names[]{"OpenSans-Regular.ttf", "OpenSans-Bold.ttf", "FiraCode-Regular.ttf",
@@ -84,9 +84,11 @@ struct Artwork {
             if (FT_New_Face(ft, path.c_str(), 0, faces + i))
                 throw std::runtime_error(path.string());
         }
-        photo[0].read("docs/media/paris-eiffel.jpg");
-        photo[1].read("docs/media/perth-blue-hour.jpg");
-        photo[2].read("docs/media/val-d-or.jpg");
+        constexpr const char *photoFiles[] = {"docs/media/paris-eiffel.jpg", "docs/media/perth-blue-hour.jpg",
+                                              "docs/media/val-d-or.jpg"};
+        for (int i = 0; i < 3; ++i)
+            if (onlyPhoto == -1 || onlyPhoto == i)
+                photo[i].read(photoFiles[i]);
     }
     ~Artwork() {
         for (auto face : faces)

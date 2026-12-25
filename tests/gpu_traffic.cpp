@@ -11,7 +11,7 @@ constexpr F rivoli(2911.326, 8, -841.765), along(.89396337, 0, .44814004), acros
 
 static void fleet(const ParisTraffic &net) {
     unsigned moving = 0, parking = 0;
-    std::array<unsigned, 17> kinds{};
+    std::array<unsigned, ParisActivity::vehicles> kinds{};
     net.visit(F(2048, 0, 0), 7.314, 5000, [&](const Pose &p, float) {
         check(std::abs(glm::length(F2(p.axis.x, p.axis.z)) - 1.f) < .001f, "Unnormalised heading");
         check(p.brake >= 0 && p.brake <= 1, "Brake signal");
@@ -28,6 +28,7 @@ static void fleet(const ParisTraffic &net) {
     check(net.circuits() >= 800 && parking > 4000 && moving > 8000, "Truncated network");
     for (int id = 0; id < 17; ++id)
         check(bool(kinds[id]) == (id != 12 && id != 13), "Unexpected livery or boat");
+    check(kinds[ParisActivity::touring] == 1, "The Paris 2 CV must be unique");
     std::cout << net.circuits() << " circuits / " << moving << " moving / " << parking << " parked\n";
 }
 
@@ -74,7 +75,7 @@ static void continuity(const ParisTraffic &net) {
                   "Wrong vehicle or direction on Rivoli");
             ++count;
             tall += p.tall();
-            V normal;
+            V normal{};
             check(net.hit(V(p.position) + up, t, .05, &normal) == p.tall(), "Roof height");
             if (p.tall())
                 check(normal.y > .98, "Roof normal");
@@ -83,7 +84,7 @@ static void continuity(const ParisTraffic &net) {
                 check(q.variant == p.variant, "Livery changed across section");
                 float travel = glm::dot(q.position - p.position, p.axis);
                 double roll = std::remainder(q.wheel - p.wheel, 2 * pi);
-                check(travel >= -.0005f && abs(roll * .32 - travel) < .02, "Wheel motion on Rivoli");
+                check(travel >= -.0005f && abs(roll * (p.deuche ? .317 : .32) - travel) < .02, "Wheel motion on Rivoli");
                 if (p.rate == 0. && q.rate == 0.)
                     check(q.position == p.position && q.wheel == p.wheel && p.brake == 1.f,
                           "Rolling while stopped on Rivoli");
@@ -185,7 +186,7 @@ static void followFleet(bool paris, bool sweep) {
                     check(travel > .005f, "Stuck outside a queue");
                 longest = std::max(longest, sqrt(double(d2)));
                 double wheel = std::remainder(q.wheel - p.wheel, 2 * pi);
-                check(abs(std::remainder(wheel - sqrt(d2) / .32, 2 * pi)) < .20,
+                check(abs(std::remainder(wheel - sqrt(d2) / (p.deuche ? .317 : .32), 2 * pi)) < .20,
                       "Discontinuous wheel rotation");
             });
             check(matches == 1, "Missing or duplicate vehicle");

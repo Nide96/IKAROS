@@ -1,10 +1,17 @@
 #pragma once
 #include "paris_birds.hpp"
+#include "paris_moulin.hpp"
+#include "paris_funicular.hpp"
 #include "weather.hpp"
 #include "paris_transport.hpp"
+#include "deuche.hpp"
 #include "paris_walk.hpp"
 #include "paris_traffic.hpp"
 #include "paris_vans.hpp"
+#include "rail_render.hpp"
+#include "voyageurs.hpp"
+#include "furniture.hpp"
+#include "city_walks_render.hpp"
 #include "paris_cycles.hpp"
 #include "paris_promeneurs.hpp"
 #include "paris_illuminations.hpp"
@@ -34,6 +41,13 @@ struct ParisMoment {
     bool alpine = false, christmas = false;
     World env{};
     paris_walk::Aircraft drone{};
+    int light = 1;
+    bool variableWeather = false;
+    int weather() const { return paris ? (sky.x > .33f ? 1 : sky.y > .33f ? 2 : 0) : int(sky.x > .43f); }
+    float range() const { return quality == 0 ? 80.f : quality == 1 ? 142.f : 170.f; }
+    bool hasLocalWalks() const {
+        return !alpine && (paris || dynamic) && city_walks::near(paris, eye, quality);
+    }
 };
 
 struct ParisActivity {
@@ -42,7 +56,10 @@ struct ParisActivity {
         glm::vec4 pivot; // xyz origin, wheel angle
         glm::vec4 axis;  // forward, braking
     };
-    static constexpr int paints = 12, vehicles = paints + 2 + 3, models = vehicles + 2;
+    static constexpr int paints = 12, touring = deuche::Tour::livery, vehicles = touring + 1;
+    static_assert(touring == paints + 2 + 3);
+    static constexpr int streetside = vehicles + rail::models, fixtures = streetside + furniture::models,
+                         models = fixtures + 2;
     static constexpr int maxDrops = 7500;
     static int dropBudget(F2 sky, int quality) {
         return sky.x + sky.y <= 0.f ? 0 : (sky.y > 0.f ? 4600 : maxDrops) * (clamp(quality, 0, 2) + 2) / 4;
@@ -53,66 +70,72 @@ struct ParisActivity {
                                        {.95, .705, .19}, {.16, .33, .41},   {.47, .49, .5},
                                        {.07, .2, .17},   {.76, .74, .66},   {.575, .61, .68}};
         int id = index / 2;
+        if (id >= fixtures)
+            return festival::fixture(index - 2 * fixtures);
+        if (id >= streetside)
+            return furniture::model(index - 2 * streetside);
         if (id >= vehicles)
-            return festival::fixture(index - 2 * vehicles);
+            return rail::model(index - 2 * vehicles);
+        if (id == touring)
+            return deuche::car(index % 2);
         if (id >= paints + 2)
             return parisVan(id - paints - 2, index % 2);
-        return id < paints ? parisCar(id % 4, palette[id], index % 2) : parisCruise(id % 2, index % 2);
+        return id < paints ? parisCar(id, palette[id], index % 2) : parisCruise(id % 2, index % 2);
     }
     std::array<std::vector<Actor>, models * 2> groups;
     std::vector<glm::vec4> drops;
-    // On the Ryzen each job repeatedly updates its own vector end pointers.
-    // Keep these headers off the cache lines being written by other jobs.
-    struct alignas(64) Layer : Mesh {};
-    Layer people;
+    // Each job owns a disjoint mesh and its counters. They are reduced in
+    // drawing order at join, regardless of which worker finished first.
+    struct alignas(64) Layer : Mesh {
+        unsigned walkers = 0;
+    };
+    Layer people, secondWalk, extra, crossings, passengers, waterfront, bikes[2], decor, local;
     std::array<glm::vec4, 4> wakes{};
     int wakeCount = 0;
     struct Stats {
-        unsigned cars = 0, vans = 0, festive = 0, walkers = 0, birds = 0, boats = 0;
+        unsigned cars = 0, vans = 0, festive = 0, walkers = 0, birds = 0, boats = 0, trains = 0;
+        unsigned furniture = 0, passengers = 0, locals = 0;
     } stats;
     std::vector<ParisTraffic::Pose> nearby;
-    // Independent outputs in the original draw order. Only the town job
-    // writes groups, nearby, wakes, drops and stats. Reduce counts at join.
-    Layer secondWalk, extra, bikes[2], decor;
-    unsigned streetCount[2]{};
-    auto parts() const {
-        return std::array<const Mesh *, 6>{&people, &secondWalk, &extra, &bikes[0], &bikes[1], &decor};
+
+    static auto layers(auto &s) {
+        return std::array{&s.people,     &s.secondWalk, &s.extra,    &s.crossings, &s.passengers,
+                          &s.waterfront, &s.bikes[0],   &s.bikes[1], &s.decor,     &s.local};
     }
+    auto parts() const { return layers(*this); }
     void resetMeshes() {
-        for (auto *m : {&people, &secondWalk, &extra, &bikes[0], &bikes[1], &decor}) {
+        for (auto *m : layers(*this)) {
             m->v.clear();
             m->idx.clear();
+            m->walkers = 0;
         }
-        streetCount[0] = streetCount[1] = 0;
-    }
-    void streets(const ParisMoment &frame, unsigned part = 0, ActorRange routes = {}) {
-        if (frame.alpine)
-            return;
-        auto &mesh = part ? secondWalk : people;
-        const F eye = frame.eye, view = frame.direction;
-        const int quality = frame.quality;
-        if (frame.paris) {
-            const int weather = frame.sky.x > .33f ? 1 : frame.sky.y > .33f ? 2 : 0;
-            streetCount[part] =
-                walkers(mesh, eye, frame.elapsed, weather, quality, frame.race, view, frame.drone, routes);
-        } else if (frame.dynamic) {
-            streetCount[part] =
-                perth_life::walkers(mesh, eye, view, frame.elapsed, frame.sky, quality, frame.drone, routes);
-        }
-    }
-
-    void surroundings(const ParisMoment &frame, const std::vector<Car> &cars, bool separateBikes = false) {
-        Mesh &mesh = extra;
-        auto [eye, view, t, sky, quality, race, paris, cpuDrops, dynamic, traffic, lamps, alpine, christmas,
-              env, drone] = frame;
         for (auto &g : groups)
             g.clear();
         wakeCount = 0;
         stats = {};
         nearby.clear();
+        drops.clear();
+    }
+    void streets(const ParisMoment &frame, unsigned part = 0, ActorRange routes = {}) {
+        if (frame.alpine)
+            return;
+        auto &mesh = part ? secondWalk : people;
+        if (frame.paris)
+            mesh.walkers = walkers(mesh, frame.eye, frame.elapsed, frame.weather(), frame.quality, frame.race,
+                                   frame.direction, frame.drone, routes);
+        else if (frame.dynamic)
+            mesh.walkers = perth_life::walkers(mesh, frame.eye, frame.direction, frame.elapsed, frame.sky,
+                                               frame.quality, frame.drone, routes);
+    }
+    void vehiclesAndBoats(const ParisMoment &frame, const std::vector<Car> &cars) {
+        const F eye = frame.eye, view = frame.direction;
+        const double t = frame.elapsed;
+        const int quality = frame.quality;
+        const bool paris = frame.paris;
+        const auto *traffic = frame.traffic;
         // Keep the road horizon fixed during adaptive detail changes and
         // FPV rolls. Only the mesh, never the roadside population, changes.
-        if (!alpine) {
+        {
             const auto &roads = traffic ? *traffic : roadTraffic(paris);
             roads.visit(eye, t, roadRange, [&](const ParisTraffic::Pose &q, float d2) {
                 if (d2 <= sq(200.f))
@@ -127,7 +150,8 @@ struct ParisActivity {
                 bool fine = d2 < sq(quality == 0 ? 44.f : quality == 1 ? 61.f : 76.f);
                 // Beyond wheel detail pivot.w carries negative coverage.
                 // Keep it independent of the motion slot packed in axis.w.
-                float wheel = d2 > sq(fadeStart) ? -float(sm(fadeStart, roadRange, sqrtf(d2))) : q.wheel;
+                float wheel = d2 > sq(fadeStart) ? -float(sm(fadeStart, roadRange, sqrtf(d2)))
+                                                 : roads.wheelPose(q, d2, t);
                 groups[2 * q.variant + int(fine)].push_back(
                     {glm::vec4(q.position, wheel), glm::vec4(q.axis, q.parked ? -1.f : q.brake)});
             });
@@ -152,65 +176,105 @@ struct ParisActivity {
             groups[2 * kind + int(fine)].push_back(
                 {glm::vec4(p, float(fmod(distance / .32, 2 * pi))), glm::vec4(axis, 0.f)});
         }
-        int weather = sky.x > .33f ? 1 : sky.y > .33f ? 2 : 0;
-        if (!alpine) {
-            const auto &roads = traffic ? *traffic : roadTraffic(paris);
-            traffic::signs(mesh, roads, eye, t);
-            float range = quality == 0 ? 80.f : quality == 1 ? 142.f : 170.f;
-            roads.crossings(eye, t, range, [&](const auto &p, double walk, unsigned seed, bool covered) {
-                paris_walk::drawWalker(mesh, eye, p, range, walk, seed, paris ? weather : int(sky.x > .43f),
-                                       quality, covered, drone);
-                ++stats.walkers;
-            });
+    }
+    void structures(const ParisMoment &f) {
+        if (f.paris)
+            stats.trains =
+                rail::draw(extra, f.eye, f.direction, f.elapsed, f.quality, groups.data() + 2 * vehicles);
+        stats.furniture =
+            furniture::draw(f.paris, f.eye, f.direction, f.quality, groups.data() + 2 * streetside, &extra);
+    }
+    void footTraffic(const ParisMoment &f, bool station) {
+        auto &mesh = station ? passengers : crossings;
+        auto walker = [&](const auto &p, double walk, unsigned seed, bool covered) {
+            paris_walk::drawWalker(mesh, f.eye, p, f.range(), walk, seed, f.weather(), f.quality, covered,
+                                   f.drone);
+            ++mesh.walkers;
+        };
+        if (station)
+            voyageurs::visit(f.paris, f.eye, f.elapsed, f.range(), walker, true);
+        else {
+            const auto &roads = f.traffic ? *f.traffic : roadTraffic(f.paris);
+            traffic::signs(mesh, roads, f.eye, f.elapsed);
+            roads.crossings(f.eye, f.elapsed, f.range(), walker);
+            if (f.paris && f.traffic)
+                roads.linked().bicycle(f.eye, f.elapsed, cycles::drawRange(f.quality), [&](auto... args) {
+                    cycles::drawBike(mesh, f.elapsed, f.quality, f.drone, args...);
+                });
         }
-        if (!paris && dynamic) {
-            auto record = [&](const auto &local) {
-                stats.walkers += local.walkers;
-                stats.birds = local.birds;
-                stats.boats = local.boats;
-                stats.festive = local.festive;
+    }
+    void environment(const ParisMoment &f) {
+        const F eye = f.eye, view = f.direction;
+        const double t = f.elapsed;
+        const int quality = f.quality;
+        auto &mesh = waterfront;
+        if (f.paris) {
+            if (f.dynamic)
+                paris_birds::append(mesh, eye, t, quality);
+            return;
+        }
+        // Only the Paris boats write wakes in vehiclesAndBoats.
+        if (f.dynamic) {
+            const auto record = [&](const auto &activity) {
+                mesh.walkers += activity.walkers;
+                stats.birds = activity.birds;
+                stats.boats = activity.boats;
+                stats.festive = activity.festive;
             };
-            if (alpine)
-                record(
-                    alpine_life::append(mesh, wakes, wakeCount, eye, view, t, sky, quality, christmas, env));
+            if (f.alpine)
+                record(alpine_life::append(mesh, wakes, wakeCount, eye, view, t, f.sky, quality, f.christmas,
+                                           f.env));
             else
-                record(perth_life::waterfront(mesh, wakes, wakeCount, eye, view, t, sky, quality, christmas));
+                record(perth_life::waterfront(mesh, wakes, wakeCount, eye, view, t, f.sky, quality,
+                                              f.christmas));
         }
-        if (!paris && !alpine) {
-            float range = quality == 0 ? 80.f : quality == 1 ? 142.f : 170.f;
-            perth_life::streets(eye, t, range,
+        if (!f.alpine)
+            perth_life::streets(eye, t, f.range(),
                                 [&](const paris_walk::Place &p, double walk, unsigned seed, bool covered) {
                                     F d = p.point - eye;
                                     if (d.x * view.x + d.z * view.z < -10.f - .38f * glm::length(d))
                                         return;
-                                    paris_walk::drawWalker(mesh, eye, p, range, walk, seed, sky.x > .43f,
-                                                           quality, covered, drone);
-                                    ++stats.walkers;
+                                    paris_walk::drawWalker(mesh, eye, p, f.range(), walk, seed, f.weather(),
+                                                           quality, covered, f.drone);
+                                    ++mesh.walkers;
                                 });
+    }
+    void neighbourhood(const ParisMoment &f) {
+        local.walkers = city_walks::append(local, f.paris, f.eye, f.direction, f.elapsed, f.weather(),
+                                           f.quality, f.light, f.variableWeather, f.drone);
+    }
+    void district(const ParisMoment &f) {
+        const F eye = f.eye, view = f.direction;
+        const double t = f.elapsed;
+        const int quality = f.quality, weather = f.weather();
+        const auto *lamps = f.lamps;
+        auto &tail = decor;
+        if (f.paris) {
+            cabaret::append(tail, eye, t);
+            funicular::append(tail, eye, t);
         }
-        if (paris && dynamic)
-            paris_birds::append(mesh, eye, t, quality);
-        Mesh &tail = separateBikes ? decor : mesh;
-        if (traffic) {
-            if (!separateBikes)
-                cycles::append(mesh, eye, t, quality, {}, drone);
-            stats.walkers += promenade::append(tail, eye, t, weather, quality, drone);
-        }
-        if (!alpine && (paris ? traffic != nullptr : dynamic))
-            stats.walkers += cafe::append(tail, paris, eye, t, weather, quality, drone);
-        if (paris && dynamic && lamps && !lamps->empty()) {
+        if (f.traffic)
+            tail.walkers += promenade::append(tail, eye, t, weather, quality, f.drone);
+        if (f.paris ? f.traffic != nullptr : f.dynamic)
+            tail.walkers +=
+                cafe::append(tail, f.paris, eye, t, weather, quality, f.drone, f.light, f.variableWeather);
+        if (f.paris && f.dynamic && lamps && !lamps->empty()) {
             const auto before = tail.idx.size();
             festival::append(tail, eye, t, quality, *lamps);
             festival::appendFirs(tail, eye, t, quality);
             stats.festive = unsigned((tail.idx.size() - before) / 3);
             static const festival::Districts lights(resource("assets/paris/hiver.ikx"), *lamps);
             lights.visit(eye, view, quality, [&](unsigned id, glm::vec4 pivot, glm::vec4 axis) {
-                groups[2 * vehicles + id].push_back({pivot, axis});
+                groups[2 * fixtures + id].push_back({pivot, axis});
                 stats.festive += unsigned(festival::fixture(id).idx.size() / 3);
             });
         }
-        drops.clear();
-        const int count = cpuDrops ? dropBudget(sky, quality) : 0;
+    }
+    void precipitation(const ParisMoment &f) {
+        const F eye = f.eye, view = f.direction;
+        const double t = f.elapsed;
+        const F2 sky = f.sky;
+        const int count = f.cpuDrops ? dropBudget(sky, f.quality) : 0;
         if (!count)
             return;
         const bool snow = sky.y > 0;
@@ -280,11 +344,14 @@ struct ParisActivity {
     }
 
     void finish(bool merge = true) {
-        stats.walkers += streetCount[0] + streetCount[1];
+        stats.passengers = passengers.walkers;
+        stats.locals = local.walkers;
+        for (const auto *part : parts())
+            stats.walkers += part->walkers;
         if (!merge)
             return;
-        for (auto *part : {&secondWalk, &extra, &bikes[0], &bikes[1], &decor}) {
-            if (part->v.empty())
+        for (auto *part : layers(*this)) {
+            if (part == &people || part->v.empty())
                 continue;
             if (people.v.empty()) {
                 std::swap(people, *part);
@@ -301,8 +368,20 @@ struct ParisActivity {
 
     void update(const ParisMoment &frame, const std::vector<Car> &cars, bool merge = true) {
         resetMeshes();
-        streets(frame);
-        surroundings(frame, cars);
+        if (!frame.alpine) {
+            streets(frame);
+            vehiclesAndBoats(frame, cars);
+            structures(frame);
+            footTraffic(frame, false);
+            footTraffic(frame, true);
+            if (frame.traffic)
+                cycles::append(bikes[0], frame.eye, frame.elapsed, frame.quality, {}, frame.drone);
+            if (frame.hasLocalWalks())
+                neighbourhood(frame);
+            district(frame);
+        }
+        environment(frame);
+        precipitation(frame);
         finish(merge);
     }
 };
@@ -341,9 +420,25 @@ class ParisWorker {
     };
     ParisMoment request{};
     const std::vector<Car> *cars = nullptr;
-    static constexpr unsigned maxJobs = 5;
+    enum class Task {
+        Road,
+        WalkA,
+        WalkB,
+        BikesA,
+        BikesB,
+        People,
+        Platform,
+        Water,
+        Signals,
+        Decor,
+        Static,
+        Rain,
+        Count
+    };
+    static constexpr unsigned maxJobs = 8;
     std::array<Lane, maxJobs> lanes;
-    unsigned available = 0, walkJobs = 0, bikeJobs = 0;
+    std::array<Task, unsigned(Task::Count)> tasks{};
+    unsigned available = 0, workers = 1, count = 0;
     ActorRange routes{};
     bool busy = false;
     const bool merge;
@@ -375,18 +470,89 @@ class ParisWorker {
         unsigned mid = (all.first + all.end) / 2;
         return part ? ActorRange{mid, all.end} : ActorRange{all.first, mid};
     }
+    void plan() {
+        count = 0;
+        workers = 1;
+        if (available == 1 || request.alpine)
+            return;
+        auto add = [&](Task task) { tasks[count++] = task; };
+        // Feed the longest mesh batches first. Nothing here mutates the
+        // previous frame until all of its readers have finished.
+        add(Task::Road);
+        routes = nearWalkers(request);
+        if (routes.end) {
+            add(Task::WalkA);
+            if (routes.end - routes.first > 1)
+                add(Task::WalkB);
+        }
+        if (!request.paris)
+            add(Task::Water);
+        if (request.traffic && cycles::nearTrack(request.eye, cycles::drawRange(request.quality))) {
+            add(Task::BikesA);
+            add(Task::BikesB);
+        }
+        if (voyageurs::near(request.paris, request.eye, request.range()))
+            add(Task::Platform);
+        if (request.hasLocalWalks())
+            add(Task::People);
+        if (request.paris || request.dynamic)
+            add(Task::Decor);
+        add(Task::Static);
+        add(Task::Signals);
+        if (request.paris && request.dynamic)
+            add(Task::Water);
+        if (request.cpuDrops && ParisActivity::dropBudget(request.sky, request.quality))
+            add(Task::Rain);
+        workers = min(available, count);
+    }
     void work(unsigned slot) {
-        if (activeJobs() == 1) {
+        if (workers == 1) {
             result.update(request, *cars, merge);
-        } else if (slot == 0) {
-            result.surroundings(request, *cars, bikeJobs != 0);
-        } else if (slot <= walkJobs) {
-            unsigned part = slot - 1;
-            result.streets(request, part, partition(routes, part, walkJobs));
-        } else {
-            unsigned part = slot - 1 - walkJobs;
-            cycles::append(result.bikes[part], request.eye, request.elapsed, request.quality,
-                           partition({0, cycles::count}, part, bikeJobs), request.drone);
+            return;
+        }
+        for (unsigned i = slot; i < count; i += workers) {
+            const Task task = tasks[i];
+            switch (task) {
+            case Task::Road:
+                result.vehiclesAndBoats(request, *cars);
+                break;
+            case Task::WalkA:
+            case Task::WalkB: {
+                unsigned part = task == Task::WalkB;
+                result.streets(request, part, partition(routes, part, routes.end - routes.first > 1 ? 2 : 1));
+                break;
+            }
+            case Task::BikesA:
+            case Task::BikesB: {
+                unsigned part = task == Task::BikesB;
+                cycles::append(result.bikes[part], request.eye, request.elapsed, request.quality,
+                               partition({0, cycles::count}, part, 2), request.drone);
+                break;
+            }
+            case Task::People:
+                result.neighbourhood(request);
+                break;
+            case Task::Water:
+                result.environment(request);
+                break;
+            case Task::Platform:
+                result.footTraffic(request, true);
+                break;
+            case Task::Signals:
+                result.footTraffic(request, false);
+                break;
+            case Task::Decor:
+                result.district(request);
+                break;
+            case Task::Static:
+                result.structures(request);
+                break;
+            case Task::Rain:
+                result.precipitation(request);
+                break;
+            case Task::Count:
+                break;
+            }
         }
     }
     void collect() {
@@ -400,9 +566,14 @@ class ParisWorker {
     // Leave room for simulation, streaming and the graphics driver. Sleeping
     // lanes are never woken for absent routes, including at the alpine lake.
     static unsigned budget(unsigned logical) {
-        return logical >= 12 ? 5 : logical >= 8 ? 4 : logical >= 6 ? 3 : logical >= 4 ? 2 : 1;
+        return logical >= 16   ? 8
+               : logical >= 12 ? 6
+               : logical >= 8  ? 4
+               : logical >= 6  ? 3
+               : logical >= 4  ? 2
+                               : 1;
     }
-    unsigned activeJobs() const { return 1 + walkJobs + bikeJobs; }
+    unsigned activeJobs() const { return workers; }
     explicit ParisWorker(bool parallel = true, bool mergeMeshes = true,
                          unsigned limit = budget(std::thread::hardware_concurrency()))
         : merge(mergeMeshes) {
@@ -421,16 +592,7 @@ class ParisWorker {
         wait();
         request = frame;
         cars = &traffic;
-        walkJobs = bikeJobs = 0;
-        if (available > 1 && !frame.alpine) {
-            routes = nearWalkers(frame);
-            walkJobs = routes.end != 0;
-            if (available > 1 + walkJobs && frame.traffic &&
-                cycles::nearTrack(frame.eye, cycles::drawRange(frame.quality)))
-                bikeJobs = min(2u, available - 1 - walkJobs);
-            if (available > activeJobs() && routes.end - routes.first > 1)
-                ++walkJobs;
-        }
+        plan();
         if (activeJobs() > 1)
             result.resetMeshes();
         busy = true;

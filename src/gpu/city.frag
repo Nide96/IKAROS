@@ -1,9 +1,12 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #ifdef IK_OPAQUE
-// The main view sends cutout surfaces to a separate pipeline. Hidden
+// Both views send cutout surfaces to a separate pipeline. Hidden
 // samples can be rejected before the much more expensive material calls.
 layout(early_fragment_tests) in;
+#else
+#define IK_MASK_ONLY
+#include "transition.glsl"
 #endif
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
@@ -17,7 +20,8 @@ layout(set=2,binding=1) uniform sampler2D regional;
 layout(set=2,binding=2) uniform sampler2D land;
 layout(set=2,binding=3) uniform sampler2D streets;
 layout(set=2,binding=4) uniform sampler2DArray materials;
-layout(set=2,binding=5) uniform sampler2DArray elevations;
+layout(set=2,binding=5) uniform sampler2DArray facadePhotos;
+#define IK_FACADE_PHOTOS facadePhotos
 layout(set=2,binding=6) uniform sampler2DArray monumentMaps;
 layout(set=2,binding=7) uniform sampler2D roofs;
 layout(std140,set=3,binding=0) uniform Scene {
@@ -32,14 +36,19 @@ layout(std140,set=3,binding=0) uniform Scene {
 layout(set=2,binding=8) uniform sampler2DShadow nearShade;
 layout(set=2,binding=9) uniform sampler2DArray bounceMap;
 layout(set=2,binding=10) uniform sampler2DShadow movingShade;
+layout(set=2,binding=11) uniform sampler2DArray elevations;
+layout(set=2,binding=12) uniform sampler2DArray rivoliMaps;
+layout(set=2,binding=13) uniform sampler3D localLight;
 #include "lighting.glsl"
+#include "airlight.glsl"
+#include "district_pbr.glsl"
 
 // Keep the coordinates, palettes and antialiasing of the OpenGL material
 // library. Reuse its exact UVs and filtered material samples.
 #define IK_PBR
 vec4 surfaceDetail=vec4(128./255.,128./255.,.74,1.);
 float surfaceMetal=0.;
-float legacyWeight(float d) { return options.y>.5?1.:smoothstep(42.,75.,d); }
+float legacyWeight(float d) { return 1.-districtWeight(d,options.y>.5); }
 #define PARIS_IRON
 #define solar sunLight.xyz
 #define time eyeTime.w
@@ -48,6 +57,7 @@ float legacyWeight(float d) { return options.y>.5?1.:smoothstep(42.,75.,d); }
 #define closeVP nearSunVP
 #define closeShade nearShade
 #include "lamps.glsl"
+#include "rivoli.glsl"
 const int materialPass=1,parisDetail=1,cars=0;
 const vec4 contact[1]=vec4[1](vec4(0.));
 
@@ -58,12 +68,7 @@ float noise21(vec2 p) {
 }
 
 vec3 horizon(vec3 ray) {
-    float light=pow(max(0.,dot(ray,solar)),8.);
-    vec3 day=mix(vec3(.762,.79,.819),vec3(1.,.765,.574),light);
-    vec3 dusk=mix(vec3(.26,.32,.49),vec3(.92,.463,.293),light);
-    vec3 overcast=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w);
-    if(lighting==2) overcast*=vec3(.43,.5,.66);
-    return mix(lighting==2?dusk:day,overcast,options.z+options.w);
+    return ikRim(ray,solar,lighting==2,options.zw);
 }
 vec3 atmosphere(vec3 ray) {
     vec3 high=lighting==2?vec3(.088,.136,.277):vec3(.353,.573,.839);
@@ -83,7 +88,7 @@ vec3 groundColor(vec3 ray,float dist,float vis,inout float gloss) {
     vec2 p=pos.xz;
     vec3 c;
     if(paris==1) {
-        c=texture(regional,(p-vec2(2048.,0.))/8192.+.5).rgb;
+        c=p.x>=6144.?tint.rgb:texture(regional,(p-vec2(2048.,0.))/8192.+.5).rgb;
         if(dist<380.) c=mix(texture(land,p/1024.).rgb,c,smoothstep(243.,372.,dist));
         float lawn=smoothstep(.03,.13,c.g-.5*(c.r+c.b));
         c=mix(vec3(.52,.477,.393),c,smoothstep(.39,.89,abs(normal.y)));
@@ -97,7 +102,7 @@ vec3 groundColor(vec3 ray,float dist,float vis,inout float gloss) {
     if(dist<720.) {
         vec3 localLight=vec3(0.);
         float carShade=1.;
-        c=streetSurface(c,p,ray,dist,vis,1,gloss,localLight,carShade);
+        c=streetSurface(c,p,ray,dist,vis,1,gloss,localLight,carShade,int(round(tint.a*255.)),st.x);
     }
     if(paris==1 && dist<410.) {
         c=parisPaving(c,p,dist,gloss);
@@ -111,6 +116,26 @@ vec3 surfaceNormal(vec3 n,vec4 detail,bool horizontal) {
     vec3 offset=horizontal?vec3(g.x,0.,g.y):vec3(n.z*g.x,-g.y,-n.x*g.x);
     return normalize(n+offset-n*dot(n,offset));
 }
+// Parallax only on opaque stone, in material coordinates. The alpha
+// channel of the stone scan supplies the relief; the photo, windows and
+// structural edges are kept at their measured location. Mip gradients
+// are evaluated before offsets, not from discontinuous parallax steps.
+vec2 stoneRelief(vec2 wall,vec3 n,vec3 ray,float dist) {
+    if(filmQuality.x<.5 || options.y>.5 || dist>=29.) return wall;
+    vec2 scale=vec2(.276,-.29);
+    vec2 coord=wall*scale;
+    vec2 dx=dFdx(coord),dy=dFdy(coord);
+    vec2 along=abs(n.y)>.68?ray.xz:vec2(dot(ray.xz,vec2(n.z,-n.x)),ray.y);
+    vec2 shift=along*(.018*(1.-smoothstep(8.,29.,dist))/max(.36,abs(dot(n,ray))));
+    float depth=0.;
+    for(int i=0;i<3;++i) {
+        float h=textureGrad(materials,vec3(coord+scale*shift*depth,1.),dx,dy).a;
+        depth=clamp(2.1*(.69-h),-.46,.54);
+    }
+    return wall+shift*depth;
+}
+
+#include "window_light.glsl"
 
 vec3 office(vec3 base,vec3 n,vec3 ray,vec3 light,float dist,float vis,int mat,int bits,
             vec3 ambient,vec3 incident) {
@@ -125,31 +150,42 @@ vec3 office(vec3 base,vec3 n,vec3 ray,vec3 light,float dist,float vis,int mat,in
     float panes=mat==3?1.:trim.x*trim.y;
     vec2 building=floor(n.xz*4.)+floor(tint.rg*127.+.5)+vec2(bits,0.);
     float bay=noise21(floor(cell)+building);
-    float suite=noise21(floor(cell*.42)+building);
+    float suite=noise21(windowSuite(cell)+building);
     float resolved=1.-smoothstep(.22,.91,max(footprint.x,footprint.y));
     vec3 r=reflect(ray,n);
     float edge=pow(1.-clamp(-dot(ray,n),0.,1.),3.);
     vec3 glass=mix(vec3(.09,.16,.22),atmosphere(r),smoothstep(-.21,.23,r.y));
     glass*=.65+.21*edge+.24*mix(.5,bay,resolved);
-    if(lighting==1) glass+=vec3(.89,.56,.27)*pow(max(0.,dot(r,solar)),156.)*vis;
+    vec3 broad=glass;
+    if(lighting==1) broad+=vec3(.89,.56,.27)*pow(max(0.,dot(r,solar)),156.)*vis;
+    float weight=districtWeight(dist,options.y>.5);
+    if(weight>0.) {
+        // Zero diffuse albedo leaves only the dielectric GGX highlight.
+        // Add that energy to the reflected sky, replacing the painted sun.
+        vec3 sun=pbrLight(vec3(0.),n,-ray,vec3(0.),incident,perthFinish(3).x,0.,1.);
+        glass=mix(broad,sqrt(glass*glass+sun*sun),weight);
+    } else glass=broad;
     if(mat==3) return mix(glass,base,.36);
     vec3 rgb=mix(base,glass,panes);
     if(dist<265.) {
         float brick=mat==2&&tint.r>tint.b+.065?1.:0.;
         vec3 stone=wallFinish(tint.rgb,st,brick,vis);
         vec3 wall=stone*light;
-        if(options.y<.5 && dist<75.) {
+        if(weight>0.) {
             vec3 N=surfaceNormal(n,surfaceDetail,false);
             vec3 lit=pbrLight(stone,N,-ray,ambient,incident,surfaceDetail.b,0.,surfaceDetail.a);
-            wall=mix(lit,wall,smoothstep(42.,75.,dist));
+            wall=mix(wall,lit,weight);
         }
         wall*=.68+.32*smoothstep(0.,1.16,st.y);
         vec3 finish=windowFinish(wall,glass,cell,aa,n,ray,vis,bay,suite,edge,mat==1);
-        rgb=mix(finish,rgb,smoothstep(146.,265.,dist));
+        // The clipped AA width used for the near recess cannot represent
+        // multiple windows per pixel on a wall seen almost edge-on. Return
+        // to the integrated pane coverage, independently of camera range.
+        rgb=mix(rgb,finish,resolved*(1.-smoothstep(146.,265.,dist)));
     }
     if(lighting==2) {
-        float lit=smoothstep(.65,.75,.66*bay+.34*suite);
-        rgb+=vec3(1.,.629,.302)*panes*mix(.13,lit,resolved);
+        vec3 lamp=windowLight(cell,footprint,paneSize,bay,suite);
+        rgb+=mix(vec3(1.,.629,.302)*(.13*panes),lamp,resolved);
     }
     return rgb;
 }
@@ -221,11 +257,14 @@ vec3 festiveStone(vec3 rgb,int tag,vec3 n) {
 }
 
 void main() {
-#ifdef IK_OPAQUE
+#ifdef IK_REFLECTED
+    const bool mirror=true;
+#elif defined(IK_OPAQUE)
     const bool mirror=false;
 #else
     bool mirror=options.y>.5;
     if(mirror && pos.y<-.005) discard;
+    gl_SampleMask[0]=15;
 #endif
     int mat=kind&63;
     int tag=int(round(tint.a*255.));
@@ -234,8 +273,18 @@ void main() {
     vec3 delta=pos-eyeTime.xyz;
     float dist=length(delta);
     vec3 ray=delta/max(.001,dist);
+    if(mat==57 || mat==58) {
+        float a=1.;
+        if(mirror) a=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
+        else if(effects.z>.5) a=clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.);
+        vec3 base=mat==58?ikBlockColour(tint.rgb,pos,ray,solar,lighting==2,options.zw,st):tint.rgb;
+        color=vec4(ikBackdrop(base,ray,solar,lighting==2,options.zw,dist,
+                              .5*(pos.y+abs(eyeTime.y))),a);
+        return;
+    }
     if(dot(ray,n)>0.&&mat!=5) n=-n;
     float vis=sceneVisibility(pos,n,dist);
+    vec3 fillTransfer=skyTransfer(pos,n,dist);
     vec3 c=tint.rgb;
     if(paris==1 && mat>=39 && mat<=41) beaubourgSurvey(mat,tag,st,dist,c,n);
     if(paris==1 && mat==33) parisArc(pos,st,tag,dist,c,n);
@@ -256,6 +305,7 @@ void main() {
         ambient+=vec3(.023,.021,.014);
     }
     vec3 direct=sunlight*max(0.,dot(n,solar))*vis;
+    float pier=0., woodPanel=0.;
     if(mat==5) {
         c=groundColor(ray,dist,vis,gloss);
     } else if(mat==6) {
@@ -273,37 +323,65 @@ void main() {
         c=mix(roofFinish(c,pos,n,ray,vis,mat==10,dist),c,smoothstep(330.,495.,dist));
     } else if(mat==0 && tag==255 && dist<150.) {
         vec4 wood=layer(vec2(pos.x+pos.z*.71,-pos.y)*.61,7.);
-        c=mix(c,wood.rgb,.39)*(.94+1.48*(wood.a-.51));
+        vec3 grain=mix(c,wood.rgb,.39)*(.94+1.48*(wood.a-.51));
+        c=mix(grain,c,smoothstep(104.,150.,dist));
     } else if((mat==0||mat==8||mat==12) && !resident && dist<150.) {
         vec2 wall=abs(n.y)>.68 ? pos.xz : vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
-        c=mix(wallFinish(c,wall,0.,vis),c,smoothstep(85.,150.,dist));
+        if(paris==1 && mat==8 && dist<55.) pier=rvMask(rvLocal(pos.xz),dist);
+        if(paris==1 && mat==0 && tag>=251 && tag<=254 && dist<55.)
+            woodPanel=rvMask(rvLocal(pos.xz),dist);
+        // Near stone and oak replace both base colour and surface detail.
+        // Keep the three original samples through the entire fade and with no IKM1.
+        if(max(pier,woodPanel)<1.) c=mix(wallFinish(c,stoneRelief(wall,n,ray,dist),0.,vis),c,smoothstep(85.,150.,dist));
+        if(pier>.002)rvPier(c,wall,pier);
+        if(woodPanel>.002)rvTimber(c,wall,woodPanel,tag>=252 || abs(n.y)>.68);
     } else if(mat==20 && paris==1) {
         c=vec3(.575,.539,.478);
         direct*=.72;
         sunlight*=.72;
     }
     ambient=mix(ambient,vec3(.61,.676,.737)*(.91+.14*n.y)*(lighting==2?.48:1.),.78*storm);
-    ambient*=skyTransfer(pos,n,dist);
+    ambient*=fillTransfer;
     vec3 light=ambient+direct*(1.-.88*storm);
     vec3 rgb=c*light;
     // Keep the glass, illuminated signs and survey textures on their own
     // paths. Fade to the original broad lighting before losing detail.
     vec3 incident=sunEnergy(sunlight)*vis*(1.-.88*storm)*(lighting==2?.48:1.);
+    bool pitch=paris==1 && mat==10 && (tag&128)!=0;
+    bool hardware=paris==0 && (mat==9 || mat==13);
     if(!mirror && dist<75. && (mat==0 || mat==4 || mat==5 || mat==8 || mat==10 ||
-       mat==12 || mat==15 || mat==16 || mat==20 || mat==21 || mat==24 || mat==26 || mat==33)) {
+       mat==12 || mat==15 || mat==16 || mat==20 || mat==21 || mat==24 || mat==26 || mat==27 || mat==33 || hardware)) {
         bool horizontal=abs(n.y)>.68 || mat==4 || mat==10 || mat==5;
         vec2 wall=horizontal?pos.xz:vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
         if(mat==0 && tag==255)
             surfaceDetail=layer(vec2(pos.x+pos.z*.71,-pos.y)*.61,15.);
-        else if((mat>=15 && mat!=24 && mat!=33) || (resident && (mat==0 || mat==8 || mat==12)))
+        else if(!resident && paris==1 && (pitch || (mat==10 && tag<=4) || mat==15 || mat==16 || mat==27)) {
+            // Samples use the measured metre UVs on surveyed roofs. The
+            // wall UVs count storeys, so use world metres for their grain.
+            vec4 finish=parisFinish(mat,tag);
+            vec2 uv=pitch ? st*vec2(.282,.305) : wall*vec2(.276,-.29);
+            // Unsurveyed roofs already sampled their slope in roofFinish.
+            if(pitch || mat!=10) surfaceDetail=layer(uv,finish.x);
+            surfaceDetail=districtDetail(surfaceDetail,finish);
+            surfaceMetal=finish.z;
+        } else if(hardware) {
+            vec2 finish=perthFinish(mat);
+            surfaceDetail.b=finish.x;
+            surfaceMetal=finish.y;
+        } else if((mat>=15 && mat!=24 && mat!=33) || (resident && (mat==0 || mat==8 || mat==12)))
             surfaceDetail=layer(wall*vec2(.276,-.29),9.);
         else if(mat==24) {
             surfaceDetail.b=.46;
             surfaceMetal=.64;
         }
-        vec3 N=surfaceNormal(n,surfaceDetail,horizontal);
+        vec3 N=pitch ? pitchNormal(n,surfaceDetail) : surfaceNormal(n,surfaceDetail,horizontal);
         vec3 physical=pbrLight(c,N,-ray,ambient,incident,surfaceDetail.b,surfaceMetal,surfaceDetail.a);
-        float blend=1.-smoothstep(42.,75.,dist);
+        float blend=districtWeight(dist,mirror);
+        if(hardware && mat==13) {
+            float rim=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
+            vec3 sky=atmosphere(reflect(ray,n))*(lighting==2?.39:1.);
+            physical=mix(physical,sky,.09+.18*rim);
+        }
         rgb=mix(rgb,physical,blend);
         // Surveyed facades replace the base colour with their own albedo.
         if(mat==26) light=mix(light,pbrLight(vec3(1.),N,-ray,ambient,incident,
@@ -311,10 +389,14 @@ void main() {
     }
     if(mat==1 || mat==2 || (paris==0 && mat==3))
         rgb=office(rgb,n,ray,light,dist,vis,mat,tag,ambient,incident);
+    if(mat>=45 && mat<=49 && !mirror)
+        rgb=streetFront(rgb,st,mat,tag,pos,n,ray,dist,lighting,gloss);
     if(mat==7 || mat==14) rgb=pow(c,vec3(1.68))*(lighting==2?3.9:2.55);
-    if(mat==9) rgb+=vec3(.45,.38,.27)*pow(max(0.,dot(reflect(ray,n),solar)),34.)*vis;
+    if(mat==9) rgb+=vec3(.45,.38,.27)*pow(max(0.,dot(reflect(ray,n),solar)),34.)*vis*
+                    (hardware?legacyWeight(dist):1.);
     if(paris==1) {
         if(mat==15 || mat==16) rgb=parisWall(rgb,c,pos,n,ray,st,mat,tag,dist,vis,gloss);
+        if(woodPanel>.002 && tag>=252)rgb=rvSign(rgb,st,tag,woodPanel);
         if(mat==3) rgb=parisTower(st,tag,c,pos,ray,n,light,vis,dist,gloss);
         if(mat==26) rgb=surveyedWall(st,float(tag),pos,ray,n,light,vis,dist,gloss);
         if(mat==27 && dist<220.) rgb=parisGable(rgb,pos,n,dist);
@@ -360,7 +442,7 @@ void main() {
             rgb=mix(rgb*.69,atmosphere(r)*vec3(.67,.83,.97),.16+.28*smoothstep(-.06,.37,r.y)+.34*rim);
         }
         if(!resident && (mat==8||mat==20||(mat==21 && tag!=250)) && dist<220.) {
-            rgb=parisStone(rgb,pos,n,dist);
+            if(pier<.999)rgb=mix(parisStone(rgb,pos,n,dist),rgb,pier);
             if(mat==8 && dist<85.) rgb=galleryStone(rgb,pos,n,dist);
         }
         if(resident && mat<39 && mat!=25 && mat!=29) {
@@ -368,23 +450,45 @@ void main() {
             if(effects.w>.5 && tag>0 && mat!=17 && mat!=14) rgb=festiveStone(rgb,tag,n);
         }
     }
-#ifdef IK_OPAQUE
+#ifdef IK_REFLECTED
+    // The refraction filter needs the projected height, even for an
+    // opaque surface. Never put the main view's temporal depth here.
+    coverage=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
+#elif defined(IK_OPAQUE)
     // Store logarithmic view depth in the resolved alpha channel only
     // during temporal filtering. Keep the water and vehicle codes reserved.
-    if (effects.z>.5) coverage=clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.);
+    if (effects.z>.5) {
+        // The visible shelf may be behind the pane. Only reproject that
+        // virtual point. Do not write gl_FragDepth or move the glass itself.
+        float eyeW=gl_FragCoord.w;
+        if(rvTravel>0.) eyeW*=dist/(dist+rvTravel);
+        coverage=clamp((5.-log2(eyeW))/18.,4./255.,248./255.);
+    }
 #else
-    if(coverage<=0. || ((mirror || (tiles.x<1.5 && !(mat==24 && (tag==241 || tag==242)))) && coverage<.48)) discard;
+    if(coverage<=0.) discard;
+    if(coverage<1.) {
+        if(tiles.x>1.5) {
+            // Screen-fixed phase, shared by every frame. Reserve alpha for
+            // temporal depth and the reflected height at the water's edge.
+            float phase=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+            int mask=areaMask4(coverage,phase,0);
+            if(mask==0) discard;
+            gl_SampleMask[0]=mask;
+        } else if(coverage<.48 && (mirror || !(mat==24 && (tag==241 || tag==242)))) discard;
+    }
     if(mirror) coverage=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
+    else if(effects.z>.5)
+        coverage=mat==30 ? 0. : clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.);
 #endif
     vec3 bare=rgb;
     if(storm>0.) rgb=weather(rgb,n,ray,vis,mat,gloss);
     if(effects.x>.5 && (mat==5 || (paris==1 && mat==20)) && n.y>.55 && dist<174.)
         rgb+=roadLights(pos,ray,dist,gloss,rgb,bare);
-    float density=mirror?.00053:.00043;
-    density*=.64+.35*exp(-.009*max(0.,.5*(pos.y+abs(eyeTime.y))));
-    if(paris==1) density*=1.+.65*smoothstep(380.,1840.,dist);
-    density+=options.z*.00165+options.w*.00205;
-    float farLimit=min(5210.,2920.+abs(eyeTime.y)*1.85);
-    float fog=max(1.-exp(-dist*density),smoothstep(.66*farLimit,farLimit,dist));
-    color=vec4(displayColor(mix(rgb,horizon(ray),fog)),coverage);
+    if(paris==1 && ((mat==20 && tag==226) || (mat==43 && (tag==227 || tag==228))))
+        rgb=etoileBore(tag,st,tint.rgb,rgb);
+    // Apply the same display transform as the near pass before adding
+    // sky radiance. Otherwise contrast and the shoulder wash out proxies.
+    rgb=ikAir(displayColor(rgb),ray,solar,lighting==2,options.zw,paris,dist,
+              .5*(pos.y+abs(eyeTime.y)),ikCityFade(dist,eyeTime.y,paris));
+    color=vec4(rgb,coverage);
 }

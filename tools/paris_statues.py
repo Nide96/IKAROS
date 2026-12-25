@@ -150,7 +150,7 @@ def plumage(g, p, side, mat, highlight, reach=MID):
         g.beam(a, b, 0.032, mat, CLOSE)
 
 
-def robed(g, origin, height, angle=0, style="saint", lean=1, depth=1, reach=MID):
+def robed(g, origin, height, angle=0, style="saint", lean=1, depth=1, reach=MID, *, gilded=False, bronze=False):
     """One unit tall. Recessed reliefs have a compressed front-to-back axis."""
     p = frame(angle, origin, (height, height * depth, height))
     victory = style == "victory"
@@ -158,6 +158,10 @@ def robed(g, origin, height, angle=0, style="saint", lean=1, depth=1, reach=MID)
     robe = GILT if victory else MANTLE if style in ("pilgrim", "pascal") else MARBLE
     skin = AUREATE if victory else IVORY
     accent = AUREATE if victory else LIME
+    if gilded:
+        robe, skin, accent = GILT, AUREATE, AUREATE
+    elif bronze:
+        robe, skin, accent = PATINA, PATINA, PATINA
 
     def rod(path, width, color=skin, lod=reach):
         pipe(g, [p(*a) for a in path], height * np.asarray(width), color, lod, 6)
@@ -304,7 +308,7 @@ def robed(g, origin, height, angle=0, style="saint", lean=1, depth=1, reach=MID)
             STONE,
         )
     if style == "nymph":
-        bulb(g, p, (-lean * 0.122, 0.106, 0.514), (0.072, 0.086, 0.092), MANTLE, TRIM)
+        bulb(g, p, (-lean * 0.122, 0.106, 0.514), (0.072, 0.086, 0.092), GILT if gilded else MANTLE, TRIM)
     if style == "pascal":
         block(g, p, -0.123, 0.07, 0.092, 0.159, 0.58, 0.716, IVORY, CLOSE)
     for k in (-1, 0, 1):

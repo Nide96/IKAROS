@@ -13,6 +13,44 @@ from itertools import pairwise
 import numpy as np
 
 
+def gates(frame):
+    """Split the two wings into resident vaults and streamed ornament."""
+    from paris_guichets_nord import rohan
+    from paris_guichets_sud import guichets
+    from paris_industrial import Industrial
+
+    centre, axes = frame
+    for build in (guichets, rohan):
+        g = Industrial(lambda p: np.asarray(p) @ axes.T + centre)
+        build(g)
+        yield g
+
+
+def vaults(frame, dtype):
+    # IKP2 uses the landmark finish in the tag byte. Keep all structural
+    # surfaces in the resident model in both LODs, even at grazing angles.
+    from paris_halles_mesh import FAR
+
+    for g in gates(frame):
+        g.batches = {FAR: g.batches[FAR]}
+        for layer, _, mesh in g.emit():
+            assert layer == 1
+            v = mesh.ravel().view(dtype)
+            # Map district materials onto the Louvre's existing palette.
+            ids = v["id"].copy()
+            # Rohan extends north of the old orthophoto. The new part uses
+            # dressed stone and standing-seam metal throughout.
+            v["params"] = 5
+            for kind, material, finish in (
+                (10, 22, 3), (43, 22, 3), (44, 8, 3), (19, 19, 2),
+                (0, 18, 4), (4, 8, 6), (32, 8, 3),
+            ):
+                mask = ids == kind
+                v["id"][mask] = material
+                v["params"][mask] = finish
+            yield v
+
+
 def refine(v, near, mesh, frame):
     centre, axes = frame
     local = (v["pos"][:, [0, 2]].astype(float) - centre) @ axes
@@ -483,14 +521,14 @@ def refine(v, near, mesh, frame):
         wing(86.32, 128.22, *sorted((sign * 63.3, sign * 79.2)), 30.64, 36.62, 8)
 
     # North wing. Glazed atria over the old sculpture courts.
-    wing(-106.95, -86.74, -150, -126, 30.11, 35.67)
+    # Rohan and its six passages replace the old blind western wall.
     # Passage Richelieu runs between the two north pavilions. Each arch
     # supplies the terminal vault. Return both walls up to the flat soffit.
     for left, right in ((-87.13, -1.48), (3.48, 116.23)):
         block(stone, (left + right) / 2, -105.4, right - left, 46.6, 0.01, 30.31)
     block(soffit, 1.0, -99.94, 5.25, 35.04, 16.56, 30.26, bottom=True)
     # The north elevation steps along the oblique line of rue de Rivoli.
-    wing(-87.2, -10.44, -144.12, -117.3, 30.56, 36.13, 15)
+    wing(-86.74, -10.44, -144.12, -117.3, 30.56, 36.13, 15)
     wing(12.69, 64.4, -135.38, -117.1, 30.79, 36.06, 10)
     wing(64.13, 116.5, -131.01, -116.92, 30.58, 35.88, 10)
     palace(1.0, -129.77, 23.24, 24.78, 52.46, 0, -1, gate="gallery")
@@ -530,12 +568,8 @@ def refine(v, near, mesh, frame):
     palace(-362, 137.5, 26, 29.3, 52.8, 0, 1)
     wing(-349.3, -254.93, 124.15, 145.0, 30.42, 35.2, 18)
     wing(-255.1, -186.0, 110.0, 143.0, 30.54, 35.53, 13)
-    wing(-186.14, -172.0, 126.0, 142.0, 30.15, 35.3, 3)
-    palace(-161, 134.0, 22.22, 19.0, 45.5, 0, 1, gate=True)
-    wing(-150.0, -124.93, 126.3, 142.27, 30.31, 35.23, 5)
-    palace(-114, 134.0, 22.22, 19.0, 45.5, 0, 1, gate=True)
-    wing(-103.0, -79.0, 126.2, 142.37, 30.29, 35.11, 5)
-    wing(-79.15, 68.0, 126.14, 140.0, 29.53, 32.46, 29)
+    # Grands Guichets, s = -186 to -79, are added below in both LODs.
+    wing(-79.0, 68.0, 126.14, 140.0, 29.53, 32.46, 29)
     wing(67.79, 117.7, 127.0, 139.0, 29.85, 34.41, 10)
 
     # Cour Carrée. The four paths remain connected through true vaulted gates.
@@ -580,4 +614,5 @@ def refine(v, near, mesh, frame):
         p = np.asarray(triangles, dtype="f8").reshape(-1, 3)
         p[:, [0, 2]] = p[:, [0, 2]] @ axes.T + centre
         parts.append(mesh(p, kind, colour, params=finish))
+    parts.extend(vaults(frame, v.dtype))
     return np.concatenate(parts)

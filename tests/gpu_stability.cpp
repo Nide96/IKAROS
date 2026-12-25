@@ -182,11 +182,133 @@ struct ParisGround {
     }
 };
 
+// Inspect the whole filter footprint, including pixels on opposite sides
+// of a mask-cell boundary. The oracle uses the archived bank triangles.
+static void reflectionMask(const Shoreline &coast, ParisGround &ground) {
+    using Mask = ReflectionMask;
+    constexpr bool little = std::endian::native == std::endian::little;
+    unsigned protectedRays = 0;
+    for (bool rivoli : {false, true}) {
+        Pilot pilot(true, rivoli ? 16 : 0, true, rivoli, true);
+        for (int step = 0; step < 16; ++step) {
+            pilot.selectCamera(step < 8 ? 1 : 2);
+            pilot.route((rivoli ? 26.32 : 28.73) - .22 * step);
+            if (step == 1)
+                pilot.eye.y = 3.9f;
+            float roll = glm::radians(float(step * 45));
+            pilot.vertical = glm::rotate(M(1), roll, pilot.dir) * glm::vec4(pilot.vertical, 0);
+            if (step == 4) {
+                pilot.dir = -U;
+                pilot.vertical = Z;
+            }
+            const F eye = pilot.eye;
+            for (auto [w, h] : {std::pair{1920, 1200}, {1728, 1080}, {1344, 840}, {971, 563}, {256, 160}}) {
+                M vp = pilot.vpReverse(float(w) / h);
+                M rays = glm::inverse(glm::translate(vp, eye));
+                float shore = coast.visibleDistance(eye, vp);
+                auto base = ReflectionBand::visible(rays, eye.y, shore, h);
+                auto band = ReflectionBand::visible(rays, eye.y, shore, h, true);
+                Mask mask;
+                bool active = mask.build(coast, rays, eye, shore, w, h, band);
+                check(band.start >= base.start && band.start < band.end && band.end <= base.end,
+                      "Invalid reflection band");
+                if (w < 320 || eye.y < 4 || shore > 450)
+                    check(!active, "Unnecessary depth mask");
+                if (!step && w == 1920) {
+                    if (rivoli)
+                        check(band.end - band.start < 70 && !active, "Rivoli needs only the far band");
+                    else
+                        check(active == little, "No dry bank masked on the Seine");
+                }
+                for (int y = 0; y < h; y += 37)
+                    for (int x = 0; x < w; x += 53) {
+                        F ray(rays * glm::vec4((2 * x + 1.f) / w - 1.f, 1.f - (2 * y + 1.f) / h, 0, 1));
+                        if (ray.y >= 0 || eye.y <= 0 || -eye.y / ray.y > 5900)
+                            continue;
+                        F delta = ray * (-eye.y / ray.y);
+                        if (ground.dry(eye + delta))
+                            continue;
+                        bool near = glm::length(delta) < 445.f;
+                        int dx = 16 + (near ? int(ceilf(.031f * w)) : 0);
+                        int dy = 16 + (near ? int(ceilf(.031f * h)) : 0);
+                        int top = max(0, y - dy), bottom = min(h - 1, y + dy);
+                        check(top >= band.start && bottom < band.end, "Water filtered outside the band");
+                        if (!active)
+                            continue;
+                        ++protectedRays;
+                        int left = max(0, x - dx), right = min(w - 1, x + dx);
+                        for (int j = top * Mask::rows / h; j <= bottom * Mask::rows / h; ++j)
+                            for (int i = left * Mask::cols / w; i <= right * Mask::cols / w; ++i)
+                                check(mask.kept[j] & (uint64_t(1) << i), "Water sample hidden by dry bank");
+                    }
+            }
+        }
+    }
+    check(!little || protectedRays > 1000, "Insufficient wet pixels tested against the mask");
+    std::cout << "Seine • rays protected by the mirror mask: " << protectedRays << '\n';
+}
+
+// Independent water test against the actual triangle diagonal, including
+// the lookup footprint after waves, temporal reprojection and mip filtering.
+static void lakeMask(const alpine::Layout &map, const Mesh &mesh) {
+    using Mask = ReflectionMask;
+    alpine::LakeBanks banks;
+    check(!banks.dryBox(F2(0), F2(1)), "Uninitialised lake banks");
+    banks.build(mesh);
+    check(!banks.dryBox(F2(-513), F2(-510)) && !banks.dryBox(F2(510), F2(512)) &&
+              !banks.dryBox(F2(-512), F2(511)) && !banks.dryBox(F2(8), F2(7)),
+          "Out-of-bounds or partially submerged rectangle classified dry");
+    Pilot pilot(false, 0, true, false, true, true);
+    unsigned protectedRays = 0, masks = 0;
+    for (int view : {1, 2}) {
+        pilot.selectCamera(view);
+        for (int i = 0; i < 60; ++i) {
+            pilot.route(view == 2 ? 6. + i / 12. : i * .5);
+            if (i % 3)
+                pilot.vertical = glm::rotate(M(1), float(i * .49), pilot.dir) * glm::vec4(pilot.vertical, 0);
+            const F eye = pilot.eye;
+            for (auto [w, h] : {std::pair{1920, 1200}, {1728, 1080}, {1344, 840}, {971, 563}}) {
+                const M vp = pilot.vpReverse(float(w) / h);
+                const M rays = glm::inverse(glm::translate(vp, eye));
+                const float reach = map.visibleDistance(eye, vp);
+                const auto band = ReflectionBand::visible(rays, eye.y, reach, h);
+                Mask mask;
+                if (!mask.build(banks, rays, eye, reach, w, h, band))
+                    continue;
+                ++masks;
+                for (int y = 0; y < h; y += 37)
+                    for (int x = 0; x < w; x += 53) {
+                        F ray(rays * glm::vec4((2 * x + 1.f) / w - 1.f, 1.f - (2 * y + 1.f) / h, 0, 1));
+                        if (ray.y >= 0 || -eye.y / ray.y > 3100)
+                            continue;
+                        const F delta = ray * (-eye.y / ray.y), p = eye + delta;
+                        if (abs(p.x) < 2200 && abs(p.z) < 2100 && grassFloor(mesh, p.x, p.z) > .01f)
+                            continue;
+                        ++protectedRays;
+                        check(!banks.dryBox({p.x, p.z}, {p.x, p.z}), "Dry grid covers lake water");
+                        const bool near = glm::length(delta) < 445.f;
+                        const int dx = 16 + (near ? int(ceilf(.031f * w)) : 0);
+                        const int dy = 16 + (near ? int(ceilf(.031f * h)) : 0);
+                        const int top = max(0, y - dy), bottom = min(h - 1, y + dy);
+                        const int left = max(0, x - dx), right = min(w - 1, x + dx);
+                        for (int j = top * Mask::rows / h; j <= bottom * Mask::rows / h; ++j)
+                            for (int k = left * Mask::cols / w; k <= right * Mask::cols / w; ++k)
+                                check(mask.kept[j] & (uint64_t(1) << k), "Masked a visible lake reflection");
+                    }
+            }
+        }
+    }
+    if (std::endian::native == std::endian::little)
+        check(masks > 20 && protectedRays > 1000, "Insufficient lake mask coverage");
+    std::cout << "Lake • protected rays " << protectedRays << " across " << masks << " masks\n";
+}
+
 static void waterFrusta() {
     // At every sampled screen point the first possible water surface must
     // be inside the retained rows, including taps on distorted wave crests.
     alpine::Layout map;
     auto mesh = map.build();
+    lakeMask(map, mesh);
     unsigned probes = 0;
     ParisGround paris(perthMap(true).metro);
     for (int place = 0; place < 3; place++) {
@@ -235,6 +357,7 @@ static void waterFrusta() {
             }
         }
         if (place == 0) {
+            reflectionMask(*coast, paris);
             Pilot cinema(true, 0, true, false, true);
             cinema.selectCamera(2);
             int low = 1200, high = 0;

@@ -7,64 +7,96 @@
 #include <fstream>
 #include <memory>
 #include <png.h>
+#include <span>
 #include <turbojpeg.h>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include <zlib.h>
 
 namespace ik {
-// Both city archives use the same seekable 32x32 grid. The road masks
+// The original 32x32 grid stays byte-identical. Paris has one contiguous
+// additional strip east of column 31, starting at row 12 (z = -1024 m).
+inline constexpr bool parisEastTile(int x, int z) {
+    return x >= 32 && x < 40 && z >= 12 && z < 24;
+}
+inline constexpr bool cityTile(int x, int z, bool paris) {
+    return (x >= 0 && x < 32 && z >= 0 && z < 32) || (paris && parisEastTile(x, z));
+}
+// The road masks
 // are zlib RGBA, the high-resolution aerial images are individual JPEGs.
 template <bool photo> struct TileMap {
     static constexpr int side = photo ? 512 : 256, pitch = 32, count = pitch * pitch,
                          bytes = side * side * (photo ? 3 : 4);
     static constexpr float metres = 15600.f / pitch;
-    std::ifstream file;
+    std::ifstream file, east;
     std::array<unsigned, count + 1> offsets{};
+    std::array<unsigned, 8 * 12 + 1> extension{};
     std::vector<uint8_t> buffer, packed;
-    void open(const char *path = "assets/perth/streets.iks") {
-        file.open(resource(path), std::ios::binary);
+    template <size_t n>
+    static void openStrip(std::ifstream &source, std::array<unsigned, n> &index, const char *path,
+                          const char *expected) {
+        source.open(resource(path), std::ios::binary);
         char magic[4];
-        if (!file.read(magic, 4) || std::memcmp(magic, photo ? "IKJ1" : "IKR1", 4))
+        if (!source.read(magic, 4) || std::memcmp(magic, expected, 4))
             throw std::runtime_error("Carte • archive invalide");
-        offsets[0] = 4 + 4 * count;
-        for (int i = 0; i < count; ++i) {
+        index[0] = 4 * n;
+        for (size_t i = 1; i < n; ++i) {
             uint32_t size;
-            if (!file.read(reinterpret_cast<char *>(&size), 4) || !size || size > compressBound(bytes))
+            if (!source.read(reinterpret_cast<char *>(&size), 4) || !size || size > compressBound(bytes))
                 throw std::runtime_error("Carte • index des surfaces invalide");
-            offsets[i + 1] = offsets[i] + size;
+            index[i] = index[i - 1] + size;
         }
-        file.seekg(0, std::ios::end);
-        if (file.tellg() != std::streamoff(offsets.back()))
+        source.seekg(0, std::ios::end);
+        if (source.tellg() != std::streamoff(index.back()))
             throw std::runtime_error("Carte • archive tronquée");
+    }
+    void open(const char *path = "assets/perth/streets.iks") {
+        openStrip(file, offsets, path, photo ? "IKJ1" : "IKR1");
+        if (std::string_view(path) == (photo ? "assets/paris/ortho.ikt" : "assets/paris/streets.iks"))
+            openStrip(east, extension, photo ? "assets/paris/faubourg.ikt" : "assets/paris/faubourg.iks",
+                      photo ? "IKJ2" : "IKR2");
         buffer.resize(bytes);
     }
-    const uint8_t *read(int x, int z) {
-        if (x < 0 || z < 0 || x >= pitch || z >= pitch)
+    const uint8_t *readClamped(int x, int z, std::span<uint8_t> rgba = {}) {
+        int last = east.is_open() && parisEastTile(32, z) ? 39 : 31;
+        return read(std::clamp(x, 0, last), std::clamp(z, 0, 31), rgba);
+    }
+    // The rolling GPU reserve consumes RGBA. Decode directly to its
+    // scratch space instead of expanding a second full RGB tile on the CPU.
+    // Other readers retain the native RGB (photo) or RGBA (roads) format.
+    const uint8_t *read(int x, int z, std::span<uint8_t> rgba = {}) {
+        if (!rgba.empty() && rgba.size() != side * side * 4)
+            throw std::invalid_argument("Carte • taille RGBA incorrecte");
+        if (!cityTile(x, z, east.is_open()))
             throw std::out_of_range("Carte • secteur hors carte");
-        int id = z * pitch + x;
-        packed.resize(offsets[id + 1] - offsets[id]);
-        file.seekg(offsets[id]);
-        if (!file.read(reinterpret_cast<char *>(packed.data()), packed.size()))
+        const bool extra = x >= pitch;
+        auto &source = extra ? east : file;
+        auto *index = extra ? extension.data() : offsets.data();
+        int id = extra ? (z - 12) * 8 + x - pitch : z * pitch + x;
+        packed.resize(index[id + 1] - index[id]);
+        source.seekg(index[id]);
+        if (!source.read(reinterpret_cast<char *>(packed.data()), packed.size()))
             throw std::runtime_error("Carte • secteur tronqué");
+        auto *out = rgba.empty() ? buffer.data() : rgba.data();
         if constexpr (photo) {
             tjhandle decoder = tjInitDecompress();
             int w, h, sampling;
             bool ok = decoder &&
                       tjDecompressHeader2(decoder, packed.data(), packed.size(), &w, &h, &sampling) == 0 &&
                       w == side && h == side &&
-                      tjDecompress2(decoder, packed.data(), packed.size(), buffer.data(), side, 0, side,
-                                    TJPF_RGB, TJFLAG_FASTDCT) == 0;
+                      tjDecompress2(decoder, packed.data(), packed.size(), out, side, 0, side,
+                                    rgba.empty() ? TJPF_RGB : TJPF_RGBA, TJFLAG_FASTDCT) == 0;
             if (decoder)
                 tjDestroy(decoder);
             if (!ok)
                 throw std::runtime_error("Paris • dalle aérienne illisible");
         } else {
             uLongf length = bytes;
-            if (uncompress(buffer.data(), &length, packed.data(), packed.size()) != Z_OK || length != bytes)
+            if (uncompress(out, &length, packed.data(), packed.size()) != Z_OK || length != bytes)
                 throw std::runtime_error("Carte • secteur illisible");
         }
-        return buffer.data();
+        return out;
     }
 };
 
@@ -103,11 +135,11 @@ template <int width, int rings = 1> struct TileMargin {
             throw std::logic_error("Réserve des dalles pleine");
         return int(it - used.begin());
     }
-    void center(int x, int z) {
+    void center(int x, int z, bool paris = false) {
         std::vector<Tile> next;
         next.reserve(capacity);
         auto add = [&](int i, int j) {
-            if (i < 0 || j < 0 || i >= 32 || j >= 32)
+            if (!cityTile(i, j, paris))
                 return;
             auto &tile = next.emplace_back(Tile{i, j, {}});
             for (auto &old : ring)
@@ -209,6 +241,9 @@ struct ParisElevations {
     const uint8_t *read(int resolution = side) {
         if (walls.next < walls.count)
             return walls.read(resolution);
+        return readDetail(resolution);
+    }
+    const uint8_t *readDetail(int resolution = side) {
         if (cite.next < cite.count)
             return cite.read(resolution);
         if (coeur.next < coeur.count)
@@ -297,6 +332,27 @@ struct SurfaceMaps {
                     q[3] = std::clamp(255 - std::max(0, pit) * 2, 145, 255);
                 }
         }
+    }
+    // The last five slices are shared shop windows. Only cities need them.
+    // Existing packages without the optional artwork keep the plain panels.
+    static constexpr int shops = 5;
+    int appendShops(int used) {
+        png_image image{};
+        image.version = PNG_IMAGE_VERSION;
+        if (!png_image_begin_read_from_file(&image, resource("assets/perth/materials/storefronts.png").c_str()))
+            return used;
+        if (image.width != side || image.height != side * shops) {
+            png_image_free(&image);
+            return used;
+        }
+        image.format = PNG_FORMAT_RGBA;
+        const auto start = size_t(used) * pixels * 4;
+        data.resize(start + PNG_IMAGE_SIZE(image));
+        if (!png_image_finish_read(&image, nullptr, data.data() + start, 0, nullptr)) {
+            data.resize(start);
+            return used;
+        }
+        return used + shops;
     }
     SurfaceMaps() : data(pixels * layers * 8) {
         load(0, "assets/perth/materials/ground.png");

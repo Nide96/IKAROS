@@ -6,6 +6,10 @@ The source script and newly built packages open the same French/English launcher
 
 For a source checkout, run `./packaging/linux/raccourci.sh` once to add IKAROS to your own applications menu. The shortcut launches the checkout’s `jouer.sh`. Rerun the script after moving the checkout, or run `./packaging/linux/raccourci.sh --remove` to remove that entry. It uses a different desktop ID from Flatpak.
 
+## Local lighting
+
+The Vulkan package includes four precomputed light volumes beside the shaders. The files cover Rivoli, Les Halles, Elizabeth Quay and the east chalet at Val d’Or. Each map loads its own volumes. If an individual file is missing, damaged or out of date, the renderer uses the map’s general lighting in that area. Embree 4 is only needed to [regenerate the volumes](../../docs/v67/cuisson.md). Include the new files and their checksums in the package after changing the baked geometry.
+
 ## Building
 
 Use a clean checkout in Debian 12 for the AppImage. Install the packages listed in [bookworm.txt](bookworm.txt) in the build environment. The build downloads and checks pinned SDL3, curl, appimagetool and Type 2 runtime archives. The sources and build tools remain in the working directory. Rebuild in a fresh directory to avoid mixing old map or library files.
@@ -41,4 +45,18 @@ The test suite checks the preset policy and SDL virtual controller events. The m
 
 ## Releases
 
-The Linux workflow builds and tests the AppImage on Debian 12, runs it on Debian 13, Ubuntu 24.04 and Fedora 43, checks SDL window creation with Xvfb and headless Weston, and tests the Flatpak separately. A manual workflow run on the upstream main branch or a main commit with `[linux-rc]` in its message can publish a pre-release after all jobs pass. The release step leaves existing releases untouched.
+The [Linux workflow](../../.github/workflows/linux.yml) builds and tests the AppImage on Debian 12, runs it on Debian 13, Ubuntu 24.04 and Fedora 43, checks SDL window creation with Xvfb and headless Weston, and tests the Flatpak separately.
+
+Publishing requires all four groups of checks to pass on `Nide96/IKAROS`, branch `main`. Only the repository owner can initiate or rerun a publishing workflow. A pull request never publishes packages.
+
+| [VERSION](VERSION) | Request | Result |
+| --- | --- | --- |
+| `X.Y.Z` | Push directly to `main` with the tip commit subject starting with `[linux-release]` followed by a space and the title | Stable release marked as latest |
+| `X.Y.Z-rc.N` | Push to `main` with `[linux-rc]` in the tip commit message, or start the workflow manually on `main` | Pre-release |
+| Development or stable version | Start the workflow manually, or push without a marker | Build and test only |
+
+Use a single lowercase marker and a matching package version. Mixed or repeated markers block publication. The two artifacts must be named `IKAROS-<version>-x86_64.AppImage` and `IKAROS-<version>-x86_64.flatpak`. The workflow creates a fresh `SHA256SUMS` for the release files, tags the tested commit as `v<version>` and uploads the verified files together.
+
+For 0.30.0 the release also includes *Paris at three speeds* in 1080p60 and 720p30. The job checks both files against the [film manifest](../../docs/media/paris-030/release.json) before creating the tag. The fragment identifiers in the manifest are for the initial transfer only. For long-term access, download the complete MP4 files from [the release](https://github.com/Nide96/IKAROS/releases/tag/v0.30.0). The source checkout includes the 20-second preview and the stills.
+
+Existing tags and releases are never replaced. If a run stops after creating the tag, inspect the tag and any draft release before continuing. Rerunning the workflow cannot overwrite them. For a full verification, download all assets into one directory and run `sha256sum --check SHA256SUMS` there. For a single package, download it alongside `SHA256SUMS` and run `sha256sum --check --ignore-missing SHA256SUMS`. Check that the selected filename appears in the output with a successful result.

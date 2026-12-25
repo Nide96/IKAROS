@@ -13,7 +13,8 @@ static void terraces(bool paris, int square = -1, bool central = false) {
     F center = central       ? cafe::coeur[square].center
                : square >= 0 ? cafe::stravinsky[square].center
                              : (paris ? cafe::rivoli : cafe::quay)[1].center;
-    int checked = 0, guests = 0, sips = 0, gestures = 0;
+    const bool arrivals = !paris || (central && square == 1);
+    int checked = 0, guests = 0, sips = 0, gestures = 0, walking = 0;
     for (int k = 0; k < 320; ++k) {
         double time = .25 * k;
         auto inspect = [&](const cafe::Table &t) {
@@ -58,6 +59,12 @@ static void terraces(bool paris, int square = -1, bool central = false) {
         };
         auto seated = [&](const paris_walk::Place &p, double, unsigned, bool covered) {
             auto m = p.manner;
+            ++guests;
+            if (arrivals && p.destination >= 0 && m.sit < 1.f) {
+                check(m.seated && !m.sip && !m.phone && p.speed < 1.6, "Invalid visitor");
+                walking += p.speed > 1.;
+                return;
+            }
             check(covered && m.seated && !p.speed && !m.moving && !m.phone, "Standing cafe guest");
             auto hip = paris_walk::hipAt(0, m);
             auto head = paris_walk::headAt(hip, m);
@@ -72,15 +79,15 @@ static void terraces(bool paris, int square = -1, bool central = false) {
                 for (F joint : {head, arm.hand, arm.knee}) {
                     V sample =
                         V(p.point + joint.x * glm::cross(p.forward, U) + joint.y * U + joint.z * p.forward);
-                    auto hit = streetContact(sample, V(.009), time, paris, true, false, 1);
+                    auto hit = streetContact(sample, V(.009), time, paris, true, false, 0);
                     check(hit.cause && std::string_view(hit.cause) == "Impact avec un passant",
                           "Guest contact");
                 }
             }
-            ++guests;
         };
-        cafe::visit(paris, center, 10.f, time, inspect, seated);
+        cafe::visit(paris, center, arrivals ? 20.f : 10.f, time, inspect, seated);
     }
+    check(arrivals == (walking > 0), "Unexpected terrace activity");
     check(checked == 243 && guests == 1920 && sips && gestures, "Incomplete terrace sample");
     Mesh first, later, replay;
     for (auto *m : {&first, &later, &replay}) {

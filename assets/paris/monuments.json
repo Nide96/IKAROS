@@ -212,8 +212,8 @@
   {
     "name": "paris-louvre",
     "layer": 14,
-    "near": 52740,
-    "far": 12832,
+    "near": 51590,
+    "far": 16898,
     "bounds_xzwh_m": [
       2965,
       -618,

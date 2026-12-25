@@ -1,7 +1,8 @@
 // Opaque ground pixels already passed the scene depth test. Evaluate lights
 // on that geometry so there are no decals suspended over slopes or quays.
 struct RoadSource { vec4 source; vec4 axis; };
-layout(std140,set=2,binding=11) readonly buffer RoadGrid {
+// SDL places fragment storage buffers immediately after the 14 samplers.
+layout(std140,set=2,binding=14) readonly buffer RoadGrid {
     vec4 originPower; // xz origin, intensity, rain
     uvec4 starts[577];
     RoadSource sources[];
@@ -65,30 +66,34 @@ vec3 roadLights(vec3 point,vec3 viewRay,float distanceToEye,float roadGloss,vec3
             float across=dot(d.xz,vec2(unitAxis.z,-unitAxis.x));
             // Follow the car between static sun-map refreshes. The same
             // vertical test prevents a bridge from shading the road below.
-            bool parked=unitAxis.w>=2.;
-            float hatch=unitAxis.w-(parked?2.:0.);
+            bool vintage=unitAxis.w>=4.;
+            float body=unitAxis.w-(vintage?4.:0.);
+            bool parked=body>=2.;
+            float hatch=body-(parked?2.:0.);
             vec2 q=abs(vec2(longitudinal,across));
-            vec2 edge=max(q-vec2(1.63-.15*hatch,.65),vec2(0.));
-            vec2 tire=q-vec2(1.33,.79);
+            vec2 edge=max(q-(vintage?vec2(1.39,.49):vec2(1.63-.15*hatch,.65)),vec2(0.));
+            vec2 tire=q-(vintage?vec2(1.20,.63):vec2(1.33,.79));
             float underbody=.52*(1.-smoothstep(.0,.63,dot(edge,edge)));
             float wheels=.21*(1.-smoothstep(.0,.115,dot(tire,tire)));
             shadow=max(shadow,(underbody+wheels)*contact);
             if(parked || grid.z<=0.) continue;
             bool head=longitudinal>=0.;
-            float bumper=2.198-hatch*(head?.14:.22);
+            float bumper=vintage?(head?1.67:1.805):2.198-hatch*(head?.14:.22);
             float depthAlong=abs(longitudinal)-bumper;
             float reach=head?17.:5.;
             if(depthAlong<0. || depthAlong>reach) continue;
             float spread=.43+(head?.227:.31)*depthAlong;
-            float strip=abs(across)-.57;
+            float socket=vintage?(head?.495:.54):.57;
+            float strip=abs(across)-socket;
             if(abs(strip)>spread) continue;
             float falloff=1.-smoothstep(.08*spread,spread,abs(strip));
             float beam=falloff*smoothstep(.0,head?1.8:.65,depthAlong)*
                        (1.-smoothstep(.12*reach,reach,depthAlong));
             // Wet specular streaks follow the two individual light units.
             // Only the side facing the observer can reflect into the lens.
-            vec3 fromBulb=d-sign(longitudinal)*unitAxis.xyz*bumper+vec3(0.,.061,0.);
-            fromBulb.xz-=sign(across)*vec2(unitAxis.z,-unitAxis.x)*.57;
+            float height=vintage?(head?.045:.28):.061;
+            vec3 fromBulb=d-sign(longitudinal)*unitAxis.xyz*bumper+vec3(0.,height,0.);
+            fromBulb.xz-=sign(across)*vec2(unitAxis.z,-unitAxis.x)*socket;
             float spec=max(0.,-dot(fromBulb,reflected)*inversesqrt(max(.001,dot(fromBulb,fromBulb))));
             spec*=spec;
             spec*=spec;

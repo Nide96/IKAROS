@@ -214,7 +214,7 @@ static void cameraViews() {
         tap(p, SDLK_R);
         check(p.viewId() == 2, "Caméra perdue au redémarrage");
     }
-    check(sites == 30 + 6 + 2, "Nombre de sites de lancement");
+    check(sites == 43 + 6 + 2, "Nombre de sites de lancement");
 }
 static void cameraObstacles() {
     Pilot p(false, 0, false, false, true, true);
@@ -285,7 +285,7 @@ static void configuredFlight() {
           "Première piste du lanceur");
     tap(p, SDLK_B);
     check(p.quit && p.paused, "B en pause pour quitter le vol configuré");
-    for (int quality : {0, 1, 2}) {
+    for (int quality : {0, 1, 2, 3, 4}) {
         s.vkQuality = quality;
         s.map = 1;
         Pilot perth(false, 5, false, false, s.dynamicWorld());
@@ -683,6 +683,15 @@ static void predictiveCuts() {
     }
 }
 int main() {
+    for (int map : {0, 1, 2}) {
+        LaunchSettings settings;
+        settings.map = map;
+        settings.normalize();
+        for (int t = 0; t <= 360; ++t) {
+            check(worldForecast(map == 0, map == 2, settings.weather, t) == F2(0), "Ciel dégagé en vol libre");
+            check(worldForecast(map == 0, map == 2, settings.weather, 6. * t) == F2(0), "Ciel dégagé en démo");
+        }
+    }
     predictiveCuts();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");

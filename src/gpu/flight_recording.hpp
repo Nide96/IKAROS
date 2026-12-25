@@ -30,6 +30,17 @@ class FlightMovie {
   public:
     static constexpr Uint32 width = 1920, height = 1200;
     static constexpr size_t bytes = size_t(width) * height * 4;
+    // Silent visual inspection only. No desktop stream, input device or
+    // audio track. The file cadence is independent of the host's clock.
+    static constexpr int inspectionHz = 30;
+    explicit FlightMovie(const std::string &stem) : movie("captures/" + stem + ".mp4") {
+        if (!stem.starts_with("inspection-") ||
+            stem.find_first_not_of("abcdefghijklmnopqrstuvwxyz-0123456789") != std::string::npos ||
+            std::filesystem::exists(movie))
+            throw std::runtime_error("Nom du contrôle visuel invalide");
+        for (auto &slot : slots)
+            slot.resize(bytes);
+    }
     FlightMovie(const std::string &stamp, const std::vector<freestyle::Sample> &course)
         : sound("runs/freestyle-" + stamp + ".f32"), movie("captures/freestyle-" + stamp + ".mp4") {
         if (stamp.empty() || stamp.find_first_not_of("0123456789") != std::string::npos ||
@@ -60,6 +71,18 @@ class FlightMovie {
         }
     }
     void start(bool bgra) {
+        if (sound.empty()) {
+            if (!bgra)
+                throw std::runtime_error("Format de contrôle incorrect");
+            encode("ffmpeg -v error -nostdin -n -filter_threads 2 -f rawvideo -pix_fmt bgra "
+                   "-s 1920x1200 -framerate " +
+                   std::to_string(inspectionHz) +
+                   " -i pipe:0 -an -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p "
+                   "-colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:v libx264 "
+                   "-threads:v 6 -preset veryfast -crf 16 -g 60 -movflags +faststart " +
+                   movie);
+            return;
+        }
         // Fixed options. The only variable filename suffix is a decimal timestamp.
         const std::string cmd =
             std::string("ffmpeg -v error -nostdin -n -filter_threads 2 -f rawvideo -pix_fmt ") +
@@ -70,6 +93,11 @@ class FlightMovie {
             " -g 120 -c:a aac -b:a 192k -shortest -movflags +faststart -metadata title='IKAROS | Paris - "
             "Perth | FPV Freestyle' " +
             movie;
+        encode(cmd);
+    }
+
+  private:
+    void encode(const std::string &cmd) {
         writer = std::jthread([this, cmd] {
             // A failed encoder must not kill the simulator or block presentation.
             auto *pipe = popen(cmd.c_str(), "w");
@@ -92,6 +120,8 @@ class FlightMovie {
             ok = pipe && pclose(pipe) == 0 && complete;
         });
     }
+
+  public:
     void push(const void *pixels) {
         freeSlots.acquire();
         std::memcpy(slots[next].data(), pixels, bytes);
@@ -106,7 +136,8 @@ class FlightMovie {
     }
     ~FlightMovie() {
         finish();
-        std::remove(sound.c_str());
+        if (!sound.empty())
+            std::remove(sound.c_str());
     }
 };
 

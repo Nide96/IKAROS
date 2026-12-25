@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#include "airlight.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
@@ -7,6 +8,7 @@ layout(location=3) flat in int surface;
 layout(location=4) flat in float brake;
 layout(location=5) flat in int vehicle;
 layout(location=6) flat in float roadFade;
+layout(location=7) in vec4 seat;
 layout(location=0) out vec4 color;
 layout(set=2,binding=0) uniform sampler2DShadow shade;
 layout(std140,set=3,binding=0) uniform Scene {
@@ -21,7 +23,19 @@ layout(std140,set=3,binding=0) uniform Scene {
 layout(set=2,binding=1) uniform sampler2DShadow nearShade;
 layout(set=2,binding=2) uniform sampler2DArray bounceMap;
 layout(set=2,binding=3) uniform sampler2DShadow movingShade;
+layout(set=2,binding=4) uniform sampler3D localLight;
 #include "lighting.glsl"
+// Dark fabric behind the glass. Both rows fade to the ordinary tinted
+// material before their projected size is too small to resolve.
+float upholstery(vec4 seat) {
+    vec2 p=seat.xy/max(.04,seat.z);
+    vec2 q=vec2(abs(abs(p.x)-seat.w),p.y);
+    // Keep headrest widths in metres even as the row spacing changes.
+    vec2 pad=max(vec2(q.x,abs(q.y-.05))-vec2(.064,.046),vec2(0.));
+    float rest=1.-smoothstep(.00045,.0041,dot(pad,pad));
+    float shoulder=1.-smoothstep(.17,.254,q.x+1.8*max(0.,q.y+.12));
+    return max(shoulder,rest);
+}
 
 void main() {
     if(options.y>.5 && pos.y<-.01) discard;
@@ -70,15 +84,19 @@ void main() {
         rgb=mix(rgb,physical,blend);
         spec*=1.-blend;
     }
-    vec3 mist=blue?vec3(.26,.32,.49):vec3(.762,.79,.819);
     vec3 cloud=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w);
-    mist=mix(mist,cloud*(blue?vec3(.43,.50,.66):vec3(1)),weather);
     if(surface==1 || surface==4) {
         vec3 horizon=blue?vec3(.86,.43,.33):vec3(.97,.79,.61);
         vec3 zenith=blue?vec3(.19,.28,.54):vec3(.47,.661,.924);
         vec3 reflected=mix(horizon,zenith,smoothstep(-.05,.51,ray.y));
         reflected=mix(vec3(.17,.18,.19),reflected,smoothstep(-.21,.05,ray.y));
         reflected=mix(reflected,cloud,weather);
+        if(surface==1 && dist<43. && seat.z>.1) {
+            float contrast=(1.-smoothstep(27.,43.,dist))*smoothstep(.10,.27,seat.z);
+            float fabric=contrast*upholstery(seat);
+            rgb*=1.+.10*contrast-.45*fabric;
+            reflected*=1.-.19*fabric*(1.-rim);
+        }
         rgb=surface==1
            ? mix(rgb*.72,reflected,.21+.61*rim)+.82*spec*(1.-weather)
            : mix(rgb,reflected,.14+.27*rim)+.67*spec*(1.-weather);
@@ -91,7 +109,7 @@ void main() {
         rgb=mix(rgb,vec3(.8,.87,.94),options.w*.45*smoothstep(.82,.99,h.y));
     }
     rgb*=mix(vec3(.72,.79,1.),vec3(1.),day)*day;
-    rgb=mix(mist,rgb,exp(-dist*(.00068+weather*.00165)));
+    rgb=ikAir(rgb,v,sun,blue,options.zw,int(options.x),dist,.5*(pos.y+abs(eyeTime.y)),0.);
     rgb=max(vec3(.0),(rgb-.31)*(blue?1.048:1.115)+.31);
     vec3 shoulder=max(rgb-.704,0.);
     float tag=1.;

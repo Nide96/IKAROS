@@ -1,11 +1,12 @@
 #include "screens.hpp"
 #include "hardware.hpp"
 #include "launch_gl.hpp"
+#include "frame_limit.hpp"
 namespace ik {
 struct Window {
     SDL_Window *window = nullptr;
     SDL_GLContext context = nullptr;
-    void init(bool silent, bool fullscreen = false) {
+    void init(bool silent, bool fullscreen = false, bool hidden = false) {
         SDL_SetAppMetadata("IKAROS", nullptr, "io.github.Nide96.IKAROS");
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "auto");
@@ -24,9 +25,10 @@ struct Window {
         SDL_Rect area{0, 0, 1620, 1010};
         SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area);
         int w = silent ? 960 : clamp(int(min(area.w * .83, area.h * 1.38)), 800, 1600);
-        window = SDL_CreateWindow("IKAROS  /  The First Flight", w, w * 5 / 8,
-                                  SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                                      (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+        window =
+            SDL_CreateWindow("IKAROS  /  The First Flight", w, w * 5 / 8,
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                 (fullscreen ? SDL_WINDOW_FULLSCREEN : 0) | (hidden ? SDL_WINDOW_HIDDEN : 0));
         if (!window)
             throw std::runtime_error(SDL_GetError());
         SDL_SetWindowMinimumSize(window, 800, 500);
@@ -501,7 +503,7 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.22.0-rc.1"
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.30.0"
       << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
@@ -598,7 +600,7 @@ DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.22.0-rc.1 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.30.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)
@@ -636,12 +638,19 @@ void checkMaps(bool deck) {
 void interactive(bool smoke, bool bench, int quality, int percent, bool perth, bool paris, unsigned site,
                  bool deck, bool diagnostic, bool rivoli, const LaunchSettings *launch = nullptr) {
     Window win;
-    win.init(smoke || diagnostic, launch && launch->fullscreen);
+    bool loading = launch && startup::active();
+    if (loading)
+        startup::signal(startup::Stage::Device);
+    win.init(smoke || diagnostic, launch && launch->fullscreen, loading);
     if (bench || (launch && std::filesystem::exists("local/benchmark-gpu.txt")))
         win.requireBenchmarkGpu();
     const auto plan = devicePlan(deck, quality, percent);
     if (diagnostic)
         return;
+    if (!smoke && !bench && (paris || (launch && launch->map == 0 && !launch->activity)))
+        parisTraffic(SDL_GetPerformanceCounter() / 1009);
+    if (loading)
+        startup::signal(startup::Stage::Map);
     Session g;
     g.init();
     g.radio.deckHost = plan.deck;
@@ -665,6 +674,8 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             g.sound.init();
         g.radio.scan();
     }
+    if (loading)
+        startup::signal(startup::Stage::Terrain);
     if (launch)
         launchOpenGL(g, *launch);
     else if (rivoli)
@@ -673,8 +684,15 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
         g.reset(true, false, -1, true, paris);
     if (paris && site)
         g.f.launchParis(site);
+    if (loading) {
+        startup::signal(startup::Stage::Frame);
+        check(SDL_ShowWindow(win.window), SDL_GetError());
+    }
     bool full = (SDL_GetWindowFlags(win.window) & SDL_WINDOW_FULLSCREEN) != 0;
     const int syncInterval = launch ? launch->vsync : 1;
+    const int maxFps = launch ? launch->maxFps : 0;
+    if (maxFps)
+        std::cout << "IKAROS • OpenGL" << tr(" • FPS max ", " • Max FPS ") << maxFps << std::endl;
     SDL_GL_SetSwapInterval(bench || smoke ? 0 : syncInterval);
     if (bench) {
         g.testing = true;
@@ -803,6 +821,10 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             g.flash("Capture enregistrée");
         }
         check(SDL_GL_SwapWindow(win.window), SDL_GetError());
+        if (loading) {
+            startup::signal(startup::Stage::Ready);
+            loading = false;
+        }
         if (smoke) {
             check(glGetError() == GL_NO_ERROR, "Erreur OpenGL");
             if (i == 0)
@@ -852,7 +874,8 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             auto used = (SDL_GetTicksNS() - n) * 1e-9;
             if (used < .029)
                 SDL_Delay(Uint32((.029 - used) * 1000.));
-        }
+        } else if (!bench && !smoke)
+            limitFrame(maxFps, n);
         i++;
     }
     if (smoke) {
@@ -920,7 +943,9 @@ int main(int argc, char **argv) {
             std::cout
                 << "ikaros [--deck] [--configured | --fallback-gl | --diagnostic | --check-maps | "
                    "--rivoli [0-2] [50-125] | "
-                   "--paris [0-2] [50-125] [site 1-30] | --paris-gallery [largeur] | "
+                   "--paris [0-2] [50-125] [site 1-"
+                << ik::parisSites.size()
+                << "] | --paris-gallery [largeur] | "
                    "--facades-gallery [largeur] | --benchmark-rivoli [0-2] [50-125] [0-2] | "
                    "--benchmark-paris [0-2] "
                    "[50-125] [0-2] | --perth [0-2] [50-125] | --benchmark-perth [0-2] [50-125] [0-2] | "

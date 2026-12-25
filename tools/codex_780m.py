@@ -80,6 +80,34 @@ def sdl_source_id():
     return digest.hexdigest()
 
 
+VALIDATION = {
+    "vols": "Extrême 110 %, cinq vols de 120 s et cinq défis en plein écran",
+    "apercus": "Séquences de départ des trois cartes et 200 vues de contrôle de Paris, hors écran",
+    "inspection": "Cinq films FPV et contrôles des défis hors écran, sans chronométrage",
+}
+
+
+def validation_source_id():
+    digest = hashlib.sha256()
+    for name in ("tools/validation_vol.py", "tools/mesurer_profils.py", "tools/paris-200.csv", "flight.cfg"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def startup_source_id():
+    digest = hashlib.sha256()
+    for name in ("tools/mesurer_demarrage.py", "tools/validation_vol.py", "tools/mesurer_profils.py", "flight.cfg"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def profiles_source_id():
+    digest = hashlib.sha256()
+    for name in ("tools/mesurer_profils.py", "tools/paris-200.csv", "flight.cfg"):
+        digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def acro_source_id():
     # A running relay still checks the common and SDL signatures. The two
     # endpoints additionally pin the Acro analyser and the CPU reference.
@@ -149,6 +177,31 @@ def load(key=None):
         or type(job.get("mondes", False)) is not bool
         or type(job.get("acro", False)) is not bool
         or type(job.get("freestyle", False)) is not bool
+        or type(job.get("startup", False)) is not bool
+        or job.get("startup", False) != ("startup_sources" in job)
+        or (job.get("startup") and (
+            job.get("backend") != "sdlgpu" or job["passes"] != 1 or not job.get("taa")
+            or any(job.get(k) for k in (*DISTRICTS, "medium", "offscreen", "acro", "freestyle",
+                                         "record", "visite", "mondes", "pompidou", "profiles", "validation"))
+        ))
+        or ("validation" in job) != ("validation_sources" in job)
+        or ("validation" in job and (
+            not isinstance(job["validation"], str) or job["validation"] not in VALIDATION
+            or job.get("backend") != "sdlgpu" or job["passes"] != 1 or not job.get("taa")
+            or any(job.get(k) for k in (*DISTRICTS, "medium", "offscreen", "acro", "freestyle",
+                                         "record", "visite", "mondes", "pompidou", "profiles"))
+        ))
+        or type(job.get("profiles", False)) is not bool
+        or type(job.get("extremes", False)) is not bool
+        or type(job.get("extremes110", False)) is not bool
+        or (job.get("extremes110") and (job.get("extremes") or not job.get("profiles")))
+        or (job.get("extremes") and not job.get("profiles"))
+        or job.get("profiles", False) != ("profiles_sources" in job)
+        or (job.get("profiles") and (
+            job.get("backend") != "sdlgpu" or job["passes"] != 1 or not job.get("taa")
+            or any(job.get(k) for k in (*DISTRICTS, "medium", "offscreen", "acro", "freestyle",
+                                          "record", "visite", "mondes", "pompidou"))
+        ))
         or sum(code in job for code in DISTRICTS) > 1
         or any(
             (code in job) != (code + "_sources" in job)
@@ -241,9 +294,35 @@ def request(
     visite=False,
     record=False,
     offscreen=False,
+    profiles=False,
+    extremes=False,
+    extremes110=False,
+    validation=None,
+    startup=False,
 ):
     districts = {"coeur": coeur, "cite": cite, "rives": rives, "monuments": monuments}
     selected = [(k, v) for k, v in districts.items() if v is not None]
+    if type(startup) is not bool or (startup and (
+        not sdl_gpu or passes != 1 or selected or profiles or validation is not None
+        or any((medium, mondes, acro, freestyle, pompidou, visite, record, offscreen))
+    )):
+        raise ValueError("--demarrage nécessite --sdl-gpu --passes 1, sans autre parcours.")
+    if validation is not None and (
+        not isinstance(validation, str) or validation not in VALIDATION or not sdl_gpu
+        or passes != 1 or selected or profiles or any(
+            (medium, mondes, acro, freestyle, pompidou, visite, record, offscreen)
+        )
+    ):
+        raise ValueError("La validation nécessite --sdl-gpu --passes 1, sans autre parcours.")
+    if type(extremes) is not bool or (extremes and not profiles):
+        raise ValueError("--extremes nécessite --profils.")
+    if type(extremes110) is not bool or (extremes110 and (extremes or not profiles)):
+        raise ValueError("--extremes-110 nécessite --profils sans --extremes.")
+    if type(profiles) is not bool or (profiles and (
+        not sdl_gpu or passes != 1 or selected or
+        any((medium, mondes, acro, freestyle, pompidou, visite, record, offscreen))
+    )):
+        raise ValueError("--profils nécessite --sdl-gpu --passes 1, sans autre parcours ni profil.")
     if len(selected) > 1:
         raise ValueError("Choisir un seul parcours.")
     mode = selected[0][1] if selected else None
@@ -277,7 +356,7 @@ def request(
         raise ValueError("--medium nécessite --sdl-gpu.")
     if type(taa) is not bool or (taa and not sdl_gpu):
         raise ValueError("--taa nécessite --sdl-gpu.")
-    taa = taa or medium or acro
+    taa = taa or medium or acro or profiles or startup or validation is not None
     if type(passes) is not int or passes not in (1, 3):
         raise ValueError("Choisir 1 ou 3 passages par trajet.")
     with lock("etat"):
@@ -285,6 +364,9 @@ def request(
         signature = source_id()
         extra = sdl_source_id() if sdl_gpu else None
         course = acro_source_id() if acro else None
+        comparison = profiles_source_id() if profiles else None
+        check = validation_source_id() if validation else None
+        startup_id = startup_source_id() if startup else None
         flight = freestyle_source_id() if freestyle else None
         beaubourg = pompidou_source_id() if pompidou else None
         district = {}
@@ -300,6 +382,12 @@ def request(
                 and last.get("medium", False) == medium
                 and last.get("mondes", False) == mondes
                 and last.get("acro_sources") == course
+                and last.get("profiles_sources") == comparison
+                and last.get("validation") == validation
+                and last.get("validation_sources") == check
+                and last.get("startup_sources") == startup_id
+                and last.get("extremes", False) == extremes
+                and last.get("extremes110", False) == extremes110
                 and last.get("freestyle_sources") == flight
                 and last.get("pompidou_sources") == beaubourg
                 and all(last.get(k) == v for k, v in districts.items())
@@ -322,6 +410,16 @@ def request(
         if sdl_gpu:
             job.update(backend="sdlgpu", sdl_sources=extra)
             job.update(district)
+            if startup:
+                job.update(startup=True, startup_sources=startup_id)
+            if validation:
+                job.update(validation=validation, validation_sources=check)
+            if profiles:
+                job.update(profiles=True, profiles_sources=comparison)
+                if extremes:
+                    job.update(extremes=True)
+                if extremes110:
+                    job.update(extremes110=True)
             if pompidou:
                 job.update(pompidou=True, pompidou_sources=beaubourg, visite=visite)
             if freestyle:
@@ -362,6 +460,9 @@ def check_sources(job):
         job["sources"] != source_id()
         or (job.get("backend") == "sdlgpu" and job["sdl_sources"] != sdl_source_id())
         or (job.get("acro") and job["acro_sources"] != acro_source_id())
+        or (job.get("profiles") and job["profiles_sources"] != profiles_source_id())
+        or (job.get("startup") and job["startup_sources"] != startup_source_id())
+        or (job.get("validation") and job["validation_sources"] != validation_source_id())
         or (job.get("freestyle") and job["freestyle_sources"] != freestyle_source_id())
         or (job.get("pompidou") and job["pompidou_sources"] != pompidou_source_id())
         or any(
@@ -533,6 +634,12 @@ def describe(job):
         f"{job['id']} • {job['etat']} • {job['passes']} passage(s) par trajet "
         + ("• SDL GPU / Vulkan " if job.get("backend") == "sdlgpu" else "")
         + ("• TAA actif " if job.get("taa") else "")
+        + ("• Démarrages à froid puis à chaud, trois cartes hors écran, Extrême 110 % " if job.get("startup") else "")
+        + ("• " + VALIDATION[job["validation"]] + " " if job.get("validation") else "")
+        + ("• Extrême 110 % et 125 % en plein écran sur les trois cartes " if job.get("extremes110")
+           else "• Extrême 125 % et 150 % en plein écran sur les trois cartes " if job.get("extremes")
+           else "• Comparatif des profils en plein écran sur les trois cartes "
+           if job.get("profiles") else "")
         + ("• Moyen dynamique limité à 60 FPS " if job.get("medium") else "")
         + ("• Perth et lac alpin " if job.get("mondes") else "")
         + ("• Freestyle FPV Paris → Perth en plein écran " if job.get("freestyle") else "")
@@ -608,6 +715,22 @@ def main():
     )
     ask = sub.add_parser("demander", help="demander les deux parcours")
     ask.add_argument("--passes", type=int, choices=(1, 3), default=3)
+    checks = ask.add_mutually_exclusive_group()
+    checks.add_argument("--demarrage", action="store_true",
+                        help="trois paires à froid puis à chaud, cache isolé par carte, hors écran")
+    checks.add_argument("--vols-longs", action="store_const", const="vols", dest="validation",
+                        help=VALIDATION["vols"].replace("%", "%%"))
+    checks.add_argument("--apercus", action="store_const", const="apercus", dest="validation",
+                        help=VALIDATION["apercus"])
+    checks.add_argument("--inspection-fpv", action="store_const", const="inspection", dest="validation",
+                        help=VALIDATION["inspection"])
+    pair = ask.add_mutually_exclusive_group()
+    pair.add_argument("--extremes", action="store_true",
+                      help="avec --profils, comparer Extrême 125 %% et 150 %%")
+    pair.add_argument("--extremes-110", action="store_true", dest="extremes110",
+                      help="avec --profils, comparer Extrême 110 %% et 125 %%")
+    ask.add_argument("--profils", action="store_true",
+                     help="Équilibré / Extrême sur trois cartes sans limiteur, avec --sdl-gpu --passes 1")
     ask.add_argument(
         "--hors-ecran",
         action="store_true",
@@ -717,6 +840,11 @@ def main():
                 medium=opt.medium,
                 mondes=opt.mondes,
                 acro=opt.acro,
+                profiles=opt.profils,
+                validation=opt.validation,
+                startup=opt.demarrage,
+                extremes=opt.extremes,
+                extremes110=opt.extremes110,
                 freestyle=opt.freestyle,
                 pompidou=opt.pompidou or opt.visite_pompidou,
                 visite=opt.visite_pompidou,
@@ -728,7 +856,7 @@ def main():
                 offscreen=opt.hors_ecran,
             )
             if opt.attendre:
-                wait_for(job["id"], 1200 if job.get("monuments") else 600)
+                wait_for(job["id"], 1200 if job.get("monuments") or job.get("validation") else 600)
                 return
         elif opt.action in ("annuler", "refuser"):
             job = cancel(opt.id, refused=opt.action == "refuser")

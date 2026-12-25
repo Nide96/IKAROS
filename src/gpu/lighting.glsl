@@ -3,7 +3,41 @@ layout(std140,set=3,binding=1) uniform LightField {
     mat4 nearSunVP;
     vec4 probeGrid;   // centre XZ, inverse inner and outer widths
     vec4 probeParams; // height range, height fade, strength, wall offset
+    vec4 localOrigin; // centre, normal offset (zero outside a loaded zone)
+    vec4 localInverse; // 1 / (pitch * sample count), axis.x
+    vec4 localHalf;    // distance to the outer probes in metres, axis.y
+    vec4 filmQuality;  // microrelief, wider shadow kernel
 };
+
+float localCoverage=0.;
+vec4 lobe(vec3 q,float face) {
+    // Z of the Vulkan texture stacks six slabs along world height. The
+    // edge test below keeps trilinear filtering inside each individual slab.
+    return textureLod(localLight,vec3(q.x,q.z,(q.y+face)/6.),0.);
+}
+vec3 surfaceTransfer(vec3 p,vec3 N,float dist,vec3 broad) {
+    if(localOrigin.w==0. || dist>=56. || options.y>.5) return broad;
+    vec3 d=(p-localOrigin.xyz)+N*localOrigin.w;
+    vec2 axis=vec2(localInverse.w,localHalf.w);
+    d.xz=vec2(dot(d.xz,axis),dot(d.xz,vec2(-axis.y,axis.x)));
+    vec3 margin=localHalf.xyz-abs(d);
+    float edge=min(margin.x,min(margin.y,margin.z));
+    if(edge<=0.) return broad;
+    localCoverage=smoothstep(0.,1.2,edge)*(1.-smoothstep(32.,56.,dist));
+    vec3 q=.5+d*localInverse.xyz;
+    // Probe directions are in world space even for a rotated gallery.
+    // Squared weights sum to one and smoothly cross each signed axis.
+    vec3 w=N*N;
+    vec4 light=vec4(0.);
+    if(w.x>.0001) light+=w.x*lobe(q,N.x>0.?0.:1.);
+    if(w.y>.0001) light+=w.y*lobe(q,N.y>0.?2.:3.);
+    if(w.z>.0001) light+=w.z*lobe(q,N.z>0.?4.:5.);
+    // The existing palette already grades open surfaces by elevation.
+    // Normalise to an open sky and a ground albedo of 0.26, then replace
+    // only the diffuse transfer. Lamps, glass and sunlight stay dynamic.
+    vec3 flux=clamp((light.aaa+light.rgb)/(.63+.37*N.y),0.,1.);
+    return mix(broad,mix(vec3(1.),flux,probeParams.z),localCoverage);
+}
 
 // Fixed world-space diffuse irradiance. Move wall samples toward the street.
 // The horizon bake also stores ground altitude. A roof or a high bridge
@@ -26,7 +60,7 @@ vec3 skyTransfer(vec3 p,vec3 N,float dist) {
     float above=abs(p.y-irradiance.a*probeParams.x);
     weight*=1.-smoothstep(2.,probeParams.y,above);
     // Existing ambient palettes are display-referred, the bake is linear.
-    return sqrt(mix(vec3(1.),irradiance.rgb,weight*probeParams.z));
+    return sqrt(surfaceTransfer(p,N,dist,mix(vec3(1.),irradiance.rgb,weight*probeParams.z)));
 }
 
 float nearVisibility(vec3 p,vec3 N) {
@@ -48,6 +82,17 @@ float nearVisibility(vec3 p,vec3 N) {
     // with min keeps a cyclist under an arcade from darkening it twice.
     float moving=.25*(textureLod(movingShade,q+dx,0.)+textureLod(movingShade,q-dx,0.)+
                       textureLod(movingShade,q+dy,0.)+textureLod(movingShade,q-dy,0.));
+    if(filmQuality.y>.5) {
+        // A second rotated ring follows the same receiver plane. Keep
+        // silhouettes firm but soften the jagged outer edge of a penumbra.
+        vec3 u=1.42*(dx+dy),v=1.42*(dx-dy);
+        float outer=.25*(textureLod(nearShade,q+u,0.)+textureLod(nearShade,q-u,0.)+
+                         textureLod(nearShade,q+v,0.)+textureLod(nearShade,q-v,0.));
+        float actors=.25*(textureLod(movingShade,q+u,0.)+textureLod(movingShade,q-u,0.)+
+                          textureLod(movingShade,q+v,0.)+textureLod(movingShade,q-v,0.));
+        fixedVisibility=mix(fixedVisibility,outer,.35);
+        moving=mix(moving,actors,.35);
+    }
     return min(fixedVisibility,moving);
 }
 

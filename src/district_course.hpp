@@ -61,9 +61,10 @@ template <class Route> class Controller {
     V local(const Flight &f) const { return m.local(f.a.p - m.origin); }
     const char *zone() const { return path[segment(tick * step)].zone; }
 
-    Sticks advance(Flight &f) {
+    Sticks advance(Flight &f) { return advanceTicks(f, freestyle::ticks); }
+    Sticks advanceTicks(Flight &f, int count) {
         Sticks u;
-        for (int j = 0; j < freestyle::ticks; ++j) {
+        for (int j = 0; j < count; ++j) {
             double t = tick * step;
             const size_t i = segment(t);
             const auto &a = path[i], &b = path[i + 1];

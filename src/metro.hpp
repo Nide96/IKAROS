@@ -2,6 +2,7 @@
 #include "rivoli.hpp"
 #include "rivoli_gallery.hpp"
 #include "paris_richelieu.hpp"
+#include "station_trains.hpp"
 #include <thread>
 // Included after CollisionMesh. The core stays resident. The archive is seekable
 // so a replay, a new launch site or a fast dive never depends on GPU residency.
@@ -92,15 +93,15 @@ struct Car {
         return touchesPose(p, radius, normal, motion(seconds, paris), barge(), false);
     }
     static bool touchesPose(V p, double radius, V *normal, const Motion &pose, bool boat, bool tall,
-                            double vertical = -1., double *depth = nullptr) {
+                            double vertical = -1., double *depth = nullptr, bool deuche = false) {
         V delta = p - V(pose.position);
         const F dir = pose.axis;
         double along = delta.x * dir.x + delta.z * dir.z;
         double across = delta.z * dir.x - delta.x * dir.z;
-        double halfLength = boat ? 11.5 : 2.24, halfWidth = boat ? 2.48 : .99;
+        double halfLength = boat ? 11.5 : deuche ? 1.92 : 2.24, halfWidth = boat ? 2.48 : deuche ? .75 : .99;
         if (!(abs(along) < halfLength + radius && abs(across) < halfWidth + radius))
             return false;
-        double top = boat ? (along < -4.8 && along > -9.3 ? 3.46 : 2.18) : (tall ? 1.15 : .79);
+        double top = boat ? (along < -4.8 && along > -9.3 ? 3.46 : 2.18) : tall ? 1.15 : deuche ? .81 : .79;
         double bottom = boat ? -.1 : -.79;
         double y = boat ? delta.y : delta.y - along * dir.y;
         if (vertical < 0.)
@@ -207,9 +208,24 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 11> districtFiles{
+    static constexpr std::array<const char *, 84> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
-        "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh"};
+        "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
+        "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
+        "grace.ikh", "sorbonne.ikh", "etienne.ikh", "arenes.ikh", "samaritaine.ikh",
+        "orangerie.ikh", "chevet.ikh", "louis.ikh", "trinite.ikh", "vincent.ikh",
+        "lorette.ikh", "roch.ikh", "prieure.ikh", "nicolas.ikh", "laurent.ikh",
+        "rouge.ikh", "galette.ikh", "tertre.ikh", "nord.ikh", "est.ikh",
+        "lazare.ikh", "montpar.ikh", "auster.ikh", "lafayette.ikh", "brongniart.ikh",
+        "branly.ikh", "canal.ikh", "observatoire.ikh", "jussieu.ikh", "plantes.ikh",
+        "vosges.ikh", "monceau.ikh", "batignolles.ikh", "champ.ikh", "temple.ikh",
+        "beaugrenelle.ikh", "expo.ikh", "rex.ikh", "ima.ikh", "maillot.ikh",
+        "maine.ikh", "arts.ikh", "denis.ikh", "martin.ikh", "quadrige.ikh",
+        "vendome.ikh", "dauphine.ikh", "augustin.ikh", "bastille.ikh", "bourbon.ikh",
+        "chaillot.ikh", "horloge.ikh", "hotel.ikh", "invalides.ikh", "napoleon.ikh",
+        "alexandre.ikh", "sacre.ikh", "concorde.ikh", "faubourg.ikh", "nation.ikh", "arsenal.ikh",
+        "vincennes.ikh", "toits.ikh", "sommets.ikh", "montmartre.ikh", "ponts.ikh",
+        "champs.ikh", "guichets.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -226,7 +242,14 @@ class Metro {
             throw std::runtime_error("Paris • index du quartier incompatible");
         std::streamoff at = 12 + count * 52;
         localContacts[area] = std::make_unique<ContactSlot[]>(count);
-        unsigned remaining = 220000; // Upper bound in triangles, including expanded crowns.
+        // A 2 km strip is streamed by proximity. Do not warm its distant
+        // housing blocks as if they were one small monument.
+        const bool skyline = path.filename() == "vincennes.ikh";
+        const bool roofs = path.filename() == "toits.ikh";
+        const bool scattered = path.filename() == "faubourg.ikh" || path.filename() == "sommets.ikh" ||
+                               path.filename() == "montmartre.ikh" || path.filename() == "ponts.ikh" ||
+                               path.filename() == "champs.ikh";
+        unsigned remaining = skyline || roofs || scattered ? 0u : 220000u;
         unsigned previous = 0;
         for (unsigned r = 0; r < count; ++r) {
             unsigned id, oldCount, oldBytes;
@@ -241,10 +264,14 @@ class Metro {
             // A building may be split across an earlier district boundary.
             // Match both prior payloads before replacing the entire building.
             const bool rebuild = kind == 257;
+            // Roof-mounted stacks and balconies follow their supporting
+            // walls. Their draw distance must survive the final replacement.
+            const bool trim = roofs && kind == 258;
             const bool shared = id < blocks.size() && blocks[id].overlayArea;
-            if ((r && id <= previous) || id > blocks.size() || (recut || rebuild) != shared ||
+            if ((r && id <= previous) || id > blocks.size() || (recut || rebuild || trim) != shared ||
+                (roofs && !(rebuild || trim)) ||
                 (recut && !blocks[id].clippedGround) ||
-                (rebuild && blocks[id].layer != 1) ||
+                (rebuild && blocks[id].layer != 1) || (trim && blocks[id].layer != 2) ||
                 (id == blocks.size() ? oldCount || oldBytes
                                      : oldCount != blocks[id].count || oldBytes != blocks[id].bytes ||
                                            galleries.corrected.count(id)))
@@ -252,8 +279,14 @@ class Metro {
             previous = id;
             auto &b = id == blocks.size() ? blocks.emplace_back() : blocks[id];
             const auto priorLo = recut ? b.lo : F(0), priorHi = recut ? b.hi : F(0);
-            b.layer = rebuild ? 1 : recut ? 0 : kind;
+            const auto priorDetail = b.detail;
+            const bool east = skyline || (roofs && b.lo.x >= 8192);
+            const F lower = east ? F(8192, -8192, -8192) : F(-8192);
+            const F upper = east ? F(10240, 8192, 8192) : F(8192);
+            b.layer = trim ? 2 : rebuild ? 1 : recut ? 0 : kind;
             readField(b.detail);
+            if (roofs && b.detail != priorDetail)
+                throw std::runtime_error("Paris • portée d’une toiture incompatible");
             readField(b.count);
             readField(b.bytes);
             readField(b.lo);
@@ -265,12 +298,19 @@ class Metro {
                 !b.bytes || b.bytes > 4000000 ||
                 (b.detail && (b.layer != 2 || b.detail < 32 || b.detail > 300 || b.count > 7000)) ||
                 !glm::all(glm::lessThanEqual(b.lo, b.hi)) ||
-                !glm::all(glm::greaterThanEqual(b.lo, F(-8192))) ||
-                !glm::all(glm::lessThanEqual(b.hi, F(8192))))
+                !glm::all(glm::greaterThanEqual(b.lo, lower)) ||
+                !glm::all(glm::lessThanEqual(b.hi, upper)) ||
+                (skyline && (oldCount || oldBytes || b.detail || b.layer == 2)))
                 throw std::runtime_error("Paris • géométrie du quartier invalide");
             b.part = chunks.size();
             b.offset = at;
             b.clippedGround = b.layer == 0;
+            // Keep each district's local collision cache. A change to one
+            // cornice never starts loading roofs on the far side of the city.
+            if (roofs) {
+                at += b.bytes;
+                continue;
+            }
             b.overlayArea = uint8_t(area + 1);
             b.contactSlot = 0;
             // The archive reader caps a tree prototype at 512 vertices.
@@ -530,6 +570,8 @@ class Metro {
                 trimGallery(vertices);
             if (paris && b.layer == 1 && b.overlaps(Richelieu::pavilion))
                 Richelieu::trim(vertices);
+            if (paris && b.overlayArea)
+                rail::trimStation(vertices, districtFiles[b.overlayArea - 1], i);
             return vertices;
         }
         auto instances = treeInstances(i);

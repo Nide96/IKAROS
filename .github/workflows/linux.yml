@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-24.04
     container: debian:bookworm
     timeout-minutes: 40
+    outputs:
+      channel: ${{ steps.publication.outputs.channel }}
+      version: ${{ steps.publication.outputs.version }}
     steps:
       - name: Install build tools
         run: |
@@ -21,12 +24,58 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Check the release request against the source version
+        id: publication
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'push' &&
+          (startsWith(github.event.head_commit.message, '[linux-release]') ||
+           contains(github.event.head_commit.message, '[linux-rc]')))
+        shell: bash
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          version=$(<packaging/linux/VERSION)
+          number='(0|[1-9][0-9]*)'
+          core="$number[.]$number[.]$number"
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            # Manual runs on dev and stable versions only build and test.
+            [[ $version =~ ^$core-rc[.]$number$ ]] || exit 0
+            channel=rc
+          else
+            if [[ $MESSAGE == '[linux-release]' || $MESSAGE == '[linux-release] '* ]]; then
+              channel=stable
+              pattern="^$core$"
+              rest=${MESSAGE#'[linux-release]'}
+            elif [[ $MESSAGE == *'[linux-rc]'* ]]; then
+              channel=rc
+              pattern="^$core-rc[.]$number$"
+              rest=${MESSAGE/'[linux-rc]'/}
+            else
+              echo "Invalid Linux release marker." >&2
+              exit 1
+            fi
+            if [[ ${rest,,} == *'[linux-release]'* || ${rest,,} == *'[linux-rc]'* ||
+                  ! $version =~ $pattern ]]; then
+              echo "Use one Linux release marker matching packaging/linux/VERSION." >&2
+              exit 1
+            fi
+          fi
+          printf 'channel=%s\nversion=%s\n' "$channel" "$version" >> "$GITHUB_OUTPUT"
       - name: Compile on Debian 12 and run CTest
         run: |
           xargs apt-get install -y --no-install-recommends < packaging/linux/bookworm.txt
           packaging/linux/build.sh
           test -x build/linux/AppDir/usr/lib/ikaros/ikaros_gpu
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/city.vert.spv
+          test -s build/linux/AppDir/usr/lib/ikaros/gpu/reflection_mask.vert.spv
+          test -s build/linux/AppDir/usr/lib/ikaros/gpu/paris.i7c
+          test -s build/linux/AppDir/usr/lib/ikaros/gpu/paris.iko
+          test -s build/linux/AppDir/usr/lib/ikaros/gpu/rivoli.ikm
+          for zone in rivoli halles quay chalet; do
+            test -s "build/linux/AppDir/usr/lib/ikaros/gpu/$zone.ikz"
+          done
       - name: Test the AppImage without FUSE
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/test game"
@@ -142,37 +191,115 @@ jobs:
     if: >-
       github.repository == 'Nide96/IKAROS' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[linux-rc]')))
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      ((github.event_name == 'push' && needs.build.outputs.channel == 'stable' &&
+        startsWith(github.event.head_commit.message, '[linux-release]')) ||
+       (needs.build.outputs.channel == 'rc' &&
+        (github.event_name == 'workflow_dispatch' ||
+         (github.event_name == 'push' && contains(github.event.head_commit.message, '[linux-rc]')))))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           merge-multiple: true
-      - name: Publish a new, versioned pre-release
+      - name: Assemble and verify both cuts of Paris at three speeds
+        if: needs.build.outputs.channel == 'stable' && needs.build.outputs.version == '0.30.0'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          files=(IKAROS-*-x86_64.AppImage)
-          version=${files[0]#IKAROS-}
-          version=${version%-x86_64.AppImage}
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
-          stem="IKAROS-$version-x86_64"
-          sha256sum "$stem.AppImage" "$stem.flatpak" | tee SHA256SUMS
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "v$version already exists. No files replaced."
-            exit 0
-          fi
-          gh release create "v$version" --target "$GITHUB_SHA" --prerelease \
-            --title "IKAROS $version · Linux x86-64" \
-            --notes "Experimental Linux build · Paris, Perth and Val d’Or. Choose your flight mode, camera, weather and audio in the French or English launcher. On desktop, Auto tries SDL3 GPU / Vulkan first and falls back to OpenGL 3.3 if Vulkan reports a startup failure before the first frame. Manual renderer selection is available. The experimental Steam Deck profile starts with OpenGL.
+          # The high resolution exports belong in the release, outside the source checkout.
+          # The manifest is pinned to this commit. Only fetch raw objects in this repository.
+          python3 - <<'PY'
+          import hashlib, json, os, re, subprocess, time
+          from pathlib import Path
 
-          Préversion Linux · Lanceur FR/EN, choix du moteur, de la caméra, de la météo et du son. En vol Vulkan, ouvrez la pause avec Échap puis appuyez sur B pour revenir aux paramètres.
+          def read_object(endpoint):
+              for attempt in range(4):
+                  result = subprocess.run(
+                      ["gh", "api", "-H", "Accept: application/vnd.github.raw+json",
+                       "repos/" + os.environ["GH_REPO"] + "/" + endpoint],
+                      stdout=subprocess.PIPE,
+                  )
+                  if result.returncode == 0:
+                      return result.stdout
+                  time.sleep(2 ** attempt)
+              raise SystemExit("Cannot read " + endpoint)
+
+          manifest = json.loads(read_object(
+              "contents/docs/media/paris-030/release.json?ref=" + os.environ["GITHUB_SHA"]
+          ))
+          for profile in ("1080p60", "720p30"):
+              name = "IKAROS-030-Paris-a-trois-vitesses-" + profile + ".mp4"
+              film = manifest[name]
+              parts = film["parts"]
+              if not 1 <= len(parts) <= 64 or not 0 < film["size"] < 2 ** 31:
+                  raise SystemExit("Invalid film manifest")
+              digest = hashlib.sha256()
+              with Path(name).open("xb") as output:
+                  for sha in parts:
+                      if not re.fullmatch("[a-f0-9]{40}", sha):
+                          raise SystemExit("Invalid object name")
+                      data = read_object("git/blobs/" + sha)
+                      if not 0 < len(data) <= 11520000:
+                          raise SystemExit("Invalid fragment size")
+                      output.write(data)
+                      digest.update(data)
+              if Path(name).stat().st_size != film["size"] or digest.hexdigest() != film["sha256"]:
+                  raise SystemExit("Film verification failed for " + name)
+              print(name, digest.hexdigest())
+          PY
+      - name: Publish both tested Linux packages under a new tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          case "$CHANNEL" in
+            stable) flags=(--latest); en="Linux release"; fr="Version Linux stable" ;;
+            rc) flags=(--prerelease); en="Experimental Linux build"; fr="Préversion Linux" ;;
+            *) exit 1 ;;
+          esac
+          stem="IKAROS-$VERSION-x86_64"
+          shopt -s nullglob
+          files=(*.AppImage *.flatpak)
+          [[ ${#files[@]} == 2 && ${files[0]} == "$stem.AppImage" && ${files[1]} == "$stem.flatpak" ]]
+          for file in "${files[@]}"; do
+            [[ -f $file && -s $file && ! -L $file ]]
+          done
+          exports=("$stem.AppImage" "$stem.flatpak")
+          if [[ $CHANNEL == stable && $VERSION == 0.30.0 ]]; then
+            for profile in 1080p60 720p30; do
+              film="IKAROS-030-Paris-a-trois-vitesses-$profile.mp4"
+              [[ -f $film && -s $film && ! -L $film ]]
+              exports+=("$film")
+            done
+          fi
+          sha256sum "${exports[@]}" | tee SHA256SUMS
+          tag="v$VERSION"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs" || grep -Fxq "$tag" <<< "$releases"; then
+            echo "$tag already exists. No files replaced." >&2
+            exit 1
+          fi
+          # Creating a ref is atomic. If another run creates the tag first, stop here.
+          gh api --method POST "repos/$GH_REPO/git/refs" --silent \
+            -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          gh release create "$tag" --verify-tag "${flags[@]}" \
+            --title "IKAROS $VERSION · Linux x86-64" \
+            --notes "$en · Paris, Perth and Val d’Or. Choose your flight mode, camera, weather and audio in the French or English launcher. On desktop, Auto tries SDL3 GPU / Vulkan first and falls back to OpenGL 3.3 if Vulkan reports a startup failure before the first frame. Manual renderer selection is available. The experimental Steam Deck profile starts with OpenGL.
+
+          $fr · Lanceur FR/EN, choix du moteur, de la caméra, de la météo et du son. En vol Vulkan, ouvrez la pause avec Échap puis appuyez sur B pour revenir aux paramètres.
 
           AppImage (glibc 2.36+) or Flatpak (Freedesktop 25.08). [Install & controls](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.en.md) · [Français](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md) · [Credits and licenses](https://github.com/$GH_REPO/blob/$GITHUB_SHA/CREDITS.md)." \
-            "$stem.AppImage" "$stem.flatpak" SHA256SUMS
+            "${exports[@]}" SHA256SUMS

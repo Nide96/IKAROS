@@ -9,6 +9,7 @@
 #include "shaders.hpp"
 #include "lighting.hpp"
 #include "spray.hpp"
+#include "startup_progress.hpp"
 #include <epoxy/egl.h>
 #include <png.h>
 #include <stdexcept>
@@ -305,6 +306,7 @@ struct Renderer {
         clipControl = (!opt || std::strcmp(opt, "0") != 0) &&
                       (epoxy_gl_version() >= 45 || epoxy_has_gl_extension("GL_ARB_clip_control"));
         glGenVertexArrays(1, &empty);
+        startup::signal(startup::Stage::Pipelines);
         sky.make(screenVs, std::string(commonFs) + skyFs);
         standard.make(worldVs, std::string(commonFs) + "const bool detailed=false;\n" + quayLightFs +
                                    ik::water::surfaceGLSL + worldFs);
@@ -315,6 +317,7 @@ struct Renderer {
         lens.make(screenVs, lensFs);
         plume.init();
         fragments.init();
+        startup::signal(startup::Stage::Textures);
         glGenTextures(1, &noiseTex);
         bindTexture(noiseTex);
         std::vector<unsigned char> tex(256 * 256);
@@ -441,6 +444,8 @@ struct Renderer {
         if (f.perth) {
             ParisMoment frame{cam.eye, cam.dir, elapsed, climate, quality, f.rush.inGallery(), f.paris};
             frame.drone = f.streetDrone();
+            frame.light = f.actorLight;
+            frame.variableWeather = weather == 3;
             animation.begin(frame);
         }
         if (f.perth) {

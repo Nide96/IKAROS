@@ -2,6 +2,8 @@
 #include "perth.hpp"
 #include "paris_traffic.hpp"
 #include "street_contacts.hpp"
+#include "paris_moulin.hpp"
+#include "paris_funicular.hpp"
 #include "water_contacts.hpp"
 #include "weather.hpp"
 #include "city_trials.hpp"
@@ -233,7 +235,7 @@ struct Flight {
     // Extra actors are present only when their map layer is enabled.
     bool continuousTraffic = false;
     bool liveTraffic = false, liveWaterfront = false;
-    int actorWeather = 0;
+    int actorWeather = 0, actorLight = 1;
     double streetTime() const { return flying + (perth || continuousTraffic || liveWaterfront ? streetOffset : 0.); }
     bool grounded = true, started = false, crashed = false, done = false, freeFly = false;
     // Optional ring progress in free flight. Landing still allows another takeoff.
@@ -502,8 +504,15 @@ struct Flight {
     }
     double sportSpeed() const { return 21. + .5 * (c.speed - 9.); }
     double ceiling() const { return perth ? perthCeiling : 720.; }
+    CityEdge cityEdge() const {
+        if (paris)
+            return parisBoundary(a.p);
+        V delta = a.p - chartCenter();
+        delta.y = 0;
+        return {delta, chartRadius() - horiz(delta)};
+    }
     double edgeDistance() const {
-        return perth ? chartRadius() - horiz(a.p - chartCenter()) : 920. - max(abs(a.p.x), abs(a.p.z + 100.));
+        return perth ? cityEdge().gap : 920. - max(abs(a.p.x), abs(a.p.z + 100.));
     }
     static double edgeSpeed(double gap) {
         constexpr double deceleration = 7.; // m/s²
@@ -523,11 +532,10 @@ struct Flight {
         };
         brake(up, ceiling() - a.p.y);
         if (perth) {
-            V delta = a.p - chartCenter();
-            delta.y = 0;
-            double radius = horiz(delta);
+            auto edge = cityEdge();
+            double radius = horiz(edge.outward);
             if (radius > 0.)
-                brake(delta / radius, chartRadius() - radius);
+                brake(edge.outward / radius, edge.gap);
         } else {
             brake({a.p.x < 0 ? -1. : 1., 0, 0}, 920. - abs(a.p.x));
             brake({0, 0, a.p.z < -100 ? -1. : 1.}, 920. - abs(a.p.z + 100.));
@@ -845,6 +853,14 @@ struct Flight {
         return {F(a.p), F(a.v), perth && started && !grounded && !crashed};
     }
     ActorHit actorAt(V point, V radius, double seconds) const {
+        if (paris) {
+            auto sail = cabaret::contact(point, radius, seconds);
+            if (sail.cause)
+                return sail;
+            auto cabin = funicular::contact(point, radius, seconds);
+            if (cabin.cause)
+                return cabin;
+        }
         if (perth) {
             auto car = vehicleAt(point, radius, seconds, paris);
             if (car.cause)
@@ -853,7 +869,8 @@ struct Flight {
         const F2 sky = worldForecast(paris, !perth, actorWeather, seconds);
         if (perth) {
             const int weather = paris ? (sky.x > .33f ? 1 : sky.y > .33f ? 2 : 0) : int(sky.x > .43f);
-            auto person = streetContact(point, radius, seconds, paris, liveTraffic, rush.inGallery(), weather, liveWaterfront,streetDrone());
+            auto person = streetContact(point, radius, seconds, paris, liveTraffic, rush.inGallery(),
+                                        weather, liveWaterfront, streetDrone(), actorLight, actorWeather == 3);
             if (person.cause)
                 return person;
         }
@@ -992,6 +1009,17 @@ struct Flight {
                 }
             }
         }
+    }
+    // Keep the samples bracketing each timing plane as well as the usual
+    // 30 Hz Blackbox track. A close pass through the rim needs both poses.
+    bool gateSample() const {
+        if (!rush.active || rush.complete())
+            return false;
+        const auto &track = rush.route();
+        const double remaining = glm::dot(track.gates[rush.next] - a.p, track.forward);
+        const double speed = glm::dot(a.v, track.forward);
+        return (rush.last >= 0. && flying - rush.last <= step) ||
+               (speed > 0. && remaining > 0. && remaining <= (speed + .10) * step);
     }
     void tick(Sticks u, double dt = step) {
         if (done || crashed || drillMiss)

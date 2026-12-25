@@ -14,6 +14,10 @@ from pathlib import Path
 
 import numpy as np
 from scipy.spatial import cKDTree
+if __package__:
+    from . import traffic_freeways
+else:
+    import traffic_freeways
 
 ROOT = Path(__file__).resolve().parents[1]
 NONE = (0xFFFFFFFF, 0, 0)
@@ -385,6 +389,12 @@ def main():
         for city in [args.city] if args.city else ["paris", "perth"]:
             net = Network(city)
             records = list(candidates(net, tmp / "paris_traffic_probe"))
+            if city == "perth":
+                # Reject before the safety solver runs, so a freed route
+                # never changes the timing used to validate another crossing.
+                exclusions = traffic_freeways.read_snapshot()
+                records = [row for row in records if not traffic_freeways.excluded(
+                    traffic_freeways.centre(row), exclusions)]
             out = tmp / "junctions.ikj"
             select(net, records, tmp / "traffic_clearance", out)
             dest = args.output / city

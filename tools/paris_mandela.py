@@ -94,6 +94,8 @@ def edgekey(p):
 class TerrainCut:
     """Clip the original terrain and join it to a surveyed polygon."""
 
+    ground_ids = (5,)
+
     def cut(self, mesh):
         p = mesh["p"].astype(float)
         low, high = p[:, :, ::2].min(axis=1), p[:, :, ::2].max(axis=1)
@@ -111,7 +113,7 @@ class TerrainCut:
                 continue
             if not tri.is_valid or not tri.intersects(self.cutout):
                 continue
-            if mesh["id"][i, 0] != 5:
+            if mesh["id"][i, 0] not in self.ground_ids:
                 raise ValueError(f"Cut meets an old opening at {self.local(xz)}")
             keep[i] = False
             # Interpolate in the original plane. Share each new boundary

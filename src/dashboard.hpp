@@ -248,13 +248,19 @@ inline void Session::blackbox() {
         d.label(fmt(tr("Écart au centre    %.2f m    /    %.2f s", "Off centre    %.2f m    /    %.2f s"),
                     review.offset[review.weak], review.time[review.weak]),
                 z, y - 43, 13, gold, 2);
-    d.box(z, y - 19, 418, 47, fade(aqua, .1));
+    const bool share = trial::eligible(selected);
+    d.box(z, y - 19, share ? 214 : 418, 47, fade(aqua, .1));
+    if (share) {
+        d.box(z + 222, y - 19, 196, 47, fade(gold, .12));
+        auto key = radio.dev ? radio.labels("R1") : std::string("E");
+        d.label(key + tr("    Exporter .ikg", "    Export .ikg"), z + 236, y + 11, 15, gold, 1);
+    }
     auto action = track ? tr("Relancer le défi", "Restart trial")
                   : next == 5 && review.weak >= 0
                       ? fmt(tr("Cible   /   Cercle %d", "Target   /   Ring %d"), review.weak + 1)
                   : next == 0 && review.descent > .95 ? tr("Posé de précision", "Precision landing")
                                                       : fmt("%02d    %s", next + 1, lesson(next).name);
-    d.label((radio.xbox ? "X    " : "N    ") + action, z + 14, y + 11, 15, aqua, 1);
+    d.label((radio.dev ? radio.labels("Carré    ") : "N    ") + action, z + 14, y + 11, 15, aqua, 1);
     C cl[] = {aqua, gold, C(.61, .72, 1, 1)};
     auto curve = [&](const Sample &s, int i) {
         return i == 0 ? s.a.p.y / maxAlt : i == 1 ? glm::length(s.a.v) / maxSpeed : s.mah / maxMah;
@@ -316,12 +322,18 @@ inline void Session::overlays(const Flight &a) {
             F2 at(d.w * .5 * (1 + clip.x / clip.w), d.h * .5 * (1 - clip.y / clip.w));
             float radius = clamp(d.h * .21f / clip.w, 10.f, 58.f);
             d.circle(at, radius, fade(aqua, .68), 1.2);
-            d.label(tr("RECORD", "BEST"), at.x, at.y - radius - 8, 11, aqua, 2, .4, .5);
+            d.label(a.rush.active && trialGhost == trial::Imported ? tr("IMPORTÉ", "IMPORTED")
+                                                                   : tr("RECORD", "BEST"),
+                    at.x, at.y - radius - 8, 11, aqua, 2, .4, .5);
         }
         d.box(31, 83, 238, 25, glass);
-        d.label(fmt(tr("Fantôme    %d pts    %.1f m", "Ghost    %d pts    %.1f m"), bestScore,
-                    glm::length(a.a.p - r.ghost.p)),
-                46, 100, 12, aqua, 2);
+        const double distance = glm::distance(a.a.p, r.ghost.p);
+        if (auto pace = rival(); a.rush.active && pace)
+            d.label(fmt(tr("Fantôme   %.3f s   %.1f m", "Ghost   %.3f s   %.1f m"), pace->seconds(), distance),
+                    46, 100, 12, aqua, 2);
+        else
+            d.label(fmt(tr("Fantôme    %d pts    %.1f m", "Ghost    %d pts    %.1f m"), bestScore, distance),
+                    46, 100, 12, aqua, 2);
     }
     if (manual && page == Page::Fly && !instruments && radio.dev) {
         float left = 31;

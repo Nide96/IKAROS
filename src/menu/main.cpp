@@ -11,9 +11,10 @@ int main(int argc, char **argv) try {
         else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.22.0-rc.1 • ./jouer.sh [--menu] [--deck]\n"
+            std::cout << "IKAROS 0.30.0 • ./jouer.sh [--menu] [--deck]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
+                         "Aperçu FPV / FPV preview   P   Pause, reprendre, revoir / Pause, resume, replay\n"
                          "Auto   Vulkan → OpenGL  •  Profils / Presets   1-4\n"
                          "./jouer.sh --menu --check-display   •   Test écran / Display test\n"
                          "./jouer.sh --opengl | --vulkan [--help]\n";
@@ -104,12 +105,13 @@ int main(int argc, char **argv) try {
             }
             if (action == Leave)
                 return 0;
-            app.notice = ik::tr("Chargement…", "Loading…");
-            app.paint();
+            if (action == Launch)
+                outcome = runGame(dir, config, deck, action, &app);
         }
-        outcome = runGame(dir, config, deck, action);
         if (action == Launch)
             tab = FlightPlan;
+        else
+            outcome = runGame(dir, config, deck, action);
     }
 } catch (const std::exception &e) {
     std::cerr << "IKAROS • " << e.what() << '\n';

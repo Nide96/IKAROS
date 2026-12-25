@@ -13,7 +13,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
     // The launcher retries with the original Vulkan settings. Translate a
     // private copy so a driver failure never changes the next launch.
     const bool fallback = s.engine == LaunchSettings::vulkan && s.renderer == LaunchSettings::automatic;
-    const bool vertical = fallback && s.map != 2 && s.camera == LaunchSettings::topDown;
+    const bool vertical = fallback && s.map != 2 && s.activity != 3 && s.camera == LaunchSettings::topDown;
     const bool rivoliDemo = fallback && s.map == 0 && s.activity == 2;
     if (fallback) {
         s.renderer = s.engine = LaunchSettings::gl;
@@ -29,6 +29,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
         throw std::runtime_error(tr("Activité OpenGL indisponible", "Unavailable OpenGL activity"));
 
     g.fromLauncher = s.activity != 9;
+    g.trialGhost = s.trialGhost;
     g.f.launchAcro = s.activity <= 1 || s.activity == 8 ? launchFpv(s, g.initial) : std::nullopt;
     g.fullscreen = s.fullscreen;
     g.showFps = s.fps;

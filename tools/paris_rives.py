@@ -190,6 +190,7 @@ class Square(TerrainCut):
         if any(a.intersects(b) for j, a in enumerate(shapes) for b in shapes[:j]):
             raise ValueError("Intersecting ground edits")
         tiles = []
+        banks = {}
         for i, layer, _, size, box, mesh in nearby(source, sh.union_all(shapes).bounds):
             if layer != 0:
                 continue
@@ -200,6 +201,8 @@ class Square(TerrainCut):
                 if cut is not None:
                     out = cut
             if out is not mesh:
+                if getattr(self, "keep_bank", False) and box[1] <= 0.01:
+                    banks[i] = mesh
                 tiles.append((i, len(mesh), size, box, out))
         if not tiles:
             raise ValueError("Missing terrain")
@@ -208,7 +211,7 @@ class Square(TerrainCut):
             g = Industrial(place.world)
             place.floors(g)
             surfaces.append(g)
-        retile(surfaces[0], tiles, patch, *surfaces[1:])
+        retile(surfaces[0], tiles, patch, *surfaces[1:], riverbanks=banks)
 
 
 def clear(source, patch, place, study):

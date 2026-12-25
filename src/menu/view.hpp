@@ -2,11 +2,14 @@
 #include "canvas.hpp"
 #include "model.hpp"
 #include "chart.hpp"
+#include "site_preview.hpp"
 
 namespace ik::menu {
 enum Target {
     ChartCity,
+    ChartPage,
     ChartTrial,
+    ClipArea,
     OpenChart,
     ChartArea,
     Marker,
@@ -40,6 +43,7 @@ struct View {
     std::vector<Hit> hits;
     std::string notice;
     const char *previewName = nullptr;
+    SitePreview::State clipState = SitePreview::Pending;
     // Shortcut labels follow the last input, the device summary follows SDL.
     bool pad = false, sony = false, controllerConnected = false, dualSense = false;
     const float left = c.margin, top = c.top, right = c.w - left, width = 490;
@@ -74,8 +78,8 @@ struct View {
                       "OpenGL · Weather in Paris, lighting on High.");
         }
         if (!m.s.dynamicWorld())
-            return tr("Pour les décorations, choisis Moyen dynamique ou Standard.",
-                      "Select Dynamic medium or Standard for Christmas lights.");
+            return tr("Pour les décorations, sélectionne une qualité supérieure à Éco.",
+                      "Select a quality above Eco for Christmas lights.");
         if (m.s.map == 1)
             return tr("À Perth, la pluie remplace la neige.", "Perth gets rain instead of snow.");
         if (!m.s.christmas)
@@ -311,6 +315,15 @@ struct View {
         c.label(std::to_string(int(std::lround(track.length()))) + " m   /   SPORT FPV", right - 16, y + 31,
                 15, mint, Mono, 1);
         c.label(tr("Écart par rapport au départ", "Offset from start"), x + 17, y + 55, 14, muted);
+        const bool imported = m.s.trialGhost == trial::Imported;
+        const double time = imported ? m.importedTime : m.recordTime;
+        char rival[96];
+        if (time > 0)
+            std::snprintf(rival, sizeof rival, "%s   %.3f s", imported ? tr("Importé", "Imported")
+                                                                      : tr("Record", "Best"), time);
+        c.label(time > 0 ? rival : imported ? tr("Dépose un fichier .ikg", "Drop an .ikg file")
+                                              : tr("Aucun record", "No record yet"),
+                right - 16, y + 55, 14, mint, Mono, 1, 0, w - 242);
         auto [low, high] =
             std::minmax_element(track.gates.begin(), track.gates.end(), [](V a, V b) { return a.y < b.y; });
         auto node = [&](V gate) {
@@ -343,6 +356,26 @@ struct View {
             c.label(direction, p.x, y + 181, 14, text, Regular, .5);
         }
     }
+    void trialMedals(float base, float width) {
+        const auto &pace = cityTrials[m.s.trial].medals;
+        const auto earned = pace.award(m.recordTime);
+        const double seconds[] = {pace.bronze, pace.silver, pace.gold};
+        const Color tints[] = {0xe2996a, 0xc3d5df, amber};
+        for (int i = 0; i < 3; ++i) {
+            const auto tier = Medal(i + 1);
+            const float x = base + (width + 12) * i;
+            c.box({x, top + 467, width, 108}, ink, .91f, 9);
+            c.box({x + 16, top + 486, 12, 12}, tints[i], 1, 6);
+            if (earned < tier)
+                c.box({x + 19, top + 489, 6, 6}, ink, 1, 3);
+            c.label(medalName(tier), x + 37, top + 498, 16, tints[i], Bold);
+            char limit[32];
+            std::snprintf(limit, sizeof limit, "%.1f s", seconds[i]);
+            c.label(limit, x + 15, top + 532, 25, text, Mono);
+            c.label(earned >= tier ? tr("Décrochée", "Earned") : tr("À battre", "Target"), x + 16,
+                    top + 559, 14, earned >= tier ? mint : muted);
+        }
+    }
     void chartButton() {
         Rect b{right - 235, top + 508, 235, 52};
         bool hot = button(b, OpenChart);
@@ -357,6 +390,23 @@ struct View {
         c.label(tr("Voir la carte", "View map"), x + 38, b.y + 33, 18, fg, Bold);
         c.label(pad ? "L3" : "M", b.x + b.w - 18, b.y + 32, 15, hot ? ink : text, Mono, 1);
     }
+    void siteVideo(int map, Rect panel) {
+        const bool available = clipState != SitePreview::Missing;
+        bool hot = button(panel, ClipArea);
+        c.box({panel.x - 1, panel.y - 1, panel.w + 2, panel.h + 2}, hot && available ? mint : quiet,
+              hot ? .86 : .35, 3);
+        c.image(map, panel, false);
+        c.label(available ? tr("APERÇU FPV", "FPV PREVIEW") : city(map), panel.x, panel.y - 10, 13,
+                available ? mint : muted, Bold, 0, 1.1);
+        if (!available)
+            return;
+        const std::string action = clipState == SitePreview::Ended    ? tr("Revoir", "Replay")
+                                   : clipState == SitePreview::Paused ? tr("Reprendre", "Resume")
+                                                                      : "Pause";
+        const auto control =
+            clipState == SitePreview::Pending ? "3 s" : std::string(pad ? "R3  " : "P  ") + action;
+        c.label(control, panel.x + panel.w, panel.y - 10, 13, hot ? mint : muted, Mono, 1);
+    }
     void launchChart() {
         const int map = m.chartMap;
         const auto pads = sites(map);
@@ -370,10 +420,13 @@ struct View {
         button(panel, Panel);
         button(area, ChartArea);
         const float lx = x + 783;
-        const float rowH = std::min(58.f, area.h / count);
         const int focus = m.popup;
-        for (int i = 0; i < count; i++) {
-            Rect item{lx, area.y + rowH * i, 315, rowH};
+        const int rows = m.chartRows(), page = focus / rows, first = page * rows;
+        const int limit = std::min(first + rows, count);
+        const float rowH = std::min(58.f, (area.h - 235.f) / rows);
+        auto rowRect = [&](int i) { return Rect{lx, area.y + rowH * (i - first), 315, rowH}; };
+        for (int i = first; i < limit; i++) {
+            Rect item = rowRect(i);
             button(item, Pick, i);
         }
         Chart chart(area, map, m.chartAnchor, m.zoom);
@@ -393,6 +446,18 @@ struct View {
         c.label(pad ? (sony ? "L1 / R1" : "LB / RB") : tr("C  Ville", "C  City"), x + 534, y + 48, 14, muted,
                 Mono, .5);
         c.label(std::to_string(count) + tr(" lieux", " sites"), lx + 12, y + 52, 20, text, Bold);
+        if (m.chartPages() > 1) {
+            for (int d : {-1, 1}) {
+                Rect nav{lx + 167 + d * 56, y + 19, 40, 42};
+                bool hot = button(nav, ChartPage, d);
+                c.box(nav, mint, hot ? .24f : .09f, 7);
+                for (int side : {-1, 1})
+                    c.line(nav.x + 20 - d * 3, nav.y + 21 + side * 6, nav.x + 20 + d * 3, nav.y + 21,
+                           2, mint);
+            }
+            c.label(std::to_string(page + 1) + " / " + std::to_string(m.chartPages()), lx + 187,
+                    y + 46, 15, text, Mono, .5);
+        }
         Rect close{x + 1050, y + 18, 44, 44};
         bool closing = button(close, Outside);
         c.box(close, text, closing ? .18 : .06, 8);
@@ -431,20 +496,26 @@ struct View {
             if (d > 0)
                 c.line(z.x + 22, z.y + 14, z.x + 22, z.y + 30, 2, color);
         }
-        c.label(std::to_string(1 << m.zoom) + "×", x + 625, y + 48, 16, muted, Mono, 1);
+        c.label(std::to_string(Chart::magnification(map, m.zoom)) + "×", x + 625, y + 48, 16, muted, Mono, 1);
         for (int i = 0; i < count; i++) {
             const bool highlighted = i == focus, current = i == m.chartSite();
-            float mid = area.y + rowH * (i + .5f);
+            const auto pin = chart.pins[i];
+            if (chart.shown(pin) && !highlighted)
+                beacon(c, pin, i, false, current);
+            if (i < first || i >= limit)
+                continue;
+            const auto item = rowRect(i);
+            float mid = item.y + rowH / 2;
             if (highlighted)
-                c.box({lx, mid - rowH / 2, 315, rowH}, mint, .14f, 5);
-            else if (map)
+                c.box(item, mint, .14f, 5);
+            else
                 c.rule(lx, mid + rowH / 2, 315);
             Color tone = highlighted ? mint : current ? amber : text;
             c.label((i < 9 ? "0" : "") + std::to_string(i + 1), lx + 12, mid + 5, 15,
                     highlighted ? mint : quiet, Mono);
             c.label(siteText(pads[i].name), lx + 51, mid + 5, 16, tone, highlighted ? Bold : Regular, 0, 0,
                     232);
-            if (m.s.renderer != Settings::vulkan && trialAt(map, i) >= 0) {
+            if (trialAt(map, i) >= 0) {
                 // A gold ring marks a site that also offers a timed course.
                 const float hitH = std::min(rowH, 28.f);
                 button({lx + 259, mid - hitH / 2, 28, hitH}, ChartTrial, i);
@@ -453,9 +524,6 @@ struct View {
             }
             if (current)
                 c.box({lx + 294, mid - 4, 8, 8}, amber, 1, 4);
-            Rect pin = chart.pins[i];
-            if (chart.shown(pin) && !highlighted)
-                beacon(c, pin, i, false, current);
         }
         const auto &site = pads[focus];
         auto pin = chart.pins[focus];
@@ -486,12 +554,7 @@ struct View {
             c.label(siteText(site.name), tag.x + tagW / 2, tag.y + 24, 15, mint, Bold, .5, 0, tagW - 14);
             break;
         }
-        if (map) {
-            // The six launch sites leave enough space for a view of the city.
-            Rect photo{lx, area.y + 375, 315, 225};
-            c.image(map, photo, false);
-            c.label("PERTH   /   SWAN RIVER", lx + 15, bottom - 20, 14, text, Mono);
-        }
+        siteVideo(map, {lx, bottom - 197, 315, 197});
         const float foot = bottom + 40;
         c.label(siteText(site.name), area.x, foot, 19, mint, Bold, 0, 0, 256);
         std::string keys = pad ? tr("Haut / Bas   Parcourir     Gauche / Droite   Zoom",
@@ -537,12 +600,16 @@ struct View {
             trialProfile(base);
         if (m.tab == FlightPlan && m.s.map < 2 && !m.s.activity)
             chartButton();
-        const char *country[] = {"FRANCE", tr("AUSTRALIE", "AUSTRALIA"), tr("ALPES", "ALPS")};
-        c.box({base + 2, top + 480, 7, 7}, amber, 1, 3.5);
-        std::string meta = country[m.s.map];
-        meta += "   /   " + std::to_string(sites(m.s.map).size()) + tr(" DÉPARTS", " LAUNCH SITES");
-        c.label(meta, base + 21, top + 489, 14, text, Mono, 0, 1.8);
-        c.label(city(m.s.map), base - 3, top + 562, 67, text, Bold, 0, -1.7);
+        if (m.tab == FlightPlan && m.s.activity == 3)
+            trialMedals(base, block);
+        else {
+            const char *country[] = {"FRANCE", tr("AUSTRALIE", "AUSTRALIA"), tr("ALPES", "ALPS")};
+            c.box({base + 2, top + 480, 7, 7}, amber, 1, 3.5);
+            std::string meta = country[m.s.map];
+            meta += "   /   " + std::to_string(sites(m.s.map).size()) + tr(" DÉPARTS", " LAUNCH SITES");
+            c.label(meta, base + 21, top + 489, 14, text, Mono, 0, 1.8);
+            c.label(city(m.s.map), base - 3, top + 562, 67, text, Bold, 0, -1.7);
+        }
         for (int i = 0; i < 3; i++) {
             Rect r{base + i * (block + 12), top + 600, block, 96};
             bool over = button(r, SetMap, i), chosen = m.s.map == i;
@@ -628,6 +695,26 @@ struct View {
                     0, 195);
         }
     }
+    const char *qualityHint() const {
+        switch (m.s.vkQuality) {
+        case Settings::Eco:
+            return tr("Éco réduit les animations et coupe le MSAA.", "Eco reduces animations and disables MSAA.");
+        case Settings::Balanced:
+            return tr("Équilibré · définition adaptative pour le FPV.",
+                      "Balanced · adaptive resolution for FPV.");
+        case Settings::Extreme110:
+            return tr("Éclairage cinématique, scène et reflets à 110 %.",
+                      "Cinematic lighting, scene and reflections at 110%.");
+        case Settings::Extreme125:
+            return tr("Éclairage cinématique, scène et reflets à 125 %.",
+                      "Cinematic lighting, scene and reflections at 125%.");
+        case Settings::Extreme150:
+            return tr("Éclairage cinématique, scène et reflets à 150 %.",
+                      "Cinematic lighting, scene and reflections at 150%.");
+        default:
+            return tr("Standard conserve la résolution native.", "Standard keeps native resolution.");
+        }
+    }
     void options() {
         c.label(heading(m.tab), left, top + 169, 38, text, Bold, 0, -.8);
         const float height = std::min(62.f, 350.f / m.rows.size());
@@ -645,8 +732,7 @@ struct View {
             else if (!m.available && (m.row == 0 || (m.row < 0 && !m.s.activity)))
                 info = tr("OpenGL actif. Vulkan est absent de cette version.",
                           "Using OpenGL. This build has no Vulkan support.");
-            else if (m.s.renderer == Settings::automatic && (m.s.activity == 3 || m.s.activity == 4) &&
-                     m.row == 0)
+            else if (m.s.renderer == Settings::automatic && m.s.activity == 4 && m.row == 0)
                 info = tr("Auto utilise OpenGL pour cette activité.", "Auto uses OpenGL for this activity.");
             else if (m.row == 0 || (m.row < 0 && !m.s.activity && m.s.mode == 0))
                 info = m.s.renderer == Settings::automatic
@@ -655,12 +741,10 @@ struct View {
                            : tr("Moteur imposé. Choisis Auto pour la bascule de secours.",
                                 "Renderer locked. Select Auto to enable fallback.");
             else if (m.row == 1 && m.s.engine)
-                info = m.s.vkQuality == 1   ? tr("Moyen vise 60 FPS et adapte la résolution en vol.",
-                                                 "Medium targets 60 FPS with adaptive resolution.")
-                       : m.s.vkQuality == 0 ? tr("Éco réduit les animations et coupe le MSAA.",
-                                                 "Eco reduces animations and disables MSAA.")
-                                            : tr("Standard conserve la résolution complète.",
-                                                 "Standard keeps full resolution.");
+                info = qualityHint();
+            else if (m.s.activity == 3 && m.row >= 0 && m.rows[m.row].field == &Settings::trialGhost)
+                info = tr("Dépose un fichier .ikg ici pour courir contre son fantôme.",
+                          "Drop an .ikg file here to race its ghost.");
             else if (m.s.activity == 3)
                 info = cityTrials[m.s.trial].hint();
             else if (m.s.activity == 4)
@@ -693,21 +777,17 @@ struct View {
                           "OpenGL · FPV, chase and cinema cameras.");
             break;
         case Image:
-            if (m.s.engine && !m.s.hud)
+            if (m.row >= 0 && m.rows[m.row].field == &Settings::maxFps)
+                info = !m.s.engine && m.s.vsync
+                           ? tr("La synchro verticale peut aussi limiter les FPS.",
+                                "Vertical sync can also limit the frame rate.")
+                           : tr("Le plafond ne change ni la qualité ni la physique à 480 Hz.",
+                                "The cap preserves visual quality and 480 Hz physics.");
+            else if (m.s.engine && !m.s.hud)
                 info =
                     tr("Le compteur FPS nécessite les instruments.", "The FPS counter needs the flight HUD.");
-            else if (m.s.engine && !m.s.dynamicWorld())
-                info = tr("Éco réduit les animations et coupe le MSAA.",
-                          "Eco reduces animations and disables MSAA.");
             else if (m.s.engine)
-                info = tr("Moyen et Standard animent la scène. Moyen vise 60 FPS.",
-                          "Medium and Standard animate the scene. Medium targets 60 FPS.");
-            else if (m.s.map == 2)
-                info = tr("Le TAA sous OpenGL est disponible à Paris et Perth.",
-                          "OpenGL temporal AA is available in Paris and Perth.");
-            else if (m.s.camera == 2 && m.s.activity != 3)
-                info = tr("Le TAA sous OpenGL demande la vue FPV ou Poursuite.",
-                          "OpenGL temporal AA requires FPV or Chase.");
+                info = qualityHint();
             else if (m.s.glQuality == 3)
                 info = tr("En mode Auto, la qualité et le TAA dépendent du GPU.",
                           "Auto adjusts quality and TAA to your GPU.");
@@ -800,13 +880,17 @@ struct View {
     void dropdown() {
         const auto &r = m.rows[m.row];
         int n = int(r.choices.size()), cols = n > 9 ? 2 : 1, lines = (n + cols - 1) / cols;
-        float width = cols * 322 + 46, height = lines * 47 + 110;
-        float x = (c.w - width) / 2, y = (c.h - height) / 2;
+        const bool lake = m.previewSite().map == 2;
+        float width = cols * 322 + 46, height = lake ? 268.f : lines * 47 + 110;
+        const float panelWidth = width + (lake ? 357.f : 0.f);
+        float x = (c.w - panelWidth) / 2, y = (c.h - height) / 2;
         c.box({0, 0, c.w, c.h}, 0x030911, .76f);
         hits.clear();
         button({0, 0, c.w, c.h}, Outside);
-        button({x, y, width, height}, Panel);
-        c.box({x, y, width, height}, 0x132331, 1, 12);
+        button({x, y, panelWidth, height}, Panel);
+        c.box({x, y, panelWidth, height}, 0x132331, 1, 12);
+        if (lake)
+            siteVideo(2, {x + width + 16, y + 46, 315, 197});
         c.label(r.title, x + 36, y + 40, 22, text, Bold);
         std::string confirm = confirmKey();
         confirm += " / ";

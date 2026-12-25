@@ -36,4 +36,10 @@ for mode in 2 1; do
 done
 # Explicit CLI and benchmarks must not emit the launcher's retry code.
 expect_startup 1 "$vk" --medium --paris
+expect_startup 1 "$vk" --extreme-110 --paris 42
+expect_startup 1 "$vk" --benchmark-profils-perth --extremes-110
+expect_startup 1 "$vk" --extreme-125 --paris 42
+expect_startup 1 "$vk" --extreme-150 --lac
+expect_startup 1 "$vk" --perth --extreme
+expect_startup 1 "$vk" --cinematic --paris 43
 expect_startup 1 "$vk" --benchmark-paris --medium

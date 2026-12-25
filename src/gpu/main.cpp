@@ -1,10 +1,18 @@
 #include "gpu/renderer.hpp"
+#include "gpu/benchmark_surface.hpp"
 #include "gpu/flight_stability.hpp"
+#include "gpu/street_views.hpp"
 #include "gpu/acro_benchmark.hpp"
 #include "gpu/halles_benchmark.hpp"
+#include "gpu/profile_benchmark.hpp"
+#include "gpu/endurance_benchmark.hpp"
+#include "gpu/startup_benchmark.hpp"
+#include "gpu/launch_previews.hpp"
+#include "gpu/survey_flight.hpp"
 #include "gpu/freestyle.hpp"
 #include "hardware.hpp"
 #include "launch_settings.hpp"
+#include "frame_limit.hpp"
 #include <charconv>
 #include <numeric>
 #include <iomanip>
@@ -12,20 +20,28 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.22.0-rc.1";
-constexpr auto usage = R"(IKAROS 0.22.0-rc.1 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..30] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
+constexpr auto version = "0.30.0";
+constexpr auto usage = R"(IKAROS 0.30.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..43] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
   --freestyle [--record]   vol FPV Paris → Perth, plein écran 780M, Échap pour quitter
-  --medium                 scène dynamique, limite de 60 FPS, météo variable, filtre temporel
+  --balanced               Équilibré, définition adaptative sans limiteur, ciel dégagé et TAA
+  --extreme-110            Extrême 110 %, éclairage cinématique sans limiteur
+  --extreme-125            Extrême 125 %, mêmes effets avec plus de pixels
+  --extreme-150            Extrême 150 % (--extreme), mêmes effets avec plus de pixels
+  --medium                 ancien profil Moyen limité à 60 i/s pour les comparaisons historiques
   --noel                   heure bleue, neige à Paris et au lac, été à Perth, profil Moyen
   --eco                    désactiver le MSAA
   --taa                    filtre temporel (T pour basculer en vol)
   --benchmark-acro-{alpine,perth,paris} --medium | --taa    essai FPV des phases 4 et 5
+  --endurance-{rivoli,seine,montmartre,perth,lac}  120 s de pilotage Acro à 480 Hz, Extrême 110 %
+  --inspection-{rivoli,seine,montmartre,perth,lac}  contrôle visuel hors écran, sans mesure de performance
+  --demarrage-{rivoli,perth,lac} --froid | --chaud  première image hors écran, cache isolé par le relais
   --benchmark-halles       80 s en Acro, jardin, patio et Saint-Eustache, profil Moyen
   --visite-cite            Sainte-Chapelle, Bourse et République en FPV, plein écran, 255 s
   --benchmark-cite         même vol chronométré, option --offscreen pour le rendu seul
+  --visite-63              vol FPV des 63 lieux et de Nation, Espace pause, H légendes, Échap quitter
   --visite-monuments       grand tour de Paris, du Luxembourg à République, plein écran, 11 min 30
   --benchmark-monuments    même vol chronométré, option --offscreen pour le rendu seul
   --visite-rives           du Luxembourg au Palais-Royal en FPV, plein écran, 295 s
@@ -37,6 +53,8 @@ constexpr auto usage = R"(IKAROS 0.22.0-rc.1 • SDL GPU / Vulkan
   --offscreen              après un benchmark Acro ou de quartier, sans présentation
   --benchmark-rivoli       mesure sur Radeon 780M sous Wayland
   --benchmark-paris        mesure sur la Seine, même configuration
+  --benchmark-profils-{paris,perth,alpine} [--extremes | --extremes-110]
+                           Équilibré / 150 %, 125 / 150 % ou 110 / 125 %
   --benchmark-perth --medium     Elizabeth Quay et Swan River
   --benchmark-alpine --medium    lac alpin et parcours
 F  modes   B  Sport   N  départ   R  repartir   L  lumière
@@ -45,19 +63,27 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.22.0-rc.1 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..30] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.30.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..43] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually
-  --medium                 dynamic scene, 60 FPS cap, changing weather, temporal AA
+  --balanced               Balanced, uncapped adaptive resolution, clear skies, temporal AA
+  --extreme-110            Extreme 110%, uncapped scene with cinematic lighting
+  --extreme-125            Extreme 125%, same effects with more pixels
+  --extreme-150            Extreme 150% (--extreme), same effects with more pixels
+  --medium                 legacy Medium with a 60 FPS cap for historical benchmarks
   --noel                   blue hour, snow in Paris and at the lake, summer in Perth, Medium
   --eco                    disable MSAA
   --taa                    temporal AA (press T to toggle during flight)
   --benchmark-acro-{alpine,perth,paris} --medium | --taa    phase 4 and 5 FPV test
+  --endurance-{rivoli,seine,montmartre,perth,lac}  120 s of Acro flight at 480 Hz, Extreme 110%
+  --inspection-{rivoli,seine,montmartre,perth,lac}  offscreen visual review without performance timing
+  --demarrage-{rivoli,perth,lac} --froid | --chaud  offscreen first frame, cache isolated by the relay
   --freestyle [--record]   fullscreen 780M FPV flight from Paris to Perth, Esc to exit
   --benchmark-halles       80 s Acro flight over the garden, patio and church, Medium
   --visite-cite            Sainte-Chapelle, Bourse and République in FPV, fullscreen, 255 s
   --benchmark-cite         timed tour, add --offscreen for a render to texture
+  --visite-63              63 Paris landmarks plus Nation, Space pause, H captions, Esc exit
   --visite-monuments       Paris grand tour from Luxembourg to République, fullscreen, 11 min 30
   --benchmark-monuments    timed tour, add --offscreen for a render to texture
   --visite-rives           Luxembourg to Palais-Royal in FPV, fullscreen, 295 s
@@ -69,6 +95,8 @@ constexpr auto englishUsage = R"(IKAROS 0.22.0-rc.1 • SDL GPU / Vulkan
   --offscreen              after an Acro or district benchmark, no presentation
   --benchmark-rivoli       Radeon 780M benchmark under Wayland
   --benchmark-paris        Seine benchmark with the same settings
+  --benchmark-profils-{paris,perth,alpine} [--extremes | --extremes-110]
+                           Balanced / 150%, 125 / 150% or 110 / 125%
   --benchmark-perth --medium     Elizabeth Quay and the Swan River
   --benchmark-alpine --medium    alpine lake and course
 F  modes   B  Sport   N  site   R  restart   L  lighting
@@ -81,7 +109,18 @@ struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
     bool freestyle = false, record = false, districtBench = false, districtTour = false;
-    bool monuments = false;
+    bool monuments = false, surveyTour = false, profiles = false;
+    const ik::endurance::Route *longFlight = nullptr;
+    bool makePreviews = false;
+    bool startupTest = false, warmCache = false;
+    ik::gpu::profiles::Pair comparison = ik::gpu::profiles::balanced150;
+    int cinemaScale = 0;
+    bool balanced = false;
+    Budget::Profile quality() const {
+        if (cinemaScale == 110 || cinemaScale == 125 || cinemaScale == 150)
+            return static_cast<Budget::Profile>(cinemaScale);
+        return balanced || profiles || !medium ? Budget::Balanced : Budget::LegacyMedium;
+    }
     int site = 0;
     std::optional<LaunchSettings> configured;
     // Keep the original fixed benchmark comparable. A normal Standard
@@ -91,7 +130,68 @@ struct Options {
     }
     Options(int argc, char **argv) {
         const std::string_view routeName = argc >= 2 ? argv[1] : "";
-        districtTour = routeName == "--visite-pompidou" || routeName == "--visite-coeur" ||
+        if (argc == 2 && (routeName == "--apercus-paris" || routeName == "--apercus-perth" ||
+                          routeName == "--apercus-lac")) {
+            paris = routeName == "--apercus-paris";
+            alpine = routeName == "--apercus-lac";
+            makePreviews = bench = offscreen = medium = taa = true;
+            cinemaScale = 110;
+            return;
+        }
+        startupTest = argc == 3 && routeName.starts_with("--demarrage-");
+        if (startupTest || (argc == 2 && (routeName.starts_with("--endurance-") ||
+                                          routeName.starts_with("--inspection-")))) {
+            offscreen = startupTest || routeName.starts_with("--inspection-");
+            auto chosen = routeName.substr(routeName.find('-', 2) + 1);
+            if (startupTest) {
+                warmCache = std::string_view(argv[2]) == "--chaud";
+                if ((!warmCache && std::string_view(argv[2]) != "--froid") ||
+                    (chosen != "rivoli" && chosen != "perth" && chosen != "lac"))
+                    throw std::invalid_argument(usage);
+            }
+            for (const auto &r : ik::endurance::routes)
+                if (chosen == r.name) {
+                    longFlight = &r;
+                    paris = r.paris();
+                    alpine = r.site == ik::endurance::Chalet;
+                    rivoli = r.site == ik::endurance::RivoliStreet;
+                    site = r.pad;
+                    if (startupTest) {
+                        auto &s = configured.emplace();
+                        s.renderer = s.engine = LaunchSettings::vulkan;
+                        s.vkQuality = LaunchSettings::Extreme110;
+                        s.map = alpine ? 2 : paris ? 0 : 1;
+                        s.mode = ACRO;
+                        s.camera = 1;
+                        s.site = site;
+                        s.light = r.light;
+                        s.weather = r.weather;
+                        s.fps = s.maxFps = 0;
+                        s.muted = s.music = 1;
+                        s.normalize();
+                    }
+                    bench = medium = taa = true;
+                    cinemaScale = 110;
+                    return;
+                }
+            throw std::invalid_argument(usage);
+        }
+        if (routeName.starts_with("--benchmark-profils-")) {
+            paris = routeName == "--benchmark-profils-paris";
+            alpine = routeName == "--benchmark-profils-alpine";
+            if (argc == 3 && std::string_view(argv[2]) == "--extremes-110")
+                comparison = ik::gpu::profiles::extreme110_125;
+            else if (argc == 3 && std::string_view(argv[2]) == "--extremes")
+                comparison = ik::gpu::profiles::extreme125_150;
+            else if (argc != 2)
+                throw std::invalid_argument(usage);
+            if (!alpine && !paris && routeName != "--benchmark-profils-perth")
+                throw std::invalid_argument(usage);
+            profiles = bench = medium = taa = true;
+            return;
+        }
+        surveyTour = routeName == "--visite-63";
+        districtTour = surveyTour || routeName == "--visite-pompidou" || routeName == "--visite-coeur" ||
                        routeName == "--visite-cite" || routeName == "--visite-rives" ||
                        routeName == "--visite-monuments";
         monuments = routeName == "--benchmark-monuments" || routeName == "--visite-monuments";
@@ -99,17 +199,19 @@ struct Options {
         const bool coeur = routeName == "--benchmark-coeur" || routeName == "--visite-coeur";
         const bool cite = routeName == "--benchmark-cite" || routeName == "--visite-cite";
         const bool pompidou = routeName == "--benchmark-pompidou" || routeName == "--visite-pompidou";
-        if (pompidou || rives || cite || coeur || monuments || routeName == "--benchmark-halles") {
+        if (surveyTour || pompidou || rives || cite || coeur || monuments ||
+            routeName == "--benchmark-halles") {
             if (argc != 2 && (districtTour || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
                 throw std::invalid_argument(usage);
             districtBench = bench = medium = taa = true;
             offscreen = argc == 3;
-            site = monuments  ? int(monuments_course::site)
-                   : rives    ? int(rives_course::site)
-                   : cite     ? int(cite_course::site)
-                   : coeur    ? int(coeur_course::site)
-                   : pompidou ? int(pompidou_course::site)
-                              : int(halles_course::site);
+            site = surveyTour  ? int(survey::Route::site)
+                   : monuments ? int(monuments_course::site)
+                   : rives     ? int(rives_course::site)
+                   : cite      ? int(cite_course::site)
+                   : coeur     ? int(coeur_course::site)
+                   : pompidou  ? int(pompidou_course::site)
+                               : int(halles_course::site);
             return;
         }
         if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--freestyle") {
@@ -129,7 +231,9 @@ struct Options {
             rivoli = paris && s.activity == 2;
             demo = s.activity == 1 || rivoli;
             site = s.departure();
-            medium = s.vkQuality == 1;
+            balanced = s.balanced();
+            cinemaScale = s.cinemaScale();
+            medium = balanced || cinemaScale;
             eco = s.vkQuality == 0;
             taa = s.taa;
             return;
@@ -152,6 +256,16 @@ struct Options {
             std::string_view a(argv[i]);
             if (a == "--demo") {
                 demo = true;
+                continue;
+            }
+            const bool extreme = a == "--cinematic" || a == "--extreme" || a == "--extreme-150" ||
+                                 a == "--extreme-125" || a == "--extreme-110";
+            if (extreme || a == "--smooth-fpv" || a == "--balanced") {
+                if (medium || cinemaScale || balanced)
+                    throw std::invalid_argument(usage);
+                cinemaScale = !extreme ? 0 : a == "--extreme-110" ? 110 : a == "--extreme-125" ? 125 : 150;
+                balanced = !extreme;
+                taa = true;
                 continue;
             }
             if (a == "--taa" || a == "--medium" || a == "--noel") {
@@ -191,9 +305,10 @@ struct Options {
             } else
                 throw std::invalid_argument(usage);
         }
-        if ((medium && eco) || (noel && bench) || (bench && !paris && !medium) ||
+        if (((cinemaScale || balanced) && (medium || bench || eco)) || (medium && eco) || (noel && bench) || (bench && !paris && !medium) ||
             (bench && argc != 2 && !(argc == 3 && taa)))
             throw std::invalid_argument(usage);
+        medium |= cinemaScale || balanced;
     }
 };
 
@@ -207,7 +322,8 @@ struct Display {
     SDL_Window *window = nullptr;
     SDL_GPUDevice *dev = nullptr;
     SDL_GPUTexture *offscreen = nullptr;
-    static constexpr Uint32 testWidth = 1920, testHeight = 1200;
+    static constexpr Uint32 testWidth = ik::gpu::BenchmarkSurface::width,
+                            testHeight = ik::gpu::BenchmarkSurface::height;
     bool claimed = false;
     SDL_GPUTextureFormat color{};
     std::string renderer, driver, video;
@@ -244,7 +360,7 @@ struct Display {
             throw std::runtime_error("Mesure réservée à la Radeon 780M / RADV sous Wayland");
     }
 
-    void init(bool bench, bool medium, bool fullscreen, bool renderOnly) {
+    void init(bool bench, bool medium, bool fullscreen, bool renderOnly, bool hidden = false) {
         SDL_SetAppMetadata("IKAROS", nullptr, "io.github.Nide96.IKAROS");
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "auto");
@@ -258,6 +374,11 @@ struct Display {
         auto props =
             requireGPU(SDL_CreateProperties(), tr("Création du périphérique", "Creating GPU device"));
         SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+        // Match glslc --target-env=vulkan1.1 (SPIR-V 1.3). SDL defaults
+        // to 1.0. Use the packed version without requiring Vulkan headers.
+        SDL_GPUVulkanOptions vulkan{};
+        vulkan.vulkan_api_version = (1u << 22) | (1u << 12);
+        SDL_SetPointerProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER, &vulkan);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN,
                                true);
@@ -286,7 +407,7 @@ struct Display {
         window = requireGPU(
             SDL_CreateWindow("IKAROS • SDL GPU / Vulkan", width, width * 5 / 8,
                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_VULKAN |
-                                 (fullscreen ? SDL_WINDOW_FULLSCREEN : 0)),
+                                 (fullscreen ? SDL_WINDOW_FULLSCREEN : 0) | (hidden ? SDL_WINDOW_HIDDEN : 0)),
             tr("Fenêtre Vulkan", "Vulkan window"));
         SDL_SetWindowMinimumSize(window, 800, 500);
         claimed = requireGPU(SDL_ClaimWindowForGPUDevice(dev, window),
@@ -304,59 +425,64 @@ struct Display {
         if (color != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM && color != SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
             throw std::runtime_error(
                 tr("Surface de présentation SDR non disponible", "SDR presentation surface unavailable"));
-        if (bench) {
-            // Wayland maps a surface on its first commit. A tiling compositor can
-            // still assign the initial tiled extent before accepting fullscreen.
-            const auto deadline = SDL_GetTicks() + 7000;
-            Uint32 w = 0, h = 0;
-            for (int i = 0;; ++i) {
-                SDL_Event e;
-                while (SDL_PollEvent(&e))
-                    if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
-                        (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
-                        throw std::runtime_error("Test annulé");
-                auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Ouverture de la surface");
-                SDL_GPUTexture *swap = nullptr;
-                requireGPU(SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swap, &w, &h),
-                           "Surface Wayland");
-                if (swap) {
-                    SDL_GPUColorTargetInfo clear{};
-                    clear.texture = swap;
-                    clear.clear_color = {.024f, .05f, .064f, 1};
-                    clear.load_op = SDL_GPU_LOADOP_CLEAR;
-                    clear.store_op = SDL_GPU_STOREOP_STORE;
-                    auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, &clear, 1, nullptr), "Accueil");
-                    SDL_EndGPURenderPass(pass);
-                }
-                requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Ouverture de la fenêtre");
-                if (i == 0 || i == 10) {
-                    requireGPU(SDL_SetWindowFullscreen(window, true), "Plein écran");
-                    // A second output can own the initial surface. Request the
-                    // already active 16:10 desktop, never switch display modes.
-                    // The acquired swapchain extent remains authoritative.
-                    if (i == 10 && (w != 1920 || h != 1200)) {
-                        int count = 0;
-                        auto *ids = SDL_GetDisplays(&count);
-                        for (int j = 0; ids && j < count; ++j) {
-                            const auto *mode = SDL_GetCurrentDisplayMode(ids[j]);
-                            if (mode && std::lround(mode->w * mode->pixel_density) == 1920 &&
-                                std::lround(mode->h * mode->pixel_density) == 1200) {
-                                const int center = SDL_WINDOWPOS_CENTERED_DISPLAY(ids[j]);
-                                SDL_SetWindowPosition(window, center, center);
-                                break;
-                            }
-                        }
-                        SDL_free(ids);
-                    }
-                    SDL_SyncWindow(window);
-                } else if (swap && w == 1920 && h == 1200 &&
-                           (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN))
-                    break;
-                if (SDL_GetTicks() > deadline)
-                    throw std::runtime_error("Plein écran Wayland 1920 × 1200 indisponible, reçu " +
-                                             std::to_string(w) + " × " + std::to_string(h));
-                SDL_Delay(16);
+        if (bench)
+            settleScreen();
+    }
+    void settleScreen() {
+        // Wayland maps a surface on its first commit. A tiling compositor can
+        // still assign the initial tiled extent before accepting fullscreen.
+        const auto deadline = SDL_GetTicks() + 7000;
+        ik::gpu::BenchmarkSurface surface;
+        Uint32 w = 0, h = 0;
+        for (int i = 0;; ++i) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e))
+                if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
+                    (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
+                    throw std::runtime_error("Test annulé");
+            auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Ouverture de la surface");
+            SDL_GPUTexture *swap = nullptr;
+            requireGPU(SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swap, &w, &h), "Surface Wayland");
+            if (swap) {
+                SDL_GPUColorTargetInfo clear{};
+                clear.texture = swap;
+                clear.clear_color = {.024f, .05f, .064f, 1};
+                clear.load_op = SDL_GPU_LOADOP_CLEAR;
+                clear.store_op = SDL_GPU_STOREOP_STORE;
+                auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, &clear, 1, nullptr), "Accueil");
+                SDL_EndGPURenderPass(pass);
             }
+            requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Ouverture de la fenêtre");
+            int pixelWidth = 0, pixelHeight = 0;
+            requireGPU(SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight), "Taille de la fenêtre");
+            const bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+            if (surface.ready(SDL_GetTicks(), swap && fullscreen, w, h, pixelWidth, pixelHeight))
+                break;
+            if (i == 0 || (i == 10 && !surface.frames)) {
+                requireGPU(SDL_SetWindowFullscreen(window, true), "Plein écran");
+                // A second output can own the initial surface. Request the
+                // already active 16:10 desktop, never switch display modes.
+                // The acquired swapchain extent remains authoritative.
+                if (i == 10 && (w != testWidth || h != testHeight)) {
+                    int count = 0;
+                    auto *ids = SDL_GetDisplays(&count);
+                    for (int j = 0; ids && j < count; ++j) {
+                        const auto *mode = SDL_GetCurrentDisplayMode(ids[j]);
+                        if (mode && std::lround(mode->w * mode->pixel_density) == 1920 &&
+                            std::lround(mode->h * mode->pixel_density) == 1200) {
+                            const int center = SDL_WINDOWPOS_CENTERED_DISPLAY(ids[j]);
+                            SDL_SetWindowPosition(window, center, center);
+                            break;
+                        }
+                    }
+                    SDL_free(ids);
+                }
+                SDL_SyncWindow(window);
+            }
+            if (SDL_GetTicks() > deadline)
+                throw std::runtime_error("Plein écran Wayland 1920 × 1200 indisponible, reçu " +
+                                         std::to_string(w) + " × " + std::to_string(h));
+            SDL_Delay(16);
         }
     }
     ~Display() {
@@ -374,36 +500,75 @@ struct Display {
 
 struct Game {
     Display &d;
-    Pilot pilot;
     Renderer draw;
+    Pilot pilot;
+    bool scenePrepared = false;
     struct Timings {
         double record, wait, acquire;
     } lastCosts{};
+    Uint64 limiterNs = 0;
+    int maxFps = 0;
     bool showFps = false;
     float fps = 0;
-    Game(Display &display, const Options &options)
-        : d(display),
-          pilot(options.paris, options.site, options.demo, options.rivoli, options.dynamicWorld(), options.alpine),
-          draw(d.dev, options.paris, d.color, options.eco, options.alpine) {
+    static Pilot loadPilot(Renderer &draw, const Options &options) {
+        // Flight::launchCity reads the shared collision map. Let the renderer
+        // schedule that read alongside pipeline creation before the first use.
         draw.taa = options.taa;
         draw.medium = options.medium;
+        draw.budget = Budget::preset(options.quality());
+        if (options.bench && !draw.treeCompute())
+            throw std::runtime_error("Le test nécessite la sélection GPU des arbres");
+        draw.init();
+        startup::signal(startup::Stage::Terrain);
+        return Pilot(options.paris, options.site, options.demo, options.rivoli, options.dynamicWorld(),
+                     options.alpine, options.longFlight != nullptr || options.makePreviews);
+    }
+    Game(Display &display, const Options &options)
+        : d(display), draw(d.dev, options.paris, d.color, options.eco, options.alpine),
+          pilot(loadPilot(draw, options)) {
         HudLayout::fromLauncher = options.configured.has_value();
         if (options.configured) {
             const auto &s = *options.configured;
             pilot.configure(s);
             showFps = s.fps;
+            maxFps = s.maxFps;
         } else if (options.noel) {
             pilot.lighting = 2;
             pilot.weather = options.paris || options.alpine ? 2 : 0;
-        } else if (options.medium)
+        } else if (options.bench && options.medium)
+            // Keep historical workloads comparable. Quality presets alone
+            // must never start rain or snow in free flight or a demo.
             pilot.weather = 3;
-        if (options.bench && !draw.treeCompute())
-            throw std::runtime_error("Le test nécessite la sélection GPU des arbres");
-        draw.init();
+        std::cout << "IKZ1 • " << draw.localZones() << " • " << draw.localBytes() << " B" << std::endl;
+        // A missing or stale optional volume must never prevent manual play.
+        // Evidence for these two workloads must use the complete light set.
+        if (options.longFlight || options.makePreviews) {
+            const unsigned map = options.alpine ? 3 : options.paris ? 1 : 2;
+            size_t expected = 0;
+            for (const auto &volume : ik::gpu::local::volumes)
+                if (volume.map == map)
+                    expected += volume.bytes();
+            if (!expected || draw.localBytes() != expected)
+                throw std::runtime_error("Éclairage local incomplet pour la validation de la carte");
+        }
+        if (options.paris)
+            std::cout << "Paris • " << (draw.compressedFacades() ? "BC7" : "RGBA8") << " • IKO1 "
+                      << draw.cachedBlocks() << " • Rivoli " << (draw.galleryBytes() ? "IKM1" : "base")
+                      << std::endl;
         std::cout << "IKAROS " << version << " • SDL GPU / Vulkan • MSAA " << (1u << draw.samples) << "×"
-                  << (draw.medium ? tr(" • Moyen dynamique • 60 FPS", " • Dynamic Medium • 60 FPS")
-                                  : pilot.traffic ? " • Standard" : "")
-                  << std::endl;
+                  << (options.profiles ? tr(" • Comparatif sans limiteur", " • Uncapped comparison")
+                      : options.cinemaScale == 110 ? tr(" • Extrême 110 %", " • Extreme 110%")
+                      : options.cinemaScale == 125 ? tr(" • Extrême 125 %", " • Extreme 125%")
+                      : options.cinemaScale == 150 ? tr(" • Extrême 150 %", " • Extreme 150%")
+                      : options.balanced ? tr(" • Équilibré", " • Balanced")
+                      : draw.medium ? tr(" • Moyen • 60 FPS", " • Medium • 60 FPS")
+                      : pilot.traffic ? " • Standard"
+                                      : "");
+        if (maxFps)
+            std::cout << tr(" • FPS max ", " • Max FPS ") << maxFps;
+        else if (!options.profiles && (options.cinemaScale || options.balanced || options.configured))
+            std::cout << tr(" • sans limiteur", " • uncapped");
+        std::cout << std::endl;
     }
 
     // Only screenshots and untimed stability checks read back. The
@@ -418,7 +583,6 @@ struct Game {
         ci.height = h;
         ci.layer_count_or_depth = ci.num_levels = 1;
         auto *shot = requireGPU(SDL_CreateGPUTexture(d.dev, &ci), tr("Image témoin", "Screenshot target"));
-        Transfer download(d.dev, size_t(w) * h * 4);
         draw.draw(cmd, shot, w, h, pilot, clean, showFps, fps);
         SDL_GPUBlitInfo blit{};
         blit.source = {shot, 0, 0, 0, 0, w, h};
@@ -426,10 +590,14 @@ struct Game {
         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
         SDL_BlitGPUTexture(cmd, &blit);
         auto *src = probe ? draw.temporalImage() : shot;
-        if (!src || (probe && draw.renderPercent() != 100))
-            throw std::runtime_error("Lecture temporelle à la résolution native impossible");
-        SDL_GPUTextureRegion from{src, 0, 0, 0, 0, 0, w, h, 1};
-        SDL_GPUTextureTransferInfo to{download.buffer, 0, w, h};
+        // History uses the internal resolution. Screenshots and water use the output.
+        if (!src)
+            throw std::runtime_error("Lecture temporelle impossible");
+        const auto size = draw.activeExtents();
+        const Uint32 rw = probe ? size[0] : w, rh = probe ? size[1] : h;
+        Transfer download(d.dev, size_t(rw) * rh * 4);
+        SDL_GPUTextureRegion from{src, 0, 0, 0, 0, 0, rw, rh, 1};
+        SDL_GPUTextureTransferInfo to{download.buffer, 0, rw, rh};
         auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), tr("Lecture de la capture", "Reading screenshot"));
         SDL_DownloadFromGPUTexture(copy, &from, &to);
         SDL_EndGPUCopyPass(copy);
@@ -456,7 +624,7 @@ struct Game {
                              pilot.christmas,
                              pilot.viewId(),
                              {}};
-            probe->read(static_cast<const Uint8 *>(bytes), int(w), int(h),
+            probe->read(static_cast<const Uint8 *>(bytes), int(rw), int(rh),
                         d.color == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ? 2 : 0);
             SDL_UnmapGPUTransferBuffer(d.dev, download.buffer);
             return;
@@ -489,10 +657,27 @@ struct Game {
             throw std::runtime_error(tr("Impossible d’écrire ", "Could not write ") + file);
         std::cout << tr("Capture • ", "Screenshot • ") << file << std::endl;
     }
+    void prepareScene() {
+        // Use the final pad / replay pose, not the default constructor pose.
+        // Never feed one-off loading time into the flight's dynamic resolution.
+        if (scenePrepared)
+            return;
+        draw.prepareLaunch(pilot.eye);
+        startup::signal(startup::Stage::Frame);
+        if (d.window && startup::active())
+            requireGPU(SDL_ShowWindow(d.window), tr("Ouverture du vol", "Showing flight"));
+        scenePrepared = true;
+    }
     bool frame(bool bench, const std::string &shot = {}, bool withHud = false, Uint64 start = 0,
                std::vector<Uint8> *water = nullptr, FlightCapture *record = nullptr,
-               stability::Frame *probe = nullptr) {
+               stability::Frame *probe = nullptr, FrameTrace *trace = nullptr) {
+        if (!scenePrepared) {
+            prepareScene();
+            if (start)
+                start = SDL_GetTicksNS();
+        }
         auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(d.dev), tr("Commandes Vulkan", "Vulkan commands"));
+        markFrame(trace, FrameTrace::Command);
         SDL_GPUTexture *swap = d.offscreen;
         Uint32 w = Display::testWidth, h = Display::testHeight;
         Uint64 acquireTime = 0;
@@ -502,11 +687,12 @@ struct Game {
                        tr("Surface de présentation", "Presentation surface"));
             acquireTime = SDL_GetTicksNS() - waiting;
         }
+        markFrame(trace, FrameTrace::Acquire);
         if (!swap || !w || !h) {
             requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Suspension");
             return false;
         }
-        if (bench && (w != 1920 || h != 1200)) {
+        if (bench && (w != Display::testWidth || h != Display::testHeight)) {
             SDL_SubmitGPUCommandBuffer(cmd);
             throw std::runtime_error("Le test demande 1920 × 1200, reçu " + std::to_string(w) + " × " +
                                      std::to_string(h));
@@ -514,30 +700,39 @@ struct Game {
         if (!shot.empty() || water || probe)
             capture(cmd, swap, w, h, shot, bench && !withHud, water, probe);
         else {
-            draw.draw(cmd, record ? record->image : swap, w, h, pilot, bench, showFps, fps);
+            draw.draw(cmd, record ? record->image : swap, w, h, pilot, bench && !withHud, showFps, fps,
+                      trace);
             if (record)
                 record->copy(cmd, swap);
             if ((draw.medium && start) || d.offscreen) {
+                // Untimed on-screen preparation is drained once by the caller.
+                // Per-pose fences there starve the GPU during large route cuts.
                 // Finish one image before sampling input again. Keep the display
                 // wait in the frame interval but out of the adaptation signal.
                 auto *fence = requireGPU(SDL_SubmitGPUCommandBufferAndAcquireFence(cmd),
                                          tr("Image Vulkan", "Vulkan frame"));
                 const auto issued = SDL_GetTicksNS();
+                markFrame(trace, FrameTrace::Submit);
                 const bool ready = SDL_WaitForGPUFences(d.dev, true, &fence, 1);
                 SDL_ReleaseGPUFence(d.dev, fence);
                 requireGPU(ready, tr("Fin du rendu", "Waiting for rendering"));
                 if (record)
                     record->send();
                 const auto rendered = SDL_GetTicksNS();
+                markFrame(trace, FrameTrace::Wait);
+                if (!start)
+                    return true;
                 // Host intervals only. Queue execution can overlap recording.
                 lastCosts = {double(issued - start - acquireTime) * 1.e-6,
                              double(rendered - issued) * 1.e-6, double(acquireTime) * 1.e-6};
-                if (!draw.medium || !start)
+                if (!draw.medium)
                     return true;
                 if (!pilot.paused && rendered >= start + acquireTime)
                     draw.budget.observe(double(rendered - start - acquireTime) * 1.e-6);
-                if (auto ns = Budget::delay(start, rendered))
+                if (auto ns = draw.budget.waitNs(start, rendered)) {
+                    limiterNs += ns;
                     SDL_DelayPrecise(ns);
+                }
             } else {
                 requireGPU(SDL_SubmitGPUCommandBuffer(cmd), tr("Image Vulkan", "Vulkan frame"));
                 if (bench && start)
@@ -550,11 +745,14 @@ struct Game {
     void play(bool &starting) {
         if (!HudLayout::fromLauncher)
             std::cout << tr(usage, englishUsage);
+        prepareScene();
+        bool first = true;
         Uint64 prev = SDL_GetTicksNS();
         double period = 0;
         int n = 0;
         std::string file;
         while (!pilot.quit) {
+            const Uint64 frameStart = maxFps ? SDL_GetTicksNS() : 0;
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
@@ -581,6 +779,10 @@ struct Game {
             pilot.advance(dt);
             if (frame(false, file, false, now)) {
                 starting = false;
+                if (first) {
+                    startup::signal(startup::Stage::Ready);
+                    first = false;
+                }
                 file.clear();
                 period += dt;
                 ++n;
@@ -589,6 +791,8 @@ struct Game {
                     period = 0;
                     n = 0;
                 }
+                // Keep the software wait out of the adaptive rendering cost.
+                limiterNs += limitFrame(maxFps, frameStart);
             } else
                 SDL_Delay(20);
         }
@@ -781,20 +985,33 @@ struct Game {
 
     // Same 42 moving FPV poses and times, old and adaptive resolve.
     // These readbacks are entirely outside the measured camera runs.
-    void checkFlightStability(const std::string &id, const auto &active, bool arc = false) {
+    enum class StabilityPass { Flight, Arc, Storefront };
+    void checkFlightStability(const std::string &id, const auto &active,
+                              StabilityPass pass = StabilityPass::Flight) {
         const auto saved = draw.budget;
+        const bool gallery = pass == StabilityPass::Storefront, arc = pass == StabilityPass::Arc;
         pilot.selectCamera(1);
         pilot.lighting = 1;
         pilot.weather = 0;
         const double start = pilot.alpine() ? 7. : pilot.rivoli() ? 14.65 : pilot.f.paris ? 22.2 : 26.3;
-        std::ofstream out((arc ? "runs/relief-stabilite-" : "runs/stabilite-") + id + ".csv");
+        const char *prefix = gallery ? "runs/galerie-stabilite-" : arc ? "runs/relief-stabilite-" : "runs/stabilite-";
+        std::ofstream out(prefix + id + ".csv");
         out << "filter,frame,seconds,zone,samples,mean_travel_px,mean_abs_second_delta,second_delta_over_16,"
                "mean_gradient\n";
         out << std::setprecision(10);
         std::array<stability::Frame, 3> frames;
         auto pose = [&](double t) {
             pilot.route(t);
-            if (arc) {
+            if (gallery) {
+                // Fixed heading, slide parallel to the glass at eye level.
+                // The ordinary flight sees mainly the higher ironwork here.
+                const F axis(Rivoli::axis), inward(Rivoli::side);
+                const float along = 36.f + 2.4f * float(t - start - 20.5 / 60.);
+                pilot.eye = F(Rivoli::origin) + along * axis - .94f * inward - 1.12f * U;
+                pilot.dir = glm::normalize(3.f * axis + 2.5f * inward + .07f * U);
+                pilot.vertical = U;
+                pilot.fov = 60.f;
+            } else if (arc) {
                 // Translate parallel to the Departure of the Volunteers.
                 // Exactly the same poses in both filters, no camera tracking.
                 const F axis(.89985f, 0, .43620f), across(.43620f, 0, -.89985f);
@@ -838,7 +1055,10 @@ struct Game {
                         << ',' << m.tails << ',' << m.detail / count << '\n';
                 };
                 measure("view", 32, 32, 1888, 1168);
-                if (pilot.rivoli())
+                if (gallery) {
+                    measure("glass", 352, 166, 1792, 790);
+                    measure("threshold", 400, 790, 1792, 1140);
+                } else if (pilot.rivoli())
                     measure("arcades", 960, 170, 1840, 840);
             }
         }
@@ -850,7 +1070,16 @@ struct Game {
 
     // Sample all four views over the same five seconds of flight. Keep the
     // switch, warm-up, screenshots and measurements out of the FPV results.
-    void checkCameras(const std::string &id, bool withTaa, const auto &active) {
+    bool timedFrame(Uint64 prev, FrameTrace *trace) {
+        markFrame(trace, FrameTrace::Route);
+        if (!frame(true, {}, false, prev, nullptr, nullptr, nullptr, trace))
+            return false;
+        if (trace)
+            trace->end(draw.mirrorRows, draw.tiles.nearUpdated);
+        return true;
+    }
+
+    void checkCameras(const std::string &id, bool withTaa, const auto &active, std::ostream &details) {
         const auto budget = draw.budget;
         const double t = pilot.alpine() ? 6. : pilot.rivoli() ? 10. : pilot.f.paris ? 22. : 8.;
         pilot.lighting = 1;
@@ -869,6 +1098,7 @@ struct Game {
             int lines;
         };
         constexpr const char *names[]{"poursuite", "fpv", "cinema", "verticale"};
+        std::vector<FrameTrace> spans(300);
         for (int view : {1, 0, 2, LaunchSettings::topDown}) {
             const char *name = names[view];
             std::array<Sample, 300> samples;
@@ -886,10 +1116,14 @@ struct Game {
                 draw.budget = {};
                 Uint64 prev = SDL_GetTicksNS();
                 size_t i = 0;
-                while (i < samples.size() && active()) {
+                while (i < samples.size()) {
+                    spans[i].begin();
+                    if (!active())
+                        break;
+                    spans[i].mark(FrameTrace::Events);
                     pilot.route(t + (i + 10) / 60.);
                     const int quality = draw.budget.level;
-                    if (!frame(true, {}, false, prev))
+                    if (!timedFrame(prev, &spans[i]))
                         break;
                     Uint64 now = SDL_GetTicksNS();
                     samples[i++] = {(now - prev) * 1.e-6,     draw.budget.lastMs,
@@ -907,6 +1141,7 @@ struct Game {
                 throw std::runtime_error("Caméra de contrôle indisponible");
             for (size_t i = 0; i < samples.size(); ++i) {
                 const auto &s = samples[i];
+                spans[i].write(details, name, i);
                 trace << name << ',' << i << ',' << s.costs.record << ',' << s.costs.wait << ','
                       << s.costs.acquire << ',' << s.near << ',' << draw.mirrorSamples() << ',' << s.lines
                       << '\n';
@@ -934,6 +1169,60 @@ struct Game {
             throw std::runtime_error("Écriture des mesures des caméras impossible");
     }
 
+    void inspectStreets(street::Pass pass, const std::string &path, auto active) {
+        const auto budget = draw.budget;
+        const bool taa = draw.taa;
+        draw.taa = false;
+        draw.budget = {};
+        draw.budget.level = 2;
+        pilot.selectCamera(1);
+        pilot.lighting = 1;
+        const auto inspect = [&](const street::View &view, bool corridor) {
+            if (view.pass != pass)
+                return;
+            pilot.weather = view.weather;
+            pilot.route(view.start);
+            for (int i = -8; i < view.frames; ++i) {
+                while (!active())
+                    SDL_Delay(80);
+                const auto start = SDL_GetTicksNS();
+                const int n = max(0, i);
+                pilot.f.flying = view.start + n / 60.;
+                pilot.eye = view.camera(n);
+                pilot.dir = glm::normalize(view.target - pilot.eye);
+                pilot.vertical = U;
+                pilot.fov = view.fov;
+                // This is an observation camera. Keep the aircraft away so a
+                // reaction to the rotor does not interrupt the gesture.
+                pilot.f.a.p = V(pilot.eye) + 35. * up;
+                pilot.f.a.v = V(0);
+                std::string file;
+                if (i == view.capture)
+                    file = path + "-" + view.name + ".png";
+                if (corridor && i == view.drink)
+                    file = path + "-" + view.name + "-suite.png";
+                else if (i >= 0 && (i == view.approach || i == view.drink))
+                    file = path + "-" + view.name + (i == view.approach ? "-arrivee.png" : "-cafe.png");
+                if (!frame(true, file))
+                    throw std::runtime_error("Vue de la rue indisponible");
+                if (auto ns = Budget::delay(start, SDL_GetTicksNS()))
+                    SDL_DelayPrecise(ns);
+            }
+        };
+        for (const auto &view : street::views)
+            inspect(view, false);
+        const auto &corridor = roadTraffic(pass != street::Pass::Perth).linked();
+        if (corridor.peak()) {
+            double offset = pilot.f.streetOffset;
+            pilot.f.streetOffset = 0.;
+            for (const auto &view : street::corridors)
+                inspect(view, true);
+            pilot.f.streetOffset = offset;
+        }
+        draw.taa = taa;
+        draw.budget = budget;
+    }
+
     void benchmark() {
         const bool paris = pilot.f.paris, alpine = pilot.alpine(), perth = !paris && !alpine;
         const char *route = alpine ? "alpine-" : perth ? "perth-" : pilot.rivoli() ? "rivoli-" : "paris-";
@@ -953,6 +1242,7 @@ struct Game {
         };
         std::vector<Sample> samples;
         samples.reserve(2000);
+        std::vector<FrameTrace> spans(draw.medium ? 2000 : 0);
         auto active = [&] {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
@@ -990,10 +1280,16 @@ struct Game {
             samples.clear();
             beforeTemporal = draw.temporalCount();
             Uint64 start = SDL_GetTicksNS(), prev = start;
-            while (prev - start < 30000000000ull && active()) {
+            while (prev - start < 30000000000ull) {
+                auto *span = draw.medium ? &spans.at(times.size()) : nullptr;
+                if (span)
+                    span->begin();
+                if (!active())
+                    break;
+                markFrame(span, FrameTrace::Events);
                 pilot.route(double(prev - start) * 1.e-9);
                 int tier = draw.budget.level;
-                if (!frame(true, {}, false, prev))
+                if (!timedFrame(prev, span))
                     break;
                 if (draw.medium) {
                     const auto activity = draw.activity();
@@ -1296,8 +1592,18 @@ struct Game {
             }
             if (!pilot.rivoli())
                 checkWater(id, withTaa, active);
-            checkCameras(id, withTaa, active);
+            {
+                std::ofstream details("runs/etapes-" + id + ".csv");
+                FrameTrace::header(details);
+                for (size_t i = 0; i < samples.size(); ++i)
+                    spans.at(i).write(details, "vol", i);
+                checkCameras(id, withTaa, active, details);
+                if (!details.flush())
+                    throw std::runtime_error("Écriture des étapes de rendu impossible");
+            }
             checkFlightStability(id, active);
+            if (pilot.rivoli())
+                checkFlightStability(id, active, StabilityPass::Storefront);
             if (paris && !pilot.rivoli())
                 checkMirrorCost(id, active);
             // Survey references after ALL timed sequences. Moving to the
@@ -1353,10 +1659,15 @@ struct Game {
                     detail(centre - 62.f * axis + 16.f * across - 15.f * U,
                            centre - 4.f * U, 58.f, "-arc-nuit");
                     pilot.lighting = 1;
-                    checkFlightStability(id, active, true);
+                    checkFlightStability(id, active, StabilityPass::Arc);
                     detail({2521.4f, 40.f, -1387.8f}, {2524.8f, 41.3f, -1400.5f}, 42.f, "-madeleine");
                 }
             }
+            if (!alpine && pilot.traffic && d.window)
+                inspectStreets(perth            ? street::Pass::Perth
+                               : pilot.rivoli() ? street::Pass::Rivoli
+                                                : street::Pass::Seine,
+                               path, active);
         }
         d.verify(true);
         std::vector<double> sorted = times;
@@ -1397,6 +1708,9 @@ struct Game {
             << "\nWindow = 1920 x 1200\nInternal = 1920 x 1200\nReflection = 1920 x 1200\nMSAA = 4\n"
                "Lighting = 1\nMaterials = GGX\nIndirect = IKB1\nNear shadow = 1536 / 96 m + moving casters\nNear updates = "
             << std::count_if(samples.begin(), samples.end(), [](const auto &s) { return s.tiles.nearUpdated; })
+            << "\nLocal light zones = " << draw.localZones() << "\nLocal light bytes = " << draw.localBytes()
+            << "\nLocal light preparation ms = " << draw.localStartupMs()
+            << "\nLocal light eligible frames (all views) = " << draw.localFrames()
             << "\nWeather = "
             << (draw.medium ? "variable" : "clear") << "\nTemporal AA = " << (withTaa ? "on" : "off")
             << "\nTemporal frames = " << count
@@ -1411,6 +1725,19 @@ struct Game {
             << "\n1% low FPS = " << 1000. * tail / slow
             << "\np99 ms = " << sorted[size_t(.99 * (times.size() - 1))] << "\nWorst ms = " << sorted.back()
             << "\n";
+        if (paris)
+            report << "Facade format = " << (draw.compressedFacades() ? "BC7" : "RGBA8")
+                   << "\nDetail format = RGBA8\nCached blocks = " << draw.cachedBlocks()
+                   << "\nReordered blocks = " << draw.reorderedBlocks()
+                   << "\nRivoli material bytes = " << draw.galleryBytes() << "\n";
+        if (!alpine) {
+            const auto &roads = roadTraffic(paris);
+            const auto &plan = roads.linked();
+            report << "SUMO approaches = " << roads.sumoApproaches() << "\n"
+                   << "SUMO corridor = " << (plan.active() ? plan.peak() ? "peak" : "calm" : "local") << "\n"
+                   << "SUMO corridor cars = " << plan.drivers() << "\n"
+                   << "SUMO corridor lap s = " << plan.duration() << "\n";
+        }
         if (draw.medium) {
             auto audit = draw.surfaceAudit();
             report << "Reflection samples = " << draw.mirrorSamples() << "\nAdaptive TAA = on\n"
@@ -1466,15 +1793,36 @@ int main(int argc, char **argv) try {
         if (options.record)
             movie.emplace(flightId, course);
         Display d;
-        d.init(options.bench, options.medium, options.configured && options.configured->fullscreen,
-               options.offscreen);
+        const bool fullscreen = (options.longFlight && !options.offscreen) ||
+                                (options.configured && options.configured->fullscreen);
+        const bool loading = options.configured && !options.bench && ik::startup::active();
+        if (loading)
+            ik::startup::signal(ik::startup::Stage::Device);
+        pipelineStats = {options.startupTest};
+        const auto start = startup_test::Clock::now();
+        d.init(options.bench, options.medium, fullscreen, options.offscreen, loading);
+        const auto deviceReady = startup_test::Clock::now();
+        if (options.paris && !options.bench && !options.demo && !options.districtTour)
+            ik::parisTraffic(SDL_GetPerformanceCounter() / 1009);
         Game game(d, options);
         if (options.freestyle) {
             auto next = options;
             next.paris = false;
             auto perth = std::make_unique<Game>(d, next);
             flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
-        } else if (options.monuments)
+        } else if (options.makePreviews)
+            previews::capture(game, stamp());
+        else if (options.startupTest)
+            startup_test::measure(game, *options.longFlight, options.warmCache, start, deviceReady, stamp());
+        else if (options.longFlight && options.offscreen)
+            long_flight::review(game, *options.longFlight, stamp());
+        else if (options.longFlight)
+            long_flight::benchmark(game, *options.longFlight, stamp());
+        else if (options.profiles)
+            profiles::compare(game, stamp(), options.comparison);
+        else if (options.surveyTour)
+            flySurvey(game, stamp(), version);
+        else if (options.monuments)
             flyDistrict<ik::monuments_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.districtBench && options.site == int(ik::rives_course::site))
             flyDistrict<ik::rives_course::Course>(game, stamp(), version, options.districtTour);
@@ -1492,7 +1840,8 @@ int main(int argc, char **argv) try {
             game.benchmark();
         else {
             game.play(starting);
-            if (options.configured && !options.configured->rememberCamera(game.pilot.cameraPreference()))
+            if (options.configured && options.configured->activity != 3 &&
+                !options.configured->rememberCamera(game.pilot.cameraPreference()))
                 std::cerr << "IKAROS • " << ik::tr("Impossible de mémoriser la caméra", "Could not save camera")
                           << '\n';
         }

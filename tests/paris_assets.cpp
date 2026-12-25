@@ -40,9 +40,19 @@ int main() {
     std::array<size_t, 10> highRise{};
     size_t planted = 0, deck = 0;
     std::vector<std::array<float, 6>> seams;
-    size_t surveyed = 0, pitched = 0;
+    size_t surveyed = 0, pitched = 0, rooflights = 0, rivoli = 0;
+    // Sixteen 2 km cells across the original square and both new eastern strips.
+    std::array<size_t, 18> roofs{}, slopes{};
     size_t pools = 0, lawns = 0;
-    std::array<size_t, 3> relief{};
+    std::array<size_t, 4> relief{};
+    // The first legacy crossing is replaced in place by ponts.ikh.
+    const auto bridgeArea = metro.blocks.at(4107).overlayArea;
+    verify(bridgeArea != 0, "Secteur des ponts absent");
+    // paris_quais.bed baked 8 window posts on each side of each coach,
+    // two triangles per post. Only these five CLOSE blocks lose that
+    // geometry when the 14 static trains are replaced by instances.
+    std::map<unsigned, unsigned> oldCoaches{
+        {49931, 15}, {49943, 20}, {49951, 14}, {49956, 10}, {49981, 10}};
     std::array<size_t, 12> carvings{};
     size_t railing = 0, sculpted = 0, ledges = 0, pediment = 0;
     for (unsigned i = 0; i < metro.blocks.size(); ++i) {
@@ -52,16 +62,25 @@ int main() {
         auto vertices = metro.load(i);
         verify(!vertices.empty() && vertices.size() % 3 == 0, "Bloc invalide");
         if (b.detail) {
-            verify(b.layer == 2 && b.count <= 7000 && b.count * 3 == vertices.size(),
+            unsigned retired = 0;
+            if (auto coach = oldCoaches.find(i); coach != oldCoaches.end()) {
+                verify(b.detail == 132, "Portée des anciens trains");
+                retired = 8 * 2 * 2 * coach->second;
+                oldCoaches.erase(coach);
+            }
+            verify(b.layer == 2 && b.count <= 7000 && b.count * 3 == vertices.size() + 3 * retired,
                    "Taille du relief architectural");
-            verify(b.detail == 58 || b.detail == 132 || b.detail == 232, "Portée du relief");
-            relief[b.detail == 58 ? 0 : b.detail == 132 ? 1 : 2] += b.count;
+            const bool bridge = b.detail == 90 && b.overlayArea == bridgeArea;
+            verify(b.detail == 58 || b.detail == 132 || b.detail == 232 || bridge, "Portée du relief");
+            relief[b.detail == 58 ? 0 : b.detail == 132 ? 1 : bridge ? 3 : 2] += vertices.size() / 3;
             for (size_t j = 0; j < vertices.size(); j += 3) {
                 auto v = &vertices[j];
                 F normal(v->n[0], v->n[1], v->n[2]);
                 F area = glm::cross(v[1].p - v->p, v[2].p - v->p);
                 verify(glm::length(area) > 1.e-7f && glm::length(normal) > 125.f,
                        "Triangle de relief dégénéré");
+                if (bridge)
+                    verify(v->id == 43 || v->id == 21 || v->id == 4, "Matériau de proximité des ponts");
                 if (b.detail == 232) {
                     if (v->id == 33) {
                         verify(v->params < carvings.size(), "Couche de sculpture");
@@ -90,8 +109,12 @@ int main() {
                     auto a = vertices[t + j].p, c = vertices[t + (j + 1) % 3].p;
                     if (a.y <= 0 || c.y <= 0)
                         continue;
-                    bool x = a.x == c.x && a.x > -2048 && a.x < 6144 && fmod(a.x, 128.) == 0.;
-                    bool z = a.z == c.z && abs(a.z) < 4096 && fmod(a.z, 128.) == 0.;
+                    bool join = std::min(a.z, c.z) >= -1024 && std::max(a.z, c.z) <= 1792;
+                    bool x = a.x == c.x && a.x > -2048 && a.x < (join ? 10240 : 6144) &&
+                             fmod(a.x, 128.) == 0.;
+                    bool inside = std::min(a.x, c.x) < 6144 ? abs(a.z) < 4096
+                                                            : a.z > -1024 && a.z < 1792;
+                    bool z = a.z == c.z && inside && fmod(a.z, 128.) == 0.;
                     if (!x && !z)
                         continue;
                     if (a.x > c.x || (a.x == c.x && a.z > c.z))
@@ -121,9 +144,16 @@ int main() {
             if (v.id == 10 && (v.params & 128)) {
                 ++surveyed;
                 pitched += v.n[1] < 125;
-                verify(v.p.x > 2224 && v.p.x < 4511 && v.p.z > -1801 && v.p.z < 66 && v.p.y > 0 &&
-                           v.p.y < 130 && v.n[1] >= 0,
+                verify(v.p.x > -2180 && v.p.x <= 10240 && abs(v.p.z) < 4240 && v.p.y > 0 &&
+                           v.p.y < 150 && v.n[1] >= 0,
                        "Toiture LiDAR hors emprise ou retournée");
+                rivoli += v.p.x > 2224 && v.p.x < 4511 && v.p.z > -1801 && v.p.z < 66;
+                const auto col = std::clamp(int((v.p.x + 2048) / 2048), 0, 3);
+                const auto row = std::clamp(int((v.p.z + 4096) / 2048), 0, 3);
+                const auto sector = v.p.x >= 8192 ? 17 : v.p.x >= 6144 ? 16 : row * 4 + col;
+                ++roofs[sector];
+                slopes[sector] += v.n[1] < 125;
+                rooflights += (v.params & 112) != 0;
                 verify((v.uv[0] & 0x7c00) != 0x7c00 && (v.uv[1] & 0x7c00) != 0x7c00,
                        "Coordonnées de zinguerie invalides");
             }
@@ -141,7 +171,8 @@ int main() {
             bulbs += v.id == 7;
         }
     }
-    verify(relief[0] && relief[1] && relief[2], "Couche d’architecture absente");
+    verify(oldCoaches.empty(), "Bloc de gare absent");
+    verify(relief[0] && relief[1] && relief[2] && relief[3], "Couche d’architecture absente");
     for (auto count : carvings)
         verify(count > 1000, "Décor manquant sur une face de l’Arc");
     verify(railing && sculpted && ledges && pediment && sculpted + ledges + pediment == relief[2],
@@ -151,7 +182,11 @@ int main() {
     for (size_t i = 0; i < seams.size(); i += 2)
         verify(seams[i] == seams[i + 1], "Fissure entre deux dalles de terrain");
     std::cout << seams.size() / 2 << " arêtes partagées du terrain vérifiées\n";
-    verify(surveyed > 300000 && pitched > surveyed / 3, "Pans de toiture LiDAR absents ou aplatis");
+    verify(surveyed > 11000000 && pitched > surveyed / 3 && rooflights > 1800000,
+           "Pans de toiture LiDAR absents ou aplatis");
+    verify(rivoli > 300000, "Relevé de Rivoli perdu");
+    for (size_t i = 0; i < roofs.size(); ++i)
+        verify(roofs[i] > 220000 && slopes[i] > roofs[i] / 4, "Toitures absentes d’un secteur parisien");
     std::cout << surveyed / 3 << " triangles de toiture LiDAR\n";
     verify(std::all_of(highRise.begin(), highRise.end(), [](auto n) { return n >= 6; }) && planted && deck,
            "Façades, dalles ou toits de Beaugrenelle manquants");
@@ -182,7 +217,19 @@ int main() {
                 roads += mask[k] > 64;
         }
     verify(roads > 3000000, "Voirie parisienne incomplète");
+    size_t faubourg = 0;
+    for (int j = 12; j < 24; ++j)
+        for (int i = 32; i < 40; ++i) {
+            auto pixels = air.read(i, j);
+            auto [lo, hi] = std::minmax_element(pixels, pixels + air.bytes);
+            verify(*hi - *lo > 24, "Orthophoto vide à l’est");
+            auto mask = streets.read(i, j);
+            for (int k = 0; k < streets.bytes; k += 4)
+                faubourg += mask[k] > 64;
+        }
+    verify(faubourg > 500000, "Voirie incomplète vers Nation");
+    roads += faubourg;
     std::cout << metro.blocks.size() << " blocs, " << trees << " arbres, " << rails / 6 << " balcons, "
-              << bulbs / 36 << " candélabres, " << roads << " points de chaussée, " << air.count
+              << bulbs / 36 << " candélabres, " << roads << " points de chaussée, " << air.count + air.extension.size() - 1
               << " orthophotos\n";
 }

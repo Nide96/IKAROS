@@ -16,10 +16,15 @@ static bool overlap(const Pose &p, const Pose &q) {
     return !separates(x) && !separates(y);
 }
 int main(int argc, char **argv) {
-    if (argc != 4)
+    const bool cycle = argc == 5 && std::string_view(argv[4]) == "--cycle";
+    if (argc != 4 && !cycle)
         return 2;
     ParisTraffic net(argv[1], std::filesystem::path(argv[1]).parent_path().filename() == "perth", argv[2]);
     int hz = std::stoi(argv[3]);
+    if (hz <= 0 || hz > 1000)
+        return 2;
+    if (cycle)
+        std::cerr << "SUMO: " << net.sumoApproaches() << " approaches, " << 128 * hz << " instants\n";
     std::set<unsigned> bad;
     std::vector<int> owners(net.circuits(), -1);
     for (const auto &s : net.junctions()) {
@@ -27,7 +32,9 @@ int main(int argc, char **argv) {
         if (s.paired() && s.rule != traffic::Rule::GiveWay)
             owners[s.b.route] = int(s.id);
     }
-    for (int step = 0; step < 16 * hz; ++step) {
+    // At a zebra a pedestrian can skip one reservation in four. Compare
+    // people and vehicles at the SAME instant, including the return walk.
+    for (int step = 0; step < (cycle ? 128 : 16) * hz; ++step) {
         double seconds = double(step) / hz;
         net.visit(F(0), seconds, 16000.f, [&](const Pose &p, float) {
             if (p.parked || owners[p.route] < 0 || p.rate == 1.)
@@ -61,17 +68,17 @@ int main(int argc, char **argv) {
             s.signs(pole);
             if (!s.pedestrian())
                 continue;
-            for (double t : {seconds, seconds + traffic::period})
-                s.walker(t, [&](const auto &person, double, unsigned, bool) {
-                    net.visit(person.point, seconds, 4.f, [&](const Pose &p, float) {
-                        F d = person.point - p.position;
-                        if (abs(glm::dot(d, p.axis)) < 3.12f &&
-                            abs(glm::dot(d, glm::cross(p.axis, F(up)))) < 1.88f)
-                            bad.insert(s.id);
-                    });
+            s.walker(seconds, [&](const auto &person, double, unsigned, bool) {
+                net.visit(person.point, seconds, 4.f, [&](const Pose &p, float) {
+                    F d = person.point - p.position;
+                    if (abs(glm::dot(d, p.axis)) < 3.12f &&
+                        abs(glm::dot(d, glm::cross(p.axis, F(up)))) < 1.88f)
+                        bad.insert(s.id);
                 });
+            });
         }
     }
     for (unsigned id : bad)
         std::cout << id << '\n';
+    return cycle && !bad.empty();
 }

@@ -1,0 +1,104 @@
+// CPU only. Exercise the reflection footprint with the real flight controller
+// and lens, independently of the mask implementation and the GPU driver.
+#include "gpu/endurance_flight.hpp"
+#include "gpu/budget.hpp"
+#include "launch_settings.hpp"
+#include "gpu/reflection.hpp"
+#include <iostream>
+
+using namespace ik;
+using namespace ik::gpu;
+
+static void check(bool valid, const char *why) {
+    if (!valid)
+        throw std::runtime_error(why);
+}
+
+static void sample(const Pilot &p, const Shoreline &coast, int w, int h) {
+    const auto vp = p.vpReverse(float(w) / h);
+    const F eye = p.eye;
+    const auto rays = glm::inverse(glm::translate(vp, eye));
+    const auto distance = coast.visibleDistance(eye, vp);
+    const auto band = ReflectionBand::visible(rays, eye.y, distance, h, true);
+    check(distance > ReflectionBand::waveRange, "The distant-water regression pose moved");
+    const DistantWater cone(rays, eye, distance, w, h);
+    ReflectionMask mask;
+    const bool active = mask.distant(cone, rays, h, band);
+    if (std::endian::native == std::endian::little && band.end - band.start > h / 2)
+        check(active, "No dry pixels rejected during a bank");
+    const F camera(eye.x, -eye.y, eye.z);
+    const Bounds nearby{eye - F(5), eye + F(5)};
+    check(!cone.visible(nearby), "Building above the reflection cone submitted");
+    auto direction = [&](int x, int y) {
+        return F(rays * glm::vec4((2 * x + 1.f) / w - 1.f, 1.f - (2 * y + 1.f) / h, 0.f, 1.f));
+    };
+    unsigned probes = 0;
+    for (int y = 0; y < h; y += 11)
+        for (int x = 0; x < w; x += 13) {
+            F ray = direction(x, y);
+            if (ray.y >= 0)
+                continue;
+            const float depth = -eye.y / ray.y;
+            if (depth > 5900.f || depth * glm::length(F2(ray.x, ray.z)) < distance)
+                continue;
+            // Deliberately assume *every* point beyond the nearest possible
+            // shore could be water, even when hidden behind real buildings.
+            constexpr int pad = ReflectionBand::support;
+            for (int dx : {-pad, 0, pad})
+                for (int dy : {-pad, 0, pad}) {
+                    int i = std::clamp(x + dx, 0, w - 1), j = std::clamp(y + dy, 0, h - 1);
+                    check(j >= band.start && j < band.end, "Wet tap outside reflection rows");
+                    if (active)
+                        check(mask.kept[j * mask.rows / h] & (uint64_t(1) << (i * mask.cols / w)),
+                              "Wet tap rejected near a tile edge");
+                    F d = direction(i, j);
+                    d.y = -d.y;
+                    for (float t : {depth, min(5900.f, depth + 350.f)}) {
+                        const F q = camera + t * d;
+                        if (q.y < -.005f)
+                            continue;
+                        check(cone.visible({q, q}) && cone.visible({q - F(48, 9, 6), q + F(3, 5, 70)}),
+                              "Visible reflection geometry culled");
+                        ++probes;
+                    }
+                }
+        }
+    check(probes > 20, "No shoreline rays in the regression pose");
+    std::cout << w << "x" << h << " • " << probes << " filtered positions, mask " << active << '\n';
+}
+
+int main() {
+    ReflectionMask mask;
+    for (auto off : {DistantWater{}, DistantWater(M(1), F(20), 450, 2112, 1320),
+                     DistantWater(M(1), F(3), 980, 2112, 1320), DistantWater(M(1), F(20), 980, 256, 160)})
+        check(off.visible({F(0), F(1)}) && !mask.distant(off, M(1), 1320, {0, 1320}),
+              "Near, small or unknown view was clipped");
+    const Shoreline coast(perthMap(true));
+    for (const auto &r : endurance::routes) {
+        const bool street = r.site == endurance::RivoliStreet;
+        if (!street && r.site != endurance::Parvis)
+            continue;
+        Pilot p(true, r.pad, false, street, true, false, true);
+        long_flight::Runner run(p, r);
+        run.advance(p, street ? 30438 : 19517); // 63.4125 s and 40.6604 s, at 480 Hz
+        const auto initial = p.vertical;
+        for (float roll : {0.f, 60.f, 90.f, 180.f, 270.f}) {
+            p.vertical = glm::rotate(M(1), glm::radians(roll), p.dir) * glm::vec4(initial, 0);
+            for (auto id : {LaunchSettings::Extreme110, LaunchSettings::Extreme125, LaunchSettings::Extreme150}) {
+                LaunchSettings config;
+                config.vkQuality = id;
+                auto quality = Budget::preset(static_cast<Budget::Profile>(config.cinemaScale()));
+                quality.pitchSweep(true, 760.f);
+                quality.observe(47.);
+                const int scale = quality.scale(true);
+                check(quality.cinematic() && scale == config.cinemaScale() && scale == quality.scale(false) &&
+                          quality.sweep == 0.f && !quality.waitNs(0, 1),
+                      "Extreme profiles must keep a full reflection regardless of frame time");
+                const int w = int(Budget::Resolution::extent(1920, scale));
+                const int h = int(Budget::Resolution::extent(1200, scale));
+                sample(p, coast, w, h);
+            }
+            sample(p, coast, 971, 563);
+        }
+    }
+}

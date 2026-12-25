@@ -17,7 +17,8 @@ struct Panel {
     Panel part(float l, float r, float low = 0, float high = 1) const {
         return {point(l, low), point(r, low), point(r, high), point(l, high)};
     }
-    void pane(Mesh &m, F out, F frame, F glass, bool detailed, float margin = .036f) const {
+    void pane(Mesh &m, F out, F frame, F glass, bool detailed, float margin = .036f,
+              float cabin = 1.f) const {
         if (!detailed) {
             fill(m, out, glass, 1);
             return;
@@ -26,7 +27,7 @@ struct Panel {
         part(1 - margin, 1).fill(m, out, frame);
         part(margin, 1 - margin, 0, .07f).fill(m, out, ink);
         part(margin, 1 - margin, .9f, 1).fill(m, out, frame);
-        part(margin, 1 - margin, .07f, .9f).fill(m, out, glass, 1);
+        part(margin, 1 - margin, .07f, .9f).fill(m, out, glass, cabin);
     }
 };
 // Tube caps share a seam at zero and 2 pi. Drop the zero-area closing
@@ -43,20 +44,122 @@ inline void finish(Mesh &m) {
     m.idx.resize(dst);
 }
 constexpr F lamp{1, .88, .67}, tail{.84, .045, .02}, rubber{.063, .068, .075};
-inline void wheel(Mesh &m, float s, float z, bool detailed) {
+// The integer part stays compatible with the original materials. Fractions
+// mark road-specific glass and lenses for the two actor vertex programs.
+constexpr float screenGlass = 1.125f, sideGlass = 1.25f, highScreen = 1.375f, highSide = 1.4375f;
+constexpr float indicator = 2.25f, stopLamp = 3.25f;
+inline void wheel(Mesh &m, float s, float z, bool detailed, int style = 0) {
     float mat = z > 0 ? 6 : 7;
-    F axis = s * X, p = axis * .95f - U * .47f + Z * z;
-    m.tubeBetween(p - axis * .205f, p, .32f, rubber, detailed ? 16 : 8, mat);
-    if (!detailed)
+    F axis = s * X, center = -U * .47f + Z * z;
+    if (!detailed) {
+        m.tubeBetween(center + axis * .745f, center + axis * .95f, .32f, rubber, 8, mat);
         return;
-    m.band(p + axis * .003f, U, s * Z, .19f, .216f, chrome, mat, 16);
-    m.tubeBetween(p, p + axis * .004f, .191f, slate, 12, mat);
-    for (int k = 0; k < 5; k++) {
-        F u = turn(2 * pi * k / 5, axis) * U, v = glm::cross(axis, u);
-        F hub = p + axis * .007f, end = hub + u * .195f;
-        m.quad(hub - v * .026f, end - v * .012f, end + v * .025f, hub + v * .026f, ivory, mat);
     }
-    m.tubeBetween(p + axis * .008f, p + axis * .014f, .056f, chrome, 8, mat);
+    // A continuous shoulder, rubber sidewall, diamond-cut alloy and recessed
+    // brake disc. Adjacent runs share the same circumference and normals.
+    constexpr int n = 16;
+    constexpr F sidewall{.112, .113, .121}, steel{.69, .728, .735}, disc{.119, .137, .151};
+    const int spokes = style % 3 == 0 ? 5 : style % 3 == 1 ? 7 : 6;
+    F hub = center + axis * .952f;
+    unsigned first = m.v.size();
+    constexpr unsigned pitch = 8;
+    for (unsigned k = 0; k < n; ++k) {
+        float a = float(2 * pi * k / n);
+        F u = U * cosf(a) + s * Z * sinf(a);
+        auto ring = [&](float x, float r, F normal, F color) {
+            m.add(center + axis * x + u * r, normal, color, mat);
+        };
+        F shoulder = glm::normalize(u + axis);
+        ring(.745, .32, u, rubber);
+        ring(.919, .32, shoulder, rubber);
+        ring(.948, .289, axis, sidewall);
+        ring(.949, .218, axis, rubber);
+        ring(.950, .218, axis, steel);
+        ring(.952, .194, axis, chrome);
+        ring(.950, .194, axis, disc);
+        ring(.745, .32, -axis, rubber);
+        unsigned i = first + pitch * k, j = first + pitch * ((k + 1) % n);
+        for (unsigned t : {0u, 1u, 2u, 4u}) {
+            m.face(i + t, j + t, j + t + 1);
+            m.face(i + t, j + t + 1, i + t + 1);
+        }
+        if (k >= 2) {
+            m.face(first + 6, i - pitch + 6, i + 6);
+            m.face(first + 7, i + 7, i - pitch + 7);
+        }
+    }
+    for (int k = 0; k < spokes; ++k) {
+        F u = turn(float(2 * pi * k / spokes), axis) * U, v = glm::cross(axis, u);
+        F p = hub + axis * .003f + u * .026f, q = hub + axis * .006f + u * .202f + v * .025f;
+        Panel{p - v * .035f, q - v * .012f, q + v * .019f, p + v * .029f}.fill(m, axis, steel, mat);
+    }
+    unsigned cap = m.v.size();
+    for (unsigned i = 0; i < 8; i++) {
+        float a = float(2 * pi * i / 8);
+        m.add(hub + axis * .01f + .056f * (U * cosf(a) + s * Z * sinf(a)), axis, chrome, mat);
+        if (i >= 2)
+            m.face(cap, cap + i - 1, cap + i);
+    }
+}
+
+// Split the lens itself, with no overlapping emissive decals. The amber end
+// is a timed indicator. The remainder stays on as a running light.
+inline void optics(Mesh &m, Panel lens, F out, bool front, bool detailed) {
+    F color = front ? lamp : tail * .72f;
+    if (!detailed) {
+        lens.fill(m, out, color, front ? 2 : 3);
+        return;
+    }
+    lens.part(.82f, 1).fill(m, out, amber, indicator);
+    lens.part(0, .82f, .7f, 1).fill(m, out, color, front ? 2 : 3);
+    lens.part(0, .82f, 0, .7f).fill(m, out, front ? F(.34, .39, .45) : tail * .52f, front ? 4 : 3);
+    if (front) {
+        F d = .005f * out;
+        auto led = lens.part(.49f, .69f, .17f, .60f);
+        Panel{led.a + d, led.b + d, led.c + d, led.d + d}.fill(m, out, ivory, 2);
+    }
+}
+inline void plate(Mesh &m, F center, F out, unsigned number) {
+    constexpr F blue{.07, .20, .48};
+    auto strip = [&](float x, float width, float height, F color, float z) {
+        F p = center + X * x + out * z;
+        F u = .5f * width * X, v = .5f * height * U;
+        Panel{p - u - v, p + u - v, p + u + v, p - u + v}.fill(m, out, color);
+    };
+    strip(0, .487f, .124f, ink, 0);
+    strip(0, .475f, .109f, ivory, .003f);
+    for (float side : {-1.f, 1.f})
+        strip(.216f * side, .043f, .108f, blue, .005f);
+    // Fictional IK-series fleet plates. Reverse the layout at the rear
+    // so the digits are legible from either direction.
+    auto stroke = [&](int slot, int x, int y, int dx, int dy) {
+        F a = center + (.041f * slot + .012f * x) * out.z * X + .027f * y * U + .006f * out;
+        F b = a + .012f * dx * out.z * X + .027f * dy * U;
+        F w = glm::normalize(glm::cross(Z, b - a)) * .004f;
+        Panel{a - w, b - w, b + w, a + w}.fill(m, out, ink);
+    };
+    stroke(-4, 0, -1, 0, 2);
+    stroke(-3, -1, -1, 0, 2);
+    stroke(-3, -1, 0, 2, 1);
+    stroke(-3, -1, 0, 2, -1);
+    for (int i : {-2, 2})
+        stroke(i, -1, 0, 2, 0);
+    constexpr int digit[]{63, 6, 91, 79, 102, 109, 125, 7, 127, 111};
+    constexpr int segment[][4]{{-1, 1, 2, 0},  {1, 1, 0, -1}, {1, 0, 0, -1}, {-1, -1, 2, 0},
+                               {-1, -1, 0, 1}, {-1, 0, 0, 1}, {-1, 0, 2, 0}};
+    for (int i = 1; i >= -1; --i, number /= 10)
+        for (unsigned j = 0; j < 7; ++j)
+            if (digit[number % 10] & (1 << j)) {
+                const auto &[x, y, dx, dy] = segment[j];
+                stroke(i, x, y, dx, dy);
+            }
+    for (int i : {3, 4}) {
+        stroke(i, -1, -1, 0, 2);
+        stroke(i, -1, 1, 2, 0);
+        stroke(i, -1, 0, 2, 0);
+    }
+    stroke(4, 1, 1, 0, -1);
+    stroke(4, -1, 0, 2, -1);
 }
 } // namespace transport
 
@@ -65,19 +168,47 @@ inline void wheel(Mesh &m, float s, float z, bool detailed) {
 inline Mesh parisCar(int variant, F paint, bool detailed) {
     using namespace transport;
     Mesh m;
-    bool taxi = variant % 4 == 1, hatch = variant % 4 == 2, van = variant % 4 == 3;
+    // Each of the twelve original paint slots now owns a persistent profile.
+    // Wheelbase and bumper offsets remain keyed to the packed road lights.
+    struct Profile {
+        float rear, front, rearRake, frontRake, roof, width;
+    };
+    constexpr Profile profiles[]{
+        {-1.58f, 1.08f, .68f, .78f, .578f, .679f},                                           // coupe
+        {-1.63f, 1.06f, .56f, .67f, .61f, .701f},                                            // taxi
+        {-1.76f, 1.04f, .28f, .67f, .68f, .701f},  {-1.98f, 1.26f, .10f, .53f, .745f, .79f}, // panel van
+        {-1.55f, 1.12f, .58f, .65f, .628f, .70f},  {-1.72f, 1.15f, .64f, .81f, .603f, .711f},
+        {-1.71f, 1.02f, .41f, .74f, .60f, .672f},  {-1.94f, 1.26f, .15f, .64f, .701f, .746f}, // compact MPV
+        {-1.96f, 1.13f, .19f, .68f, .666f, .716f},                                            // estate
+        {-1.64f, 1.06f, .69f, .82f, .594f, .694f}, {-1.79f, 1.09f, .25f, .59f, .714f, .725f},
+        {-1.89f, 1.15f, .26f, .68f, .688f, .753f}};
+    const auto [rear, front, rearRake, frontRake, roof, rw] =
+        profiles[unsigned(variant) % std::size(profiles)];
+    bool taxi = variant == 1, hatch = variant % 4 == 2, van = variant == 3;
+    bool estate = variant == 7 || variant == 8 || variant == 10 || variant == 11;
+    bool panoramic = variant == 5 || variant == 6 || variant == 9;
     float back = hatch ? -1.96f : -2.18f, nose = hatch ? 2.04f : 2.18f;
-    float rear = van ? -1.98f : hatch ? -1.76f : -1.55f, front = van ? 1.26f : 1.04f;
-    float rearRoof = rear + (van ? .10f : hatch ? .28f : .61f), frontRoof = front - (van ? .53f : .67f);
-    float roof = van ? .745f : hatch ? .68f : .61f, rw = van ? .79f : .701f;
-    constexpr F glass{.15, .236, .297};
+    float rearRoof = rear + rearRake, frontRoof = front - frontRake;
+    constexpr F glass{.125, .202, .257};
     // Drop the sill between the wheel arches. The inner skirt closes the
     // chassis behind each rotating wheel, leaving a narrow dark reveal.
     auto sill = [&](float a, float b, float w, float v, float ya, float yb) {
         for (float s : {-1.f, 1.f}) {
             F p(s * w, ya, a), q(s * v, yb, b), x(s * w, .047f, a), y(s * v, .047f, b);
-            Panel{p, q, y, x}.fill(m, s * X, paint * .91f);
-            Panel{x, y, {s * (v - .072f), .15f, b}, {s * (w - .072f), .15f, a}}.fill(m, s * X, paint);
+            Panel door{p, q, y, x};
+            if (detailed && a < 0 && b > 0) {
+                float left = 0;
+                for (float seam : {.041f, .41f, .956f}) {
+                    door.part(left, seam).fill(m, s * X, paint * .91f, 4);
+                    door.part(seam, seam + .006f).fill(m, s * X, rubber);
+                    left = seam + .006f;
+                }
+                door.part(left, 1).fill(m, s * X, paint * .91f, 4);
+                F d = s * .007f * X;
+                Panel{p + d, q + d, q + d + .061f * U, p + d + .061f * U}.fill(m, s * X, ink);
+            } else
+                door.fill(m, s * X, paint * .91f, 4);
+            Panel{x, y, {s * (v - .072f), .15f, b}, {s * (w - .072f), .15f, a}}.fill(m, s * X, paint, 4);
             if (detailed)
                 Panel{p, q, {s * .71f, yb, b}, {s * .71f, ya, a}}.fill(m, -U, ink);
         }
@@ -105,7 +236,7 @@ inline Mesh parisCar(int variant, F paint, bool detailed) {
     m.box({0, -.353f, (back + nose) * .5f}, {1.43f, .50f, nose - back - .01f}, rubber);
     // Flat shoulder between the tapered bonnet and boot and the cabin.
     auto lid = [&](float a, float b, float wa, float wb) {
-        m.quad({-wa, .15f, a}, {-wb, .15f, b}, {wb, .15f, b}, {wa, .15f, a}, paint);
+        m.quad({-wa, .15f, a}, {-wb, .15f, b}, {wb, .15f, b}, {wa, .15f, a}, paint, 4);
     };
     float aft = detailed ? -1.66f : -1.29f, fore = -aft;
     float rearWidth = min(.80f, std::lerp(.713f, .838f, (rear - back) / (aft - back)));
@@ -115,52 +246,89 @@ inline Mesh parisCar(int variant, F paint, bool detailed) {
     for (float s : {-1.f, 1.f}) {
         bool head = s > 0;
         float z = head ? nose : back;
-        Panel{{-.785f, -.55f, z}, {.785f, -.55f, z}, {.785f, .047f, z}, {-.785f, .047f, z}}.fill(m, s * Z,
-                                                                                                 paint);
-        Panel{{-.785f, .047f, z}, {.785f, .047f, z}, {.713f, .15f, z}, {-.713f, .15f, z}}.fill(m, s * Z,
-                                                                                               paint);
+        F out = s * Z;
+        Panel{{-.785f, -.55f, z}, {.785f, -.55f, z}, {.785f, .047f, z}, {-.785f, .047f, z}}.fill(m, out,
+                                                                                                 paint, 4);
+        Panel{{-.785f, .047f, z}, {.785f, .047f, z}, {.713f, .15f, z}, {-.713f, .15f, z}}.fill(m, out, paint,
+                                                                                               4);
         float b = head ? front : rear, t = head ? frontRoof : rearRoof;
         float half = head ? .80f : rearWidth;
-        Panel{{-half, .15f, b}, {half, .15f, b}, {rw, roof, t}, {-rw, roof, t}}.pane(m, s * Z, paint, glass,
-                                                                                     detailed);
-        Panel{{-rw, roof, t}, {rw, roof, t}, {.56f, roof + .035f, t}, {-.56f, roof + .035f, t}}.fill(m, s * Z,
-                                                                                                     paint);
+        Panel screen{{-half, .15f, b}, {half, .15f, b}, {rw, roof, t}, {-rw, roof, t}};
+        screen.pane(m, out, ink, glass, detailed, .038f, screenGlass);
+        Panel{{-rw, roof, t}, {rw, roof, t}, {.56f, roof + .035f, t}, {-.56f, roof + .035f, t}}.fill(
+            m, out, paint, 4);
         Panel side{{s * rearWidth, .15f, rear},
                    {s * .80f, .15f, front},
                    {s * rw, roof, frontRoof},
                    {s * rw, roof, rearRoof}};
-        float divider = van ? .61f : .475f;
+        float divider = van ? .61f : estate ? .552f : .50f;
         if (van)
-            side.part(0, divider).fill(m, s * X, paint);
-        else
-            side.part(0, divider).pane(m, s * X, paint, glass * .8f, detailed);
-        side.part(divider, 1).pane(m, s * X, ink, glass, detailed);
+            side.part(0, divider).fill(m, s * X, paint, 4);
+        else {
+            if (estate && detailed)
+                side.part(0, .177f).pane(m, s * X, ink, glass * .72f, true, .074f, sideGlass);
+            side.part(estate && detailed ? .177f : 0.f, divider)
+                .pane(m, s * X, ink, glass * .76f, detailed, .044f, sideGlass);
+        }
+        side.part(divider, 1).pane(m, s * X, ink, glass, detailed, .043f, sideGlass);
         for (float sign : {-1.f, 1.f}) {
             float x = sign * .765f;
             float depth = z + s * .018f;
-            Panel{{sign * .346f, -.139f, depth},
-                  {x, -.089f, depth},
-                  {x, .036f, depth},
-                  {sign * .385f, -.007f, depth}}
-                .fill(m, s * Z, head ? lamp : tail, head ? 2 : 3);
-            wheel(m, s, 1.29f * sign, detailed);
+            Panel lens{{sign * .346f, -.139f, depth},
+                       {x, -.089f, depth},
+                       {x, .036f, depth},
+                       {sign * .385f, -.007f, depth}};
+            optics(m, lens, out, head, detailed);
+            wheel(m, s, 1.29f * sign, detailed, variant);
             if (detailed) {
-                m.box({sign * .785f, -.049f, z - s * .082f}, {.046f, .084f, .18f}, head ? amber : tail,
-                      head ? 2 : 3);
-                m.box({sign * .207f, -.312f, z + s * .033f}, {.041f, .097f, .007f}, {.07, .20, .48});
+                float edge = sign * .848f, at = z - .172f * s;
+                Panel{lens.b, {edge, -.067f, at}, {edge, .018f, at}, lens.c}.fill(m, sign * X, amber,
+                                                                                  indicator);
+                if (head) {
+                    // Two sculpted ribs meet the windscreen cowl.
+                    F a(sign * .527f, .153f, front), b(sign * .407f, .153f, nose - .10f);
+                    Panel{a, b, b + .035f * sign * X + .011f * U, a + .06f * sign * X + .017f * U}.fill(
+                        m, U, paint, 4);
+                }
             }
         }
         if (detailed) {
-            m.box({0, -.453f, z + s * .012f}, {1.49f, .096f, .047f}, ink);
-            m.box({0, -.312f, z + s * .021f}, {.46f, .104f, .018f}, ivory);
-            m.box({0, -.077f, z + s * .011f}, {.624f, .134f, .024f}, head ? ink : paint * .73f);
-            m.box({0, -.049f, z + s * .026f}, {.553f, .019f, .009f}, chrome, 4);
-            m.box({s * .895f, .225f, front - .22f}, {.18f, .084f, .137f}, paint);
+            auto patch = [&](Panel base, F tint, F offset, float mat = 0.f) {
+                Panel{base.a + offset, base.b + offset, base.c + offset, base.d + offset}.fill(m, out, tint,
+                                                                                               mat);
+            };
+            if (head) {
+                for (float u : {.069f, .503f}) {
+                    auto wiper = [&](float a, float b) { return screen.point(u + a, b); };
+                    patch({wiper(0, .049f), wiper(.395f, .108f), wiper(.395f, .134f), wiper(0, .075f)}, ink,
+                          .014f * out);
+                }
+                Panel grille{{-.301f, -.155f, z}, {.301f, -.155f, z}, {.36f, .006f, z}, {-.36f, .006f, z}};
+                patch(grille, rubber, .009f * out);
+                for (float h : {.07f, .47f, .87f})
+                    patch(grille.part(.019f, .981f, h, h + .079f), chrome, .016f * out, 4);
+                Panel intake{{-.677f, -.405f, z}, {.677f, -.405f, z}, {.586f, -.24f, z}, {-.586f, -.24f, z}};
+                patch(intake, ink, .012f * out);
+                for (float h : {.23f, .51f, .79f})
+                    patch(intake.part(.076f, .924f, h, h + .051f), slate, .016f * out, 4);
+            } else {
+                patch(screen.part(.336f, .664f, .836f, .895f), tail, .014f * out, stopLamp);
+                m.box({0, -.061f, z + s * .011f}, {.751f, .021f, .020f}, chrome, 4);
+            }
+            plate(m, {0, -.312f, z + s * .025f}, out, 23 + 31 * variant);
+            m.box({0, -.505f, z + s * .009f}, {1.49f, .096f, .047f}, ink);
+            m.box({s * .895f, .225f, front - .22f}, {.18f, .084f, .137f}, paint, 4);
             m.box({s * .848f, .188f, front - .225f}, {.149f, .076f, .048f}, ink);
             m.box({s * .90f, .226f, front - .292f}, {.142f, .063f, .009f}, chrome, 1);
-            m.box({s * .91f, -.55f, 0}, {.017f, .065f, 1.82f}, ink);
-            for (float q : {-.79f, -.037f})
+            // A slim sill follows the taper to the rear pillar.
+            Panel sill = side.part(.014f, .981f, .007f, .046f);
+            F d = s * .008f * X;
+            Panel{sill.a + d, sill.b + d, sill.c + d, sill.d + d}.fill(m, s * X, chrome, 4);
+            for (float q : {-.72f, .0f})
                 m.box({s * .911f, -.009f, q}, {.023f, .031f, .149f}, chrome, 4);
+            if (estate)
+                m.box({s * .56f, roof + .051f, (rearRoof + frontRoof) * .5f},
+                      {.051f, .042f, frontRoof - rearRoof}, slate, 4);
         }
     }
     // Shallow crown, with a solid central roof for the taxi beacon.
@@ -169,9 +337,29 @@ inline Mesh parisCar(int variant, F paint, bool detailed) {
               {s * rw, roof, frontRoof},
               {s * .56f, roof + .035f, frontRoof},
               {s * .56f, roof + .035f, rearRoof}}
-            .fill(m, U, paint);
-    m.quad({-.56f, roof + .035f, rearRoof}, {-.56f, roof + .035f, frontRoof}, {.56f, roof + .035f, frontRoof},
-           {.56f, roof + .035f, rearRoof}, paint);
+            .fill(m, U, paint, 4);
+    Panel crown{{-.56f, roof + .035f, rearRoof},
+                {.56f, roof + .035f, rearRoof},
+                {.56f, roof + .035f, frontRoof},
+                {-.56f, roof + .035f, frontRoof}};
+    if (panoramic)
+        crown.pane(m, U, ink, glass * .73f, detailed, .043f);
+    else
+        crown.fill(m, U, paint, 4);
+    // Blend a slight convexity into the broad painted faces. Keep the
+    // chamfered window reveals, wheel arches and door seams sharp.
+    if (detailed)
+        for (auto &v : m.v) {
+            if (v.mat != 4 || v.c == chrome)
+                continue;
+            F p = v.p;
+            if (abs(v.n.x) > .8f)
+                v.n = glm::normalize(v.n + F(0, .36f * (p.y + .26f), .085f * p.z));
+            else if (v.n.y > .75f)
+                v.n = glm::normalize(v.n + F(.23f * p.x, 0, .046f * p.z));
+            else if (abs(v.n.z) > .8f)
+                v.n = glm::normalize(v.n + F(.31f * p.x, .42f * (p.y + .22f), 0));
+        }
     if (taxi) {
         m.box({0, .708f, -.22f}, {.54f, .133f, .21f}, ivory, 2);
         if (detailed) {

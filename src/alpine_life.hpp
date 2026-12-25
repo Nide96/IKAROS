@@ -27,7 +27,8 @@ inline void kayak(Mesh &m, Paddle boat, double t, F deck, bool detail) {
             }
         }
     }
-    auto [hip, chest, center, shaft, phase] = stroke(boat, t);
+    const auto pose = stroke(boat, t);
+    const auto &[hip, chest, center, shaft, phase] = pose;
     F jacket(.96f, .32f, .048f), cloth(.07f, .19f, .29f), skin(.8f, .55f, .34f);
     m.tubeBetween(hip, chest, .126f, jacket, 7, 0, .174f);
     m.tubeBetween(chest, chest + .082f * U, .16f, cloth, 6, 0, .085f);
@@ -37,6 +38,11 @@ inline void kayak(Mesh &m, Paddle boat, double t, F deck, bool detail) {
         m.tubeBetween(hip + .109f * U, hip + .157f * U, .158f, ink, 8);
         m.tubeBetween(hip + .215f * U, hip + .248f * U, .17f, ivory, 8);
         m.tubeBetween(chest + .14f * U, chest + .179f * U, .103f, ink, 7);
+        F front = glm::normalize(z - .32f * cosf(phase) * x);
+        F brim = chest + .198f * U;
+        m.tubeBetween(brim + .071f * front, brim + .148f * front, .021f, deck, 5, 0, .013f);
+        m.tubeBetween(chest + .134f * U + .084f * front, chest + .121f * U + .109f * front,
+                      .018f, skin, 4, 0, .011f);
     }
     // A single shaft with two blades. Hands remain on it as the paddler
     // alternates strokes and rotates the shoulders.
@@ -44,9 +50,7 @@ inline void kayak(Mesh &m, Paddle boat, double t, F deck, bool detail) {
     F width = .089f * glm::normalize(glm::cross(shaft, z));
     for (float side : {-1.f, 1.f}) {
         F outward = side * shaft;
-        F hand = center + outward * .351f;
-        F shoulder = chest + side * (x * .169f + .106f * cosf(phase) * z);
-        F elbow = glm::mix(hand, shoulder, .49f) + .106f * side * x - .095f * U;
+        auto [shoulder, elbow, hand] = pose.arm(z, side);
         m.tubeBetween(shoulder, elbow, .069f, cloth, 5, 0, .047f);
         m.tubeBetween(elbow, hand, .047f, cloth, 5, 0, .035f);
         F end = center + 1.178f * outward, root = center + .81f * outward;

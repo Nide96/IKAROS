@@ -4,6 +4,7 @@
 #include "impact.hpp"
 #include <deque>
 #include <json-c/json.h>
+#include <limits>
 #include <memory>
 namespace ik {
 struct Sample {
@@ -16,6 +17,7 @@ struct Sample {
     Mode mode;
     double streetOffset = 0;
     int actorWeather = -1; // Older logs follow the current weather preset.
+    int actorLight = -1;   // Day and blue hour can have different street activities.
 };
 struct Log {
     std::deque<Sample> frames;
@@ -40,13 +42,13 @@ struct Log {
                 return;
             frames.pop_back();
         }
-        if (!sampled && ticks++ % 16 && !f.grounded && !f.crashed && !f.done)
+        if (!sampled && ticks++ % 16 && !f.grounded && !f.crashed && !f.done && !f.gateSample())
             return;
         perth = f.perth;
         paris = f.paris;
         unlimited = f.unlimited;
         frames.push_back({f.a, u, f.w, f.wind, f.flying, f.mah, f.amps, f.volts, f.rpm, f.passed, f.mode,
-                          f.streetOffset, f.actorWeather});
+                          f.streetOffset, f.actorWeather, f.actorLight});
         if (f.inWater())
             water.start(f.a, f.w, f.c.totalMass(), f.c.arm, f.waterRpm, f.perth);
         else if (f.crashed && f.impactRpm >= 0)
@@ -89,6 +91,8 @@ struct Log {
         r.streetOffset = a.streetOffset;
         if (a.actorWeather >= 0)
             r.actorWeather = a.actorWeather;
+        if (a.actorLight >= 0)
+            r.actorLight = a.actorLight;
         r.unlimited = unlimited;
         if (perth)
             r.freeFly = true;
@@ -132,12 +136,13 @@ struct Log {
         } while (std::filesystem::exists(base + ".csv") || std::filesystem::exists(base + ".json"));
         std::ofstream out(base + ".csv");
         const bool withClock = perth && frames.front().actorWeather >= 0;
+        const bool withLight = withClock && frames.front().actorLight >= 0;
         out << "t_s,x_m,y_m,z_m,vx,vy,vz,qw,qx,qy,qz,wx,wy,wz,gas,yaw,roll,pitch,fl_rpm,fr_rpm,rr_rpm,rl_rpm,"
                "V,A,mAh,wind_x,wind_y,wind_z,gates,mode"
-            << (withClock ? ",street_offset_s,actor_weather\n" : "\n");
+            << (withClock ? ",street_offset_s,actor_weather" : "") << (withLight ? ",actor_light" : "") << '\n';
         out << std::setprecision(9);
         for (auto &x : frames) {
-            if (&x == &frames.back() && impact.valid())
+            if (f.rush.active || (&x == &frames.back() && impact.valid()))
                 out << std::setprecision(17);
             auto p = x.a.p, v = x.a.v;
             auto q = x.a.q;
@@ -151,6 +156,8 @@ struct Log {
             if (withClock)
                 out << ',' << std::setprecision(17) << x.streetOffset << ',' << x.actorWeather
                     << std::setprecision(9);
+            if (withLight)
+                out << ',' << x.actorLight;
             out << '\n';
         }
         std::ofstream json(base + ".json");
@@ -159,7 +166,9 @@ struct Log {
             json << std::setprecision(12) << "  \"street_offset_s\": " << frames.front().streetOffset << ",\n";
         if (f.rush.active) {
             const auto &s = f.rush.split;
-            json << std::setprecision(10) << "  \"course\": \"" << f.rush.route().key
+            // A ghost exported after reopening the recording must keep the original splits.
+            json << std::setprecision(std::numeric_limits<double>::max_digits10)
+                 << "  \"course\": \"" << f.rush.route().key
                  << "\",\n  \"start_sector\": " << f.rush.first + 1
                  << ",\n  \"race_seconds\": " << f.rush.elapsed(f.flying) << ",\n  \"sector_seconds\": ["
                  << s[0] << ", " << s[1] << ", " << s[2] << "],\n";
@@ -215,7 +224,7 @@ struct Record {
     double impactRpm = -1;
     V impactNormal{0}, impactVelocity{0};
     bool validGhost() const {
-        return !assisted && !free && (result == "landed" || result == "passed") &&
+        return trial < 0 && !assisted && !free && (result == "landed" || result == "passed") &&
                (exercise == 0 || exercise == 6 || exercise == 8);
     }
 };
@@ -308,7 +317,8 @@ inline bool readLog(const Record &item, Log &dest) {
     std::string line;
     if (!std::getline(in, line) || !line.starts_with("t_s,x_m,y_m,z_m,"))
         return false;
-    const bool withClock = line.ends_with(",mode,street_offset_s,actor_weather");
+    const bool withLight = line.ends_with(",mode,street_offset_s,actor_weather,actor_light");
+    const bool withClock = withLight || line.ends_with(",mode,street_offset_s,actor_weather");
     while (std::getline(in, line)) {
         if (log.frames.size() >= 36000 || line.size() > 2048)
             return false;
@@ -333,9 +343,15 @@ inline bool readLog(const Record &item, Log &dest) {
             char *end = nullptr;
             s.streetOffset = std::strtod(offset, &end);
             if (offset == end || *end != ',' || !std::isfinite(s.streetOffset) || s.streetOffset < 0 ||
-                s.streetOffset > 31536000. || end[1] < '0' || end[1] > '3' || end[2])
+                s.streetOffset > 31536000. || end[1] < '0' || end[1] > '3')
                 return false;
             s.actorWeather = end[1] - '0';
+            if (withLight) {
+                if (end[2] != ',' || end[3] < '0' || end[3] > '2' || end[4])
+                    return false;
+                s.actorLight = end[3] - '0';
+            } else if (end[2])
+                return false;
         }
         int mode = 0;
         while (mode < modeCount && name != modes[mode])
@@ -440,6 +456,8 @@ struct Review {
                 std::ostringstream result;
                 result << track.name() << "   /   " << std::fixed << std::setprecision(3) << r.raceSeconds
                        << " s";
+                if (r.result == "passed" && !r.assisted && !r.firstSector)
+                    result << "   /   " << medalName(track.medals.award(r.raceSeconds));
                 tip = result.str();
                 return;
             }

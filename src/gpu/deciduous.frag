@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "transition.glsl"
+#include "airlight.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tint;
@@ -46,9 +47,9 @@ void main(){
         if(tiles.x>1.5){
             // Preserve logarithmic depth for the temporal filter. Hardware
             // alpha-to-coverage would instead store opacity in that channel.
-            int samples=int(4.*a+.5);
-            if(samples==0) discard;
-            gl_SampleMask[0]=lodMask & (samples==4 ? 15 : samples==3 ? 13 : samples==2 ? 9 : 1);
+            int visible=lodMask & leafCoverage(a);
+            if(visible==0) discard;
+            gl_SampleMask[0]=visible;
         } else {
             float cutoff=summer?mix(.46,.29,smoothstep(42.,125.,dist)):mix(.46,.19,winter);
             if(a<cutoff) discard;
@@ -100,17 +101,13 @@ void main(){
     vec3 rgb=albedo*(ambient+key*vis*(1.-.9*storm));
     rgb=mix(rgb,vec3(.74,.816,.904),frost*options.w);
     rgb*=1.-.13*options.z;
-    vec3 mist=mix(vec3(.762,.79,.819),mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w),storm);
-    if(night) {
-        mist=mix(vec3(.26,.32,.49),vec3(.43,.5,.66)*mist,storm);
-        rgb*=vec3(.463,.514,.63);
-    }
-    float density=(.00043+.00165*options.z+.00205*options.w)*(1.+.65*smoothstep(380.,1840.,dist));
-    if(summer) density=(options.y>.5?.00053:.00043)+options.z*.00165;
-    rgb=mix(mist,rgb,exp(-density*dist));
+    if(night) rgb*=vec3(.463,.514,.63);
+    rgb=ikAir(rgb,delta/max(dist,.001),sun,night,options.zw,int(options.x),dist,
+              .5*(pos.y+abs(eyeTime.y)),0.);
     rgb=max(vec3(.0),(rgb-.31)*(night?1.048:1.115)+.31);
     rgb+=vec3(.008,.015,.028)*(1.-smoothstep(.0,.43,rgb.g));
     vec3 shoulder=max(rgb-.704,0.);
     float depth=effects.z>.5?clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.):1.;
+    if(options.y>.5) depth=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
     color=vec4(min(rgb,.704)+shoulder/(1.+shoulder*3.378),depth);
 }

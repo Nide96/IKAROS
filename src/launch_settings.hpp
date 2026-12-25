@@ -18,8 +18,14 @@ struct LaunchSettings {
     int renderer = automatic;
     int language = 0, engine = 1, map = 0, site = 0, activity = 0, mode = 0, camera = 1;
     int parisSite = 0, perthSite = 0, lakeSite = 0, trial = 0;
-    int vkQuality = 1, glQuality = 3, scale = 100, dynamicScale = 1, taa = 1, light = 1, weather = 3;
+    // Keep existing saved values. The menu presents scales in ascending order.
+    enum VulkanQuality { Eco, Balanced, Standard, Extreme150, Extreme125, Extreme110 };
+    int trialGhost = ik::trial::Own;
+    int vkQuality = Balanced, glQuality = 3, scale = 100, dynamicScale = 1, taa = 1, light = 1, weather = 0;
     int christmas = 1, fullscreen = 0, vsync = 1, hud = 1, fps = 0, wind = 1;
+    // Independent of the on-screen counter. Older plans have no software cap.
+    int maxFps = 0;
+    static constexpr bool validMaxFps(int value) { return value == 0 || value == 60 || value == 120; }
     int volume = 72, musicVolume = 75, music = 0, track = 0, muted = 0, rumble = 1, adaptive = 0;
     // Existing plans inherit flight.cfg and the workshop until a profile is selected.
     enum FpvProfile { Original, Training, Freestyle, Racing, Expert };
@@ -37,7 +43,7 @@ struct LaunchSettings {
         {&LaunchSettings::fpvPitchP, &LaunchSettings::fpvPitchI, &LaunchSettings::fpvPitchD},
         {&LaunchSettings::fpvYawP, &LaunchSettings::fpvYawI, &LaunchSettings::fpvYawD}};
     static constexpr const char *file = "local/launcher.cfg";
-    static constexpr int siteCounts[]{30, 6, 2};
+    static constexpr int siteCounts[]{43, 6, 2};
     static constexpr int topDown = 3; // Launcher index, not the OpenGL photo camera.
     struct Field {
         const char *key;
@@ -54,9 +60,10 @@ struct LaunchSettings {
                                     {"lakeSite", &LaunchSettings::lakeSite, 0, siteCounts[2] - 1},
                                     {"activity", &LaunchSettings::activity, 0, 9},
                                     {"trial", &LaunchSettings::trial, 0, int(cityTrials.size()) - 1},
+                                    {"trialGhost", &LaunchSettings::trialGhost, ik::trial::Off, ik::trial::Imported},
                                     {"mode", &LaunchSettings::mode, 0, 4},
                                     {"camera", &LaunchSettings::camera, 0, topDown},
-                                    {"vkQuality", &LaunchSettings::vkQuality, 0, 2},
+                                    {"vkQuality", &LaunchSettings::vkQuality, Eco, Extreme110},
                                     {"glQuality", &LaunchSettings::glQuality, 0, 3},
                                     {"scale", &LaunchSettings::scale, 50, 125},
                                     {"dynamicScale", &LaunchSettings::dynamicScale, 0, 1},
@@ -66,6 +73,7 @@ struct LaunchSettings {
                                     {"christmas", &LaunchSettings::christmas, 0, 1},
                                     {"fullscreen", &LaunchSettings::fullscreen, 0, 1},
                                     {"vsync", &LaunchSettings::vsync, 0, 1},
+                                    {"maxFps", &LaunchSettings::maxFps, 0, 120},
                                     {"hud", &LaunchSettings::hud, 0, 1},
                                     {"fps", &LaunchSettings::fps, 0, 1},
                                     {"wind", &LaunchSettings::wind, 0, 1},
@@ -108,6 +116,22 @@ struct LaunchSettings {
         fpvAero = fpvPid = fpvDrive = fpvLift = fpvWash = fpvRoll = 1;
     }
     bool dynamicWorld() const { return engine && vkQuality != 0; }
+    int cinemaScale() const {
+        if (engine != vulkan)
+            return 0;
+        switch (vkQuality) {
+        case Extreme110:
+            return 110;
+        case Extreme125:
+            return 125;
+        case Extreme150:
+            return 150;
+        default:
+            return 0;
+        }
+    }
+    bool cinematic() const { return cinemaScale() != 0; }
+    bool balanced() const { return engine == vulkan && vkQuality == Balanced; }
     int &lastSite() { return map == 0 ? parisSite : map == 1 ? perthSite : lakeSite; }
     int departure() const {
         return activity == 3 ? cityTrials[trial].site : activity == 2 ? 16 : activity ? 0 : site;
@@ -115,14 +139,16 @@ struct LaunchSettings {
     int openGLCamera() const { return camera == topDown ? 1 : camera; }
     bool supports(int a) const { return supports(a, engine); }
     bool supports(int a, int backend) const {
-        if (a == 0 || a == 1)
+        if (a == 0 || a == 1 || (a == 3 && map < 2))
             return true;
         if (backend == vulkan)
             return a == 2 && map == 0;
-        return (a == 3 && map < 2) || (a == 4 && map == 2) || (a >= 5 && a <= 9);
+        return (a == 4 && map == 2) || (a >= 5 && a <= 9);
     }
     bool sportMusic() const { return ((activity == 0 || activity == 4) && mode >= 3) || activity == 3; }
     void normalize() {
+        if (!validMaxFps(maxFps))
+            maxFps = 0;
         for (auto &f : fields)
             this->*f.member = std::clamp(this->*f.member, f.lo, f.hi);
         if (site >= siteCounts[map])
@@ -153,7 +179,8 @@ struct LaunchSettings {
                 int value = 0;
                 const char *end = line.data() + line.size();
                 auto r = std::from_chars(line.data() + at + 1, end, value);
-                if (r.ec == std::errc{} && r.ptr == end && value >= f.lo && value <= f.hi) {
+                if (r.ec == std::errc{} && r.ptr == end && value >= f.lo && value <= f.hi &&
+                    (f.member != &LaunchSettings::maxFps || validMaxFps(value))) {
                     s.*f.member = value;
                     hasRenderer |= f.member == &LaunchSettings::renderer;
                     hasEngine |= f.member == &LaunchSettings::engine;

@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "transition.glsl"
+#include "airlight.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec4 tint;
@@ -38,9 +39,9 @@ void main() {
         float wood=m.g*(1.-m.a);
         float coverage=m.a+wood;
         if(tiles.x>1.5){
-            int samples=int(4.*coverage+.5);
-            if(samples==0) discard;
-            gl_SampleMask[0]=lodMask & (samples==4 ? 15 : samples==3 ? 13 : samples==2 ? 9 : 1);
+            int visible=lodMask & leafCoverage(coverage);
+            if(visible==0) discard;
+            gl_SampleMask[0]=visible;
         }else if(coverage<.38) discard;
         float twig=wood/max(.01,coverage);
         brush=(m.r/max(.01,m.a)-.56)*(1.-twig);
@@ -84,17 +85,12 @@ void main() {
         rgb+=fade*pulse*glow*(night?1.47:.83)*(bulb+.13*smoothstep(.72,.975,tip));
     }
     // Match the slopes' sunward haze and thinner air above the valley.
-    float facing=pow(scatter,8.);
-    vec3 haze=night?mix(vec3(.26,.32,.49),vec3(.92,.463,.293),facing):
-                    mix(vec3(.762,.79,.819),vec3(1.,.765,.574),facing);
-    vec3 overcast=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w);
-    if(night) overcast*=vec3(.43,.50,.66);
-    float density=.00068+.00165*options.z+.00205*options.w;
-    density*=1.-.39*smoothstep(62.,362.,.5*(pos.y+eyeTime.y));
-    rgb=mix(mix(haze,overcast,storm),rgb,exp(-density*dist));
+    rgb=ikAir(rgb,delta/max(dist,.001),sunLight.xyz,night,options.zw,2,dist,
+              .5*(pos.y+abs(eyeTime.y)),smoothstep(2560.,3050.,dist));
     rgb=max(vec3(.0),(rgb-.31)*(night?1.048:1.115)+.31);
     rgb+=vec3(.008,.015,.028)*(1.-smoothstep(.0,.43,rgb.g));
     vec3 shoulder=max(rgb-.704,0.);
     float depth=effects.z>.5?clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.):1.;
+    if(options.y>.5) depth=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
     color=vec4(min(rgb,.704)+shoulder/(1.+shoulder*3.378),depth);
 }

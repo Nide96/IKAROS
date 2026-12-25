@@ -48,8 +48,13 @@ inline std::string_view causeText(std::string_view fr) {
     static constexpr struct {
         std::string_view name, en;
     } causes[] = {{"Impact avec un passant", "Pedestrian collision"},
+                  {"Impact avec un chien", "Dog collision"},
+                  {"Impact avec le mobilier urbain", "Street furniture collision"},
+                  {"Impact avec une devanture", "Shopfront collision"},
                   {"Impact avec un cycliste", "Cyclist collision"},
                   {"Impact avec un véhicule", "Vehicle collision"},
+                  {"Impact avec une rame de métro", "Metro train collision"},
+                  {"Impact avec un train", "Train collision"},
                   {"Impact avec une voiture garée", "Parked car collision"},
                   {"Impact avec un bateau", "Boat collision"},
                   {"Impact avec un voilier", "Sailboat collision"},

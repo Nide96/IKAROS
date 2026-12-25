@@ -54,7 +54,7 @@ class Airframe {
         ci.target_info.depth_stencil_format = depth;
         ci.depth_stencil_state.enable_depth_test = ci.depth_stencil_state.enable_depth_write = true;
         ci.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
-        opaque = requireGPU(SDL_CreateGPUGraphicsPipeline(dev, &ci), "Châssis IK04");
+        opaque = requireGPU(createGraphicsPipeline(dev, &ci), "Châssis IK04");
 
         // Blend RGB only. The alpha channel must carry the same temporal
         // exclusion / mirror height as the fuselage, even on a moving blade.
@@ -67,7 +67,7 @@ class Airframe {
         blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
         blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
         ci.depth_stencil_state.enable_depth_write = false;
-        spinning = requireGPU(SDL_CreateGPUGraphicsPipeline(dev, &ci), "Hélices IK04");
+        spinning = requireGPU(createGraphicsPipeline(dev, &ci), "Hélices IK04");
 
         Mesh m = ik::airframe();
         const Mesh propeller = ik::rotor();

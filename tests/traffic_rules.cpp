@@ -215,6 +215,9 @@ static void city(bool paris) {
 }
 
 int main() {
+    // The local timetable has an 8 s headway. Exercise its entire fallback
+    // network. The independent corridor test follows the longer SUMO clocks.
+    setenv("IKAROS_TRAFFIC","local",1);
     controller();
     city(true);
     city(false);

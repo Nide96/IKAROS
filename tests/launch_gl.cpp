@@ -208,7 +208,7 @@ static void settings() {
     launchOpenGL(manual, s);
     check(manual.camera == 1 && manual.page == Page::Fly && !manual.noteUntil, "manual OpenGL");
     s.camera = 2;
-    s.renderer = LaunchSettings::automatic; // The launcher selects OpenGL for timed events in Auto.
+    s.renderer = LaunchSettings::automatic; // Auto can select OpenGL when Vulkan is not installed.
     s.activity = 3;
     s.adaptive = s.muted = s.fps = s.fullscreen = 1;
     s.dynamicScale = s.wind = s.rumble = s.hud = 0;
@@ -221,6 +221,20 @@ static void settings() {
     g.r.profile(2, 91);
     launchOpenGL(g, s);
     check(g.f.rush.active && g.f.mode == SPORT && g.camera == 1 && g.hud, "Rivoli rules");
+    for (int id = 0; id < int(cityTrials.size()); ++id) {
+        LaunchSettings plan = s;
+        plan.engine = LaunchSettings::vulkan;
+        plan.map = cityTrials[id].map;
+        plan.trial = id;
+        plan.trialGhost = trial::Imported;
+        plan.camera = LaunchSettings::topDown;
+        Session recovered;
+        launchOpenGL(recovered, plan);
+        check(recovered.f.rush.active && recovered.f.rush.course == id && recovered.camera == 1 &&
+                  recovered.f.mode == SPORT && recovered.trialGhost == trial::Imported && recovered.hud &&
+                  plan.camera == LaunchSettings::topDown && plan.engine == LaunchSettings::vulkan,
+              "Free-flight vertical camera overrode FPV rules on fallback");
+    }
     check(g.fullscreen && g.showFps && !g.pacing.automatic && !g.pacing.riverAuto, "display");
     check(g.r.lighting(true) == 2 && g.r.scale == .91f && g.r.weather == 2 && !g.f.env.breeze, "scene");
     check(g.muted && abs(g.volume - .34) < 1e-6 && abs(g.sound.track.musicGain - .68) < 1e-6, "volume");

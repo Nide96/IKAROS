@@ -140,7 +140,7 @@ struct Actors {
                                  [&](Uint8 *dst) { data.writeIndices(dst); });
         }
     }
-    void cast(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const M &vp) const {
+    void cast(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const M &vp, auto drawCanopy) const {
         // Keep the static cascade cached. Only the current actor poses are
         // projected every frame. Always clear, including the last departure.
         SDL_GPUDepthStencilTargetInfo z{};
@@ -156,6 +156,7 @@ struct Actors {
             SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
             drawMeshes(pass, true, false);
         }
+        drawCanopy(pass);
         SDL_EndGPURenderPass(pass);
     }
 
@@ -166,9 +167,9 @@ struct Actors {
         Scene uniforms = scene;
         uniforms.options.y = mirror ? 1.f : 0.f;
         bind(cmd, pass, actor, uniforms);
-        SDL_GPUTextureSamplerBinding samplers[]{shadow, maps.detail, maps.bounce, maps.moving};
+        SDL_GPUTextureSamplerBinding samplers[]{shadow, maps.detail, maps.bounce, maps.moving, maps.localLight};
         SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
-        SDL_BindGPUFragmentSamplers(pass, 0, samplers, 4);
+        SDL_BindGPUFragmentSamplers(pass, 0, samplers, 5);
         drawMeshes(pass, false, !mirror && scene.effects.z > .5f);
     }
 
@@ -180,13 +181,12 @@ struct Actors {
             bool opaque = false;
             for (int id = 0; id < modelCount; ++id) {
                 const auto &m = fleet[id];
-                // The detailed road fleet is available beyond the 32 m blend
-                // on every profile. Ignore distant traffic and lamp strings.
-                if (!m.instances || (shadowPass && (!isRoad(id) || id % 2 == 0)))
+                // Only near road, rail and street furniture models cast detailed shadows.
+                const bool rigid = id / 2 >= ParisActivity::vehicles && id / 2 < ParisActivity::fixtures;
+                if (!m.instances || (shadowPass && (!(isRoad(id) || rigid) || id % 2 == 0)))
                     continue;
-                // Preserve genuine transparency in walkers, boats, lights and
-                // smoke. Only opaque road meshes may repurpose alpha for motion.
-                bool tagged = temporal && isRoad(id);
+                // Blending the stationary depth tag would make benches and trains see-through.
+                bool tagged = temporal && (isRoad(id) || rigid);
                 if (tagged != opaque) {
                     opaque = tagged;
                     SDL_BindGPUGraphicsPipeline(pass, opaque ? road : actor);
@@ -383,12 +383,12 @@ struct Actors {
         Shader vs(shader(device, shadowPass ? "actor_depth.vert" : drops ? "drops.vert" : "actor.vert",
                          drops ? 1 : 0), release);
         Shader fs(shadowPass ? shader(device, "depth.frag", 0, 0)
-                             : shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 4,
+                             : shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 5,
                                       drops ? 1 : 2),
                   release);
         p.vertex_shader = vs.get();
         p.fragment_shader = fs.get();
-        return requireGPU(SDL_CreateGPUGraphicsPipeline(device, &p), "Dessin des animations");
+        return requireGPU(createGraphicsPipeline(device, &p), "Dessin des animations");
     }
 };
 } // namespace ik::gpu

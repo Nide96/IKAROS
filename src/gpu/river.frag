@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "water.glsl"
+#include "water_pixel.glsl"
 layout(std140,set=3,binding=0) uniform River {
     mat4 vp; vec4 eyeTime; vec4 sunLight; vec4 options; mat4 sunVP; vec4 tiles;
     vec4 effects;
@@ -8,6 +9,7 @@ layout(std140,set=3,binding=0) uniform River {
     vec4 jet;
     vec4 motion;
     vec4 velocityViewport; // horizontal travel velocity, scene width and height
+    vec4 exposure; // shutter duration, cinematic filter enabled, internal scale
 };
 layout(set=2,binding=0) uniform sampler2D reflected;
 layout(set=2,binding=1) uniform sampler2DShadow shade;
@@ -39,7 +41,13 @@ void main(){
     float t=eyeTime.w;
     vec2 p=eyeTime.xz+relativeXZ;
     vec3 pos=vec3(p.x,0.,p.y);
-    float footprint=max(length(dFdx(relativeXZ)),length(dFdy(relativeXZ)));
+    // The projected output pixel still spans the same water surface at
+    // higher internal resolutions. Preserve wave bandwidth while supersampling.
+    float pixelSpan=max(1.,exposure.z);
+    mat3 rows=transpose(mat3(vp));
+    vec3 right=normalize(rows[0]), up=normalize(rows[1]);
+    float metres=pixelSpan*2./(velocityViewport.w*length(rows[1])*gl_FragCoord.w);
+    float footprint=waterFootprint(right,up,v,metres);
     bool lake=options.x>1.5;
     bool dynamicWater=effects.x>.5;
     float storm=clamp(options.z+options.w,0.,1.);
@@ -49,8 +57,8 @@ void main(){
                    -vec2(4.93,5.21)*t+swell.yx);
     // A wave can be resolved within one frame yet alias badly when the
     // aircraft crosses several crests per second. The rotor follows the
-    // aircraft, so only filter free waves by the travel distance at 60 Hz.
-    float span=max(footprint,length(velocityViewport.xy)*.55/60.);
+    // aircraft, so only filter free waves by the travel distance over the exposure.
+    float span=max(footprint,length(velocityViewport.xy)*(.55*exposure.x));
     float middle=1.-smoothstep(.26,.82,span);
     float broad=1.-smoothstep(.75,3.6,footprint);
     vec2 wave=(.40*swell+.17*swell.yx)*broad;
@@ -66,17 +74,20 @@ void main(){
     }
     // Sample all wakes against the same waves even when boats swap slots.
     vec2 background=wave;
+    float wakePixel=footprint*(lake?5.8:1.);
     for(int i=0;i<4;i++){
         vec2 axis=wakes[i].zw;
         if(dot(axis,axis)<.01) break;
         vec2 delta=p-wakes[i].xy;
         float back=-dot(axis,delta);
+        if(lake) back*=4.5;
+        // Both the crest and foam are exactly zero outside these bounds.
+        // Skip their two exponentials before computing the lateral profile.
+        if(back<=7. || back>=61. || wakePixel>=1.8) continue;
         vec2 across=vec2(axis.y,-axis.x);
         float lateral=dot(across,delta);
-        float side=abs(lateral);
         // Same wake profile, scaled to the length and beam of a kayak.
-        float wakePixel=footprint*(lake?5.8:1.);
-        if(lake) {back*=4.5;side*=5.8;}
+        float side=abs(lateral)*(lake?5.8:1.);
         float line=side-(2.3+.205*(back-9.));
         float trail=smoothstep(7.,12.,back)*(1.-smoothstep(13.,61.,back));
         foam+=trail*(.66*exp(-abs(line+.35*background.x)*1.95)+.16*exp(-.15*side))
@@ -103,28 +114,52 @@ void main(){
 
     // Reflected rays move in screen space as the drone banks. Project the
     // change in direction onto the camera axes instead of warping fixed UVs.
-    mat3 rows=transpose(mat3(vp));
     vec2 mirrorSlope=.061*wave+chop*(.13+.25*fine)+.68*rotor.xy;
     vec3 mirrorNormal=normalize(vec3(mirrorSlope.x,1.,mirrorSlope.y));
     vec3 bend=reflect(-v,mirrorNormal)-vec3(-v.x,v.y,-v.z);
     bend.y=-bend.y; // reflection.vp mirrors world Y before projecting.
-    vec2 offset=vec2(dot(normalize(rows[0]),bend),-dot(normalize(rows[1]),bend));
+    vec2 offset=vec2(dot(right,bend),-dot(up,bend));
     offset*=vec2(.125,.20)*fade*smoothstep(0.,.09,abs(v.y));
     vec2 edge=min(uv,1.-uv);
     offset*=smoothstep(vec2(0.),vec2(.046),edge);
+    vec2 bendX=dFdx(offset), bendY=dFdy(offset);
     // At a quay the virtual ray barely clears the water. Going beyond
     // the projected height samples sky behind the clipped bank. Read
     // this height from the undistorted mirror before filtering its colour.
-    float gap=texelFetch(reflected,ivec2(uv*extent),0).a;
+    float gap=textureLod(reflected,uv,0.).a;
+    // At a silhouette a single texel can alternate between a low beam
+    // and the sky. Tighten the allowed displacement on both sides.
+    gap=max(0.,gap-.46*min(1.,fwidth(gap)));
     float limit=max(.00001,.031*gap);
-    offset*=inversesqrt(1.+dot(offset,offset)/(limit*limit));
+    float damping=inversesqrt(1.+dot(offset,offset)/(limit*limit));
+    offset*=damping;
     vec2 center=uv+offset;
     // A flat crest can have zero displacement but span many mirror texels.
     // Filter its projected footprint instead of blurring along the offset.
-    vec2 dx=dFdx(center)*extent, dy=dFdy(center)*extent;
-    float span2=max(dot(dx,dx),dot(dy,dy));
-    float lod=clamp(.5*log2(max(1.,span2))+.20,.0,3.)*smoothstep(.0,.08,gap);
+    vec2 axis=offset/limit;
+    vec2 dx=(vec2(1./velocityViewport.z,0.)+bendGradient(bendX,axis,damping))*extent*pixelSpan;
+    vec2 dy=(vec2(0.,1./velocityViewport.w)+bendGradient(bendY,axis,damping))*extent*pixelSpan;
+    float span2=majorSpan2(dx,dy);
+    float shore=smoothstep(.0,.08,gap);
+    float lod=clamp(.5*log2(max(1.,span2))+.20+.24*(1.-smoothstep(.02,.17,abs(v.y))),.0,3.)*shore;
     vec3 reflectedLight=textureLod(reflected,center,lod).rgb;
+    // Integrate over both axes continuously. Picking one axis per frame
+    // would cause jumps at equally long derivatives while rolling. Offset
+    // samples across a pier or bank are rejected using projected height.
+    if(exposure.y>.5) {
+        float tapLod=min(3.,max(lod+.28*shore,1.03*shore));
+        float scale=.43*shore*inversesqrt(1.+span2*.014);
+        vec3 sum=2.*reflectedLight;
+        float weight=2.;
+        for(int i=0;i<4;i++){
+            vec2 axis=(i<2?dx:dy)*(i%2==0?1.:-1.);
+            vec4 value=textureLod(reflected,center+axis*scale/extent,tapLod);
+            float confidence=1.-smoothstep(.028,.16,abs(value.a-gap));
+            weight+=confidence;
+            sum+=confidence*value.rgb;
+        }
+        reflectedLight=sum/weight;
+    }
 
     float facing=clamp(dot(v,n),0.,1.);
     float grazing=pow(1.-facing,4.);
@@ -139,7 +174,7 @@ void main(){
     // Broaden the solar lobe where normals vary inside one pixel. Dim its
     // peak by the reciprocal factor so a wider highlight adds no energy.
     vec2 sx=dFdx(slope), sy=dFdy(slope);
-    float variance=dot(sx,sx)+dot(sy,sy);
+    float variance=(dot(sx,sx)+dot(sy,sy))*pixelSpan*pixelSpan;
     float sharpness=1./(1.+640.*variance);
     float sparkle=(1.-smoothstep(.012,.14,footprint))*sharpness;
     float diffuse=clamp(dot(n,sunLight.xyz),0.,1.);

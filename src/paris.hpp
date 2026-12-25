@@ -1,19 +1,34 @@
 #pragma once
 // Local metric frame centred at Lambert-93 (647900, 6862100), +Z south.
-// The chart is an 8192 m square. Keep a margin even at the boundary.
+// The original disk is joined to a rounded corridor along the Faubourg Saint-Antoine.
 namespace ik {
 constexpr V parisCenter(2048, 0, 0);
 constexpr double parisRadius = 4000.;
+struct CityEdge {
+    V outward;
+    double gap;
+};
+// Use one boundary for the safety brake, heading, assisted flight and acro.
+// Taking the larger clearance avoids an invisible wall in the overlap.
+inline CityEdge parisBoundary(V p) {
+    p.y = 0;
+    constexpr V a(5650, 0, 676), b(7610, 0, 995);
+    const V d = b - a;
+    const double t = std::clamp(glm::dot(p - a, d) / glm::dot(d, d), 0., 1.);
+    const V main = p - parisCenter, east = p - (a + t * d);
+    const double radial = parisRadius - horiz(main), local = 485. - horiz(east);
+    return local > radial ? CityEdge{east, local} : CityEdge{main, radial};
+}
 constexpr V ienaBank(95.98, 0, -375.43), acrossIena(.703092, 0, .711099), upstream(.711099, 0, -.703092);
 constexpr V ienaPier = ienaBank + 62.32 * acrossIena;
 constexpr V seinePad = ienaPier - 52. * upstream + 1.20 * up;
 constexpr V eiffel(337.05, 7., -156.18);
-constexpr std::array<LaunchSite, 30> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
+constexpr std::array<LaunchSite, 43> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
                                                  {"TROCADÉRO", {-116, 390, -602}, eiffel},
                                                  {"TOUR EIFFEL", {337, 44, -156}, ienaPier},
                                                  {"BIR-HAKEIM", {-202, 12, 72}, eiffel},
                                                  {"ÎLE AUX CYGNES", {-644.15, 370, 630.15}, eiffel},
-                                                 {"INVALIDES", {1658, 390, 108}, {1657, 0, 212}},
+                                                 {"INVALIDES", {1673.00, 390, 32.96}, {1657.75, 38, 212.66}},
                                                  {"GRAND PALAIS", {1761, 390, -1012}, {1648, 0, -1021}},
                                                  {"CONCORDE", {2262, 390, -882}, {2297, 0, -941}},
                                                  {"MUSÉE D’ORSAY", {2627, 390, -397}, {2686, 0, -323}},
@@ -37,7 +52,20 @@ constexpr std::array<LaunchSite, 30> parisSites{{{"PONT D’IÉNA", seinePad, ei
                                                  {"SAINT-GERMAIN-L’AUXERROIS", {3733.83943, 390, -272.46960}, {3743.83383, 19.500, -270.35714}},
                                                  {"PALAIS-ROYAL · COLONNES", {3459.76490, 390, -707.45778}, {3475.14202, 10.000, -750.64169}},
                                                  {"PALAIS-ROYAL · BASSIN", {3514.60696, 390, -863.02807}, {3521.94402, 8.500, -881.06919}},
-                                                 {"JARDIN DU LUXEMBOURG", {3457.87478, 390, 1163.91897}, {3459.29993, 19.000, 1132.36187}}}};
+                                                 {"JARDIN DU LUXEMBOURG", {3457.87478, 390, 1163.91897}, {3459.29993, 19.000, 1132.36187}},
+                                                 {"PALAIS D’ANTIN", {1504.91111, 390, -1028.51409}, {1522.90635, 18.100, -1028.92805}},
+                                                 {"SAINT-GERVAIS", {4705.50480, 390, 156.10122}, {4722.75173, 19.500, 167.79948}},
+                                                 {"SAINT-SULPICE", {3198.26442, 390, 686.57901}, {3236.29750, 22.000, 683.22370}},
+                                                 {"TOUR JEAN-SANS-PEUR", {4272.42915, 390, -781.05743}, {4272.05673, 15.700, -792.14245}},
+                                                 {"SAINT-GERMAIN-DES-PRÉS", {3204.36731, 390, 326.06957}, {3223.91966, 19.500, 333.66432}},
+                                                 {"VAL-DE-GRÂCE", {3739.75455, 390, 1816.83946}, {3776.74615, 44.100, 1829.55251}},
+                                                 {"CHAPELLE DE LA SORBONNE", {3863.77711, 390, 950.75587}, {3877.85326, 32.100, 958.79464}},
+                                                 {"SAINT-ÉTIENNE-DU-MONT", {4201.75366, 390, 1172.47156}, {4222.08608, 42.500, 1174.34840}},
+                                                 {"ARÈNES DE LUTÈCE", {4602.00809, 390, 1345.47807}, {4601.08083, 22.000, 1370.18637}},
+                                                 {"PLACE DE LA NATION", {7744.7, 390, 1026.26}, {7769.94, 30, 1003.74}},
+                                                 {"PLACE DE LA BASTILLE", {5795.3, 390, 493.44}, {5808.974, 29, 456.467}},
+                                                 {"PARVIS DU SACRÉ-CŒUR", {3930.28, 390, -3222.11}, {3040, 40, -110}},
+                                                 {"PLACE DU TERTRE", {3757.87, 390, -3267.57}, {3923, 143, -3298}}}};
 // One lap around the pier separating spans two and three. The wide turns
 // clear the masonry noses and give the pilot a view of the next opening.
 inline V seineLap(double t) {

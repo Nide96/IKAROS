@@ -1,0 +1,217 @@
+#include "perth.hpp"
+#include "rail_render.hpp"
+#include <iostream>
+
+using namespace ik;
+namespace {
+void require(bool ok, const char *why) {
+    if (!ok)
+        throw std::runtime_error(why);
+}
+
+void schedule(const rail::Service &s) {
+    if (s.parked()) {
+        for (double t : {-1., 0., 4., 6840.}) {
+            auto a = s.motion(t);
+            require(a.start == 0. && a.speed == 0. && a.doors == 0. && a.head == 0, "Rame au garage mobile");
+        }
+        return;
+    }
+    const double t0 = -s.phase;
+    require(s.travel() > 10. && s.run > 0., "Pas de course libre");
+    require(s.motion(t0 + 4.).doors == (s.platform ? 1. : 0.), "Ouverture hors quai");
+    require(s.motion(t0 + s.dwell + s.run + 1.).start == s.travel(), "Manœuvre sans arrêt");
+    constexpr double dt = .025;
+    auto prev = s.motion(t0 - dt);
+    for (double t = t0; t <= t0 + s.period() + dt; t += dt) {
+        const auto a = s.motion(t), b = s.motion(t + s.period());
+        require(abs(a.start - b.start) < 1.e-9 && abs(a.doors - b.doors) < 1.e-9,
+                "Saut entre deux cycles ou en relecture");
+        require(a.start >= -1.e-8 && a.start <= s.travel() + 1.e-8, "Extrémité de voie franchie");
+        require(abs(a.speed - prev.speed) < 1.2 * dt && abs(a.speed) < 11., "Accélération excessive");
+        require(abs((a.start - prev.start) / dt - .5 * (prev.speed + a.speed)) < .0003,
+                "Position de la rame discontinue");
+        require(!a.doors || (s.platform && !a.speed && !a.start), "Départ portes ouvertes");
+        require(!a.speed || (a.speed * a.head > 0.), "Signal de tête inversé");
+        prev = a;
+    }
+}
+
+void contacts(const rail::Service &s) {
+    const auto q = rail::profile(s.stock);
+    const V r(.093, .054, .093);
+    const double t = s.dwell + .5 * s.run - s.phase;
+    auto sample = [&](double time) { return s.car(s.motion(time).start, 0); };
+    const auto c = sample(t);
+    const V p = c.at(q.width + .025, 1.57, 0.);
+    const auto hit = rail::contact(p, r, t);
+    require(hit.cause && glm::dot(hit.normal, c.lateral()) > .99, "Flanc de train non détecté");
+    const V derivative =
+        (sample(t + .001).at(q.width + .025, 1.57, 0) - sample(t - .001).at(q.width + .025, 1.57, 0)) / .002;
+    require(glm::length(hit.velocity - derivative) < .04, "Vitesse de choc non synchrone");
+    require(rail::contact(c.at(0., q.top + .168, -.5 * q.cab), r, t).cause, "Climatisation sans contact");
+    require(!rail::contact(c.at(0., q.top + .31, -.5 * q.cab), r, t).cause,
+            "Obstacle fictif au-dessus de la rame");
+    require(!rail::contact(c.at(0., q.top - .07, q.end() - .075), r, t).cause,
+            "Obstacle fictif sur le capot");
+    if (s.platform) {
+        const auto stopped = s.car(0., 0);
+        const double side = stopped.sign * s.platform;
+        V entrance = stopped.at(side * q.width, q.floor + .95, q.door(true, 1));
+        require(rail::contact(entrance, r, -s.phase).cause, "Porte fermée traversable");
+        require(!rail::contact(entrance, r, 4. - s.phase).cause, "Porte ouverte bloquée");
+        const double z = q.door(true, 1);
+        auto indoors = stopped.at(side * .55, q.floor + .95, z);
+        require(!rail::contact(indoors, r, -s.phase).cause, "Vestibule rempli à la fermeture");
+        const double t = 1.425 - s.phase, opening = s.motion(t).doors;
+        const double face = side * rail::doorX(q, opening);
+        require(!rail::contact(stopped.at(face, q.floor + 1., z), r, t).cause,
+                "Espace entre les vantaux bloqué");
+        for (double offset : {-q.leaf, q.leaf})
+            require(rail::contact(stopped.at(face, q.floor + 1., z + offset), r, t).cause,
+                    "Vantail coulissant sans contact");
+        const double x = rail::stepX(s, 1.) - .054;
+        const double top = rail::stepHeight(s, 1., x);
+        const auto ramp = rail::contact(stopped.at(side * x, top + .027, z), r, 4. - s.phase);
+        require(ramp.cause && glm::dot(ramp.normal, stopped.lateral()) * side > .02,
+                "Pente du marchepied absente");
+        require(!rail::contact(stopped.at(side * x, top + .027, z), r, -s.phase).cause,
+                "Marchepied encore déployé au départ");
+        require(rail::contact(stopped.at(side * x, top, z), r, 4. - s.phase).cause,
+                "Marchepied sans contact");
+        require(!rail::contact(stopped.at(side * x, top + .09, z), r, 4. - s.phase).cause,
+                "Marchepied trop haut");
+    }
+}
+
+void checkMesh(const Mesh &m) {
+    require(!m.idx.empty() && m.idx.size() % 3 == 0, "Rame sans faces");
+    for (size_t j = 0; j < m.idx.size(); j += 3) {
+        const auto &p = m.v.at(m.idx[j]), &q = m.v.at(m.idx[j + 1]), &u = m.v.at(m.idx[j + 2]);
+        require(glm::length(glm::cross(q.p - p.p, u.p - p.p)) > 1.e-7f, "Face dégénérée");
+    }
+    for (const auto &v : m.v)
+        require(abs(glm::length(v.n) - 1.f) < .001f && std::isfinite(glm::length(v.p)),
+                "Sommet ferroviaire invalide");
+}
+
+size_t rendering() {
+    size_t bytes = 0;
+    for (int id = 0; id < rail::models; ++id) {
+        auto simple = rail::model(2 * id), near = rail::model(2 * id + 1);
+        require(simple.idx.size() < near.idx.size(), "Niveau de détail sans effet");
+        for (const auto *m : {&simple, &near}) {
+            checkMesh(*m);
+            bytes += m->v.size() * sizeof(Vertex) + m->idx.size() * sizeof(unsigned);
+        }
+    }
+    struct Instance {
+        glm::vec4 pivot, axis;
+    };
+    using Batch = std::vector<Instance>;
+    for (auto &s : rail::services()) {
+        const auto a = s.car(0, 0);
+        for (int quality : {0, 2}) {
+            Mesh extras;
+            std::array<Batch, 2 * rail::models> groups;
+            require(rail::draw(extras, F(a.pivot), -F(a.axis), 4. - s.phase, quality, groups.data()) > 0,
+                    "Aucune rame à quai");
+            checkMesh(extras);
+            const auto &batch = groups[6 * int(s.stock) + 3];
+            auto first = std::find_if(batch.begin(), batch.end(), [&](const auto &v) {
+                return glm::length(V(v.pivot) - a.pivot) < .001;
+            });
+            require(first != batch.end() && glm::length(V(first->axis) - a.axis) < .00001,
+                    "Pose de rendu déplacée");
+            size_t cars = 0, doors = 0;
+            for (unsigned k = 0; k < groups.size(); ++k) {
+                if (k % 6 / 2 == 2)
+                    doors += groups[k].size();
+                else
+                    cars += groups[k].size();
+            }
+            require(cars * 8 == doors, "Portes sans rame ou rame sans portes");
+        }
+    }
+    Mesh extras;
+    std::array<Batch, 2 * rail::models> groups;
+    require(!rail::draw(extras, F(2810, 7, -901), X, 4., 2, groups.data()) && extras.v.empty(),
+            "Convois chargés à Rivoli");
+    require(bytes <= 1024 * 1024, "Les modèles ferroviaires dépassent 1 Mio");
+    return bytes;
+}
+
+size_t clearance(const Perth &map, const rail::Service &s) {
+    const auto q = rail::profile(s.stock);
+    const bool bend = s.site == rail::Site::Bastille;
+    // Both metro routes bend. The viaduct also climbs over the riverbanks.
+    const auto stride = bend || s.viaduct ? .123 : 1.55;
+    const int steps = s.parked() ? 0 : int(ceil(s.travel() / stride));
+    size_t count = 0;
+    for (int st = 0; st <= steps; ++st) {
+        const double d = steps ? s.travel() * st / steps : 0.;
+        for (int i = 0; i < s.count; ++i) {
+            auto c = s.car(d, i);
+            for (double side : {-1., 1.}) {
+                if (i) {
+                    auto prev = s.car(d, i - 1);
+                    const V a = prev.at(q.width * side * prev.sign, 0, q.end() * prev.sign);
+                    const V b = c.at(q.width * side * c.sign, 0, -q.end() * c.sign);
+                    require(glm::dot(b - a, c.axis) > .19, "Intercirculation écrasée dans le virage");
+                }
+                for (double z : {-q.bogie(), q.bogie()}) {
+                    V p = c.at((bend ? .8105 : .7175) * side, 0, z);
+                    auto ground = map.below(p + .11 * up, .20);
+                    require(ground && abs(ground.point.y - p.y) < .013, "Bogie à côté du rail");
+                }
+                for (int k = 0; k <= 9; ++k) {
+                    const double z = std::lerp(-q.end(), q.end(), k / 9.);
+                    for (double h : {q.floor - .135, q.top * .58, q.top - .19}) {
+                        V p = c.at(side * (q.width + .013), h, z);
+                        require(!map.intersects(p, p, V(.035)),
+                                "Flanc contre un pilier ou une rame préexistante");
+                        ++count;
+                    }
+                }
+            }
+            if (s.platform && !st) {
+                const int side = c.sign * s.platform;
+                for (int k = 0; k < 2; ++k) {
+                    const double z = q.door(c.cab, k);
+                    V p = c.at(side * (s.edge + .183), 0, z);
+                    auto step = map.below(p + up, 1.8);
+                    require(step && abs(step.point.y - p.y - (bend ? .1555 : .59)) < .055, "Porte hors quai");
+                    for (double u : {-q.leaf, 0., q.leaf}) {
+                        V a = c.at(side * rail::stepX(s, 1.), q.floor - .02, z + u);
+                        V b = c.at(side * rail::doorX(q, 1.), q.floor - .02, z + u);
+                        require(!map.intersects(a, b, V(.014)), "Marchepied dans un support");
+                    }
+                }
+            }
+        }
+    }
+    return count;
+}
+} // namespace
+
+int main() {
+    const auto &map = perthMap(true);
+    size_t probes = 0, active = 0, metro = 0;
+    for (const auto &s : rail::fleet()) {
+        schedule(s);
+        contacts(s);
+        probes += clearance(map, s);
+        active += !s.parked();
+        metro += s.stock == rail::Stock::Metro;
+    }
+    require(active == 16 && metro == 4 && rail::parked().size() == 14, "Inventaire ferroviaire");
+    for (unsigned id : {13511, 13512, 13520, 13521, 13522, 13537, 13538}) {
+        const auto vertices = map.metro.load(id);
+        require(!vertices.empty(), "Secteur de gare vide");
+        for (size_t i = 0; i < vertices.size(); i += 3)
+            require(!rail::detachedRoof(vertices.data() + i), "Ancienne lucarne au-dessus des voies");
+    }
+    auto bytes = rendering();
+    std::cout << active << " rames mobiles dont " << metro << " métros, " << probes
+              << " contrôles de gabarit et " << bytes << " octets de modèles\n";
+}

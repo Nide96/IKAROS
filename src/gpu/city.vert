@@ -25,5 +25,10 @@ void main() {
     st=uv;
     // The material occupies byte 15 in the packed QuayVertex.
     kind=int(round(normalId.w*127.));
-    gl_Position=vp*vec4(position,1.);
+    if(kind==57 || kind==58) {
+        float reach=(1980.+min(1000.,abs(eyeTime.y)))*(options.y>.5?.62:1.);
+        float reveal=smoothstep(reach-340.,reach,length(position-eyeTime.xyz));
+        pos.y-=(1.-reveal)*255.*albedo.a;
+    }
+    gl_Position=vp*vec4(pos,1.);
 }

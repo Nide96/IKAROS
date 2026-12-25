@@ -1,5 +1,6 @@
 #pragma once
 #include "world.hpp"
+#include "gesture.hpp"
 #include <span>
 
 namespace ik::paris_walk {
@@ -17,19 +18,31 @@ inline unsigned tripKey(unsigned seed, int64_t leg) {
 inline int preference(unsigned key) {
     return int(unit(key + 49) * 4);
 }
+// A guide can share the actual halt with the rest of the party without
+// repeating the destination rules. Distances use the unmodified leg clock.
+struct StopWindow {
+    double progress = 0., hold = 0.;
+};
 inline Pace itinerary(unsigned seed, double station, double straight, double half, double speed,
-                      int reserved = -1) {
+                      int reserved = -1, bool allowThrough = true, StopWindow *stop = nullptr) {
     double k = std::floor(station / half);
     unsigned key = tripKey(seed, int64_t(k));
     int goal = preference(key);
-    if (goal == 3)
+    if (goal == 3 && allowThrough) {
+        if (stop)
+            *stop = {};
         return {};
+    }
+    if (goal == 3)
+        goal = 2;
     if (goal == reserved)
         goal = (goal + 1 + int(unit(key + 50) * 2)) % 3;
     double target = straight * (.27 + .23 * goal);
     double dt = (station - k * half) - target, d = std::abs(dt);
     double span = std::min(target, half - target);
     double hold = std::min(.174 * span, speed * (1. + 2.45 * unit(key + 51)));
+    if (stop)
+        *stop = {dt, hold};
     double ramp = std::min(.116 * span, speed * .86);
     if (d >= span)
         return {0., 1., goal};
@@ -53,7 +66,60 @@ struct Manner {
     float lookUp = 0, flinch = 0, lean = 0, shield = 0;
     bool seated = false;
     float sip = 0;
+    float breath = 0, weight = 0, emphasis = 0;
+    int gestureSide = -1;
+    double seconds = 0;
+    // Optional activities for the city promenades. Zero keeps the ordinary
+    // walk, including the original station, crossing and café actors.
+    bool running = false, leash = false;
+    float photo = 0;
+    bool bench = false;
+    // Keep the café outfit and scale on the way to the chair. The seat
+    // clock runs from standing (0) to sitting (1), backwards on departure.
+    float sit = 1.f;
+    float sideOffset = 0.f, sideProgress = 0.f;
+    float sway = 1.f, armLag = 0.f, nod = 0.f;
+    // A level seat may sit above or below the table's pavement datum.
+    float floorOffset = 0.f;
+    float seatedFraction() const { return seated ? sit : 0.f; }
+    bool hasCup() const { return seated && sit >= 1.f; }
 };
+
+// Keep a second, personal clock running at a red light, during a stop and
+// at a café. Walk distance alone would freeze the entire upper body. These
+// channels are functions of absolute time so a seek needs no prior frames.
+inline void inflect(Manner &m, unsigned seed, double t) {
+    m.seconds = t;
+    double pulse = (.96 + .77 * unit(seed + 83)) * t + 2. * pi * unit(seed + 84);
+    m.breath = float(sin(pulse));
+    m.weight = (1.f - m.moving) * float(sin(.64 * pulse + 2. * pi * unit(seed + 85)));
+    m.emphasis = float(sin(3.9 * pulse + 2. * pi * unit(seed + 86)));
+    m.sway = .64f + .66f * float(unit(seed + 87));
+    m.armLag = .086f * (float(unit(seed + 88)) - .5f);
+}
+
+// Both partners reconstruct the same phrases on a seek. A speaker's hand
+// marks one or two beats, then the listener nods before taking the floor.
+// All envelopes close before the next randomised phrase starts.
+struct Exchange {
+    float gesture, nod, attention;
+};
+inline Exchange exchange(unsigned pair, double t, bool second) {
+    double clock = t / (3.15 + 1.53 * unit(pair + 91)) + 2. * unit(pair + 92);
+    auto turn = int64_t(std::floor(clock));
+    unsigned key = tripKey(pair + 93, turn);
+    double u = clock - double(turn);
+    float focus = float(sm(.02, .24, u) * (1. - sm(.74, .98, u)));
+    if (bool(turn & 1) == second) {
+        double a = .16 + .18 * unit(key + 94);
+        double reach = sm(a, a + .17, u) * (1. - sm(.58, .81, u));
+        double accent = sin((unit(key + 95) > .5 ? 13. : 23.) * (u - a));
+        return {float((.73 + .24 * accent) * reach), 0.f, focus};
+    }
+    double reply = .61 + .15 * unit(key + 96);
+    double nod = sm(reply - .09, reply, u) * (1. - sm(reply, reply + .11, u));
+    return {0.f, float((.53 + .47 * unit(key + 97)) * nod), focus};
+}
 inline Manner manner(unsigned seed, double t, double rate, int companion = 0) {
     float moving = float(sm(.02, .94, rate));
     double rhythm = t * (.45 + .40 * unit(seed + 23)) + 6.28 * unit(seed + 24);
@@ -61,9 +127,19 @@ inline Manner manner(unsigned seed, double t, double rate, int companion = 0) {
     float rest = 1.f - moving;
     float side = companion ? float(companion) : unit(seed + 25) < .5 ? -1.f : 1.f;
     bool phone = !companion && unit(seed + 26) < .42;
-    float action = phone ? rest : companion ? (.72f + .28f * rest) * glance : (.36f + .64f * glance) * rest;
-    float turn = rest * (.59f + .26f * glance) + moving * glance * (companion ? .67f : .38f);
-    return {moving, side * turn, action, phone, .65f + .62f * float(unit(seed + 27))};
+    // Let a pair exchange glances without raising both arms in unison.
+    // At a stop, unpack the phone or make an occasional small gesture.
+    float beat = float(sm(-.55, .81, cos(3.8 * rhythm)));
+    float action = phone ? rest : companion ? (.57f + .43f * beat) * glance : rest * beat * .68f;
+    const auto brake = gesture::stop(moving);
+    float turn = brake.y + rest * .26f * glance + moving * glance * (companion ? .67f : .38f);
+    Manner pose{moving, side * turn, action, phone, .65f + .62f * float(unit(seed + 27))};
+    inflect(pose, seed, t);
+    if (!phone)
+        pose.gestureSide = int(side);
+    pose.lookUp = (.017f + .025f * rest) * pose.breath - brake.z +
+                  (companion ? .062f * pose.emphasis * glance : .107f * rest * glance);
+    return pose;
 }
 
 struct Place {
@@ -84,7 +160,7 @@ inline Manner react(const Place &p, const Aircraft &drone, unsigned seed, bool c
     Manner pose = p.manner;
     if (!drone.airborne)
         return pose;
-    F delta = drone.position - p.point - F(0, pose.seated ? 1.23f : 1.58f, 0);
+    F delta = drone.position - p.point - F(0, 1.58f - .35f * pose.seatedFraction(), 0);
     float d2 = glm::dot(delta, delta);
     if (d2 >= 32.f * 32.f || delta.y < -2.f || (covered && delta.y > 2.4f))
         return pose;
@@ -100,7 +176,10 @@ inline Manner react(const Place &p, const Aircraft &drone, unsigned seed, bool c
                            (1. - sm(.12, .55 + .17 * unit(seed + 67), t)) *
                            (1. - sm(18., 32., sqrtf(d2))));
     float threat = envelope * float((1. - sm(1., 4.4, miss)) * sm(1.8, 9., glm::length(drone.velocity)));
-    float attention = std::max(threat, float(1. - sm(3., 10., sqrtf(d2))));
+    // At a distance some walkers keep talking or checking their phones.
+    // A close pass always takes priority over personal interest.
+    float interest = float(1. - sm(3., 6.8 + 3.2 * unit(seed + 70), sqrtf(d2)));
+    float attention = std::max(threat, interest);
     if (attention <= 0.f)
         return pose;
     F side = glm::cross(p.forward, F(0, 1, 0));
@@ -119,6 +198,8 @@ inline Manner react(const Place &p, const Aircraft &drone, unsigned seed, bool c
     pose.lookUp = attention * std::clamp(elevation, -.4f, .78f) * (1.f - pose.flinch);
     pose.gesture *= 1.f - attention;
     pose.sip *= 1.f - attention;
+    pose.photo *= 1.f - attention;
+    pose.nod *= 1.f - attention;
     return pose;
 }
 
@@ -330,6 +411,14 @@ inline void circuit(F eye, double elapsed, float limit, float length, float radi
             continue;
         p.speed = w.speed * std::hypot(path.dx, path.dy);
         p.manner = manner(w.seed, elapsed, w.rate, w.companion);
+        if (w.companion) {
+            bool second = w.companion < 0;
+            auto turn = exchange(second ? w.seed - step : w.seed, elapsed, second);
+            auto &m = p.manner;
+            m.gesture = .88f * turn.gesture;
+            m.gaze = std::lerp(m.gaze, .63f * w.companion, .76f * turn.attention);
+            m.nod = turn.nod;
+        }
         p.manner.swing *= 1.f - .36f * passing;
         p.destination = w.destination;
         p.yielding = w.yielding;

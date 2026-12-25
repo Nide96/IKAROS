@@ -1,6 +1,7 @@
 // CPU-only coverage of the actual SDL GPU visibility and archive paths.
 #include "gpu/trees.hpp"
 #include "gpu/reflection.hpp"
+#include <bit>
 
 using namespace ik;
 namespace city = ik::gpu::city;
@@ -62,6 +63,30 @@ static void visibility() {
     check(!view.visible({F(-2, 0, 0), F(-1.01f, 1, 1)}), "Left of frustum");
     check(!view.visible({F(0, 1.01f, 0), F(1, 2, 1)}), "Above frustum");
 
+    // Compare the support test with all eight vertices of the box. Exercise
+    // grazing faces, mirrored Y and the solar pass's non-reversed depth.
+    for (M vp : {M(1), glm::perspectiveRH_ZO(1.f, 1.6f, 5900.f, .038f),
+                 glm::orthoRH_ZO(-48.f, 48.f, -48.f, 48.f, 0.f, 2600.f)}) {
+        for (float side : {1.f, -1.f}) {
+            M transform = glm::scale(vp * glm::lookAt(F(5, 6, 9), F(-7, 0, 3), F(0, 1, 0)), F(1, side, 1));
+            city::View camera(transform, F(0), side < 0, false);
+            for (int i = 0; i < 2048; ++i) {
+                F p = F(int(unit(i) * 90), int(unit(i + 1) * 90), int(unit(i + 2) * 90)) - 45.f;
+                Bounds b{p, p + F(i % 11, i % 9, i % 4)};
+                bool visible = true;
+                for (auto plane : camera.planes) {
+                    bool touches = false;
+                    for (int k = 0; k < 8; ++k) {
+                        F corner(k & 1 ? b.hi.x : b.lo.x, k & 2 ? b.hi.y : b.lo.y, k & 4 ? b.hi.z : b.lo.z);
+                        touches |= glm::dot(F(plane), corner) + plane.w >= 0.f;
+                    }
+                    visible &= touches;
+                }
+                check(camera.visible(b) == visible, "Culling differs from explicit box corners");
+            }
+        }
+    }
+
     Sector s;
     s.add(F(0));
     s.add(F(1));
@@ -113,7 +138,10 @@ static void reflection() {
     // floor only to the building layer renders a false full-size river pass.
     for (F p : {F(4018.68, 11., -585.91), F(4160., 14., -535.), F(4234., 43., -522.)})
         check(water.distance(p) > 256.f, "False water surface at Les Halles");
-    check(!water.distance(F(9999, 1, 1)) && !water.distance(F(0, 1, 0)), "Open water and unknown tiles");
+    for (F p : {F(7770, 26, 1004), F(8192, 24, 1052), F(9999, 16, 1)})
+        check(water.distance(p) > 128.f, "False water surface along the eastern skyline");
+    check(!water.distance(F(10240, 1, 1)) && !water.distance(F(7540, 1, -1040)) &&
+              !water.distance(F(0, 1, 0)), "Open water and unknown tiles");
     constexpr int height = 1200;
     for (float roll : {0.f, 17.f, 85.f, 90.f, 135.f, 180.f})
         for (float pitch : {-75.f, -35.f, 0.f, 55.f}) {
@@ -416,13 +444,66 @@ static void vegetation(bool paris) {
               << " sommets partagés\n";
 }
 
+// Exercise the exact GLSL footprint on the archived shopfronts. The shader
+// excludes the other materials and pattern IDs before evaluating this mask.
+namespace galleryMask {
+using glm::smoothstep;
+#define IK_RIVOLI_MASK_TEST
+#include "gpu/rivoli.glsl"
+#undef IK_RIVOLI_MASK_TEST
+
+static void checkRows(const rivoli_gallery::Galleries &gallery) {
+    using namespace rivoli_gallery;
+    int shops = 0;
+    for (const auto &row : gallery.rows) {
+        float facing = glm::dot(glm::normalize(row.step), along);
+        for (int i = 0; i <= 2 * row.bays; ++i) {
+            auto delta = row.start + (.5f * i) * row.step - F2(2911.326f, -841.765f);
+            float x = glm::dot(delta, along), y = glm::dot(delta, inward);
+            for (int material : {0, 15})
+                check(rvStreetWeight(x, y, 27, material, facing) == 1 &&
+                          rvStreetWeight(x, y, 41, material, facing) == .5f &&
+                          rvStreetWeight(x, y, 55, material, facing) == 0 &&
+                          rvStreetWeight(x, y, 150, material, facing) == 0,
+                      "Partial gallery, abrupt fade or distant shop");
+        }
+        shops += row.bays;
+    }
+    check(gallery.rows.size() == 32 && shops == 181, "Incomplete gallery coverage");
+    check(rvStreetWeight(361.83f, 9.18f, 1, 15, 0) == 0, "Glass projected onto a transverse wall");
+    for (float x : {-430.f, 415.f}) {
+        for (int material : {5, 8, 26})
+            check(rvStreetWeight(x, 9.5f, 1, material, 1) == 0, "Extended another Rivoli material");
+        check(rvStreetWeight(x, 7, 1, 15, 1) == 0 && rvStreetWeight(x, 11, 1, 15, 1) == 0,
+              "Shop projected outside the gallery");
+    }
+}
+} // namespace galleryMask
+
+static void checkPanel(const QuayVertex *v, float height) {
+    float low = std::min({v[0].p.y, v[1].p.y, v[2].p.y});
+    float high = std::max({v[0].p.y, v[1].p.y, v[2].p.y});
+    check(std::abs(high - low - height) < .003f, "Wrong panel height");
+    unsigned corners = 0;
+    for (unsigned j = 0; j < 3; ++j) {
+        float u = glm::unpackHalf1x16(v[j].uv[0]);
+        float t = glm::unpackHalf1x16(v[j].uv[1]);
+        check((u == 0.f || u == 1.f) && t == (v[j].p.y == high ? 3.f : 2.f), "Misaligned panel UV");
+        corners |= 1u << unsigned(2.f * (t - 2.f) + u);
+    }
+    check(std::popcount(corners) == 3, "Collapsed panel mapping");
+}
+
 static void archive(bool paris) {
     const auto &map = perthMap(paris);
+    if (paris)
+        for (const auto &v : map.vertices)
+            check(v.id != 24 && v.id != 30, "Cutout in opaque resident geometry");
     auto pages = city::layout(map.metro);
     city::Decoder decoder(map.metro);
     std::vector<unsigned char> used(map.metro.blocks.size());
     std::array<bool, 4> decoded{};
-    size_t simplified = 0, wet = 0;
+    size_t simplified = 0, wet = 0, plinths = 0, sills = 0, rails = 0;
     for (auto &page : pages) {
         check(!page.parts.empty(), "Empty page");
         for (auto &part : page.parts) {
@@ -436,7 +517,8 @@ static void archive(bool paris) {
         }
         // Check the whole Paris ground layer. One sampled page can miss
         // the river or contain no cells eligible for simplification.
-        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail)
+        const bool gallery = paris && page.layer == 1 && !page.detail && rivoli_gallery::candidate(page);
+        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail && !gallery)
             continue;
         decoder.submit(page);
         check(decoder.collect(true) == &page && !decoder.busy(), "Wrong prefetched district");
@@ -456,12 +538,57 @@ static void archive(bool paris) {
                 gpu::surfaces::Filter filter;
                 original.resize(filter.triangles(original.data(), unsigned(original.size())));
             }
+            if (paris && (gallery || (page.layer == 2 && (page.detail == 132 || page.detail == 58))) &&
+                rivoli_gallery::candidate(map.metro.blocks[part.block])) {
+                // Only material, sign and newly registered panel UVs may change.
+                const auto before = original;
+                if (gallery)
+                    rivoli_gallery::dressPlinths(original);
+                else if (page.detail == 58)
+                    city::dressBrass(original);
+                else
+                    map.metro.rivoliGalleries().dressShops(original);
+                for (size_t j = 0; j < before.size(); ++j) {
+                    auto v = before[j];
+                    if (page.detail == 58 && !v.id && !v.params && original[j].id == storefront::Brass) {
+                        check(v.rgb[0] == 183 && v.rgb[1] == 135 && v.rgb[2] == 67, "Wrong brass finish");
+                        v.id = storefront::Brass;
+                    }
+                    if (!gallery && !v.id && !v.params && original[j].params >= 251 &&
+                        original[j].params <= 254) {
+                        v.params = original[j].params;
+                        if (v.params >= 252)
+                            std::copy_n(original[j].uv, 2, v.uv);
+                        else if (original[j].uv[1] == glm::packHalf1x16(1.f)) {
+                            check(!v.uv[1] && !v.n[1], "Rail overwrote existing UVs");
+                            if (!(j % 3)) {
+                                float a = v.p.y, b = before[j + 1].p.y, c = before[j + 2].p.y;
+                                check(std::abs(std::max({a, b, c}) - std::min({a, b, c}) - .082f) < .003f,
+                                      "Vertical timber became horizontal");
+                                ++rails;
+                            }
+                            v.uv[1] = original[j].uv[1];
+                        }
+                    }
+                    if ((gallery ? v.id == 8 : !v.id && v.params == 251) &&
+                        glm::unpackHalf1x16(original[j].uv[1]) >= 2.f) {
+                        check(!v.uv[0] && !v.uv[1] && !v.n[1], "Panel overwrote existing UVs");
+                        if (!(j % 3)) {
+                            checkPanel(original.data() + j, gallery ? .49f : .67158f);
+                            ++(gallery ? plinths : sills);
+                        }
+                        std::copy_n(original[j].uv, 2, v.uv);
+                    }
+                    check(!std::memcmp(&v, &original[j], sizeof v), "Shop changed a building vertex");
+                }
+            }
             auto span = part.vertices;
             check(span.first == cursor && span.count % 3 == 0 && span.count == original.size(),
                   "Block packing changed its triangle count or offset");
-            if (paris && !original.empty())
-                check(part.castsShadow == (original.front().id != 24 && original.front().id != 30),
-                      "Solid shadow cast by transparent backing geometry");
+            if (paris)
+                for (const auto &v : original)
+                    check(part.castsShadow == (v.id != 24 && v.id != 30),
+                          "Cutout mixed with opaque reflection or shadow geometry");
             for (auto &v : original)
                 if (page.layer == 3 && !v.id)
                     v.params = 255;
@@ -508,6 +635,10 @@ static void archive(bool paris) {
     check(std::all_of(decoded.begin(), decoded.end(), [](bool ok) { return ok; }), "Missing layer");
     if (paris) {
         check(simplified && wet, "Missing distant terrain or river coverage");
+        galleryMask::checkRows(map.metro.rivoliGalleries());
+        check(sills == 181 * 2 && plinths == 189 * 8 && rails == 181 * 6,
+              "Missing or duplicate Rivoli sill, rail or stone panel");
+        std::cout << "Rivoli · " << sills / 2 << " seuils, " << plinths / 2 << " faces de socles\n";
         auto tagged = map.vertices;
         city::markMonuments(tagged);
         unsigned marked = 0;

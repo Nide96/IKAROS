@@ -2,6 +2,7 @@
 #include <string_view>
 
 #include "traffic_fixture.hpp"
+#include "paris_population.hpp"
 using namespace ik;
 static void check(bool valid, const char *why) {
     if (!valid)
@@ -132,7 +133,8 @@ static void streets() {
             ++bikes;
         });
     }
-    check(base == 4 * (181 + 81 + 86 + 103 + 154 + 164) && extras && umbrellas && bikes == 4 * cycles::count,
+    check(base == 4 * paris_population::streets && extras == 4 * paris_population::promenade && umbrellas &&
+              bikes == 4 * cycles::count,
           "Échantillons manquants");
     std::cout << base + extras << " passants, " << umbrellas << " parapluies, " << bikes << " vélos\n";
 }

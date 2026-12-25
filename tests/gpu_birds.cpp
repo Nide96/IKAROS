@@ -83,24 +83,37 @@ static void checkGeometry() {
     scene.update(frame, {});
     check(scene.people.v.size() == base + near.v.size(), "Groupe absent de la scène animée");
     frame.paris = false;
-    scene.update(frame, {});
-    // Street pedestrians remain visible even with the animated quay disabled.
+    // Keep the new neighbourhood layer separate. Inspect all vertices and
+    // indices of the actual animated quay, including its non-animated streets.
+    scene.update(frame, {}, false);
     auto streetFrame = frame;
     streetFrame.dynamic = false;
     ParisActivity streets;
-    streets.update(streetFrame, {});
+    streets.update(streetFrame, {}, false);
     Mesh quay;
     std::array<glm::vec4, 4> wakes{};
     int count = 0;
     perth_life::append(quay, wakes, count, frame.eye, frame.direction, frame.elapsed, frame.sky,
                        frame.quality, frame.christmas);
     const auto offset = quay.v.size();
-    for (auto index : streets.people.idx)
+    for (auto index : streets.waterfront.idx)
         quay.idx.push_back(offset + index);
-    check(scene.people.v.size() == offset + streets.people.v.size() && scene.people.idx == quay.idx,
+    const auto first = scene.people.v.size();
+    auto expected = scene.people.idx;
+    for (auto index : scene.waterfront.idx)
+        expected.push_back(first + index);
+    check(first + scene.waterfront.v.size() == offset + streets.waterfront.v.size() && expected == quay.idx,
           "Pigeons parisiens dans Perth");
-    for (size_t i = 0; i < streets.people.v.size(); ++i)
-        check(scene.people.v[offset + i].p == streets.people.v[i].p, "Position des passants de Perth");
+    for (size_t i = 0; i < offset; ++i)
+        check((i < first ? scene.people.v[i] : scene.waterfront.v[i - first]).p == quay.v[i].p,
+              "Position de la faune et de la foule du quai");
+    for (size_t i = 0; i < streets.waterfront.v.size(); ++i)
+        check(scene.waterfront.v[offset - first + i].p == streets.waterfront.v[i].p, "Position des passants de Perth");
+    Mesh neighbourhood;
+    city_walks::append(neighbourhood, false, frame.eye, frame.direction, frame.elapsed, frame.weather(),
+                       frame.quality, frame.light, frame.variableWeather, frame.drone);
+    check(neighbourhood.idx == scene.local.idx && neighbourhood.v.size() == scene.local.v.size(),
+          "Faune étrangère aux promenades de Perth");
     frame.paris = true;
     scene.update(frame, {});
     check(scene.people.v.size() == base + near.v.size(), "Groupe absent après le retour à Paris");

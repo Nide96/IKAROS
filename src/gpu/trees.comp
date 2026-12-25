@@ -28,13 +28,13 @@ void main() {
     float dd=dot(delta,delta);
     bool inner=i>=species[2].x;
     float range=inner ? thresholds.x : eyeRange.w;
-    if(inner) {
-        if(dd>range*range) return;
-    } else {
+    float reach2=dd;
+    if(!inner) {
         uint j=groups[i>>2u][i&3u];
         vec3 gap=eyeRange.xyz-clamp(eyeRange.xyz,limits[j].xyz,limits[j+1u].xyz);
-        if(dot(gap,gap)>range*range) return;
+        reach2=dot(gap,gap);
     }
+    if(reach2>range*range) return;
     for(int j=0;j<6;++j)
         if(dot(planes[j],vec4(center,1.)) < -thresholds.z*base.w) return;
 
@@ -51,6 +51,20 @@ void main() {
     orientation.x=sin(a)*base.w;
     base.w*=cos(a);
     Tree tree=Tree(base,orientation);
+    // Only the Extreme close shadow refresh reserves this short list. A
+    // tree leaves the cached cascade only after obtaining a dynamic slot.
+    // Overflow stays static, so dense groves never lose a shadow. These
+    // commands and poses are retained until the same cascade is refreshed.
+    if(blending.y>0. && dd<=blending.y) {
+        uint cap=uint(blending.z);
+        uint slot=atomicAdd(command[30].y,1u);
+        if(slot<cap) {
+            uint index=atomicAdd(command[15u+kind].y,1u);
+            uint baseSlot=species[14].y+species[14].w;
+            outputTree[baseSlot+kind*cap+index]=DrawTree(tree,vec4(0.));
+            return;
+        }
+    }
     // Each span has room for every tree of its family. Emit at most one
     // instance per level, including around the second alpine transition.
     float distanceToEye=sqrt(dd);
@@ -68,5 +82,20 @@ void main() {
         }
         kind=coarse;
     }
-    storeTree(kind,tree,0.);
+    // At the last level there is no replacement model. Lose samples over
+    // the final metres instead of removing an entire district at once.
+    // Stagger the width per trunk, sharing the seed in the reflection.
+    float loss=0.;
+    if(blending.x>0.) {
+        if(thresholds.w>0.) {
+            // Reverse Z. The alpine far clip lies inside the forest radius.
+            float remaining=dot(planes[4],vec4(center,1.));
+            loss=1.-smoothstep(24.,210.,remaining);
+        } else {
+            float width=range*(.065+.065*fract(dot(base.xz,vec2(.153,.317))));
+            loss=smoothstep(range-width,range,sqrt(reach2));
+        }
+        if(loss>=1.) return;
+    }
+    storeTree(kind,tree,-loss);
 }

@@ -13,7 +13,7 @@ struct Domain {
     F2 center;
     float inner, outer, heightStep;
 };
-inline constexpr Domain paris{"paris", 1, {2048, 0}, 4096, 8192, 1};
+inline constexpr Domain paris{"paris", 1, {2048, 0}, 4096, 12288, 1};
 inline constexpr Domain perth{"perth", 2, {0, 0}, 2560, 12288, 1};
 inline constexpr Domain lake{"alpine", 3, {0, -111}, 512, 4608, 3};
 inline constexpr int side = 1024;

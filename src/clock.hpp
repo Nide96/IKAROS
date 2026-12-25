@@ -67,6 +67,7 @@ struct PhysicsClock {
         state.f.env = f.env;
         state.f.acro = f.acro;
         state.f.actorWeather = f.actorWeather;
+        state.f.actorLight = f.actorLight;
         state.u = u;
         demo = tutor;
         if (!active) {
@@ -111,7 +112,8 @@ struct PhysicsClock {
                 state.lesson.update(f, state.u);
                 changed = true;
                 if (f.started && !(wasGrounded && f.grounded) &&
-                    ((divider++ % 16) == 0 || f.grounded || f.done || f.crashed || f.drillMiss)) {
+                    ((divider++ % 16) == 0 || f.grounded || f.done || f.crashed || f.drillMiss ||
+                     f.gateSample())) {
                     updates.push_back(state);
                     if (updates.size() > 36000)
                         updates.pop_front();

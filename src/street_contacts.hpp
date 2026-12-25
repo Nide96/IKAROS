@@ -1,9 +1,14 @@
 #pragma once
 #include "actor_probe.hpp"
+#include "rail.hpp"
+#include "voyageurs.hpp"
+#include "city_walks.hpp"
+#include "furniture.hpp"
 #include "cycle_pose.hpp"
 #include "terrace.hpp"
 #include "water_motion.hpp"
 #include "perth_walk.hpp"
+#include <optional>
 
 namespace ik {
 // Work in local metres for the animated limbs. The renderer uses the same
@@ -28,9 +33,12 @@ inline bool touchesWalker(ActorProbe &body, const paris_walk::Place &place, doub
             body.capsule(ankle - V(0, .02, 0), ankle + V(0, -.03, .15), .061) ||
             body.capsule(V(limb.shoulder), V(limb.elbow), .082) || body.capsule(V(limb.elbow), hand, .064))
             return true;
-        if (place.manner.seated && i &&
-            body.capsule(hand - V(.048, .012, 0), hand - V(.048, -.012, 0), .048))
-            return true;
+        if (place.manner.hasCup() && i) {
+            const auto cup = cupAt(hip, place.manner);
+            V center(cup.center), axis(.012f * cup.up);
+            if (body.capsule(center - axis, center + axis, .048))
+                return true;
+        }
         if (umbrella && i) {
             V peak = hand + V(-.11, .81, -.145);
             if (body.capsule(hand, peak, .009))
@@ -77,7 +85,7 @@ inline bool touchesBike(ActorProbe &bike, float slope, double distance, unsigned
         bar(crank - .13f * x, crank + .13f * x, .036) || bar(seat - .05f * z, seat + .05f * z, .094))
         return true;
     const auto [hip, head, sides] = rider(riderSeed(index), distance, response);
-    F shift = duck(response);
+    F shift = head - hip - F(0, .52f, .37f);
     F waist = hip + F(0, .19, .115) + .36f * shift;
     if (bar(hip, waist, .15) || bar(waist, hip + F(0, .34, .22) + .69f * shift, .17) ||
         bar(head - .057f * y, head, .115) ||
@@ -95,9 +103,16 @@ inline bool touchesBike(ActorProbe &bike, float slope, double distance, unsigned
     return false;
 }
 inline ActorHit streetContact(V point, V radius, double seconds, bool paris, bool network, bool race,
-                              int weather, bool waterfront = true, const paris_walk::Aircraft &drone = {}) {
+                              int weather, bool waterfront = true, const paris_walk::Aircraft &drone = {},
+                              int light = 1, bool variableWeather = false) {
+    if (paris) {
+        auto train = rail::contact(point, radius, seconds);
+        if (train.cause)
+            return train;
+    }
     ActorHit hit;
-    auto walker = [&](const paris_walk::Place &p, double walk, unsigned seed, bool covered) {
+    auto walker = [&](const paris_walk::Place &p, double walk, unsigned seed, bool covered,
+                      std::optional<V> velocity = std::nullopt) {
         if (hit.cause)
             return;
         const double scale = p.manner.seated ? 1. : paris_walk::scaleFor(seed);
@@ -107,17 +122,29 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
         auto posed = p;
         posed.manner = paris_walk::react(p, drone, seed, covered);
         if (touchesWalker(body, posed, walk, seed, weather, covered))
-            hit = {"Impact avec un passant", basis * body.normal, p.speed * forward};
+            hit = {"Impact avec un passant", basis * body.normal, velocity.value_or(p.speed * forward)};
     };
     const auto &roads = roadTraffic(paris);
     roads.crossings(F(point), seconds, 3.f, walker);
     if (!hit.cause)
+        voyageurs::visit(paris, F(point), seconds, 3.f, walker);
+    if (!hit.cause && (paris || waterfront))
+        hit = city_walks::contact(point, radius, seconds, paris, weather, light, variableWeather,
+                                  drone, touchesWalker);
+    if (!hit.cause)
+        hit = furniture::contact(paris, point, radius);
+    if (!hit.cause)
+        hit = storefront::contact(paris, point, radius);
+    if (!hit.cause)
         hit = roads.signalContact(point, radius);
     if (!hit.cause && (paris ? network : waterfront))
-        cafe::visit(paris, F(point), 4.f, seconds, [&](const cafe::Table &table) {
-            if (!hit.cause)
-                hit = cafe::contact(table, point, radius);
-        }, walker);
+        cafe::visit(
+            paris, F(point), 4.f, seconds,
+            [&](const cafe::Table &table, unsigned vacant) {
+                if (!hit.cause)
+                    hit = cafe::contact(table, point, radius, vacant);
+            },
+            walker, weather, light, variableWeather);
     if (hit.cause)
         return hit;
     if (!paris) {
@@ -129,17 +156,21 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
     paris_walk::visit(F(point), seconds, 3.f, race, walker);
     if (network && !hit.cause)
         promenade::visit(F(point), seconds, 3.f, walker);
-    if (network && !hit.cause)
-        cycles::visit(F(point), seconds, 3.f, [&](F p, F forward, F gradient, double d, unsigned i) {
+    if (network && !hit.cause) {
+        auto cyclist = [&](F p, F forward, F gradient, double d, unsigned i, float, double speed) {
             V axis(forward);
             glm::dmat3 basis(glm::cross(axis, up), up, axis);
             ActorProbe bike{glm::transpose(basis) * (point - V(p)), radius};
             if (!hit.cause && touchesBike(bike, glm::dot(forward, gradient), d, i,
-                                           cycles::response(p, forward, i, seconds, drone))) {
-                double speed = (cycles::distanceAt(i, seconds + step) - d) / step;
+                                          cycles::response(p, forward, i, seconds, drone, speed))) {
                 hit = {"Impact avec un cycliste", basis * bike.normal, speed * axis};
             }
+        };
+        cycles::visit(F(point), seconds, 3.f, [&](F p, F forward, F gradient, double d, unsigned i) {
+            cyclist(p, forward, gradient, d, i, 0.f, (cycles::distanceAt(i, seconds + step) - d) / step);
         });
+        roads.linked().bicycle(F(point), seconds, 3.f, cyclist);
+    }
     return hit;
 }
 } // namespace ik

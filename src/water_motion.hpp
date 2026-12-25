@@ -149,6 +149,7 @@ struct Basin {
 inline constexpr Basin routes[]{{-32, -46, -123, 13, 2.1f, 8}, {-12, -188, -257, 16, 1.8f, 45}};
 struct Paddle {
     F center, heading;
+    float effort = .5f;
 };
 inline Paddle position(const Basin &r, double t) {
     constexpr F X(1, 0, 0), Z(0, 0, 1);
@@ -172,7 +173,7 @@ inline Paddle position(const Basin &r, double t) {
         p += r.radius * (-cosf(a) * X + sinf(a) * Z);
         dir = sinf(a) * X + cosf(a) * Z;
     }
-    return {p, dir};
+    return {p, dir, std::clamp(.5f + 2.5f * (r.speed - 1.95f), 0.f, 1.f)};
 }
 
 struct Station {
@@ -184,16 +185,43 @@ inline constexpr Station lines[]{{-2.10f, .018f, .26f}, {-1.42f, .206f, .184f}, 
 struct Stroke {
     F hip, chest, center, shaft;
     float phase;
+    struct Arm {
+        F shoulder, elbow, hand;
+    };
+    Arm arm(F heading, float side) const {
+        constexpr F y(0, 1, 0);
+        F x = glm::cross(y, heading);
+        F hand = center + (.351f * side) * shaft;
+        F shoulder = chest + side * (.169f * x + .106f * cosf(phase) * heading);
+        // Two fixed-length segments. The elbow opens to the outside of the
+        // cockpit while the same hand stays on the rotating paddle shaft.
+        F axis = hand - shoulder;
+        float d2 = glm::dot(axis, axis);
+        constexpr float upper = .289f, lower = .278f;
+        float ratio = .5f * (1.f + (upper * upper - lower * lower) / d2);
+        F pole = .73f * side * x - .66f * y - .23f * heading;
+        F bend = glm::normalize(pole - axis * (glm::dot(pole, axis) / d2));
+        float reach = sqrtf(std::max(0.f, upper * upper - ratio * ratio * d2));
+        return {shoulder, shoulder + ratio * axis + reach * bend, hand};
+    }
 };
 inline Stroke stroke(Paddle boat, double t) {
     constexpr F y(0, 1, 0);
     F z = boat.heading, x = glm::cross(y, z);
     float phase = float(fmod(3.43 * t + boat.center.x * .03, 2. * pi));
-    float lean = .038f * cosf(2.f * phase);
+    // At the catch, reach forward. Pull the submerged blade aft relative
+    // to the boat, then lift the shaft through the recovery. Personal effort
+    // changes depth and rotation without moving the hull or shifting beats.
+    float strength = .82f * boat.effort + .09f * (1.f + sinf(float(.87 * t) + boat.effort * 4.f));
+    float drive = sinf(phase), reach = cosf(phase);
+    float lean = (.025f + .034f * strength) * cosf(2.f * phase + .34f);
     F hip = boat.center + y * .255f - z * .19f;
-    F chest = boat.center + x * (.034f * cosf(phase)) + y * .62f + z * (-.135f + lean);
-    F shaft = glm::normalize(x + .78f * sinf(phase) * y + .56f * cosf(phase) * z);
-    F center = boat.center + y * .524f + z * (.206f + lean);
+    F chest = boat.center + x * (.034f * reach + .028f * drive) +
+              y * (.622f - .016f * drive * drive) + z * (-.135f + lean);
+    F shaft = glm::normalize(x - (.72f + .14f * strength) * drive * y +
+                             (.54f + .12f * strength) * reach * z);
+    F center = boat.center + x * (.032f * drive) + y * (.579f - .076f * drive * drive) +
+               z * (.191f + lean);
     return {hip, chest, center, shaft, phase};
 }
 

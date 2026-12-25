@@ -1,4 +1,5 @@
 #include "blackbox.hpp"
+#include "paris_population.hpp"
 #include "paris_life.hpp"
 using namespace ik;
 
@@ -20,6 +21,7 @@ static void checkWalks(const Perth &map) {
     using namespace paris_walk;
     int total = 0, samples = 0;
     double worst = 0;
+    const V deck(2337.66472, 234.59, 1656.34599);
     for (const auto &course : courses) {
         total += course.people;
         const float perimeter = 2.f * (course.length + float(pi) * course.radius);
@@ -28,6 +30,10 @@ static void checkWalks(const Perth &map) {
               "Boucle piétonne ouverte");
         for (double s = 0; s < perimeter; s += .12) {
             V point(locate(course, float(s)).point);
+            if (point.y > 220.) {
+                // Keep the entire takeoff disc clear even at the turns.
+                check(glm::length(point - deck) > 6.03, "Circuit sur le disque de départ");
+            }
             // Start the vertical probe below the vaulted ceiling at Rivoli.
             Surface ground = map.below(point + 3. * up, 3.8);
             check(ground.supports() && ground.kind != Site::Roof, "Trottoir absent");
@@ -39,8 +45,21 @@ static void checkWalks(const Perth &map) {
             ++samples;
         }
     }
-    check(total == 181 + 81 + 86 + 103 + 154 + 164,
-          "Nombre de piétons, dont 164 sur les sites des deux rives");
+    // Sample the actual trip planner too. Passing and turning in the
+    // short gallery must not put a visitor on the launch mark.
+    for (int i = 0; i < 180; ++i) {
+        int present = 0;
+        visit(F(deck), .41 * i, 26.f, false, [&](const Place &p, double, unsigned, bool) {
+            ++present;
+            auto at = V(p.point);
+            check(glm::length(at - deck) > 6.03, "Visiteur sur le disque de départ");
+            check(!map.intersects(at + .235 * up, at + 2.36 * up, {.565, .175, .565}),
+                  "Visiteur sous un obstacle à Montparnasse");
+        });
+        check(present == paris_population::montparnasse, "Visiteurs manquants à Montparnasse");
+    }
+    check(total == paris_population::streets,
+          "Nombre de piétons, dont 17 sur la terrasse de Montparnasse");
     std::cout << total << " piétons, " << samples << " positions, écart maximal au sol " << worst << " m\n";
 }
 int main() {

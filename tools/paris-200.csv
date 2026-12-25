@@ -1,0 +1,201 @@
+id;x;z;rayon_m;lieu;a_preserver;source
+halles;4202;-528;74;Forum des Halles · Canopée;Cour ouverte sous les deux ailes de la Canopée;audit-022
+eustache;4054;-695;41;Église Saint-Eustache;Contreforts et élévation de la nef;audit-022
+pompidou;4589;-372;76;Centre Pompidou · Piazza;Pente de la piazza, chenille et structure extérieure;audit-022
+tuileries;2517;-834;40;Tuileries · bassin octogonal;Grand bassin à huit pans vers la Concorde;audit-022
+st-jacques;4330;-93;40;Tour Saint-Jacques;Tour isolée et couronnement ajouré;audit-022
+chapelle;4042;195;40;Sainte-Chapelle;Flèche au-dessus de la cour du Palais;audit-022
+republique;5432;-1141;74;Place de la République;Socle, bassin et grande figure au centre de la place;audit-022
+mandela;4035;-573;70;Jardin Nelson-Mandela;Lisière basse devant le Forum;audit-022
+bourse;3887;-632;40;Bourse de commerce · colonne Médicis;Rotonde, coupole et colonne latérale;audit-022
+innocents;4271;-386;40;Fontaine des Innocents;Fontaine carrée au milieu de l’espace libre;audit-022
+stravinsky;4519;-257;40;Fontaine Stravinsky;Bassin entre l’église et le Centre;audit-022
+merri;4475;-211;40;Église Saint-Merri;Chevet et contreforts au bord du bassin;audit-022
+brancusi;4541;-469;40;Atelier Brancusi · nord de la Piazza;Emprise basse au nord de la piazza;audit-022
+palmier;4208;-38;40;Châtelet · fontaine du Palmier;Colonne au centre de la place;audit-022
+saint-michel;3943;444;40;Fontaine Saint-Michel;Niche monumentale en bout de perspective;audit-022
+saint-germain;3779;-263;40;Saint-Germain-l’Auxerrois;Clocher et porche face au Louvre;audit-022
+samaritaine;3857;-238;50;La Samaritaine;Silhouette du grand magasin côté Seine;audit-022
+buren;3457;-720;40;Palais-Royal · cour d’honneur;Cour dégagée et alignement des colonnes;audit-022
+royal;3521;-877;70;Palais-Royal · jardin;Axe central et allées latérales;audit-022
+luxembourg;3460;1132;41;Luxembourg · grand bassin;Plan d’eau et couronne de terrasses;audit-022
+rond;2894;-648;40;Tuileries · grand bassin rond;Bassin central dans l’axe du Carrousel;audit-022
+palais-antin;1556;-1030;66;Grand Palais · aile ouest;Retour occidental de la verrière;audit-022
+gervais;4753;187;45;Saint-Gervais-Saint-Protais;Fronton dominant le parvis;audit-022
+jean-peur;4273;-797;40;Tour Jean-sans-Peur;Tour en retrait de la rue;audit-022
+sulpice;3291;677;52;Église Saint-Sulpice;Deux tours dissymétriques et parvis;audit-022
+pres;3262;347;49;Saint-Germain-des-Prés;Clocher carré en bordure de boulevard;audit-022
+val-grace;3800;1845;57;Val-de-Grâce;Dôme derrière la cour d’honneur;audit-022
+etienne;4256;1181;45;Saint-Étienne-du-Mont;Clocher et façade à pignons;audit-022
+sorbonne;3902;966;64;Sorbonne · chapelle;Dôme sur la place de la Sorbonne;audit-022
+arenes;4599;1354;44;Arènes de Lutèce;Gradins autour de l’arène;audit-022
+observatoire;3398;2301;48;Observatoire de Paris;Masse centrale et coupole;audit-022
+jussieu;4920;1101;80;Campus de Jussieu;Grille des bâtiments et tour;audit-022
+plantes;5015;1685;80;Jardin des Plantes;Axe du jardin et grandes galeries;audit-022
+vosges;5545;184;68;Place des Vosges;Carré bâti, pavillons et arcades;audit-022
+saint-louis;4958;660;46;Île Saint-Louis · église;Élévation au centre de l’île;audit-022
+moulin;3133;-3010;40;Moulin Rouge;Ailes du moulin au-dessus de la façade;audit-022
+tertre;3749;-3267;40;Place du Tertre;Trois rangées de tables autour des chevalets;audit-022
+galette;3463;-3384;48;Montmartre · moulins de la Galette;Silhouettes des deux moulins sur la pente;audit-022
+trinite;3060;-2254;54;Église de la Trinité;Campanile et place en contrebas;audit-022
+vincent;4568;-2423;63;Saint-Vincent-de-Paul;Deux clochers en tête d’escalier;audit-022
+roch;3143;-922;50;Église Saint-Roch;Élévation sur les marches de la rue Saint-Honoré;audit-022
+nord;4818;-2608;80;Gare du Nord;Façade et verrières au départ des voies;audit-022
+est;5107;-2253;80;Gare de l’Est;Fronton, halles et faisceau vers le nord;audit-022
+lazare;2605;-2160;80;Gare Saint-Lazare;Départ des voies derrière la façade;audit-022
+montparnasse;2168;1944;80;Gare Montparnasse · dalle;Jardin sur dalle au-dessus des voies;audit-022
+austerlitz;5540;1695;80;Gare d’Austerlitz;Grande halle parallèle au quai;audit-022
+lafayette;3112;-1848;64;Galeries Lafayette Haussmann;Coupole et angle du boulevard;audit-022
+brongniart;3786;-1336;50;Palais Brongniart;Péristyle et place autour de la Bourse;audit-022
+branly;582;-408;80;Musée du quai Branly;Barre parallèle au fleuve et jardin;audit-022
+monceau;1539;-2568;57;Parc Monceau;Lisière d’arbres et grandes ouvertures;audit-022
+batignolles;1709;-3843;80;Parc Martin-Luther-King;Coupure ferroviaire au bord du parc;audit-022
+beaugrenelle;-322;719;77;Front de Seine · Beaugrenelle;Étagement des tours derrière la berge;audit-022
+expo;37;3075;80;Porte de Versailles · parc des expositions;Portées larges des pavillons;audit-022
+orangerie;2408;-750;45;Musée de l’Orangerie;Toiture basse sur la terrasse du jardin;audit-022
+arts;3496;-144;53;Pont des Arts;Tablier piéton et piles;audit-022
+denis;4617;-1402;40;Porte Saint-Denis;Passage sous l’arc du boulevard;audit-022
+martin;4834;-1328;40;Porte Saint-Martin;Ouvertures de l’arc au carrefour;audit-022
+carrousel;3159;-518;40;Arc de triomphe du Carrousel;Trois baies et quadrige du couronnement;audit-022
+vendome;2911;-1158;53;Place Vendôme;Place à pans coupés et colonne;audit-022
+mars;862;346;80;Champ-de-Mars et jardins de la tour;Ouverture dans l’axe de la tour;audit-022
+canal;5487;-1680;80;Canal Saint-Martin · écluses;Succession des bassins et sas d’écluse;audit-022
+rex;4245;-1489;44;Grand Rex · secteur Poissonnière;Tour d’angle au-dessus de la salle;audit-022
+dauphine;3850;70;49;Place Dauphine;Contour triangulaire en pointe de l’île;audit-022
+metiers;4803;-1039;54;Arts et Métiers · prieuré Saint-Martin;Nef du prieuré au-dessus de la cour;audit-022
+nicolas;4729;-919;50;Saint-Nicolas-des-Champs;Clocher à côté du prieuré;audit-022
+temple;5190;-779;54;Square du Temple · Elie-Wiesel;Trouée plantée contre la mairie;audit-022
+lorette;3614;-2149;49;Notre-Dame-de-Lorette;Fronton dans l’axe de la rue Laffitte;audit-022
+laurent;5032;-1958;48;Église Saint-Laurent;Flèche et pignons du boulevard;audit-022
+augustin;2148;-2129;48;Église Saint-Augustin;Dôme et façade triangulaire;audit-022
+ima;4929;924;44;Institut du monde arabe;Façade en courbe au débouché du pont;audit-022
+bastille;5825;496;80;Opéra Bastille et colonne de Juillet;Colonne et volumes de l’opéra derrière la place;audit-022
+bourbon;2114;-548;54;Palais Bourbon;Fronton sur les quais de Seine;audit-022
+chaillot;-107;-589;80;Palais de Chaillot · Trocadéro;Deux ailes et vide central vers la tour;audit-022
+congres;-447;-2502;80;Palais des Congrès;Front bâti et volumes hauts de la porte Maillot;audit-022
+palais-luxembourg;3462;975;66;Palais du Luxembourg;Corps central vu depuis le grand bassin;audit-022
+arc;392;-1881;61;Arc de triomphe de l’Étoile;Grande arche, piliers et terrasse;audit-022
+conciergerie;4036;65;66;Conciergerie;Tours et toits le long du quai;audit-022
+grand-palais;1650;-1022;80;Grand Palais · nef;Verrière principale et lanterneau;audit-022
+hotel;4571;78;64;Hôtel de Ville;Toits à forte pente et parvis;audit-022
+institut;3462;-25;48;Institut de France;Coupole en tête du pont des Arts;audit-022
+invalides;1658;213;80;Invalides;Dôme et ouverture vers l’esplanade;audit-022
+louvre;3374;-436;80;Louvre · cour Napoléon;Pyramide et axe vers le jardin;audit-022
+madeleine;2547;-1445;46;Église de la Madeleine;Péristyle dégagé au centre de la place;audit-022
+orsay;2687;-324;70;Musée d’Orsay;Toiture de la nef et horloges;audit-022
+notre-dame;4409;466;61;Notre-Dame · chevet;Arcs-boutants, chevet, flèche et tours;audit-022
+garnier;3076;-1650;59;Palais Garnier;Dôme et volume de scène;audit-022
+pantheon;4110;1217;55;Panthéon;Dôme à lanternon dans l’axe de la rue Soufflot;audit-022
+petit-palais;1846;-1006;66;Petit Palais;Porche et dôme au-dessus du jardin;audit-022
+alexandre;1740;-743;63;Pont Alexandre-III;Pylônes dorés et arche surbaissée;audit-022
+bir-hakeim;-173;127;72;Pont de Bir-Hakeim;Viaduc supérieur et passage inférieur;audit-022
+concorde-pont;2184;-709;64;Pont de la Concorde;Alignement du tablier sur le Palais Bourbon;audit-022
+iena;155;-320;68;Pont d’Iéna;Piles et perspective vers le Champ-de-Mars;audit-022
+neuf;3820;-85;75;Pont Neuf;Deux bras et terre-plein de la Cité;audit-022
+sacre;3923;-3298;51;Sacré-Cœur;Dômes blancs, campanile et grand escalier;audit-022
+eiffel;337;-156;80;Tour Eiffel;Quatre pieds ajourés, plateformes et fer brun;audit-022
+concorde;2298;-941;80;Concorde · obélisque;Obélisque au centre de la place;audit-022
+alma;875;-727;64;Pont de l’Alma;Portées du pont et berge;audit-022
+mirabeau;-1063;1121;67;Pont Mirabeau;Treillis et piles sur la Seine;audit-022
+royal-pont;2937;-341;73;Pont Royal;Tablier dans l’axe du pavillon de Flore;audit-022
+tour-montparnasse;2338;1657;57;Tour Montparnasse;Fût sombre et couronnement au-dessus de la gare;audit-022
+parvis-du-sacre-coeur;3930.28;-3222.11;70;Parvis du Sacré-Cœur;Dégagement vers les toits au sud, bord haut des marches;n1697195692
+square-louise-michel;3980.99;-3138.43;70;Square Louise Michel;Volées en éventail et paliers en contrebas de la basilique;w45189726
+funiculaire-de-montmartre;3894.38;-3118.66;52;Funiculaire de Montmartre;Couloir rectiligne à l’ouest des escaliers;w29403578
+eglise-saint-pierre-de-montmartre;3853.27;-3290.53;52;Église Saint-Pierre de Montmartre;Nef et clocher entre la basilique et le Tertre;w23884336
+musee-de-montmartre;3758.85;-3439.1;52;Musée de Montmartre;Jardins à l’arrière de la rue Cortot;w154679327
+la-maison-rose;3677.07;-3432.71;40;La Maison Rose;Petit volume d’angle de la rue de l’Abreuvoir;n1904540725
+le-consulat;3688.5;-3328.93;40;Le Consulat;Pointe étroite entre deux rues en pente;n4428565091
+la-mere-catherine;3760.76;-3294.86;40;La Mère Catherine;Alignement des terrasses au nord du Tertre;n3229495399
+au-clairon-des-chasseurs;3783.52;-3271.34;40;Au Clairon des Chasseurs;Terrasse orientale face aux chevalets;n4984367631
+la-cremaillere-1900;3739.06;-3270.16;40;La Crémaillère 1900;Bord ouest de la place et rangée de tables;n5331770658
+place-des-abbesses;3613.94;-3047.16;52;Place des Abbesses;Dégagement au débouché du métro;n7371318686
+eglise-saint-jean-de-montmartre;3544.07;-3017.67;52;Église Saint-Jean de Montmartre;Fronton sur la place des Abbesses;w77807770
+mur-des-je-t-aime;3591.53;-3080.83;40;Mur des je t'aime;Mur en retrait dans le square des Abbesses;n4044428611
+place-pigalle;3416.35;-2853.33;52;Place Pigalle;Arrondi côté boulevard;n7371318709
+cimetiere-de-montmartre;2992.98;-3392.49;40;Cimetière de Montmartre;Creux au-dessous du pont Caulaincourt;w13862455
+place-de-clichy;2766.8;-2939.13;52;Place de Clichy;Carrefour rayonnant et socle central;n243496027
+musee-de-la-vie-romantique;3221.73;-2697.83;52;Musée de la Vie Romantique;Petite cour en retrait de la rue Chaptal;w84511123
+musee-national-gustave-moreau;3293.74;-2313.92;40;Musée national Gustave Moreau;Façade étroite sur rue;n251318666
+place-de-la-nation;7768.07;1003.45;70;Place de la Nation;Anneau et îlot du Triomphe de la République;w703150476
+port-de-l-arsenal;5727.25;580.77;70;Port de l'Arsenal;Bassin encaissé entre deux quais;n5509140835
+marche-d-aligre;6458.87;935.94;52;Marché d'Aligre;Pavillon du marché couvert;w42558360
+square-trousseau;6392.88;768.21;52;Square Trousseau;Ouverture du faubourg sur le jardin;w118878250
+eglise-sainte-marguerite;6707.66;487.17;52;Église Sainte-Marguerite;Nef en retrait de la rue Saint-Bernard;w115804138
+hopital-saint-antoine;6782.09;979.6;52;Hôpital Saint-Antoine;Grandes cours de part et d’autre des pavillons;w123003780
+eglise-saint-antoine-des-quinze-vingts;6146.81;947.32;52;Église Saint-Antoine des Quinze-Vingts;Façade et campanile rue Traversière;w94236417
+eglise-saint-paul-saint-louis;5245.33;291.33;52;Église Saint-Paul-Saint-Louis;Dôme derrière la façade de la rue Saint-Antoine;w56046786
+hotel-de-sully;5445.57;230.9;52;Hôtel de Sully;Deux cours dans l’axe du corps central;w49734560
+hotel-de-sens;5055.87;410.57;52;Hôtel de Sens;Tourelles et cour sur le bas du Marais;w55541122
+musee-national-picasso-paris;5297.57;-293.85;52;Musée national Picasso-Paris;Hôtel Salé et jardin arrière;w57745741
+hotel-de-soubise;4931.47;-309.54;52;Hôtel de Soubise;Cour en fer à cheval sur rue;n6469235150
+hotel-de-rohan;5118.2;-269.57;52;Hôtel de Rohan;Jardin des Archives dans l’axe du logis;w251136638
+musee-d-art-et-d-histoire-du-judaisme;4809.37;-452.1;52;Musée d'Art et d'Histoire du Judaïsme;Cour d’honneur de l’hôtel de Saint-Aignan;w56687783
+theatre-de-la-ville;4265.43;-15.25;52;Théâtre de la Ville;Volume symétrique en bord de place;w53582122
+theatre-du-chatelet;4134.55;-71.96;52;Théâtre du Châtelet;Façade sur la place et toit de scène;w53574718
+place-des-victoires;3805.62;-973.4;52;Place des Victoires;Façades courbes autour du terre-plein;n1843639326
+passage-des-panoramas;3819.54;-1602.43;40;Passage des Panoramas;Percée couverte au sud des boulevards;n12787675585
+passage-jouffroy;3854.06;-1718.78;40;Passage Jouffroy;Galerie étroite côté nord;n3714160888
+musee-grevin;3841.9;-1635.56;40;Musée Grévin;Entrée sur les grands boulevards;n251851363
+eglise-notre-dame-de-l-assomption;2620.38;-1157.58;52;Église Notre-Dame-de-l'Assomption;Tambour et dôme sur le côté de la rue Saint-Honoré;w54168792
+eglise-saint-philippe-du-roule;1529.88;-1822.53;52;Église Saint-Philippe du Roule;Fronton sur la rue du Faubourg-Saint-Honoré;w68831257
+theatre-des-champs-elysees;961.16;-990.96;52;Théâtre des Champs-Elysées;Front de l’avenue Montaigne;n1006225674
+flamme-de-la-liberte;810.8;-810.73;40;Flamme de la Liberté;Îlot face au pont de l’Alma;w92316094
+palais-de-tokyo;483.26;-805.16;70;Palais de Tokyo;Ailes encadrant le parvis surélevé;w79219351
+musee-guimet;275.22;-949.37;52;Musée Guimet;Rotonde sur la place d’Iéna;w79641993
+musee-jacquemart-andre;1531.22;-2064.54;52;Musée Jacquemart-André;Hôtel en retrait du boulevard Haussmann;w68804399
+cathedrale-saint-alexandre-nevsky;905.89;-2303.67;52;Cathédrale Saint-Alexandre-Nevsky;Clochers au-dessus de la rue Daru;w70192893
+place-du-trocadero-et-du-11-novembre;-194.13;-674.25;52;Place du Trocadéro et du 11 Novembre;Demi-cercle au-dessus du palais de Chaillot;w581115339
+ile-aux-cygnes;-457.2;435.14;70;Île aux Cygnes;Bande étroite entre deux bras du fleuve;w164245439
+statue-de-la-liberte;-756.96;749.89;40;Statue de la Liberté;Pointe aval de l’île aux Cygnes;n465294103
+pont-de-grenelle-cadets-de-saumur;-768.1;683.22;52;Pont de Grenelle - Cadets de Saumur;Tablier au-dessus de l’île;w4650207
+passerelle-debilly;519.68;-632.76;52;Passerelle Debilly;Arche piétonne entre les deux rives;w17066795
+pont-des-invalides;1508.73;-735.63;52;Pont des Invalides;Arches basses entre l’Alma et Alexandre-III;w60419071
+passerelle-leopold-sedar-senghor;2555.4;-529.62;52;Passerelle Léopold-Sédar-Senghor;Ouverture au droit du musée d’Orsay;w176396876
+pont-du-carrousel;3129.73;-189.8;52;Pont du Carrousel;Axe des guichets du Louvre;w4227108
+pont-saint-michel;4011.34;343.81;52;Pont Saint-Michel;Arches face à la place Saint-Michel;w25344944
+pont-au-change;4176.1;49.31;52;Pont au Change;Vue sur l’horloge de la Conciergerie;w53582123
+pont-notre-dame;4307.41;110.28;52;Pont Notre-Dame;Grande ouverture centrale vers la Cité;w138031419
+pont-d-arcole;4448.07;188.22;52;Pont d'Arcole;Travée devant l’Hôtel de Ville;w474063681
+pont-saint-louis;4607.22;491.23;40;Pont Saint-Louis;Courte liaison entre les îles;w20444588
+pont-louis-philippe;4729.9;372.52;52;Pont Louis-Philippe;Passage sur le bras nord;w22972090
+pont-marie;4948.34;483.1;52;Pont Marie;Arches entre l’île Saint-Louis et la rive droite;w17249305
+pont-de-la-tournelle;4802.38;731.49;52;Pont de la Tournelle;Pile haute côté rive gauche;w22972851
+pont-de-sully;5183.81;738.51;52;Pont de Sully;Traversée de la pointe amont de l’île;w20445190
+pont-de-l-archeveche;4516.17;629.95;40;Pont de l'Archevêché;Petit tablier côté chevet de Notre-Dame;w20444537
+ecole-militaire;1090.44;563.17;70;École Militaire;Cour et pavillon terminant le Champ-de-Mars;w106312008
+musee-rodin;1905.13;258.63;52;Musée Rodin;Hôtel Biron devant le jardin;w472159547
+basilique-sainte-clotilde;2149.71;-146.89;52;Basilique Sainte-Clotilde;Deux flèches en façade;w64952290
+le-bon-marche;2471.25;604.69;52;Le Bon Marché;Façade d’angle et îlots commerciaux;n10210974738
+hotel-lutetia;2749.94;661.39;52;Hôtel Lutétia;Angle arrondi sur le boulevard Raspail;w63454000
+cimetiere-du-montparnasse;2750.39;1896.4;70;Cimetière du Montparnasse;Allées rectilignes et grandes parcelles basses;n7647521688
+catacombes-de-paris;3086.9;2593.94;40;Catacombes de Paris;Pavillon de la barrière d’Enfer;n493870538
+place-denfert-rochereau;3062.57;2544.32;52;Place Denfert-Rochereau;Grand croisement et îlot du Lion;n282085302
+odeon-theatre-de-l-europe;3573.57;845.77;52;Odéon–Théâtre de l'Europe;Fronton et place en demi-cercle;w338641511
+eglise-saint-severin;4089.68;562.05;52;Église Saint-Séverin;Nef dans les rues étroites du quartier latin;w19740659
+eglise-saint-julien-le-pauvre;4192.07;567.61;52;Église Saint-Julien-le-Pauvre;Silhouette basse sur le square;w19741083
+musee-de-cluny;3942.78;720.04;52;Musée de Cluny;Cour et volumes des thermes;w56640163
+grande-mosquee-de-paris;4770.11;1682.0;52;Grande Mosquée de Paris;Minaret et cour intérieure;w437812893
+halle-saint-pierre;4031.94;-3080.38;40;Halle Saint-Pierre;Halle au pied de la butte;w45073393
+cafe-de-flore;3130.89;325.82;40;Café de Flore;Terrasse d’angle sur le boulevard Saint-Germain;n251699776
+eglise-saint-jacques-du-haut-pas;3741.61;1493.37;52;Église Saint-Jacques-du-Haut-Pas;Clocher à l’angle de la rue Saint-Jacques;w60279510
+eglise-saint-francois-xavier;1719.03;701.24;52;Église Saint-François-Xavier;Tours carrées sur le boulevard des Invalides;w68893289
+eglise-saint-pierre-de-chaillot;639.0;-1202.75;52;Église Saint-Pierre de Chaillot;Tour massive avenue Marceau;w79276832
+parc-andre-citroen;-1137.37;1715.73;70;Parc André Citroën;Serres et perspective centrale;w151567211
+fontaine-medicis;3614.18;1006.61;52;Fontaine Médicis;Long bassin sous les arbres;n782601793
+marche-aux-fleurs-reine-elizabeth-ii;4234.89;193.39;52;Marché aux fleurs Reine-Elizabeth-II;Pavillons à proximité du quai de Corse;w152843972
+square-du-vert-galant;3689.79;-31.93;52;Square du Vert Galant;Pointe aval de la Cité;w53570787
+place-du-palais-royal;3443.33;-605.98;52;Place du Palais Royal;Parvis entre musée et théâtre;w15926536
+hotel-dieu;4321.31;282.2;52;Hôtel-Dieu;Cours parallèles face à la cathédrale;w53602684
+eglise-saint-eugene-sainte-cecile;4214.87;-1800.42;52;Église Saint-Eugène Sainte-Cécile;Pignon dans le tissu des grands boulevards;w50371917
+eglise-saint-thomas-d-aquin;2768.49;70.68;52;Église Saint-Thomas d'Aquin;Façade au fond de la place;w63536576
+marche-saint-germain;3372.43;556.38;52;Marché Saint-Germain;Toiture du marché couvert;w22618451
+musee-marmottan-monet;-1660.52;-301.53;52;Musée Marmottan Monet;Hôtel particulier près du jardin;w83422695
+jardin-du-ranelagh;-1571.59;-285.13;70;Jardin du Ranelagh;Allées arborées;w683921616
+square-des-batignolles;1967.68;-3391.17;70;Square des Batignolles;Parc en creux au fil du bassin;w176234171
+eglise-saint-medard;4429.96;1917.17;52;Église Saint-Médard;Nef au pied de la rue Mouffetard;w24406636
+musee-cernuschi;1681.26;-2502.87;52;Musée Cernuschi;Villa à l’entrée du parc Monceau;w68353920
+cathedrale-de-la-sainte-trinite;818.85;-553.89;52;Cathédrale de la Sainte-Trinité;Dômes sur le quai Branly;w449077939
+la-coupole;2786.51;1642.45;40;La Coupole;Alignement de brasseries du boulevard du Montparnasse;n790498231
+vigne-du-clos-montmartre;3718.28;-3461.35;52;Vigne du Clos Montmartre;Pente de la parcelle au nord de la butte;w77784652
+place-dalida;3567.15;-3491.75;52;Place Dalida;Petite place en pointe au croisement des rues;w61655865

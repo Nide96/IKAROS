@@ -114,15 +114,15 @@ vec3 resolve(vec2 uv, vec4 now) {
         float fine=max(strength.x,strength.y);
         float motion=smoothstep(.012,.85,speed2)*(1.-smoothstep(20.,48.,sqrt(speed2)));
         float adapt=motion*smoothstep(.03,.16,dot(hi-lo,luma));
-        float trust=(1.-smoothstep(.022,.066,error))*(1.-smoothstep(.14,.34,change));
+        float trust=(1.-smoothstep(.025,.071,error))*(1.-smoothstep(.16,.36,change));
         // No extra texture reads. A filter at rest or during a reset leaves
         // the input unchanged. Never extrapolate beyond the local palette.
-        weight=mix(weight,.87*trust,adapt*(.51+.45*fine));
-        sharpen*=1.-adapt*(.82+.18*fine);
+        weight=mix(weight,.90*trust,adapt*(.62+.34*fine));
+        sharpen*=1.-adapt*(.77+.23*fine);
         // Resolve both axes continuously. Picking the strongest axis per
         // frame flickers at the crossings of railings and in leaf clusters.
         vec3 impulse=strength.x*(2.*now.rgb-a-b)+strength.y*(2.*now.rgb-c-e);
-        now.rgb-=impulse*(.121*adapt);
+        now.rgb-=impulse*(.129*adapt);
     }
     return clamp(mix(now.rgb,clamp(past.rgb,lo,hi),weight)+sharpen*weight*detail,lo,hi);
 }

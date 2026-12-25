@@ -11,14 +11,33 @@ static void check(bool result, const char *message) {
 // a GPU. Each entry stores the signature of one uploaded base-level tile.
 static void inspect(bool paris) {
     gpu::CityImages images(paris);
-    int bindings = 0;
+    unsigned bindings = 0;
     images.init([&](int b, int w, int h, int layers, const uint8_t *rgba) {
-        check(b == ++bindings && w == h, "City texture binding");
+        check(b >= 1 && (b <= 6 || b == 11) && !(bindings & (1u << b)) && w == h, "City texture binding");
+        bindings |= 1u << b;
         check((layers > 1) == (b >= 4), "City texture dimension");
         check((rgba == nullptr) == (b == 3 || (b == 2 && paris)), "Rolling atlas reservation");
         if (b == 4) {
-            check(layers == 19, "Unexpected tree texture layers");
-            for (int i = 16; i < layers; ++i) {
+            check(layers == 19 + SurfaceMaps::shops, "Unexpected foliage and street texture layers");
+            for (int i = 19; i < layers; ++i) {
+                std::array<unsigned,16> gilt{};
+                unsigned room = 0, shelf = 0;
+                for (int j = 0; j < w * h; ++j) {
+                    const auto *q = rgba + 4 * (i * w * h + j);
+                    int row = j / w;
+                    if (row < 74) {
+                        const int cell = (row >= 37) * 8 + (j % w >= w / 2) * 4;
+                        for (int c = 0; c < 4; ++c)
+                            gilt[cell + c] += q[c] > 170;
+                    } else if (row > 90 && row < 420)
+                        room += q[3] == 255;
+                    else if (row > 445)
+                        shelf += q[3] > 0;
+                }
+                check(*std::min_element(gilt.begin(),gilt.end()) > 185 && room > 195000 && shelf > 16000,
+                      "Missing shop lettering, interior or display");
+            }
+            for (int i = 16; i < 19; ++i) {
                 unsigned leaves = 0, twigs = 0, frost = 0;
                 for (int j = 0; j < w * h; ++j) {
                     auto q = rgba + 4 * (i * w * h + j);
@@ -35,22 +54,29 @@ static void inspect(bool paris) {
                       "Missing seasonal texture detail");
             }
         }
-        if (b == 5 && paris)
-            check(w == FacadeArchive::side, "Rivoli side");
-        if (b == 5 && paris && w == FacadeArchive::side) {
+        if (b == 5 && paris) {
             FacadeArchive walls;
+            check(w == walls.side && layers == int(walls.count), "Rivoli dimensions");
+            for (int i = 0; i < layers; ++i) {
+                auto source = walls.read();
+                size_t sample = size_t(w) * (w / 2) + 71;
+                auto pixel = rgba + 4 * (size_t(i) * w * h + sample);
+                check(!std::memcmp(pixel, source + 3 * sample, 3) && pixel[3] == 255, "Paris colour RGBA");
+            }
+            check(walls.file.peek() == EOF, "Paris colour trailing data");
+        }
+        if (b == 11 && paris) {
             FacadeArchive cite("assets/paris/cite.ikf");
             FacadeArchive coeur("assets/paris/coeur.ikf");
             FacadeArchive beaubourg("assets/paris/beaubourg.ikf");
             FacadeArchive halles("assets/paris/halles.ikf");
             FacadeArchive arc("assets/paris/arc.ikf");
-            check(w == walls.side && arc.count == 13 && halles.count == 4 && beaubourg.count == 4 &&
+            check(w == cite.side && arc.count == 13 && halles.count == 4 && beaubourg.count == 4 &&
                       coeur.count == 4 && cite.count == 4 &&
-                      layers == int(walls.count + cite.count + coeur.count + beaubourg.count + halles.count + arc.count),
+                      layers == int(cite.count + coeur.count + beaubourg.count + halles.count + arc.count),
                   "Paris dimensions");
             for (int i = 0; i < layers; ++i) {
-                auto source = walls.next < walls.count           ? walls.read()
-                              : cite.next < cite.count           ? cite.read()
+                auto source = cite.next < cite.count             ? cite.read()
                               : coeur.next < coeur.count         ? coeur.read()
                               : beaubourg.next < beaubourg.count ? beaubourg.read()
                               : halles.next < halles.count       ? halles.read()
@@ -59,14 +85,14 @@ static void inspect(bool paris) {
                 auto pixel = rgba + 4 * (size_t(i) * w * h + sample);
                 check(!std::memcmp(pixel, source + 3 * sample, 3) && pixel[3] == 255, "Paris RGBA");
             }
-            check(coeur.file.peek() == EOF && beaubourg.file.peek() == EOF && halles.file.peek() == EOF &&
+            check(cite.file.peek() == EOF && coeur.file.peek() == EOF && beaubourg.file.peek() == EOF && halles.file.peek() == EOF &&
                       arc.file.peek() == EOF,
                   "Paris elevation trailing data");
         }
         if (b == 6 && paris)
             check(w == MonumentAtlas::side && layers == MonumentAtlas::layers, "Landmark layers");
     });
-    check(bindings == 6, "Missing texture");
+    check(bindings == (0x7eu | (1u << 11)), "Missing texture");
 
     StreetMap street;
     street.open(paris ? "assets/paris/streets.iks" : "assets/perth/streets.iks");
@@ -102,6 +128,15 @@ static void inspect(bool paris) {
             for (int k = 0; k < air.side * air.side; ++k)
                 std::memcpy(rgb.data() + 4 * k, src + 3 * k, 3);
             check(photos[(z & 3) * 4 + (x & 3)] == crc32(0, rgb.data(), rgb.size()), "Ortho tile location");
+            std::vector<uint8_t> direct(rgb.size(), 0);
+            check(air.read(i, j, direct) == direct.data() && direct == rgb, "Direct JPEG RGBA mismatch");
+            bool rejected = false;
+            try {
+                air.read(i, j, std::span(direct).subspan(1));
+            } catch (const std::invalid_argument &) {
+                rejected = true;
+            }
+            check(rejected, "Short JPEG output buffer accepted");
         }
     };
     int full = paris ? 80 : 16, strip = paris ? 12 : 4;
@@ -115,6 +150,14 @@ static void inspect(bool paris) {
     move({-300, 0, 300}, strip);
     move({-300, 0, -300}, 2 * strip);
     move({2843, 8.5, -879}, full);
+    if (paris) {
+        move({5872, 36, 768}, full);
+        move({6145, 36, 768}, strip);
+        move({6401, 36, 768}, strip);
+        move({7769, 30, 1004}, full - 3 * 7); // Only three street columns overlap.
+        move({7958, 41, 1030}, strip);
+        move({5793, 30, 492}, full);
+    }
 }
 // Emulate the reserve and the two GPU atlases using checksums. Compare every
 // destination slot against the CPU path, including the far side of the torus.
@@ -162,11 +205,13 @@ static void staged(bool paris) {
     auto frame = [&](F eye, int uploads, int reused, F velocity = F(0), std::optional<F> cut = std::nullopt) {
         direct = copies = warmed = 0;
         cpu.stream(eye, cold);
-        gpuCache.stream(eye, emit, stage, reuse, velocity, cut);
+        auto spare = gpuCache.stream(eye, emit, reuse, velocity, cut);
         check(direct == uploads && copies == reused, "Unexpected uploads or GPU copies");
         check(expected == actual, "Staged atlas differs from CPU reference");
-        if (uploads || reused)
-            check(!warmed, "Staging on a crossing frame");
+        if (spare) {
+            check(!uploads && !reused, "Staging on a crossing frame");
+            stage(spare->binding, spare->layer, spare->side(), gpuCache.decode(*spare));
+        }
         return warmed;
     };
     // Give the reserve exactly enough frames for the next strip. A blind

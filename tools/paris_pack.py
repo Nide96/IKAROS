@@ -701,14 +701,14 @@ def street_details(batches, occupied, ground):
             )
 
 
-def surveyed_roof(data, p, adj, base, measured):
+def surveyed_roof(data, p, adj, base, measured, *, max_height=76, weld_corners=False):
     """Match the LiDAR envelope to the walls that also carry the shopfronts."""
     if data["outline"] != lidar.signature(p):
         raise ValueError("Stale roof profile. Rebuild the survey with paris_lidar.py")
     points = np.array(data["xyz"], dtype=float) / 1000
     points[:, 1] -= DATUM
     h = points[data["roof"]][:, :, 1]
-    if h.min() < base + 1.2 or h.max() > base + 76:
+    if h.min() < base + 1.2 or h.max() > base + max_height:
         return
     i, a, b = np.array(data["eaves"]).T
     # Undo millimetre rounding along the outline. Move the entire vertical
@@ -724,6 +724,33 @@ def surveyed_roof(data, p, adj, base, measured):
         close = distance > length - 0.012
         distance[close] = length[close]
         xz[columns[vertices]] = start + axis * (distance / length)[:, None]
+    if weld_corners:
+        # A LiDAR corner displaced along a short edge can lie just outside
+        # the 12 mm single-edge snap. A column shared by the two consecutive
+        # strips has only one exact horizontal position on the packed wall.
+        owner = np.full(len(xz), -1)
+        for side in (a, b):
+            owner[columns[side]] = i
+        for side in (a, b):
+            other = owner[columns[side]]
+            corner = adj[i] == other
+            xz[columns[side[corner]]] = p[other[corner]]
+            corner = adj[other] == i
+            xz[columns[side[corner]]] = p[i[corner]]
+        # Test that the new eaves really close on the original endpoints.
+        # A wider input tolerance must never turn into a wider visible gap.
+        left_xz, right_xz = xz[columns[a]], xz[columns[b]]
+        projected = np.stack((left_xz - start, right_xz - start), axis=1)
+        ends = np.sort((projected * axis[:, None]).sum(2) / length[:, None], axis=1)
+        order = np.lexsort((ends[:, 0], i))
+        first = np.r_[True, np.diff(i[order]) != 0]
+        last = np.roll(first, -1)
+        left_at, right_at = ends[order].T
+        if (
+            np.max(abs(left_at - np.where(first, 0, np.roll(right_at, 1)))) > .001
+            or np.max(abs(right_at[last] - length[order[last]])) > .001
+        ):
+            return
     points[:, [0, 2]] = xz[columns]
     roof = points[data["roof"]]
     tops = np.full(len(p), np.inf)
@@ -770,7 +797,7 @@ def plane_uv(triangles, sizes):
     return uv - low[group, None], span[group], np.abs(n[group, 1]), fill[group]
 
 
-def surveyed_mesh(model, pitches, color, slope, tint):
+def surveyed_mesh(model, pitches, color, slope, tint, *, detailing=None):
     _, roof, gables, risers = model
     uv, span, cosine, fill = plane_uv(roof, pitches)
     tints = np.where((cosine < 0.81)[:, None], slope, color)
@@ -778,8 +805,12 @@ def surveyed_mesh(model, pitches, color, slope, tint):
     cap = 4 if color is facade.TERRACE else finish if color is slope else 0
     # Reserve bit 7 for surveyed metre UVs and bit 3 for a row of roof lights.
     windows = (cosine < 0.735) & (span[:, 0] > 4.5) & (span[:, 1] > 2.8) & (fill > 0.83)
-    uv[:, :, 0] -= (0.5 * np.mod(span[:, 0], 3.26))[:, None]
-    params = 128 + np.where(cosine < 0.81, finish, cap) + 8 * windows
+    params = 128 + np.where(cosine < 0.81, finish, cap)
+    if detailing is None:
+        uv[:, :, 0] -= (0.5 * np.mod(span[:, 0], 3.26))[:, None]
+        params += 8 * windows
+    else:
+        detailing(uv, pitches, span, cosine, fill, tints, params)
     # Set-back storeys above the stone cornice. Small parapets and triangular
     # gables stay blind. Divide larger vertical bands into full window bays.
     st, extent, _, fill = plane_uv(gables, risers)

@@ -3,6 +3,37 @@
 #include "perth.hpp"
 
 namespace ik {
+namespace trial {
+enum GhostChoice { Off, Own, Imported };
+} // namespace trial
+// Bronze, silver and gold cut-offs, rounded up to tenths from complete
+// Sport flights. Compare in the same milliseconds the pilot sees on screen.
+enum class Medal { None, Bronze, Silver, Gold };
+inline const char *medalName(Medal medal) {
+    switch (medal) {
+    case Medal::Gold:
+        return tr("Or", "Gold");
+    case Medal::Silver:
+        return tr("Argent", "Silver");
+    case Medal::Bronze:
+        return "Bronze";
+    default:
+        return tr("Terminé", "Finished");
+    }
+}
+struct MedalTimes {
+    double bronze, silver, gold;
+    Medal award(double t) const {
+        if (!(t > 0. && t <= 1200.))
+            return Medal::None;
+        const double seconds = std::round(t * 1000.) / 1000.;
+        return seconds <= gold     ? Medal::Gold
+               : seconds <= silver ? Medal::Silver
+               : seconds <= bronze ? Medal::Bronze
+                                   : Medal::None;
+    }
+};
+
 // Stable order for launcher profiles. The Blackbox uses the versioned key.
 struct CityTrial {
     const char *key;
@@ -11,6 +42,7 @@ struct CityTrial {
     const char *hintFr, *hintEn;
     V forward;
     double radius, halfWidth;
+    MedalTimes medals;
     std::array<V, 4> gates;
     const char *name() const { return tr(fr, en); }
     const char *hint() const { return tr(hintFr, hintEn); }
@@ -33,6 +65,7 @@ inline const auto cityTrials = [] {
                   Rivoli::axis,
                   Rivoli::radius,
                   1.53,
+                  {12.9, 8.9, 7.2},
                   {Rivoli::ring(0), Rivoli::ring(1), Rivoli::ring(2), Rivoli::ring(3)}},
         CityTrial{"iena-v1",
                   0,
@@ -45,6 +78,7 @@ inline const auto cityTrials = [] {
                   river,
                   1.35,
                   13.,
+                  {14.5, 10.1, 8.2},
                   {span - 100. * river + 8. * up, span - 50. * river + 4. * up, span + 2.4 * up,
                    span + 50. * river + 7. * up}},
         CityTrial{"etoile-v1",
@@ -58,6 +92,7 @@ inline const auto cityTrials = [] {
                   west,
                   2.,
                   18.,
+                  {17.4, 12.1, 9.9},
                   {arch - 120. * west + 58. * up, arch - 60. * west + 51. * up, arch + 42. * up,
                    arch + 60. * west + 53. * up}},
         CityTrial{"quay-v1",
@@ -71,6 +106,7 @@ inline const auto cityTrials = [] {
                   {0., 0., -1.},
                   1.15,
                   13.,
+                  {13., 9., 7.4},
                   {V(61., 5., 6.), V(65., 3.8, -39.), V(61., 2.2, -84.), V(64., 4.8, -129.)}},
         CityTrial{"swan-v1",
                   1,
@@ -83,6 +119,7 @@ inline const auto cityTrials = [] {
                   {0., 0., -1.},
                   2.5,
                   28.,
+                  {25.8, 18., 15.},
                   {V(120., 9., 1320.), V(130., 6., 1230.), V(110., 4., 1140.), V(120., 10., 1050.)}},
     };
 }();

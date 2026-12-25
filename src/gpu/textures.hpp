@@ -4,6 +4,8 @@
 #include "perth_materials.hpp"
 #include "paris_rameaux.hpp"
 #include <cstddef>
+#include <memory>
+#include <optional>
 #include <type_traits>
 
 namespace ik::gpu {
@@ -19,18 +21,21 @@ class CityImages {
     TileMargin<4> airMargin;
     int originX = -100, originZ = -100;
     std::vector<uint8_t> tile;
-    glm::ivec2 projected{-100}, landing{-100};
-    size_t urgentAir = 0, urgentRoad = 0;
+    glm::ivec2 first{-100}, crossing{-100}, projected{-100}, landing{-100}, guard{-100};
+    Tracker path;
+    struct Urgency {
+        unsigned strip = 0, all = 0;
+    } urgentAir, urgentRoad;
 
     // Reorder only the spare layers. Far cuts (e.g. the Rivoli loop) can
     // borrow space from the trailing border without enlarging the reserve.
-    template <int width, int rings> size_t prioritize(TileMargin<width, rings> &margin) {
+    template <int width, int rings> Urgency prioritize(TileMargin<width, rings> &margin) {
         using Margin = TileMargin<width, rings>;
         constexpr int half = width / 2;
         Margin next;
         next.ring.reserve(Margin::capacity);
         auto add = [&](int x, int z) {
-            if (next.ring.size() == Margin::capacity || x < 0 || z < 0 || x >= 32 || z >= 32 ||
+            if (next.ring.size() == Margin::capacity || !cityTile(x, z, paris) ||
                 (x >= originX - half && x < originX + half && z >= originZ - half && z < originZ + half))
                 return;
             for (auto &t : next.ring)
@@ -43,14 +48,29 @@ class CityImages {
                     break;
                 }
         };
-        // Finish a likely boundary crossing before preparing a scripted cut.
-        for (auto center : {projected, landing})
+        // A corner can require two strips and a future scripted cut.
+        // Deduplicate targets before walking their individual cells.
+        Urgency urgent;
+        const glm::ivec2 origin(originX, originZ);
+        const std::array targets{first,
+                                 crossing,
+                                 projected,
+                                 landing,
+                                 guard,
+                                 glm::ivec2(originX, guard.y),
+                                 glm::ivec2(guard.x, originZ)};
+        for (auto it = targets.begin(); it != targets.end(); ++it) {
+            if (*it == origin || std::find(targets.begin(), it, *it) != it)
+                continue;
             for (int j = -half; j < half; ++j)
                 for (int i = -half; i < half; ++i)
-                    add(center.x + i, center.y + j);
-        size_t urgent = next.ring.size();
+                    add(it->x + i, it->y + j);
+            if (it == targets.begin())
+                urgent.strip = unsigned(next.ring.size());
+        }
+        urgent.all = unsigned(next.ring.size());
         Margin border;
-        border.center(originX, originZ);
+        border.center(originX, originZ, paris);
         for (auto &t : border.ring)
             add(t.x, t.z);
         margin = std::move(next);
@@ -79,17 +99,53 @@ class CityImages {
             tile.resize(air.side * air.side * 4);
         }
     }
+    // Independent of the map archive. Keep the CPU artwork separate from
+    // its transfer so it can be decoded during the collision build.
+    static SurfaceMaps materials() {
+        SurfaceMaps maps;
+        constexpr int layers = 2 * SurfaceMaps::layers;
+        static_assert(layers == 16);
+        constexpr size_t stride = SurfaceMaps::pixels * 4;
+        maps.data.resize((layers + 3) * stride);
+        parisRameaux(maps.data.data() + layers * stride, maps.side);
+        maps.appendShops(layers + 3);
+        return maps;
+    }
+
+    static auto layers(unsigned count, auto read) {
+        constexpr size_t pixels = ParisElevations::side * ParisElevations::side;
+        auto rgba = std::make_unique_for_overwrite<uint8_t[]>(4 * pixels * count);
+        for (unsigned i = 0; i < count; ++i)
+            expand(read(), rgba.get() + i * pixels * 4, pixels);
+        return rgba;
+    }
+
+    // The local relief and monument layers are used with both BC7 and
+    // uncompressed facades. They can be decoded before checking the GPU cache.
+    struct ParisDetails {
+        MonumentAtlas monuments;
+        unsigned count;
+        std::unique_ptr<uint8_t[]> relief;
+        ParisDetails() {
+            ParisElevations source;
+            count = source.count - source.walls.count;
+            relief = layers(count, [&] { return source.readDetail(); });
+        }
+    };
+
     // Null pointers reserve the two rolling atlases, filled by stream()
     // before the first draw. Binding numbers match city.frag.
-    template <class Emit> void init(Emit emit) {
+    template <class Emit>
+    void init(Emit emit, bool cachedFacades = false, const SurfaceMaps *prepared = nullptr,
+              const ParisDetails *details = nullptr) {
         const auto &map = perthMap(paris);
         auto atlas = [&](int binding, int side, const std::vector<uint8_t> &src) {
             size_t pixels = size_t(side) * side;
             if (src.size() != 3 * pixels)
                 throw std::runtime_error("IKAROS • taille de l’atlas incorrecte");
-            std::vector<uint8_t> rgba(4 * pixels);
-            expand(src.data(), rgba.data(), pixels);
-            emit(binding, side, side, 1, rgba.data());
+            auto rgba = std::make_unique_for_overwrite<uint8_t[]>(4 * pixels);
+            expand(src.data(), rgba.get(), pixels);
+            emit(binding, side, side, 1, rgba.get());
         };
         atlas(1, 4096, map.metro.atlas);
         if (paris)
@@ -98,32 +154,34 @@ class CityImages {
             atlas(2, 3072, map.atlas);
         int roadSize = (paris ? 8 : 4) * roads.side;
         emit(3, roadSize, roadSize, 1, static_cast<const uint8_t *>(nullptr));
-        {
-            SurfaceMaps materials;
-            int layers = 2 * materials.layers;
-            // Shared twig and leaf masks. Perth retains its own silhouettes.
-            static_assert(2 * SurfaceMaps::layers == 16);
+        auto send = [&](const SurfaceMaps &maps) {
             constexpr size_t stride = SurfaceMaps::pixels * 4;
-            materials.data.resize((layers + 3) * stride);
-            parisRameaux(materials.data.data() + layers * stride, materials.side);
-            layers += 3;
-            emit(4, materials.side, materials.side, layers, materials.data.data());
-        }
+            emit(4, maps.side, maps.side, int(maps.data.size() / stride), maps.data.data());
+        };
+        if (prepared)
+            send(*prepared);
+        else
+            send(materials());
         if (paris) {
-            {
-                ParisElevations walls;
-                constexpr size_t pixels = walls.side * walls.side;
-                std::vector<uint8_t> rgba(4 * pixels * walls.count);
-                for (unsigned i = 0; i < walls.count; ++i)
-                    expand(walls.read(), rgba.data() + i * pixels * 4, pixels);
-                emit(5, walls.side, walls.side, int(walls.count), rgba.data());
+            if (!cachedFacades) {
+                FacadeArchive source;
+                auto walls = layers(source.count, [&] { return source.read(); });
+                emit(5, source.side, source.side, int(source.count), walls.get());
             }
-            MonumentAtlas details;
-            emit(6, details.side, details.side, details.layers, details.rgba.data());
+            auto sendDetails = [&](const ParisDetails &d) {
+                emit(11, ParisElevations::side, ParisElevations::side, int(d.count), d.relief.get());
+                const auto &m = d.monuments;
+                emit(6, m.side, m.side, m.layers, m.rgba.data());
+            };
+            if (details)
+                sendDetails(*details);
+            else
+                sendDetails(ParisDetails{});
         } else {
             // Vulkan requires valid 2D array descriptors even when Paris is off.
             constexpr uint8_t blank[]{128, 128, 128, 255, 128, 128, 128, 255};
             emit(5, 1, 1, 2, blank);
+            emit(11, 1, 1, 2, blank);
             emit(6, 1, 1, 2, blank);
         }
         // A recreated GPU reserve has no valid old layer assignments.
@@ -131,15 +189,24 @@ class CityImages {
         roadMargin = {};
         perthMargin = {};
         originX = originZ = -100;
+        path = {};
     }
 
-    // The two-argument path keeps decoded pixels in RAM. The GPU path writes
-    // only to a spare layer while warming and copies it into the torus later.
-    template <class Emit, class Stage = std::nullptr_t, class Reuse = std::nullptr_t>
-    void stream(F eye, Emit emit, Stage stage = nullptr, Reuse reuse = nullptr, F velocity = F(0),
-                std::optional<F> upcoming = std::nullopt) {
-        constexpr bool gpu = !std::is_same_v<Stage, std::nullptr_t>;
-        static_assert(gpu == !std::is_same_v<Reuse, std::nullptr_t>);
+    struct SpareTile {
+        int binding, layer, x, z;
+        int side() const { return binding == 2 ? AerialMap::side : StreetMap::side; }
+    };
+    const uint8_t *decode(const SpareTile &t) {
+        return t.binding == 2 ? air.read(t.x, t.z, tile) : roads.read(t.x, t.z);
+    }
+
+    // The CPU path keeps decoded pixels in RAM. The GPU path applies all
+    // visible updates immediately and returns at most one spare layer.
+    // Complete that upload before the next stream(), never on a crossing.
+    template <class Emit, class Reuse = std::nullptr_t>
+    std::optional<SpareTile> stream(F eye, Emit emit, Reuse reuse = nullptr, F velocity = F(0),
+                                    std::optional<F> upcoming = std::nullopt, double seconds = -1.) {
+        constexpr bool gpu = !std::is_same_v<Reuse, std::nullptr_t>;
         const float pitch = paris ? 256.f : roads.metres;
         auto cell = [&](F p) {
             return glm::ivec2(std::floor(p.x / pitch + (paris ? 8.5f : 16.5f)),
@@ -147,13 +214,41 @@ class CityImages {
         };
         auto center = cell(eye);
         int x = center.x, z = center.y;
+        FlightPath predicted{};
+        if constexpr (gpu)
+            predicted = path.observe(eye, velocity, seconds);
+        const bool selective = seconds >= 0. && !predicted.seek;
         if (x == originX && z == originZ) {
+            std::optional<SpareTile> pending;
             if constexpr (gpu) {
-                auto ahead = cell(eye + predictedTravel(velocity));
+                const auto ahead = cell(eye + predicted.travel);
+                const auto before = selective ? cell(eye + predicted.early) : ahead;
                 auto cut = upcoming ? cell(*upcoming) : center;
-                if (ahead != projected || cut != landing) {
+                // A diagonal exit can cross one boundary several frames
+                // before the other. Stage the complete first strip first.
+                const F2 offset(eye.x + (float(paris ? 8 : 16) - x) * pitch, eye.z + (16.f - z) * pitch);
+                auto next = selective ? (before != center ? before : ahead) : center;
+                if (selective && next.x != x && next.y != z) {
+                    const auto chord = before != center ? predicted.early : predicted.travel;
+                    const F2 edge = .5f * pitch * F2(next - center) - offset;
+                    if (std::abs(edge.x * chord.z) < std::abs(edge.y * chord.x))
+                        next.y = z;
+                    else
+                        next.x = x;
+                }
+                // Retain every direction close enough for a sudden
+                // reversal. Only change reserve order at grid boundaries.
+                auto border = center;
+                for (int i = 0; i < 2; ++i)
+                    if (selective && .5f * pitch - std::abs(offset[i]) < 64.f)
+                        border[i] += offset[i] < 0.f ? -1 : 1;
+                if (next != first || before != crossing || ahead != projected || cut != landing ||
+                    border != guard) {
+                    first = next;
+                    crossing = before;
                     projected = ahead;
                     landing = cut;
+                    guard = border;
                     if (paris)
                         urgentAir = prioritize(airMargin);
                     urgentRoad = paris ? prioritize(roadMargin) : prioritize(perthMargin);
@@ -173,19 +268,29 @@ class CityImages {
                     auto *entry = margin.nextTile();
                     if (!entry)
                         return false;
-                    int layer = margin.freeLayer();
-                    const auto *pixels = rgba<photo>(archive.read(entry->x, entry->z));
-                    stage(photo ? 2 : 3, layer, archive.side, pixels);
-                    entry->layer = layer;
+                    entry->layer = margin.freeLayer();
+                    pending = SpareTile{photo ? 2 : 3, entry->layer, entry->x, entry->z};
                     return true;
                 }
             };
+            // Finish both the aerial and road data for the first
+            // boundary before touching either atlas for the second.
+            auto stagePair = [&](unsigned airEnd, unsigned roadEnd) {
+                if (paris && airEnd && warm(air, airMargin, airEnd))
+                    return true;
+                return roadEnd &&
+                       (paris ? warm(roads, roadMargin, roadEnd) : warm(roads, perthMargin, roadEnd));
+            };
+            if (stagePair(urgentAir.strip, urgentRoad.strip) || stagePair(urgentAir.all, urgentRoad.all))
+                return pending;
+            if constexpr (gpu)
+                if (selective && glm::dot(velocity, velocity) > 1.f)
+                    return pending;
             if (!paris)
                 warm(roads, perthMargin);
-            else if (!(urgentAir && warm(air, airMargin, urgentAir)) &&
-                     !(urgentRoad && warm(roads, roadMargin, urgentRoad)) && !warm(air, airMargin))
+            else if (!warm(air, airMargin))
                 warm(roads, roadMargin);
-            return;
+            return pending;
         }
         auto fill = [&]<bool photo>(TileMap<photo> &archive, auto &margin, int width) {
             int half = width / 2;
@@ -205,26 +310,30 @@ class CityImages {
                     }
                     // Teleports, clipped margins and early reversals can
                     // miss. Always upload the actual tile before drawing.
-                    const auto *pixels = entry && !entry->pixels.empty()
-                                             ? entry->pixels.data()
-                                             : archive.read(std::clamp(i, 0, 31), std::clamp(j, 0, 31));
-                    emit(photo ? 2 : 3, dx, dz, archive.side, archive.side, rgba<photo>(pixels));
+                    const uint8_t *pixels;
+                    if constexpr (gpu && photo)
+                        pixels = archive.readClamped(i, j, tile);
+                    else
+                        pixels = rgba<photo>(entry && !entry->pixels.empty() ? entry->pixels.data()
+                                                                            : archive.readClamped(i, j));
+                    emit(photo ? 2 : 3, dx, dz, archive.side, archive.side, pixels);
                 }
             }
         };
         if (paris) {
             fill(roads, roadMargin, 8);
             fill(air, airMargin, 4);
-            airMargin.center(x, z);
-            roadMargin.center(x, z);
+            airMargin.center(x, z, true);
+            roadMargin.center(x, z, true);
         } else {
             fill(roads, perthMargin, 4);
             perthMargin.center(x, z);
         }
         originX = x;
         originZ = z;
-        projected = landing = center;
-        urgentAir = urgentRoad = 0;
+        first = crossing = projected = landing = guard = center;
+        urgentAir = urgentRoad = {};
+        return std::nullopt;
     }
 };
 } // namespace ik::gpu

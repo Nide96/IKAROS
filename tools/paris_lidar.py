@@ -134,7 +134,8 @@ def triangulate(points, rings, vertical):
     return indices[mapbox_earcut.triangulate_float64(xy, ends)].reshape(-1, 3)
 
 
-def convert(feature, transform, g, rejected):
+def convert(feature, transform, g, rejected, *, max_rmse=4, edge_tolerance=0.012):
+    """Preserve the Rivoli limits unless a second surface check is available."""
     objects = feature["CityObjects"]
     building = objects[feature["id"]]
     attr = building["attributes"]
@@ -149,7 +150,7 @@ def convert(feature, transform, g, rejected):
         attr["rf_nodata_frac"] > 0.4
         or attr["rf_pt_density"] < 5
         or attr["rf_rmse_lod22"] is None
-        or attr["rf_rmse_lod22"] > 4
+        or attr["rf_rmse_lod22"] > max_rmse
     ):
         rejected["low confidence"] += 1
         return
@@ -212,10 +213,10 @@ def convert(feature, transform, g, rejected):
     change = np.r_[True, np.diff(edges[order]) != 0]
     gaps = left - np.where(change, 0, np.roll(right, 1))
     if (
-        err.min(axis=1).max() > 0.012
+        err.min(axis=1).max() > edge_tolerance
         or change.sum() != len(p)
-        or np.max(np.abs(gaps) * length[edges[order]]) > 0.012
-        or np.max(((1 - right) * length[edges[order]])[np.roll(change, -1)]) > 0.012
+        or np.max(np.abs(gaps) * length[edges[order]]) > edge_tolerance
+        or np.max(((1 - right) * length[edges[order]])[np.roll(change, -1)]) > edge_tolerance
     ):
         rejected["outline"] += 1
         return

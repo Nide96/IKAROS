@@ -388,7 +388,7 @@ def sidewalks(probe, outer, cars):
             marked.update(keys)
             out.append((False, int(rng.integers(128)), p))
             size += len(p)
-            if len(out) == 3200:
+            if len(out) == 4096:
                 break
     return out
 
@@ -437,6 +437,8 @@ if __name__ == "__main__":
             check=True,
         )
         save(tmp / "traffic.ikt", roads(probe, strips_used, old, lanes))
-        save(tmp / "walks.ikt", sidewalks(probe, strips_used, old))
+        import perth_walks
+
+        save(tmp / "walks.ikt", perth_walks.apply(sidewalks(probe, strips_used, old)))
         for filename in ("traffic.ikt", "walks.ikt"):
             (tmp / filename).replace(ASSETS / filename)

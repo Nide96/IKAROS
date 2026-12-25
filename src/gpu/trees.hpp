@@ -13,6 +13,24 @@ namespace ik::gpu::forest {
 // A tree occupies two vec4s from disk to the compute pass. Each mesh lives
 // in the vertex buffer only once, regardless of the number of placements.
 constexpr unsigned species = 15;
+// See trees.comp. A second table retains only the original, close meshes.
+// The last counter bounds the total across all kinds, not each species.
+struct MovingShade {
+    static constexpr unsigned limit = 12;
+    static constexpr float reach = 22.f;
+    using Command = SDL_GPUIndirectDrawCommand;
+    using Table = std::array<Command, species>;
+    using Split = std::array<Command, 2 * species + 1>;
+    static Split reset(const Table &src) {
+        Split commands{};
+        std::copy(src.begin(), src.end(), commands.begin());
+        std::copy(src.begin(), src.end(), commands.begin() + species);
+        return commands;
+    }
+    static glm::vec4 selection(bool depth, bool mirror, bool animated) {
+        return {depth ? 0.f : mirror ? .055f : .095f, depth && animated ? reach * reach : 0.f, limit, 0.f};
+    }
+};
 struct Instance {
     glm::vec4 base, rotationTint;
 };
@@ -198,14 +216,34 @@ class Trees {
     SDL_GPUDevice *device = nullptr;
     SDL_GPUComputePipeline *pipeline = nullptr;
     SDL_GPUBuffer *source = nullptr, *bounds = nullptr, *districts = nullptr, *geometry = nullptr,
-                  *visible = nullptr, *commands = nullptr;
+                  *visible = nullptr, *commands = nullptr, *moving = nullptr, *movingCommands = nullptr;
     std::unique_ptr<Transfer> reset;
     forest::Params params{};
     float radius = 0;
     static constexpr Uint32 commandBytes = forest::species * sizeof(SDL_GPUIndirectDrawCommand);
+    static constexpr Uint32 movingBytes =
+        forest::MovingShade::limit * forest::species * sizeof(forest::DrawInstance);
+    Uint32 visibleBytes = 0;
     SDL_GPUBuffer *writable(SDL_GPUBufferUsageFlags usage, Uint32 bytes) {
         SDL_GPUBufferCreateInfo info{usage | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE, bytes, 0};
         return requireGPU(SDL_CreateGPUBuffer(device, &info), "Végétation • tampon de calcul");
+    }
+
+    void retainMoving(SDL_GPUCommandBuffer *cmd) {
+        // Never read back placements or dispatch an extra sort. Only 8,880
+        // bytes are copied on the GPU at a close shadow recenter, including
+        // empty tables when leaving the last tree.
+        if (!moving) {
+            moving = writable(SDL_GPU_BUFFERUSAGE_VERTEX, movingBytes);
+            movingCommands = writable(SDL_GPU_BUFFERUSAGE_INDIRECT, commandBytes);
+        }
+        auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Végétation • ombres proches");
+        SDL_GPUBufferLocation src{commands, commandBytes}, dst{movingCommands, 0};
+        SDL_CopyGPUBufferToBuffer(copy, &src, &dst, commandBytes, true);
+        src = {visible, visibleBytes};
+        dst = {moving, 0};
+        SDL_CopyGPUBufferToBuffer(copy, &src, &dst, movingBytes, true);
+        SDL_EndGPUCopyPass(copy);
     }
 
   public:
@@ -217,17 +255,17 @@ class Trees {
     Trees(const Trees &) = delete;
     Trees &operator=(const Trees &) = delete;
     ~Trees() {
-        for (auto *buffer : {source, bounds, districts, geometry, visible, commands})
+        for (auto *buffer : {source, bounds, districts, geometry, visible, commands, moving, movingCommands})
             if (buffer)
                 SDL_ReleaseGPUBuffer(device, buffer);
         if (pipeline)
             SDL_ReleaseGPUComputePipeline(device, pipeline);
     }
-    void init(SDL_GPUDevice *dev, SDL_GPUCopyPass *copy) {
-        if (!enabled)
-            return;
+    forest::Forest buildForest() const {
+        return alpine ? forest::Forest(ik::trees()) : forest::Forest(perthMap(paris).metro);
+    }
+    void init(SDL_GPUDevice *dev, SDL_GPUCopyPass *copy, const forest::Forest &data) {
         device = dev;
-        forest::Forest data = alpine ? forest::Forest(ik::trees()) : forest::Forest(perthMap(paris).metro);
         params = data.params;
         radius = data.radius;
         pipeline = compute(dev, "trees.comp", 3, 2, 1, 64);
@@ -238,18 +276,22 @@ class Trees {
         source = upload(dev, copy, data.instances.data(), data.instances.size() * sizeof(forest::Instance),
                         SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ);
         geometry = upload(dev, copy, data.vertices.data(), data.vertices.size() * sizeof(QuayVertex));
-        reset = std::make_unique<Transfer>(dev, commandBytes, data.commands.data());
+        const auto initial = forest::MovingShade::reset(data.commands);
+        reset = std::make_unique<Transfer>(dev, sizeof(initial), initial.data());
         // atomicAdd reads the reset counter as well as writing it.
         commands =
-            writable(SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, commandBytes);
-        visible = writable(SDL_GPU_BUFFERUSAGE_VERTEX, Uint32(data.slots * sizeof(forest::DrawInstance)));
+            writable(SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, sizeof(initial));
+        if (data.slots > (std::numeric_limits<Uint32>::max() - movingBytes) / sizeof(forest::DrawInstance))
+            throw std::runtime_error("Végétation • taille du tampon d’ombres invalide");
+        visibleBytes = Uint32(data.slots * sizeof(forest::DrawInstance));
+        visible = writable(SDL_GPU_BUFFERUSAGE_VERTEX, visibleBytes + movingBytes);
     }
     void cull(SDL_GPUCommandBuffer *cmd, const M &vp, F eye, bool mirror, bool depth = false,
-              float sweep = 0.f) {
+              float sweep = 0.f, bool splitShadows = false) {
         if (!enabled)
             return;
         // Shadows keep a single caster, independent of the viewpoint.
-        params.blending = {depth ? 0.f : mirror ? .055f : .095f, 0.f, 0.f, 0.f};
+        params.blending = forest::MovingShade::selection(depth, mirror, splitShadows);
         params.planes = city::View(vp, eye, mirror, depth).planes;
         for (auto &p : params.planes)
             p /= max(1.e-12f, glm::length(F(p)));
@@ -276,7 +318,8 @@ class Trees {
         // the meshes are re-uploaded. Preserve this allocation during atomics.
         auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Végétation • réinitialisation");
         SDL_GPUTransferBufferLocation src{reset->buffer, 0};
-        SDL_GPUBufferRegion dst{commands, 0, commandBytes};
+        const Uint32 bytes = splitShadows ? sizeof(forest::MovingShade::Split) : commandBytes;
+        SDL_GPUBufferRegion dst{commands, 0, bytes};
         SDL_UploadToGPUBuffer(copy, &src, &dst, true);
         SDL_EndGPUCopyPass(copy);
 
@@ -292,21 +335,26 @@ class Trees {
         SDL_PushGPUComputeUniformData(cmd, 0, &params, sizeof(params));
         SDL_DispatchGPUCompute(pass, (params.span.back().x + 63) / 64, 1, 1);
         SDL_EndGPUComputePass(pass);
+        if (splitShadows)
+            retainMoving(cmd);
     }
-    void draw(SDL_GPURenderPass *pass) const {
-        if (!enabled)
+    void draw(SDL_GPURenderPass *pass, bool animated = false) const {
+        if (!enabled || (animated && !moving))
             return;
         SDL_GPUBufferBinding vertex{geometry, 0};
         SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
         for (unsigned k = 0; k < forest::species; ++k) {
             const auto &span = params.span[k];
-            if (!span.w)
+            if (!span.w || (animated && span.x == (k ? params.span[k - 1].x : 0u)))
                 continue;
             // Bind the span explicitly. first_instance stays zero on every
             // device, even without drawIndirectFirstInstance.
-            SDL_GPUBufferBinding instances{visible, Uint32(span.y * sizeof(forest::DrawInstance))};
+            const auto offset = animated ? k * forest::MovingShade::limit : span.y;
+            SDL_GPUBufferBinding instances{animated ? moving : visible,
+                                           Uint32(offset * sizeof(forest::DrawInstance))};
             SDL_BindGPUVertexBuffers(pass, 1, &instances, 1);
-            SDL_DrawGPUPrimitivesIndirect(pass, commands, k * sizeof(SDL_GPUIndirectDrawCommand), 1);
+            SDL_DrawGPUPrimitivesIndirect(pass, animated ? movingCommands : commands,
+                                          k * sizeof(SDL_GPUIndirectDrawCommand), 1);
         }
     }
 };

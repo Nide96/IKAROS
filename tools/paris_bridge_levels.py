@@ -186,14 +186,14 @@ def _beam(center, width, height, side):
     return np.concatenate((quads.reshape(-1, 4, 3), caps))[:, [0, 1, 2, 0, 2, 3]]
 
 
-def _rouelle(width, boxes, mesh):
+def rouelle_path():
     """Track centreline from BD ORTHO and rail levels from IGN MNT + MNH.
 
     The old straight chord missed the island crossing by over 25 m. Follow
     the viaduct from the station to the left bank, with the longer clear
     span on the right arm and the towpaths open below the girders.
     """
-    path = np.array(
+    return np.array(
         [
             (-710, 10.1, 405),
             (-691, 10.1, 420),
@@ -218,6 +218,10 @@ def _rouelle(width, boxes, mesh):
             (-360, 8.1, 494),
         ]
     )
+
+
+def _rouelle(width, boxes, mesh):
+    path = rouelle_path()
     axis = np.gradient(path[:, [0, 2]], axis=0)
     axis /= np.linalg.norm(axis, axis=1)[:, None]
     side = axis[:, ::-1] * [1, -1]

@@ -1,5 +1,5 @@
 #pragma once
-#include "blackbox.hpp"
+#include "trial_log.hpp"
 #include "city_routes.hpp"
 #include "clock.hpp"
 #include "i18n.hpp"
@@ -58,6 +58,10 @@ struct Session {
     PhysicsClock clock;
     Pacing pacing;
     std::array<double, cityTrials.size()> bestTimes{};
+    trial::Personal personal;
+    trial::Ghost imported;
+    int trialGhost = trial::Own;
+    bool trialRecord = false, trialStored = true;
     // The automatic urban preset leaves explicit command-line and menu choices intact.
     bool preferHighPerth = false;
     int cityPercent = 100;
@@ -277,12 +281,42 @@ struct Session {
         log.assisted = true;
     }
     V drillOffset{0};
+    void loadTrial(int id) {
+        personal.load(id);
+        bestTimes[id] = personal.best.seconds();
+        imported = {};
+        if (trialGhost == trial::Imported && !trial::read(trial::name(id, false), imported, id))
+            flash(tr("Fantôme importé indisponible", "Imported ghost unavailable"));
+    }
+    const trial::Ghost *rival() const {
+        if (trialGhost == trial::Off || !f.rush.active)
+            return nullptr;
+        const auto &pace = trialGhost == trial::Imported ? imported : personal.best;
+        return pace.course == f.rush.course ? &pace : nullptr;
+    }
+    std::optional<trial::Frame> ghostPose(const Flight &a) const {
+        auto pace = rival();
+        if (!pace || !a.rush.active || a.rush.start < 0 || a.rush.course != pace->course)
+            return {};
+        double t = a.rush.elapsed(a.flying);
+        for (int i = 0; i < a.rush.first; ++i)
+            t += pace->split[i];
+        return pace->at(t);
+    }
+    void exportTrial() {
+        auto path = trial::exportFile(archive, selected);
+        flash(path.empty() ? tr("Export impossible", "Could not export ghost")
+                           : tr("Fantôme créé dans runs/partage", "Ghost saved to runs/partage"));
+    }
     void startRivoli(int sector = 0) { startTrial(0, sector); }
     void startTrial(int course, int sector = 0) {
         if (page != Page::Title)
             record();
         reset(true, false, -1, true, cityTrials.at(course).map == 0);
         f.launchTrial(course, sector);
+        loadTrial(course);
+        trialRecord = false;
+        trialStored = true;
         log.assisted = sector > 0;
         hud = true;
         camera = 1;
@@ -478,11 +512,16 @@ struct Session {
     }
     void finishFlight() {
         clock.stop();
-        if (f.rush.active && f.done && !log.assisted && !f.rush.first) {
-            double seconds = f.rush.elapsed(f.flying);
-            double &best = bestTimes[f.rush.course];
-            if (best == 0 || seconds < best)
-                best = seconds;
+        if (f.rush.active && f.done && f.rush.complete() && !log.assisted && !f.rush.first &&
+            !f.crashed && !f.drillMiss && !autoFly && f.mode == SPORT) {
+            auto run = trial::fromLog(log, f.rush.course, f.rush.split);
+            if (run) {
+                double &best = bestTimes[f.rush.course];
+                trialRecord = best == 0. || run->seconds() < best;
+                trialStored = personal.consider(std::move(*run), !testing);
+                best = personal.best.seconds();
+            } else
+                trialStored = false;
         }
         if (f.done && school.id >= 0 && !log.assisted)
             school.complete(school.course() ? f.score() : 1000);
@@ -1026,6 +1065,8 @@ struct Session {
                     replay();
                 if (k == SDLK_Q)
                     ask();
+                if (k == SDLK_E && selected.trial >= 0)
+                    exportTrial();
                 if (k == SDLK_N)
                     train();
             }
@@ -1252,6 +1293,8 @@ struct Session {
             key(SDLK_TAB);
             return;
         }
+        if (b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER && page == Page::Archive)
+            return key(SDLK_E);
         if (b == SDL_GAMEPAD_BUTTON_WEST && page == Page::Archive) {
             key(SDLK_N);
             return;
@@ -1324,7 +1367,10 @@ struct Session {
         }
         if (page == Page::Archive && click) {
             if (mx > 65 && mx < 490 && my > -20 && my < 30) {
-                train();
+                if (mx >= 294 && trial::eligible(selected))
+                    exportTrial();
+                else
+                    train();
                 return;
             }
             if (my > 282 && my < 322 && mx > -490 && mx < 490) {
@@ -1399,6 +1445,7 @@ struct Session {
             recover();
         if (page == Page::Fly) {
             f.actorWeather = r.weather;
+            f.actorLight = r.cityLight;
             if (live && !autoFly) {
                 bool customAcro = !testing && school.id < 0;
                 f.acro = customAcro ? f.pilotProfile(radio.acro()) : AcroProfile{};
@@ -1415,7 +1462,8 @@ struct Session {
                     acc -= step;
                     school.update(f, u);
                     if (f.started && !(wasGrounded && f.grounded) &&
-                        ((log.ticks++ % 16) == 0 || f.grounded || f.crashed || f.done || f.drillMiss))
+                        ((log.ticks++ % 16) == 0 || f.grounded || f.crashed || f.done || f.drillMiss ||
+                         f.gateSample()))
                         remember({f, school, u});
                     if (was < f.passed)
                         lastGate = timer;
@@ -1556,9 +1604,16 @@ struct Session {
         if (r.phantom) {
             bestLog.play = a.flying;
             r.ghost = bestLog.at(f).a;
-            if (glm::length(r.ghost.p - a.a.p) < .38)
-                r.phantom = false;
+        } else if (page == Page::Fly && a.rush.active && !autoFly) {
+            if (auto pose = ghostPose(a)) {
+                r.ghost = {};
+                r.ghost.p = pose->p;
+                r.ghost.q = pose->q;
+                r.phantom = true;
+            }
         }
+        if (r.phantom && glm::distance(r.ghost.p, a.a.p) < .38)
+            r.phantom = false;
         renderView(a, float(timer - photoDuration),
                    page == Page::Title            ? 1
                    : (flying || inSequence(page)) ? 0

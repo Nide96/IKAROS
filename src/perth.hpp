@@ -2,7 +2,9 @@
 #include "resources.hpp"
 #include "world.hpp"
 #include "actor_probe.hpp"
+#include "map_startup.hpp"
 #include <zlib.h>
+#include <bit>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -87,19 +89,27 @@ class CollisionMesh {
     };
     std::vector<Node> nodes;
     std::vector<unsigned> indices;
+    static constexpr unsigned leaf = 12;
+    // At the last full depth there are k equally split ranges, of size
+    // floor(n/k) or ceil(n/k). Each range longer than a leaf splits once more.
+    // The full binary tree has two nodes per leaf minus one.
+    static unsigned nodeCount(unsigned n) {
+        if (n <= leaf)
+            return 1;
+        const unsigned k = std::bit_floor(n / leaf);
+        return 2 * (k + std::min(k, n - k * leaf)) - 1;
+    }
     // Median BVH. Its triangle set is independent of every visual LOD.
-    unsigned split(unsigned start, unsigned end) {
-        Node node;
+    void split(unsigned i, unsigned start, unsigned end, unsigned lanes) {
+        auto &node = nodes[i];
         for (unsigned j = start; j < end; ++j) {
             const auto *v = &vertices[indices[j]];
             for (int k = 0; k < 3; ++k)
                 node.add(v[k].p);
         }
-        unsigned i = nodes.size();
-        nodes.push_back(node);
-        if (end - start <= 12) {
-            nodes[i].begin = start;
-            nodes[i].count = end - start;
+        if (end - start <= leaf) {
+            node.begin = start;
+            node.count = end - start;
         } else {
             auto d = node.hi - node.lo;
             int k = d.x > d.y ? 0 : 1;
@@ -111,11 +121,18 @@ class CollisionMesh {
             unsigned mid = (start + end) / 2;
             std::nth_element(indices.begin() + start, indices.begin() + mid, indices.begin() + end,
                              [&](unsigned a, unsigned b) { return sum(a) < sum(b); });
-            split(start, mid);
-            auto right = split(mid, end);
-            nodes[i].right = right;
+            // Both index and node ranges are disjoint. Preserve the exact
+            // depth-first visit order, including ties on coplanar surfaces.
+            node.right = i + 1 + nodeCount(mid - start);
+            if (lanes > 1 && end - start >= 65'536) {
+                map_startup::Task left(true, [=, this] { split(i + 1, start, mid, lanes / 2); });
+                split(node.right, mid, end, lanes - lanes / 2);
+                left.wait();
+            } else {
+                split(i + 1, start, mid, 1);
+                split(node.right, mid, end, 1);
+            }
         }
-        return i;
     }
     static Site site(const QuayVertex *v) {
         if (v->id == 29)
@@ -225,7 +242,7 @@ class CollisionMesh {
 
   public:
     std::vector<QuayVertex> vertices;
-    void buildIndex(std::span<const Sector> sectors = {}) {
+    void buildIndex(std::span<const Sector> sectors = {}, unsigned lanes = 1) {
         // A jet of spray should neither block the camera nor act as a solid
         // arch. Its animated surface is visual only, the pool itself is not.
         indices.clear();
@@ -240,8 +257,9 @@ class CollisionMesh {
         else
             for (const auto &s : sectors)
                 include(s.first, s.first + s.levels.back());
-        nodes.reserve(indices.size() / 3);
-        split(0, indices.size());
+        nodes.clear();
+        nodes.resize(nodeCount(indices.size()));
+        split(0, 0, indices.size(), map_startup::lanes(lanes));
     }
     void lower(V p, double &bottom, Surface &out) const { traceDown(0, p, bottom, out); }
     bool hit(const Bounds &box, V p, V inv, const Surface *floor, Surface *impact = nullptr) const {
@@ -252,28 +270,25 @@ class CollisionMesh {
     }
 };
 } // namespace ik
+#include "perth_bridge.hpp"
 #include "metro.hpp"
 #include "paris.hpp"
+#include "paris_pont_alexandre.hpp"
 namespace ik {
-class Perth : public CollisionMesh {
-    // The pinned IKP2 includes coarse groups, friezes and blank panels.
-    // IKA1 now supplies both their drawn surfaces and their collision mesh.
-    // Keep the backing stone, the separate distant proxy and all following
-    // offsets. Never apply the old triangle numbers to a repacked monument.
-    void replaceArcReliefs() {
-        constexpr unsigned arc = 8, faces = 28096;
-        if (cells.size() <= arc || cells[arc].levels.back() != 3 * faces)
-            return;
-        auto &s = cells[arc];
+class ResidentCity : public CollisionMesh {
+    struct Run {
+        unsigned first, end;
+    };
+    // These runs refer to exact faces in the immutable IKP2. Replacements
+    // own both the visible surface and contacts. Preserve all sector starts,
+    // the collision-free distant proxy and any differently packed revisions.
+    bool replaceResident(unsigned cell, unsigned faces, uLong crc, std::span<const Run> removed) {
+        if (cells.size() <= cell || cells[cell].levels.back() != 3 * faces)
+            return false;
+        auto &s = cells[cell];
         auto *start = vertices.data() + s.first;
-        if (crc32(0, reinterpret_cast<const Bytef *>(start), 3 * faces * sizeof(QuayVertex)) != 0xc07afbc4)
-            return;
-        struct Run {
-            unsigned first, end;
-        };
-        constexpr Run removed[]{{3100, 9564},   {9624, 16088},  {18792, 21456}, {24340, 27004},
-                                {27184, 27196}, {27208, 27220}, {27232, 27244}, {27256, 27268},
-                                {27916, 27928}, {28084, 28096}};
+        if (crc32(0, reinterpret_cast<const Bytef *>(start), 3 * faces * sizeof(QuayVertex)) != crc)
+            return false;
         unsigned kept = 0, cursor = 0;
         auto keepTo = [&](unsigned end) {
             if (kept != cursor)
@@ -286,6 +301,17 @@ class Perth : public CollisionMesh {
         }
         keepTo(faces);
         s.levels[1] = s.levels[2] = s.levels[3] = 3 * kept;
+        return true;
+    }
+
+    // The Montparnasse maintenance roof is below the public deck.
+    // Keep the ground and the first office sill fixed. Register the top
+    // of the original shell with the roof_band median (class 6).
+    static void alignMaine(std::span<QuayVertex> tower) {
+        constexpr float base = 32.16f, scale = (231.19f - base) / (233.483368f - base);
+        for (auto &vertex : tower)
+            if (vertex.p.y > base)
+                vertex.p.y = base + (vertex.p.y - base) * scale;
     }
 
     // The pinned Elizabeth Quay mesh includes 18 rigid people on the east
@@ -337,12 +363,14 @@ class Perth : public CollisionMesh {
     }
 
   public:
-    Metro metro;
     std::vector<Sector> cells;
     std::vector<unsigned char> atlas, sky;
-    explicit Perth(const char *file = "assets/perth/quay.ikp")
-        : metro(resource(file).parent_path() / "metro.iks") {
-        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(resource(file).c_str(), "rb"), gzclose);
+
+  protected:
+    bool parisFormat = false;
+    unsigned residentCount = 0;
+    void decode(const std::filesystem::path &file, unsigned lanes) {
+        std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(file.c_str(), "rb"), gzclose);
         auto read = [&](void *data, size_t n) {
             if (!f || gzread(f.get(), data, n) != int(n))
                 throw std::runtime_error("Carte urbaine absente ou tronquée");
@@ -352,10 +380,11 @@ class Perth : public CollisionMesh {
         read(magic, 4);
         read(&nc, 4);
         read(&nv, 4);
-        bool paris = !memcmp(magic, "IKP2", 4);
-        if (paris != metro.paris || (!paris && memcmp(magic, "IKP1", 4)) || nc > 50000 || nv > 10000000 ||
-            !nv || nv % 3)
+        const bool paris = !memcmp(magic, "IKP2", 4);
+        if ((!paris && memcmp(magic, "IKP1", 4)) || nc > 50000 || nv > 10000000 || !nv || nv % 3)
             throw std::runtime_error("Format urbain incorrect");
+        parisFormat = paris;
+        residentCount = nv;
         cells.resize(nc);
         size_t cursor = 0;
         for (auto &cell : cells) {
@@ -369,25 +398,95 @@ class Perth : public CollisionMesh {
         }
         if (cursor != nv)
             throw std::runtime_error("Secteurs urbains invalides");
-        vertices.resize(nv);
-        if (!paris)
-            atlas.resize(3072 * 3072 * 3);
-        sky.resize(2048 * 512 * 3);
-        read(vertices.data(), nv * sizeof(QuayVertex));
-        // The second LOD of each Paris landmark is draw-only. Build
-        // the BVH before appending those vertices to the shared buffer.
-        if (!paris)
-            clearEastBank();
-        else
-            replaceArcReliefs();
-        buildIndex(cells);
-        if (paris) {
+        // Allocate once. The draw-only tail may then be written while the
+        // BVH consumes the corrected full-resolution prefixes in place.
+        if (paris)
             for (auto &s : cells) {
                 s.proxy = cursor;
                 cursor += s.levels[0];
             }
-            vertices.resize(cursor);
+        vertices.resize(cursor);
+        if (!paris)
+            atlas.resize(3072 * 3072 * 3);
+        sky.resize(2048 * 512 * 3);
+        read(vertices.data(), nv * sizeof(QuayVertex));
+        bool alexandre = false, maine = false, julyRebuilt = false;
+        if (!paris) {
+            perth_bridge::apply(file.parent_path(), vertices);
+            clearEastBank();
+        } else {
+            // Arc de triomphe. Keep the stone backing of the IKA1 reliefs.
+            constexpr Run arc[]{{3100, 9564},   {9624, 16088},  {18792, 21456}, {24340, 27004},
+                                {27184, 27196}, {27208, 27220}, {27232, 27244}, {27256, 27268},
+                                {27916, 27928}, {28084, 28096}};
+            replaceResident(8, 28096, 0xc07afbc4, arc);
+            // Keep the square pedestal and the stepped base below the shaft.
+            // Each of the 32 turned sectors ends with 15 obsolete faces.
+            // The final sector is followed by the balcony and gilt details.
+            std::array<Run, 33> july{};
+            july[0] = {12552, 12680};
+            for (unsigned k = 0; k < 32; ++k)
+                july[k + 1] = {12741 + 28 * k, k == 31 ? 23846 : 12756 + 28 * k};
+            julyRebuilt = replaceResident(3, 24571, 0x86230493, july);
+            // Eight gilt figures only, with the original plinths left intact.
+            constexpr Run chaillot[]{{9916, 10780}};
+            replaceResident(5, 12628, 0x3bd5c28e, chaillot);
+            // Old clock and its two simplified figures, below the canopy.
+            constexpr Run clockFace[]{{7558, 7830}, {17008, 17072}, {17504, 17676}};
+            replaceResident(9, 17788, 0xcd7ddf1a, clockFace);
+            // The new Montparnasse roof replaces the central box and mast.
+            // Retain the outer parapet around the maintenance walkway.
+            constexpr Run rooftop[]{{3024, 3060}, {4150, 4162}};
+            maine = replaceResident(32, 24080, 0x856aaca8, rooftop);
+            if (maine)
+                alignMaine({vertices.data() + cells[32].first, cells[32].levels.back()});
+            // The old ramp also tilted the four caps by 2.56 m. The
+            // replacement includes both passages through the abutments.
+            constexpr Run pegasus[]{{6144, 6384}, {14976, 16240}, {19408, 19840}};
+            alexandre = replaceResident(21, 50156, 0x0c7141f2, pegasus);
+            if (alexandre) {
+                auto &s = cells[21];
+                alexandre_bridge::grade({vertices.data() + s.first, s.levels.back()});
+            }
+        }
+        // Contacts use first and levels[3]. The proxy pass changes only
+        // levels[0] and the vertices beyond the full-resolution ranges.
+        map_startup::Task contacts(lanes > 1, [this, lanes] { buildIndex(cells, max(1u, lanes - 1)); });
+        if (paris) {
             read(vertices.data() + nv, (cursor - nv) * sizeof(QuayVertex));
+            // The new column is streamed once for both LODs. Filter the old
+            // silhouette out of the verified draw-only proxy too, otherwise
+            // both statues would appear in reflections and on approach.
+            if (julyRebuilt && cells[3].levels[0] == 20178) {
+                auto &s = cells[3];
+                auto *base = vertices.data() + s.proxy;
+                if (crc32(0, reinterpret_cast<const Bytef *>(base), 20178 * sizeof(QuayVertex)) ==
+                    0x7c2f342f) {
+                    unsigned dst = 0;
+                    for (unsigned i = 0; i < s.levels[0]; i += 3) {
+                        auto j = i / 3;
+                        if (j >= 5268 && j < 6329 &&
+                            (j >= 5688 || (j - 5268) % 28 < 15))
+                            continue;
+                        if (dst != i)
+                            std::copy_n(base + i, 3, base + dst);
+                        dst += 3;
+                    }
+                    s.levels[0] = dst;
+                }
+            }
+            if (maine && cells[32].levels[0] == 21024) {
+                auto *proxy = vertices.data() + cells[32].proxy;
+                if (crc32(0, reinterpret_cast<const Bytef *>(proxy), 21024 * sizeof(QuayVertex)) ==
+                    0xb9fd707c)
+                    alignMaine({proxy, 21024});
+            }
+            if (alexandre && cells[21].levels[0] == 16422) {
+                auto *proxy = vertices.data() + cells[21].proxy;
+                if (crc32(0, reinterpret_cast<const Bytef *>(proxy), 16422 * sizeof(QuayVertex)) ==
+                    0x93171e0f)
+                    alexandre_bridge::grade({proxy, 16422});
+            }
         } else
             read(atlas.data(), atlas.size());
         read(sky.data(), sky.size());
@@ -398,9 +497,28 @@ class Perth : public CollisionMesh {
             for (unsigned i = s.first; i < s.first + s.levels.back(); ++i)
                 s.add(vertices[i].p);
         }
-        std::cout << (paris ? "Paris" : "Perth") << " • " << nv / 3 << " triangles résidents, " << nc
-                  << " cellules\n";
+        contacts.wait();
     }
+};
+
+class Perth : public ResidentCity {
+    // The resident base is fully constructed before its reader starts.
+    // If Metro throws, the reader joins before the base is destroyed.
+    map_startup::Task resident;
+    Perth(const std::filesystem::path &path, unsigned lanes)
+        : resident(lanes > 1, [this, path, lanes] { decode(path, max(1u, lanes - 1)); }),
+          metro(path.parent_path() / "metro.iks") {
+        resident.wait();
+        if (parisFormat != metro.paris)
+            throw std::runtime_error("Format urbain incorrect");
+        std::cout << (parisFormat ? "Paris" : "Perth") << " • " << residentCount / 3
+                  << " triangles résidents, " << cells.size() << " cellules\n";
+    }
+
+  public:
+    Metro metro;
+    explicit Perth(const char *file = "assets/perth/quay.ikp", unsigned lanes = map_startup::lanes())
+        : Perth(resource(file), map_startup::lanes(lanes)) {}
     Surface below(V p, double distance) const {
         Surface out;
         double bottom = max(.001, p.y - distance);

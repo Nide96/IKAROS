@@ -1,0 +1,52 @@
+{
+  "centroids": {
+    "disk": {
+      "new_slope": 5401,
+      "preserved": 5692,
+      "preserved_flat": 3506,
+      "replaced": 58934
+    },
+    "extension": {
+      "new_slope": 342,
+      "preserved": 245,
+      "preserved_flat": 177,
+      "replaced": 2799
+    },
+    "scenery": {
+      "new_slope": 7059,
+      "preserved": 2931,
+      "preserved_flat": 2192,
+      "replaced": 29391
+    }
+  },
+  "retained": {
+    "already accurate": 559,
+    "confidence": 996,
+    "coverage": 77,
+    "floor": 586,
+    "gallery": 11,
+    "grid": 2,
+    "high residual": 246,
+    "lost slope": 70,
+    "low confidence": 1042,
+    "mismatch": 415,
+    "no model": 464,
+    "no probes": 3281,
+    "non-linear wall": 1,
+    "not improved": 148,
+    "outline": 131,
+    "sparse": 73,
+    "spike": 602,
+    "surface loss": 76,
+    "terrace": 88
+  },
+  "unmatched": {
+    "absent": 257,
+    "ambiguous": 17,
+    "area": 12,
+    "extra cap": 1,
+    "incomplete": 276,
+    "missing top": 4,
+    "slope count": 18
+  }
+}

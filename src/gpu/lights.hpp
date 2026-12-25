@@ -16,7 +16,7 @@ inline float intensity(bool mediumCity, int lighting, F2 climate) {
 struct Entry {
     glm::vec4 source; // xyz bulb or vehicle pivot. w = -3 for firs, -2 for wheel tracks, -1 for lamps,
                       // otherwise braking.
-    glm::vec4 axis;   // Forward including grade. w = hatchback + 2 * parked.
+    glm::vec4 axis;   // Forward with grade. w = hatchback + 2 * parked + 4 * 2CV.
 };
 struct alignas(16) Header {
     glm::vec4 originPower{};
@@ -86,28 +86,27 @@ struct Grid {
                 t.lights.resize(t.fixed);
         }
 
-        auto vehicle = [&](F p, F axis, float brake, bool hatch, bool parked) {
+        auto vehicle = [&](const ParisTraffic::Pose &pose) {
+            const F p = pose.position, axis = pose.axis;
+            const float shape = pose.deuche ? 4.f : float(pose.variant < 12 && pose.variant % 4 == 2);
             // A parked car needs just the contact shadow. Keep source.w
             // nonnegative even when the actor uses -1 for unlit lenses.
-            if (parked) {
-                add({p.x, p.z}, 3.f, {{p, 0.f}, {axis, 2.f + float(hatch)}});
+            if (pose.parked) {
+                add({p.x, p.z}, 3.f, {{p, 0.f}, {axis, 2.f + shape}});
                 return;
             }
             // A 16 m radius covers a 17 m forward beam and 5 m behind
             // the bumper, including beam width at maximum range.
             F center = p + axis * 6.f;
-            add({center.x, center.z}, 16.f, {{p, brake}, {axis, float(hatch)}});
+            add({center.x, center.z}, 16.f, {{p, pose.brake}, {axis, shape}});
         };
         if (nearby) {
             // The traffic simulation already selected the 200 m neighbourhood.
-            // Only the original twelve paint variants cycle through body types.
-            for (const auto &pose : *nearby) {
-                bool hatch = pose.variant < 12 && pose.variant % 4 == 2;
-                vehicle(pose.position, pose.axis, pose.brake, hatch, pose.parked);
-            }
+            for (const auto &pose : *nearby)
+                vehicle(pose);
         } else {
             roadTraffic(metro.paris).visit(eye, tick, 200.f, [&](const ParisTraffic::Pose &q, float) {
-                vehicle(q.position, q.axis, q.brake, q.variant < 12 && q.variant % 4 == 2, q.parked);
+                vehicle(q);
             });
         }
         unsigned count = 0;

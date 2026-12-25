@@ -4,7 +4,41 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Préversion 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1)** · Linux x86-64 · [AppImage ou Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu)
+**v0.30.0** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Toutes les versions](https://github.com/Nide96/IKAROS/releases)
+
+## Paris à trois vitesses · IKAROS 0.30.0
+
+De la place du Tertre au viaduc d’Austerlitz, découvre Paris au rythme du drone. Prends de la hauteur en GPS, suis un cycliste en Sport, puis passe sous les arches du Louvre en FPV Acro.
+
+<p align="center">
+  <a href="docs/media/paris-030/README.md">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/paris-030/images/sacre-coeur.webp">
+      <img src="docs/media/paris-030/vol.webp" width="100%" alt="Dix extraits de Paris à trois vitesses, de Montmartre aux arches du Louvre et à la Seine">
+    </picture>
+  </a>
+</p>
+
+**[Film de 5 min · 1080p60](https://github.com/Nide96/IKAROS/releases/download/v0.30.0/IKAROS-030-Paris-a-trois-vitesses-1080p60.mp4)** · [Version légère · 720p30](https://github.com/Nide96/IKAROS/releases/download/v0.30.0/IKAROS-030-Paris-a-trois-vitesses-720p30.mp4) · [Extrait de 20 s](docs/media/paris-030/IKAROS-030-Paris-a-trois-vitesses-20s.mp4?raw=1) · [34 captures et repères du film](docs/media/paris-030/README.md) · [Crédits](CREDITS.md)
+
+| 00:00 · GPS | 01:40 · Sport | 03:20 · FPV Acro |
+| :---: | :---: | :---: |
+| [![Montmartre au coucher du soleil](docs/media/paris-030/vignettes/sacre-coeur.webp)](docs/media/paris-030/images/sacre-coeur.webp) | [![La 2 CV tricolore sur les Champs](docs/media/paris-030/vignettes/deuche.webp)](docs/media/paris-030/images/deuche.webp) | [![En approche des Grands Guichets](docs/media/paris-030/vignettes/guichets.webp)](docs/media/paris-030/images/guichets.webp) |
+
+### Où décoller
+
+- **[Paris](#voler-à-paris)** · 43 départs et environ **52,25 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
+- **[Perth](#voler-à-perth)** · Pars d’Elizabeth Quay, passe sous la [passerelle reconstruite](docs/v76/README.md) et suis les promeneurs jusqu’au front de mer.
+- **[Val d’Or](#vol-libre)** · Retrouve le lac, les pontons et les trois anneaux. Le [chargement](docs/v75/README.md) a été revu sur les trois cartes.
+
+### Depuis la 0.22
+
+[91 124 toitures](docs/v63/toitures.md) ont été retravaillées, décor lointain compris. Le LiDAR HD de l’IGN et les photographies ont guidé le dessin des [monuments](docs/v73/sommets.md), de [22 ouvrages sur la Seine](docs/v76/README.md), des [Champs-Élysées](docs/v77/README.md) et des [onze passages du Louvre](docs/v78/README.md).
+
+À hauteur de rue, guette la [2 CV tricolore](docs/v65/trajet.md), suis les [files aux feux](docs/v69/README.md) et regarde les voyageurs monter dans le [métro et les trains](docs/v65/rail.md). Le [lanceur](#lanceur-bilingue) propose un ciel dégagé par défaut, trois profils Extrême à **110, 125 ou 150 %** et un plafond d’images indépendant. Les [cinq défis urbains](#défis-chrono-à-paris-et-perth) sont aussi disponibles sous Vulkan.
+
+<details>
+<summary>Films et captures des versions 0.22 et 0.21</summary>
 
 ## Paris en un seul vol · IKAROS 0.22
 
@@ -27,7 +61,7 @@ Du bassin du Luxembourg au sommet du monument à la République, le drone parcou
 
 **[Carte, 40 captures du jeu et photos de référence](docs/media/paris-022/README.md)** &nbsp; · &nbsp; [Sculptures avant et après](docs/v61/sculptures.md)
 
-**Pour prendre les commandes**, choisis **Paris → Vol libre → 30 · Jardin du Luxembourg** dans le lanceur. Tu décolles au bord du bassin. Les dix nouveaux départs, du **21 au 30**, te permettent aussi de parcourir la ville par étapes.
+**Pour prendre les commandes**, choisis **Paris → Vol libre → 30 · Jardin du Luxembourg** dans le lanceur. Tu décolles au bord du bassin. Les dix départs ajoutés en 0.22, du **21 au 30**, te permettent aussi de parcourir la ville par étapes.
 
 ## Paris à fleur de pierre · IKAROS 0.21
 
@@ -93,6 +127,8 @@ Un demi-tonneau au-dessus de la Seine, une boucle autour du pont d’Iéna, puis
 
 Franchis les anneaux du Val d’Or, passe sous la passerelle d’Elizabeth Quay à Perth ou longe la Seine jusqu’au Louvre. Les trois cartes se jouent hors ligne, au clavier ou à la manette. Le simulateur est expérimental, en particulier la carte de Paris.
 
+</details>
+
 ## Les rues de Paris et Perth en 0.21
 
 Survole la cour du Louvre ou longe la passerelle d’Elizabeth Quay. Les passants choisissent où faire halte, ralentissent derrière un groupe et se décalent pour se croiser. Les duos se mettent en file dans les virages. Reste en stationnaire à proximité pour attirer les regards, puis passe vite à basse hauteur pour les voir se baisser et lever un bras.
@@ -148,8 +184,8 @@ Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, ch
 
 | Pour… | Choisis… |
 |---|---|
-| Voler en FPV au milieu de la circulation, changer la météo ou allumer les décorations de Noël | **Vulkan · Moyen dynamique**. La cible est de 48 à 60 FPS sur Radeon 780M. [Mesures par caméra](docs/v36/README.md) |
-| Essayer les [défis chrono](#défis-chrono-à-paris-et-perth), le parcours du lac, l’école ou la Blackbox | **Auto** ouvre ces parcours avec OpenGL. Retrouve l’école, l’atelier, la calibration et les relectures dans **Outils**. |
+| Voler en FPV au milieu de la circulation, changer la météo ou allumer les décorations de Noël | **Vulkan · Équilibré** en 0.30.0. L’ancien profil Moyen dynamique visait 48 à 60 FPS sur Radeon 780M. [Mesures historiques par caméra](docs/v36/README.md) |
+| Essayer les [défis chrono](#défis-chrono-à-paris-et-perth), le parcours du lac, l’école ou la Blackbox | En 0.30.0, **Auto** utilise Vulkan si disponible pour les cinq défis urbains sur PC. OpenGL reste disponible pour ces courses et assure le parcours du lac et les **Outils**. |
 
 - **Lanceur 0.19** · Le bouton de décollage indique le moteur et la qualité du vol. Les quatre profils sont accessibles à la souris, au clavier et à la manette.
 - **Vulkan 0.18** · Le profil Moyen anticipe les prochains quartiers et suit les véhicules proches pour stabiliser leur image. En cas de surcharge prolongée, il réduit d’abord les reflets. Les instruments restent en résolution native.
@@ -167,25 +203,25 @@ Dans le [lanceur bilingue](#lanceur-bilingue), laisse le moteur sur **Auto**, ch
 | [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 pontons et 3 anneaux | 113 km² et 6 départs | 50,27 km² et 30 départs |
+| 2 pontons et 3 anneaux | 113 km² et 6 départs | Environ 52,25 km² et 43 départs |
 
-Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
+Le tableau indique les zones de vol et les départs de la 0.30.0. Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
 <details>
 <summary>Six vols à essayer depuis le terminal</summary>
 
 | Vol | Commande depuis la racine du dépôt |
 |---|---|
-| Paris, la Seine et la tour Eiffel | `./jouer.sh --vulkan --medium --paris --demo` |
-| Perth, sous la passerelle puis en centre-ville | `./jouer.sh --vulkan --medium --perth --demo` |
-| Val d’Or, les trois anneaux et le survol du lac | `./jouer.sh --vulkan --medium --lac --demo` |
+| Paris, la Seine et la tour Eiffel | `./jouer.sh --vulkan --balanced --paris --demo` |
+| Perth, sous la passerelle puis en centre-ville | `./jouer.sh --vulkan --balanced --perth --demo` |
+| Val d’Or, les trois anneaux et le survol du lac | `./jouer.sh --vulkan --balanced --lac --demo` |
 | Sacré-Cœur sous la neige en vol libre | `./jouer.sh --vulkan --noel --paris 15` |
 | Démo de Rivoli à l’heure bleue | `./jouer.sh --vulkan --noel --rivoli` |
 | Défi chronométré sous les arcades, en Sport | `./jouer.sh --rivoli` |
 
-En démo Vulkan, **Entrée**, **Croix** ou **A** rend les commandes au sol. Retire `--demo` pour partir en vol libre. La commande `--vulkan --rivoli` est une démo de 30 secondes qui te ramène au départ 17 quand tu reprends la main. Le défi chronométré se lance avec OpenGL.
+En démo Vulkan, **Entrée**, **Croix** ou **A** rend les commandes au sol. Retire `--demo` pour partir en vol libre. La commande `--vulkan --rivoli` est une démo de 30 secondes qui te ramène au départ 17 quand tu reprends la main. Ouvre **Vol → Défis chrono** dans le lanceur pour courir à Rivoli sous Vulkan ou OpenGL.
 
-Les options `--vulkan` et `--sdl-gpu` sont équivalentes. `--medium` active la météo variable, le filtre temporel et une limite de 60 FPS. `--noel` ajoute l’heure bleue avec neige à Paris et au lac, ciel dégagé à Perth. [Guide Vulkan](docs/v24/README.md) · [Paris en mouvement sous OpenGL](docs/v21/README.md) · [Galerie locale](docs/v21/paris.html)
+Les options `--vulkan` et `--sdl-gpu` sont équivalentes. `--balanced` active la définition adaptative et le filtre temporel sans plafond logiciel. L’option historique `--medium` garde une limite de 60 i/s et le filtre temporel. Les deux démarrent sous un ciel dégagé en vol libre et en démo. Les mesures de référence conservent leur météo propre. `--noel` ajoute l’heure bleue avec neige à Paris et au lac, ciel dégagé à Perth. [Guide Vulkan](docs/v24/README.md) · [Paris en mouvement sous OpenGL](docs/v21/README.md) · [Galerie locale](docs/v21/paris.html)
 
 </details>
 
@@ -193,21 +229,38 @@ Les options `--vulkan` et `--sdl-gpu` sont équivalentes. `--medium` active la m
 
 ### Lanceur bilingue
 
-L’[AppImage et le Flatpak](#jouer-sans-compiler) ouvrent le lanceur par défaut. Depuis les [sources](#compiler-le-jeu), lance **`./jouer.sh`** ou **`./jouer.sh --deck`** sur Steam Deck. Le script compile le jeu au premier démarrage. Appuie sur **L** ou clique sur **FR / EN** pour changer de langue. Le choix s’applique aussi aux instruments de vol et aux outils de pilotage.
+Depuis les [sources de la 0.30.0](#compiler-le-jeu), lance **`./jouer.sh`** ou **`./jouer.sh --deck`** sur Steam Deck. Le script compile le jeu au premier démarrage. L’[AppImage et le Flatpak](#jouer-sans-compiler) incluent déjà le lanceur.
 
-Le premier vol proposé part de **Paris, pont d’Iéna, en GPS avec la caméra FPV**. Sur PC, **Auto** privilégie **Vulkan · Moyen dynamique**. Si Vulkan manque ou signale un échec au démarrage avant la première image, le lanceur essaie OpenGL une fois. Les choix manuels **Vulkan** et **OpenGL** imposent le moteur. Sur Steam Deck, il privilégie OpenGL en plein écran. Les trois cartes offrent **28 départs**, dont 20 à Paris, 6 à Perth et 2 au Val d’Or.
+**Avant l’ouverture du lanceur**, une fenêtre indique le nombre de tâches terminées pendant la compilation, puis annonce l’ouverture du menu. Au premier démarrage, le script doit d’abord préparer cette fenêtre. Tu peux suivre cette étape dans le terminal. Fermer la fenêtre laisse la compilation se poursuivre.
 
-En **vol libre** à Paris ou Perth, clique sur **Voir la carte** ou appuie sur **M** (clic sur le stick gauche à la manette). Survole un repère pour lire son nom. Clique dessus pour préparer le départ, puis sur **Décoller** pour lancer le vol. La touche **C** change de ville sans quitter la carte. [Cartes et commandes de la 0.21](docs/v55/README.md).
+Dans le lanceur, appuie sur **L** ou clique sur **FR / EN** pour changer de langue. Le choix s’applique aussi aux instruments de vol et aux outils de pilotage.
+
+Le premier vol proposé part de **Paris, pont d’Iéna, en GPS avec la caméra FPV**. Sur PC, **Auto** privilégie **Vulkan**. Le profil initial est **Équilibré**. Si Vulkan manque ou signale un échec au démarrage avant la première image, le lanceur essaie OpenGL une fois. Les choix manuels **Vulkan** et **OpenGL** imposent le moteur. Sur Steam Deck, **Auto** privilégie OpenGL en plein écran.
+
+En **vol libre** à Paris ou Perth, ouvre **Voir la carte** avec **M** ou un clic sur le stick gauche. Survole un repère ou parcours les lieux avec les flèches pour voir [trois secondes de vol](docs/v73/README.md). Clique sur la vidéo ou utilise **P** ou le stick droit **R3** pour suspendre, reprendre ou revoir la séquence. Clique sur le lieu pour préparer le départ, puis sur **Décoller**. **C** change de ville. Utilise **Page précédente** et **Page suivante** pour parcourir la liste, et la molette pour zoomer. Au Val d’Or, ouvre la liste **Départ**. Les trois cartes offrent **51 aperçus**, dont 43 à Paris, 6 à Perth et 2 au lac.
 
 [![Plan de vol du lanceur IKAROS en français, avec choix du moteur, de la carte et du départ](docs/v55/vol.png)](docs/v55/README.md)
 
 Dans **Vol**, utilise les touches **1 à 4** pour préparer une **Balade** (GPS et FPV), un vol **Sport** (poursuite), une session **Acro** (FPV sans stabilisation) ou une **Démo** (cinéma). **Carré** sur DualSense et **X** sur Xbox font défiler ces profils. Le vol attend ta validation.
 
-1. Dans **Vol**, règle le moteur, la qualité, la carte, l’activité et le départ. En vol libre, choisis ton mode de pilotage et ta caméra. Vulkan propose **Poursuite**, **FPV**, **Cinéma** et **Verticale** sur les trois cartes. Essaie **Vulkan → Paris → Vol libre → 12** pour partir à Notre-Dame. Avec **Auto**, les [défis chrono](#défis-chrono-à-paris-et-perth) et le parcours du lac utilisent OpenGL. Reviens en vol libre pour retrouver Vulkan si disponible.
-2. Dans **Image**, sélectionne la qualité et le plein écran. Avec Vulkan, **Moyen dynamique** vise 60 FPS. **Standard** conserve les animations et les illuminations sans le limiteur du profil Moyen. Dans **Environnement**, règle la lumière, la météo et le vent. Les options disponibles dépendent du moteur, de la carte et du profil.
+1. Dans **Vol**, règle le moteur, la qualité, la carte, l’activité et le départ. En vol libre, choisis ton mode de pilotage et ta caméra. Vulkan propose **Poursuite**, **FPV**, **Cinéma** et **Verticale** sur les trois cartes. Essaie **Vulkan → Paris → Vol libre → 12** pour partir à Notre-Dame. Les [défis urbains](docs/v72/README.md) acceptent aussi les trois profils Extrême. Le parcours chronométré du lac utilise OpenGL.
+2. Dans **Image**, choisis le plein écran et la qualité. Sous Vulkan, **Éco** réduit la charge, **Équilibré** adapte la définition et **Standard** conserve la définition native. Les [profils Extrême](docs/v70/README.md) partagent le même éclairage cinématique. Ils augmentent la définition de la scène et du reflet avant de ramener l’image à la taille de l’écran.
+
+   | Sur un écran de 1 920 × 1 200 | Définition interne | Option Vulkan |
+   | --- | --- | --- |
+   | Extrême 110 % | 2 112 × 1 320 | `--extreme-110` |
+   | Extrême 125 % | 2 400 × 1 500 | `--extreme-125` |
+   | Extrême 150 % | 2 880 × 1 800 | `--extreme-150` |
+
+   **Image → FPS max** propose **Sans limite** par défaut, **60 i/s** ou **120 i/s** sous Vulkan et OpenGL. Ce plafond logiciel est indépendant du compteur FPS. La physique reste à 480 Hz.
+
+   Dans **Environnement**, règle la lumière, la météo et le vent. Le réglage initial est **Ciel dégagé**. Si tu as déjà choisi une autre météo, le lanceur la reprend lorsque la carte et le moteur le permettent. En vol, **F5** change la météo sous Vulkan sur les trois cartes et sous OpenGL à Paris. Perth exclut la neige.
+
 3. Dans **Audio**, choisis une musique adaptative, constante ou coupée. Règle son volume séparément du volume général. Choisis une **Première piste**, puis **Écouter un extrait** pour tester le mix pendant 15 secondes.
 4. **Commandes** regroupe la langue, les vibrations et les gâchettes DualSense. **Outils** ouvre les outils OpenGL, dont l’école, l’atelier, la Blackbox, la calibration des sticks et le profil Acro.
 5. **Physique FPV** règle le comportement du drone en vol libre Acro. Choisis **Préparer un vol libre Acro / FPV** pour conserver la carte et le départ et passer au pilotage manuel.
+
+En vol libre sous Linux, clique sur **Décoller**. L’[écran de chargement](docs/v75/README.md) indique le lieu choisi, le moteur et le profil. La barre avance par étapes jusqu’à la première image du vol. Chaque étape peut prendre plus ou moins de temps selon la carte et les shaders déjà en cache.
 
 | Dans le lanceur | Clavier | DualSense | Xbox |
 |---|---|---|---|
@@ -225,26 +278,28 @@ Dans **Vol**, utilise les touches **1 à 4** pour préparer une **Balade** (GPS 
 
 Le lanceur enregistre tes choix dans `local/launcher.cfg` au lancement d’une session et à la fermeture du menu. À la sortie d’un vol Vulkan, le lanceur retient la dernière caméra choisie. Les autres changements en vol restent temporaires. Ouvrir un outil OpenGL conserve le moteur choisi pour le prochain vol. Chaque carte garde son dernier départ libre. Si ton ancien profil impose un moteur, sélectionne **Auto** pour activer le secours. [Détails sur la bascule et les caméras](docs/v32/README.md#bascule-automatique).
 
-**Lancement direct** · Ces commandes ignorent les réglages du lanceur. **`./jouer.sh --opengl`** ouvre le menu classique, **`./jouer.sh --paris`** démarre sur la Seine avec OpenGL et **`./jouer.sh --vulkan --medium --paris 12`** démarre à Notre-Dame avec Vulkan.
+**Lancement direct** · Ces commandes ignorent les réglages du lanceur. **`./jouer.sh --opengl`** ouvre le menu classique, **`./jouer.sh --paris`** démarre sur la Seine avec OpenGL et **`./jouer.sh --vulkan --balanced --paris 12`** démarre à Notre-Dame avec Vulkan.
 
 **Raccourci facultatif** · Après le premier lancement, exécute `./packaging/linux/raccourci.sh` pour ajouter **IKAROS** au menu des applications de ton compte. Le raccourci pointe vers ce dépôt. Relance le script si tu déplaces le dossier ou utilise `./packaging/linux/raccourci.sh --remove` pour le retirer.
 
 Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.sh --local`. Le fichier `IKAROS.desktop` pointe vers ce dépôt.
 
-**Si le lanceur ne s’ouvre pas** · Exécute `./jouer.sh --menu --check-display` dans un terminal. Le test ouvre brièvement le menu, indique le pilote vidéo et le moteur 2D de SDL, puis se ferme sans modifier tes préférences. Le correctif de l’erreur `Window framebuffer support not available` utilise une texture SDL pour afficher le menu. Pour accéder directement au jeu, utilise `./jouer.sh --opengl` ou `./jouer.sh --vulkan --medium --paris`.
+**Si le lanceur ne s’ouvre pas** · Exécute `./jouer.sh --menu --check-display` dans un terminal. Le test ouvre brièvement le menu, indique le pilote vidéo et le moteur 2D de SDL, puis se ferme sans modifier tes préférences. Le correctif de l’erreur `Window framebuffer support not available` utilise une texture SDL pour afficher le menu. Pour accéder directement au jeu, utilise `./jouer.sh --opengl` ou `./jouer.sh --vulkan --balanced --paris`.
 
 ### Jouer sans compiler
 
-[Télécharger IKAROS 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml)
+**IKAROS 0.30.0 · Linux x86-64**
 
-Choisis **un seul paquet** pour Linux x86-64. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Le profil **Moyen dynamique** nécessite un pilote Vulkan. Le moteur OpenGL requiert OpenGL 3.3 et EGL.
+[Version stable](https://github.com/Nide96/IKAROS/releases/tag/v0.30.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archive 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1)
+
+Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 43 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/IKAROS-0.22.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/IKAROS-0.22.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.30.0/IKAROS-0.30.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.30.0/IKAROS-0.30.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.22.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.30.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -253,15 +308,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.22.0-rc.1-x86_64.AppImage
-./IKAROS-0.22.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.30.0-x86_64.AppImage
+./IKAROS-0.30.0-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.22.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.30.0-x86_64.flatpak
 flatpak run io.github.Nide96.IKAROS
 ```
 
@@ -303,7 +358,7 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 ### Compiler le jeu
 
-Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, exécute simplement `./jouer.sh` à sa racine. Pour récupérer la branche publique, ouvre un terminal et exécute ces commandes.
+Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, exécute simplement `./jouer.sh` à sa racine. Les commandes suivantes récupèrent la dernière révision de la branche publique. Vérifie la version dans `packaging/linux/VERSION`.
 
 ```bash
 git clone --depth 1 https://github.com/Nide96/IKAROS.git
@@ -313,11 +368,11 @@ cd IKAROS
 
 Le [lanceur bilingue](#lanceur-bilingue) nécessite une révision contenant `src/menu/`. CMake active Vulkan s’il détecte **SDL 3.4 ou plus récent** et **`glslc`** (Shaderc). Un pilote Vulkan est nécessaire pour jouer avec ce moteur. Sans ces dépendances, **Auto** utilise OpenGL. Si la compilation de Vulkan échoue, `./jouer.sh` essaie de construire le lanceur et OpenGL seuls.
 
-Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Prévoir environ 2 Go d’espace libre pour le dépôt, les données assemblées et la compilation. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer.
+Le premier lancement reconstitue les grandes cartes depuis `assets/parts/` et vérifie leur intégrité avec SHA-256. Avec `--depth 1` pour la 0.30.0, prévois environ 5 Go libres pour le dépôt, les données assemblées et la compilation. L’espace utilisé varie selon les outils et leurs caches. Git LFS, Blender et le téléchargement des sources géographiques sont inutiles pour jouer.
 
 Pour retrouver [Elizabeth Quay à l’heure bleue](docs/media/perth-blue-hour.jpg), lance `./jouer.sh --perth 2 100`. Avec le profil Élevé, appuie sur **L** pour passer à l’heure bleue, **C** pour la vue FPV et **Espace** pour décoller. Pour démarrer sur la Seine, lance `./jouer.sh --paris`.
 
-Le moteur simule le vol à **480 Hz**. Choisis l’un des [cinq modes de pilotage](#modes), change de caméra en vol et retrouve ta trajectoire dans la [Blackbox](#second-wind).
+Le moteur simule le vol à **480 Hz**. Choisis l’un des [cinq modes de pilotage](#modes), change de caméra en vol et, sous OpenGL, retrouve ta trajectoire dans la [Blackbox](#second-wind).
 
 [Menu classique OpenGL](docs/v14/menu.png) · [Vidéo des collisions](docs/v13/collisions.mp4) · [Essais et mesures](#essais-et-mesures) · [Journal du projet](docs/JOURNAL.md)
 
@@ -348,7 +403,7 @@ Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, t
 
 À Paris, à Perth et dans le Val d’Or, le drone garde sa puissance quelle que soit la durée du vol. Le chrono et la distance parcourue remplacent la jauge de batterie. Sous OpenGL, la Blackbox conserve la consommation théorique et les 36 000 derniers échantillons, soit environ 20 minutes de relecture. Le premier parcours et les exercices conservent la décharge, la température et la chute de tension sous charge.
 
-Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la limite et faire demi-tour. Le disque de Paris fait 4 km de rayon autour du centre de la carte, décalé à l’est du pont d’Iéna. La distance parcourue peut donc largement dépasser 4 km. Il n’y a pas de coupure radio liée à la distance. Les collisions, les immersions et la pause en cas de perte de focus restent actives.
+Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la limite et faire demi-tour. À Paris, le disque d’origine de 4 km de rayon, centré à l’est du pont d’Iéna, se prolonge le long du [faubourg Saint-Antoine jusqu’à Nation](docs/v63/paris-est.md). La zone de vol couvre ainsi environ **52,25 km²**. Vers Vincennes, le décor se poursuit au-delà de la limite. Il n’y a pas de coupure radio liée à la distance. Les collisions, les immersions et la pause en cas de perte de focus restent actives.
 
 ## Défis chrono à Paris et Perth
 
@@ -364,23 +419,29 @@ Dans le lanceur, choisis **Vol → Auto → Paris ou Perth → Défis chrono →
 
 [Carte des défis à Paris](docs/v56/etoile-v1-map.png) · [Profil du slalom à Perth](docs/v56/swan-v1.png)
 
-Le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte turquoise pour démarrer le chrono, puis les trois portes dorées. **R** reprend le secteur en cours. Au bilan, **Entrée** relance le parcours complet. Chaque défi a son record de session. Les reprises en cours de parcours restent hors classement. Dans la **Blackbox**, compare ta trace aux portes et appuie sur **N** pour refaire le défi.
+Le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte turquoise pour démarrer le chrono, puis les trois portes dorées. **R** reprend le secteur en cours. Au bilan, **Entrée** relance le parcours complet. Vulkan et OpenGL partagent ton record et tes meilleurs secteurs pour chaque défi. Seuls les vols complets sans assistance comptent. Dans la **Blackbox** d’OpenGL, compare ta trace aux portes et appuie sur **N** pour refaire le défi.
 
-À la manette, **Carré** (Xbox **X**) sélectionne le défi sur la carte et reprend le secteur en vol. **Croix** (Xbox **A**) relance le parcours au bilan. En vol OpenGL, **F4**, **L1 + Carré** ou **LB + X** passent du défi au vol libre sur le site associé et inversement. Le menu classique conserve le raccourci **F4** sur la ligne Paris pour Rivoli.
+**Médailles et fantômes** · Le lanceur affiche les temps du bronze, de l’argent et de l’or. Sous **Vol → Défis chrono → Fantôme**, choisis **Désactivé**, **Record personnel** ou **Importé**. Après un vol complet sans assistance, exporte le fantôme avec **E** ou **R1 / RB** au bilan Vulkan ou dans la Blackbox OpenGL. Dépose le fichier `.ikg` de `runs/partage/` sur le lanceur. Il sélectionne le parcours et le fantôme importé, tout en conservant ton record. [Mode d’emploi et chronos](docs/v71/README.md).
+
+À la manette, **Carré** (Xbox **X**) sélectionne le défi sur la carte et reprend le secteur en vol. **Croix** (Xbox **A**) relance le parcours au bilan. En vol urbain sous Vulkan ou OpenGL, **F4**, **L1 + Carré** ou **LB + X** passent du défi au vol libre sur le site associé et inversement. Si le départ libre n’a pas de défi, tu rejoins les arcades de Rivoli à Paris ou Elizabeth Quay à Perth. Le menu classique conserve le raccourci **F4** sur la ligne Paris pour Rivoli.
 
 ## Voler à Paris
 
 [Panthéon, Invalides et Notre-Dame](docs/v20/README.md) · [Louvre, Opéra Garnier et Conciergerie](docs/v21/README.md)
 
-**Paris en mouvement** · Choisis le départ **17** en Vulkan Moyen pour longer les vélos et les taxis rue de Rivoli. Les départs **10**, **11** et **14** desservent le Louvre, la Conciergerie et le Palais Garnier. **F5** alterne entre ciel dégagé, pluie, neige et météo variable dans les deux moteurs. Le cycle variable dure trois minutes en pilotage manuel et 30 secondes en démo Vulkan.
+**Paris en mouvement** · Choisis le départ **17 · Rivoli · Tuileries** en Vulkan Équilibré pour longer la piste cyclable et les [vitrines sous les arcades](docs/v67/README.md). Une seule [2 CV tricolore](docs/v65/trajet.md) parcourt une boucle de 9 km entre Rivoli, les Champs-Élysées et l’Opéra. Son point de départ varie d’une partie à l’autre. Aux Halles, observe [le guide qui attend son groupe](docs/v68/README.md). Boulevard de Sébastopol, suis la [file de voitures entre deux feux](docs/v69/README.md).
+
+**Trains et métro** · [Douze trains circulent dans cinq gares](docs/v65/rail.md). Quatre rames de métro parcourent les sections visibles de la ligne 1 à Bastille et de la ligne 5 à Austerlitz. Dans les gares et à Bastille, [140 voyageurs montent et descendent](docs/v66/voyageurs.md) à tour de rôle. Les horaires et les manœuvres sont propres au jeu. Les trains restent dans leur gare.
+
+**Météo** · À Paris, **F5** alterne entre ciel dégagé, pluie, neige et météo variable dans les deux moteurs. Le cycle variable dure trois minutes en pilotage manuel et 30 secondes en démo Vulkan avec circulation.
 
 [Comparer 33 monuments et ponts](docs/v17/monuments.html) · [Vols conseillés, données IGN et limites du calage](docs/v17/README.md)
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. Le disque de vol couvre **50,27 km²** autour de la Seine, du Trocadéro au centre de Paris. Les 30 départs donnent notamment accès au Louvre, à Notre-Dame, au Sacré-Cœur et au toit de la tour Montparnasse. La carte fonctionne hors ligne.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvrir directement la carte avec OpenGL. La carte fonctionne hors ligne. Elle propose **43 départs** sur environ **52,25 km²**. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
 
-**Dix nouveaux départs** · Choisis **Paris → Vol libre**, puis un repère sur la carte.
+**Où passer en FPV** · Choisis un repère sur la carte. Les départs 21 à 30 datent de la 0.22. Les treize suivants ont été ajoutés depuis.
 
 | Départ | À essayer en FPV |
 | --- | --- |
@@ -394,6 +455,23 @@ Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour ouvri
 | [28 · Palais-Royal · Colonnes](docs/v61/rives.md) | Slalome entre les colonnes rayées de Buren. |
 | [29 · Palais-Royal · Bassin](docs/v61/rives.md) | Rase le bassin et reviens le long des arcades du jardin. |
 | [30 · Jardin du Luxembourg](docs/v61/rives.md) | Suis la margelle octogonale au ras des petits voiliers. |
+| [31 · Palais d’Antin](docs/v63/reperes.md) | Longe la galerie vitrée, puis remonte au-dessus de la rotonde. |
+| [32 · Saint-Gervais](docs/v63/reperes.md) | Remonte le long des colonnes de la façade avant de contourner le clocher. |
+| [33 · Saint-Sulpice](docs/v63/reperes.md) | Entre sous une arcade et ressors de la loggia par une autre baie. |
+| [34 · Tour Jean-sans-Peur](docs/v63/reperes.md) | Remonte le long des mâchicoulis vers les pignons de brique. |
+| [35 · Saint-Germain-des-Prés](docs/v63/reperes.md) | Glisse sous le porche, puis contourne le clocher roman. |
+| [36 · Val-de-Grâce](docs/v63/reperes.md) | Depuis la cour, grimpe vers la coupole et contourne le lanternon. |
+| [37 · Chapelle de la Sorbonne](docs/v63/reperes.md) | Rejoins la cour et passe sous la galerie nord. |
+| [38 · Saint-Étienne-du-Mont](docs/v63/reperes.md) | Suis les trois frontons avant de virer vers la tour Clovis. |
+| [39 · Arènes de Lutèce](docs/v63/reperes.md) | Pars de la piste et ressors entre les gradins. |
+| [40 · Place de la Nation](docs/v63/paris-est.md) | Contourne les lions du Triomphe de la République et vise les colonnes du Trône. |
+| [41 · Place de la Bastille](docs/v63/paris-est.md) | Descends le grand escalier vers le port de l’Arsenal et suis le métro dans la courbe. |
+| [42 · Parvis du Sacré-Cœur](docs/v73/butte.md) | Descends vers les fontaines du square Louise-Michel et remonte avec le funiculaire. |
+| [43 · Place du Tertre](docs/v73/butte.md) | Passe entre les chevalets et les terrasses, puis dirige-toi vers la Maison Rose. |
+
+**Du Louvre à l’Étoile** · Décolle au **10 · Louvre** pour repérer les [onze passages des guichets](docs/v78/README.md). Depuis le pont du Carrousel, passe sous les voûtes côté Seine, laisse la pyramide à droite et traverse le pavillon de Rohan pour ressortir rue de Rivoli. Au **8 · Concorde**, remonte les Champs-Élysées vers l’Arc de triomphe. À l’approche de l’Arc, la rampe nord mène au [tunnel cyclable sous la place de l’Étoile](docs/v77/README.md), avec 2,40 m de hauteur libre.
+
+**Les ponts de la Seine** · Les [21 ponts retravaillés et le viaduc d’Austerlitz](docs/v76/README.md) se distinguent au ras de l’eau. Observe les nervures du pont de la Tournelle ou les deux niveaux de la passerelle Senghor. Une partie des ouvrages aux extrémités de la carte reste hors de la zone de vol.
 
 Pour prolonger le vol, rejoins [les Tuileries depuis le Châtelet](docs/v59/coeur.md) par la Seine et le Louvre. Les jets d’eau sont traversables. Les margelles et la surface de l’eau restent des obstacles.
 
@@ -403,7 +481,7 @@ Pour survoler **la fontaine de Varsovie**, lancer `./jouer.sh --paris 2 100 2` e
 
 Pour voler devant les arcades des Tuileries, lancer `./jouer.sh --paris 2 100 17`. Les étages de 58 immeubles rue de Rivoli et rue du Louvre reprennent les photos d’Immergis pour la Ville de Paris diffusées par Panoramax IGN. Ailleurs, le jeu adapte les façades aux informations disponibles dans la BD TOPO. Les galeries de Rivoli sont ouvertes au vol. Attention aux piliers.
 
-**Les toits de Paris** · Au départ 17, monte à 35 m au-dessus de la Seine pour longer les corniches, puis tourne à droite vers la colonne Vendôme. Dans le secteur de Rivoli, du Louvre et de Châtelet, 4 001 toitures reprennent les pentes mesurées à partir du LiDAR HD de l’IGN. Le drone peut se poser sur les parties dégagées de faible pente. Les combles et les ornements restent approximatifs. [Voir les captures avant/après et les mesures](docs/v15/README.md) · [Comparatif interactif à ouvrir en local](docs/v15/comparatif.html)
+**Les toits de Paris** · Au départ 17, monte à 35 m au-dessus de la Seine pour longer les corniches, puis tourne à droite vers la colonne Vendôme. Les premiers travaux à Rivoli, au Louvre et à Châtelet ont porté sur 4 001 toitures. Depuis la 0.22, les [relevés LiDAR HD de l’IGN](docs/v63/toitures.md) ont servi à revoir la forme de 91 124 toitures de bâtiments ou de parties de bâtiments. Parmi elles, 61 733 ont leur centre dans la zone de vol et 29 391 dans le décor extérieur. Le drone peut se poser sur les parties dégagées de faible pente. Les combles et les ornements restent approximatifs. [Voir les captures avant/après et les mesures](docs/v15/README.md) · [Comparatif interactif à ouvrir en local](docs/v15/comparatif.html)
 
 [Captures du défi de Rivoli](docs/v16/README.md) · [Comparer les routes avant et après](docs/v16/comparatif.html) · [Régler le profil Acro](#profil-acro-en-jeu)
 
@@ -420,6 +498,8 @@ Pour voler devant les arcades des Tuileries, lancer `./jouer.sh --paris 2 100 17
 ## Voler à Perth
 
 Pour explorer la ville loin du quai, choisis **Rive Sud (4)** ou **Horizon Est (6)**. Les voitures et les piétons suivent des [trajets simulés](tools/perth_traffic.py) sur la voirie de Perth. Ils se déplacent même quand le drone est posé. **Parc Ouest (2)** se trouve dans les arbres, à plus de 120 m de la route. Les branches et les feuilles gagnent en détail à proximité sous Vulkan et en qualité élevée sous OpenGL. [Données et limites](assets/perth/NOTICE.txt)
+
+À [Elizabeth Quay](docs/v76/README.md), longe les deux arcs inclinés de la passerelle ou glisse entre ses quatre appuis. Sur Murray Street, le [livreur à pied](docs/v68/README.md) dépasse un groupe de visiteurs puis consulte son téléphone. Sur Walcott Street, la [circulation entre les feux](docs/v69/README.md) se fait à gauche.
 
 En mode automatique OpenGL sur la Radeon 780M à 1 920 × 1 200, Perth utilise le profil **Élevé à 100 %** et la lumière **Soleil**. Passer en plein écran avec **F11** pour exploiter les 1 920 × 1 200 de la dalle. À cette échelle, le reflet de la ville démarre à la définition de l’image. Avec la cible à 60 FPS, le jeu peut réduire temporairement la définition des reflets en priorité. Le profil inclut le MSAA jusqu’à 4×, les ombres de contact, les vitrages et les arbres détaillés. Le choix explicite d’un profil au lancement ou dans les réglages a priorité.
 
@@ -489,7 +569,7 @@ Données © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 ## Quand le drone heurte un obstacle
 
-**En pilotage manuel**, une voiture peut heurter le drone même s’il est posé. À Paris, surveille les cyclistes, les parapluies et les bateaux de promenade. En Vulkan Moyen ou Standard à Perth, attention au ferry et aux voiliers. Au Val d’Or, les pagaies des kayaks et la bouée peuvent aussi accrocher le drone. La vitesse relative influence les dégâts, les vibrations et le rebond. Seul le drone réagit au choc. Les volumes de contact restent approximatifs. Les [collisions avec la circulation](tests/actor_contacts.cpp) sont désactivées en démo. Les oiseaux et les décorations restent traversables.
+**En pilotage manuel**, une voiture peut heurter le drone même s’il est posé. À Paris, surveille les cyclistes, les parapluies et les bateaux de promenade. Les portes des trains, les cabines du funiculaire et les ailes du Moulin Rouge se déplacent aussi pendant le vol. À Perth, sous Vulkan avec la circulation activée, attention au ferry et aux voiliers. Au Val d’Or, les pagaies des kayaks et la bouée peuvent aussi accrocher le drone. La vitesse relative influence les dégâts, les vibrations et le rebond. Seul le drone réagit au choc. Les volumes de contact restent approximatifs. Les [collisions avec la circulation](tests/actor_contacts.cpp) sont désactivées en démo. Les oiseaux et les décorations restent traversables.
 
 **Sous OpenGL**, la [relecture](tests/actor_replay.cpp) tient compte du mouvement de l’obstacle. Sur les trois cartes, un choc solide déclenche une séquence de **1,45 s** avant le bilan. L’angle du contact, la vitesse, le régime des hélices et la masse influencent le rebond, la rotation et les projections. En vue extérieure, la caméra suit le châssis. En FPV, les impacts les plus violents fissurent la protection de l’objectif pour la durée de la séquence. Si le drone retombe dans l’eau pendant ce délai, l’immersion prend le relais.
 
@@ -599,7 +679,7 @@ Si tu as décollé depuis le lanceur, **Rond** sur DualSense et **B** sur Xbox p
 
 Tu peux changer de vue en vol libre et en démonstration. Depuis la verticale, **C**, **Triangle** ou **Y** rétablit aussi la vue précédente. La caméra ne change pas le mode de pilotage.
 
-En lancement direct depuis le terminal, **P** met en pause et **Échap** quitte le jeu. **F6** active ou masque les décorations de Noël en profil Moyen ou Standard. **T** bascule le filtre temporel. **F9** affiche les FPS avec les instruments visibles. **F11** change le plein écran et **F12** enregistre une capture PNG. À Perth, la météo passe directement de la pluie au temps variable. [Décoller en Vulkan](docs/v27/README.md#décoller)
+En lancement direct depuis le terminal, **P** met en pause et **Échap** quitte le jeu. **F6** active ou masque les décorations de Noël avec la circulation activée (tous les profils Vulkan du lanceur sauf Éco). **T** bascule le filtre temporel. **F9** affiche les FPS avec les instruments visibles. **F11** change le plein écran et **F12** enregistre une capture PNG. À Perth, la météo passe directement de la pluie au temps variable. [Décoller en Vulkan](docs/v27/README.md#décoller)
 
 ### Commandes OpenGL
 
@@ -736,7 +816,7 @@ Sport fonctionne aussi dans le Val d’Or. Le profil Racing reste un choix de ch
 
 ## Filmer les trois cartes
 
-Le [film de 2 min 58 présenté en haut de page](docs/media/flight-019/README.md) alterne pilotage par script et mouvements de caméra autour des monuments. Les commandes ci-dessous reproduisent la [visite originale de 2 minutes](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4) sur la musique de Grieg.
+Le [film de 2 min 58 de la 0.19](docs/media/flight-019/README.md) alterne pilotage par script et mouvements de caméra autour des monuments. Les commandes ci-dessous reproduisent la [visite originale de 2 minutes](https://raw.githubusercontent.com/Nide96/IKAROS/main/docs/media/ikaros-tour.mp4) sur la musique de Grieg.
 
 [Le script de capture](tour.sh) filme le jeu en plein cadre, sans menu, titre, HUD ni prise de vue du bureau. Les 18 chapitres du MP4 permettent de retrouver les vols dans un lecteur compatible. Les commandes du drone sont scriptées à 480 Hz. La vue FPV correspond à la caméra embarquée et peut se combiner avec les cinq modes.
 
@@ -795,6 +875,8 @@ ctest --test-dir build --output-on-failure
 `menu_window` simule les commandes et le retour au lanceur. `menu_display` teste l’affichage avec le pilote factice de SDL. Pour vérifier ton bureau, lance `./jouer.sh --menu --check-display`. Ce contrôle du menu 2D ne mesure pas les performances 3D.
 
 ### Mesures Vulkan
+
+**Repères historiques** · Les chiffres ci-dessous portent sur les versions 0.18 à 0.20. Les rapports des étapes suivantes, dont les [reflets en virage](docs/v74/README.md) et le [chargement initial](docs/v75/README.md), décrivent les versions de travail testées avant les dernières modifications de Paris. Pour évaluer la 0.30.0, vérifie la version et le GPU indiqués dans un nouveau rapport.
 
 **[Phase 5 sur Radeon 780M](docs/v43/README.md#mesure-sur-radeon-780m)** · En Moyen limité à 60 FPS, les sept figures Acro atteignent 59,98 à 59,99 FPS en moyenne selon la carte. Aucune des 6 480 images de phase 5 ne dépasse 20,83 ms. Le [détail par figure](docs/v43/vols.csv) couvre le Val d’Or, Perth et Paris en 1 920 × 1 200 hors écran.
 

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS 0.23 · Lumière sur Paris</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111719;color:#e9eeee;font:15px/1.45 system-ui,sans-serif;--gold:#ffcc87;--mint:#8be3cf;--edge:#334347}main{max-width:1260px;margin:auto;padding:20px 4vw 50px}
+header,nav,.flex,.subtitle{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--edge);padding-bottom:16px}
+strong{color:var(--mint)}small,.hint{color:#a7bbbb}a{color:var(--gold);text-decoration-thickness:1px;text-underline-offset:4px}h1{font-size:clamp(23px,3vw,34px);line-height:1.15;letter-spacing:-.03em;margin:19px 0 7px}h2{font-size:19px}figure{margin:16px 0 0}
+.brand{font:bold 20px system-ui;letter-spacing:.14em}.mono,small,th{font-variant-numeric:tabular-nums}.brand em{color:var(--gold);font:500 14px monospace;letter-spacing:0}
+button,select,input{font:inherit;color:inherit;background:#1a2225;border:1px solid var(--edge);padding:.55em .85em;border-radius:8px;cursor:pointer}button:hover,select:hover{border-color:var(--mint)}button[aria-pressed=true]{color:#102a29;background:var(--mint);border-color:transparent;font-weight:600}
+section[hidden]{display:none}.flex{justify-content:space-between}.flex>h1{margin-top:12px}.note{font-size:13px;color:#acc3c4;max-width:90ch}.viewer{position:relative;overflow:hidden;border:1px solid var(--edge);border-radius:11px;width:100%;aspect-ratio:1.6;background:#192628;--split:50%;isolation:isolate;user-select:none;touch-action:pan-y}
+.viewer img{width:100%;height:100%;display:block;position:absolute;inset:0;object-fit:contain;pointer-events:none}
+#over{clip-path:inset(0 0 0 var(--split))}.divider{position:absolute;background:white;left:var(--split);width:2px;inset-block:0;box-shadow:0 0 6px #0006}.divider:before{content:'↔';position:absolute;top:50%;left:0;transform:translate(-50%,-50%);color:#182323;border-radius:50%;background:white;width:38px;line-height:38px;text-align:center;font-size:23px}
+.tag{position:absolute;top:12px;left:12px;color:var(--mint);background:#091114dd;padding:6px 12px;border-radius:5px;font-weight:650;font-size:13px}.tag.right{left:auto;right:12px;color:var(--gold)}
+input[type=range]{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;cursor:ew-resize}.viewer:focus-within{outline:2px solid white}
+.photos{display:flex;gap:9px;overflow-x:auto;padding:15px 0;scrollbar-color:#556b6b transparent;scroll-snap-type:x proximity}.photos button{flex:none;padding:0;overflow:hidden;font-size:12px;text-align:left;scroll-snap-align:start}.photos img{display:block;width:158px;aspect-ratio:1.6;object-fit:cover}.photos span{display:block;padding:6px 8px;max-width:158px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.metrics{overflow:auto}table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{text-transform:uppercase;letter-spacing:.03em;font-size:11px;color:#a7bbbb;text-align:right}td,th{padding:10px 12px;border-bottom:1px solid var(--edge)}td:first-child,th:first-child{text-align:left;padding-left:0}td:nth-child(2){color:var(--mint)}.warn{color:var(--gold)}.grid{display:grid;grid-template-columns: minmax(0,2fr) minmax(230px,1fr);gap:22px;margin-top:20px}
+.map{position:relative;border:1px solid var(--edge);border-radius:8px;overflow:hidden;aspect-ratio:1.25}
+.map img{width:100%;height:100%;display:block;filter:saturate(.67) brightness(.77)}.map button{position:absolute;width:9px;height:9px;border-radius:100%;border:1px solid #142b30;padding:0;transform:translate(-50%,-50%);background:var(--gold)}
+.map button[data-old=true]{background:var(--mint)}.map button:hover,.map button:focus,.map button[aria-pressed=true]{width:17px;height:17px;border:3px solid white;box-shadow:0 0 0 8px #f5933649;background:#d96b12;z-index:2}
+aside input,aside select{width:100%;margin-bottom:10px;cursor:text}aside select{padding:3px;cursor:pointer}option{padding:7px}.caption{font-size:14px;color:#bbcdce}.sep{border-top:1px solid var(--edge);padding-top:16px}
+@media(max-width:780px){main{padding:14px}nav{gap:6px}button{font-size:13px}header{gap:15px}.grid{grid-template-columns:100%}.tag{font-size:11px;padding:4px 8px}.map button{width:7px;height:7px}.photos img{width:120px}.photos span{max-width:120px}.divider:before{width:30px;line-height:30px}}
+</style>
+<main><header><div class="brand">IKAROS <em>/ 0.23</em></div><nav aria-label="Vues"><button id="shots">Comparateur</button><button id="results">Fluidité</button><button id="sites">Paris · 200 lieux</button></nav><small>Radeon 780M · Vulkan · 1 920 × 1 200</small></header>
+<div class="flex" id="pairing" style="margin-top:16px"><label for="baseline">Comparaison</label><select id="baseline"></select></div>
+<section id="compare"><div class="flex"><h1 id="subject"></h1><div class="subtitle"><button aria-label="Précédent" id="prev">←</button><select id="scene" aria-label="Scène"></select><button aria-label="Suivant" id="next">→</button></div></div>
+<div class="flex"><div class="caption">Déplace le curseur ou utilise les flèches pour comparer le même cadrage.</div>
+</div>
+<figure><div class="viewer" id="viewer"><img id="under" alt="Équilibré"><img id="over" alt="Extrême"><div class="divider"></div>
+<span class="tag" id="leftTag">Équilibré</span><span class="tag right" id="rightTag">Extrême 150 %</span><input aria-label="Part de la vue de gauche" type="range" min="0" max="100" step=".1" value="50" id="position"></div>
+<figcaption class="flex" style="margin-top:9px"><a id="open1" target="_blank">Équilibré · original</a><small id="counter"></small><a id="open2" target="_blank">Extrême 150 % · original</a></figcaption></figure>
+<div id="thumbs" class="photos"></div>
+<p class="hint" id="detail"></p>
+<h2 class="sep">La couleur des tours à distance</h2><p class="hint">Les vues rapprochées au téléobjectif permettent d’examiner les matériaux. Les vues des marches et du panorama conservent un champ plus large.</p><div id="long" class="photos"></div></section>
+<section id="numbers" hidden><div class="flex"><h1>Temps par image</h1><a href="profils.csv">Tout le détail en CSV</a></div>
+<p><strong>Aucun limiteur de cadence.</strong> Le tableau compte les images de plus de 20 ms en Équilibré ou de plus de 40 ms en Extrême.</p>
+<h2>FPV et Cinéma</h2><p class="note">La moyenne réunit les 540 images en vol par caméra et par lieu, toutes météos confondues. Le parvis contient seulement 180 images FPV au soleil. Une image de plus de 20 ms passe sous 50 i/s. Au-delà de 40 ms, elle passe sous 25 i/s. Les séquences mesurent le rendu, hors physique et hors captures.</p>
+<div id="cameras" class="metrics"></div>
+<h2>Toutes les caméras</h2><div id="summary" class="metrics"></div>
+<p class="note">GFX indique la part de temps où le moteur graphique de la 780M travaillait pour le jeu sur les séquences dotées d’un compteur valide. Les trois profils Extrême utilisent le même éclairage.</p>
+<p class="note">Le P99 est le temps sous lequel se situent 99 % des images. Les minimums de définition concernent la scène et la réflexion avant affichage. Les deux profils suivent les 180 mêmes poses par séquence, à leur propre cadence. La durée inclut la présentation et l’attente du rendu. Le passage sur la butte utilise la caméra FPV par ciel clair. La physique de pilotage est exclue de ce comparatif de rendu.</p>
+<div class="flex"><h2>Détail par caméra</h2><select id="route" aria-label="Parcours"></select></div><div class="metrics" id="times"></div>
+<p class="note"><a href="bilan.txt">Rapports et empreintes</a></p></section>
+<section id="register" hidden><h1>Paris, du parvis à la Seine</h1>
+<p class="hint">Choisis un point ou saisis le nom d’un lieu. La maille du panorama distant passe de 32 à 8 mètres autour des repères. Les éléments indiqués servent de critères de revue visuelle. Ce registre ne certifie pas 200 reconstructions photographiques.</p>
+<div class="grid"><div><div class="map" id="map"><img src="../../assets/paris/launch.jpg" alt="Carte des départs et du couloir vers Nation"></div>
+<p class="note"><strong>●</strong> Audit 0.22　<span class="warn">●</span> Repères complémentaires　·　© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> et contributeurs, IGN</p></div>
+<aside><input type="search" id="search" placeholder="Rechercher un lieu…" aria-label="Rechercher"><select size="7" id="places" aria-label="Lieu"></select><article aria-live="polite"><small id="id"></small><h2 id="landmark"></h2><p id="criterion"></p><p id="zone" class="note"></p><p id="origin" class="caption"></p></article></aside>
+</div></section>
+</main><script>
+const data=/*IKAROS_DATA*/null;
+const el=x=>document.getElementById(x);
+for(let [a,b] of Object.entries({shots:'compare',results:'numbers',sites:'register'})){
+ el(a).onclick=()=>{for(const t of ['compare','numbers','register'])el(t).hidden=t!==b;
+ el('pairing').hidden=b==='register';
+ for(const n of ['shots','results','sites'])el(n).setAttribute('aria-pressed',String(n===a))};
+}
+el('shots').click();
+function card(parent,img,name,action){let b=document.createElement('button'),pic=new Image(),title=document.createElement('span');pic.loading='lazy';pic.src=img;pic.alt='';title.textContent=name;b.append(pic,title);b.title=name;b.onclick=action;el(parent).append(b)}
+const names={balanced:'Équilibré', extreme110:'Extrême 110 %', extreme125:'Extrême 125 %', extreme:'Extrême 150 %'};
+let selected=0,series=data.series[0];
+data.series.forEach((s,i)=>el('baseline').add(new Option(names[s.baseline]+' → '+names[s.target],String(i))));
+el('baseline').disabled=data.series.length===1;
+function choose(index){
+ selected=(index+series.pairs.length)%series.pairs.length;
+ let [place,label,fpv,film]=series.pairs[selected];el('subject').textContent=place+' / '+label;
+ let left=names[series.baseline],right=names[series.target];
+ el('over').alt=el('rightTag').textContent=right;
+ el('open2').textContent=right+' · original';
+ el('under').alt=el('leftTag').textContent=left;
+ el('open1').textContent=left+' · original';
+ el('under').src=el('open1').href=fpv;
+ el('over').src=el('open2').href=film;
+ el('counter').textContent=(selected+1)+' / '+series.pairs.length;
+ el('scene').selectedIndex=selected;
+ Array.from(el('thumbs').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+ const active=el('thumbs').children[selected];
+ el('thumbs').scrollLeft=active.offsetLeft-el('thumbs').offsetLeft-12;
+}
+function reload(){
+ series=data.series[Number(el('baseline').value)];
+ el('thumbs').replaceChildren();el('scene').replaceChildren();el('long').replaceChildren();
+ series.pairs.forEach(([place,label,fpv,film],i)=>{el('scene').add(new Option(place+' / '+label));card('thumbs',film,label,()=>choose(i))});
+ el('detail').textContent=series.baseline==='extreme110'
+   ? 'Les ombres et la lumière sont identiques. À 110 %, la scène et le reflet sont calculés en 2 112 × 1 320. À 125 %, ils passent en 2 400 × 1 500. Observe les contours des parasols et les barreaux des balcons.'
+   : series.baseline==='extreme125'
+   ? 'Les deux vues ont les mêmes ombres et le même éclairage. À gauche, la scène et le reflet sont calculés en 2 400 × 1 500, à droite en 2 880 × 1 800. Pour juger des 44 % de pixels supplémentaires, observe les arêtes, les feuillages et les ferronneries.'
+   : 'Équilibré ajuste la définition à la charge. Extrême 150 % calcule la scène et les reflets en 2 880 × 1 800 avec des ombres plus fines et un éclairage indirect. Les images sont prises en dehors des mesures.';
+ choose(selected);
+ distanceShots();
+ table('cameras',series.cameras);
+ table('summary',series.totals);
+ el('route').onchange();
+}
+el('position').oninput=e=>el('viewer').style.setProperty('--split',e.target.value+'%');
+el('next').onclick=()=>choose(selected+1);el('prev').onclick=()=>choose(selected-1);
+el('scene').onchange=e=>choose(e.target.selectedIndex);
+function distanceShots(){
+for(let [tag,title] of [['eiffel-proche','Eiffel · 1,3 km'],['eiffel-3km','Eiffel · 3,1 km'],['eiffel-bleu','Eiffel · soir'],['maine-proche','Montparnasse · 1,3 km'],['maine-3km','Montparnasse · 3,1 km'],['maine-bleu','Montparnasse · soir'],['panorama-bleu','Vue du soir']]){
+ const file='../'+series.stem+'-'+tag+'.png';card('long',file,title,()=>window.open(file,'_blank','noopener'))}
+}
+function table(container,rows){
+ const t=document.createElement('table'),h=t.createTHead().insertRow();
+ const summary=container==='summary';
+ const columns=['Vue','Profil','Images','i/s','P99 · ms','Max · ms','Images lentes','> 20,83 ms','Scène','Reflet'];
+ if(summary)columns.push('GFX');
+ for(let title of columns){let c=document.createElement('th');c.textContent=title;h.append(c)}
+ const body=t.createTBody();for(const [title,rate,n,avg,p99,max,late,,stalls,scale,mirror,busy] of rows){
+ const values=[title,names[rate],n,avg.toFixed(2),p99.toFixed(2),max.toFixed(2),late,stalls,scale+' %',mirror+' %'];
+ if(summary)values.push(busy==null?'—':busy.toFixed(1)+' %');
+ const row=body.insertRow();for(const [i,s] of values.entries()){
+ let c=row.insertCell();c.textContent=s;if(i===6&&late)c.className='warn'}}
+ el(container).replaceChildren(t);
+}
+for(const label of new Set(series.totals.map(t=>t[0])))el('route').add(new Option(label));
+el('route').onchange=()=>table('times',series.metrics.filter(r=>r[0]===el('route').value).map(([_,w,c,...v])=>[c+' · '+w,...v]));
+el('baseline').onchange=reload;
+reload();
+const options=el('places'),buttons=[],norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'').replaceAll('œ','oe').replace(/[^a-z0-9]/g,'');
+function pick(i){let p=data.places[i];buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ el('id').textContent=p?('N° '+(i+1)+' / 200 · rayon de '+p.rayon_m+' m'):'Aucun lieu trouvé';
+ const z=p?.zone,number=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:1}),parts=[];
+ if(z){
+  if(z.points)parts.push(number(z.points)+' échantillons au pas de 2 m');
+  if(z.vertices)parts.push(number(z.vertices)+' sommets du décor permanent');
+  if(z.ground!=null)parts.push('sol moyen '+number(z.ground)+' m');
+  parts.push('point le plus haut relevé dans ce rayon '+number(z.peak)+' m');
+ }
+ el('zone').textContent=z?parts.join(' · ')+'. Niveaux dans le repère du jeu.':'';
+ el('landmark').textContent=p?.lieu??'';el('criterion').textContent=p?.a_preserver??'';el('origin').textContent=p?(p.source==='audit-022'?'Audit parisien · 0.22':'Repère OpenStreetMap · '+p.source):'';options.value=String(i)}
+data.places.forEach((p,i)=>{const b=document.createElement('button');b.title=p.lieu;b.setAttribute('aria-label',p.lieu);
+ b.style.left=((Number(p.x)+2048)*100/10240)+'%';b.style.top=((Number(p.z)+4096)*100/8192)+'%';b.dataset.old=p.source==='audit-022';
+ el('map').append(b);buttons.push(b);b.onclick=()=>pick(i)});
+function search(){let q=norm(el('search').value);options.replaceChildren();
+ data.places.forEach((p,i)=>{let show=norm(p.lieu+' '+p.id).includes(q);buttons[i].hidden=!show;if(show)options.add(new Option(p.lieu,String(i)))});
+ pick(options.length?Number(options[0].value):-1);}
+el('search').oninput=search;options.onchange=()=>pick(Number(options.value));search();pick(100);
+</script></html>

@@ -1,6 +1,8 @@
 #pragma once
 #include "control.hpp"
 #include "gamepad_identity.hpp"
+#include "startup.hpp"
+#include "prepare_pipe.hpp"
 #include <iostream>
 
 namespace ik::menu {
@@ -17,11 +19,15 @@ inline bool vulkanBuild(const fs::path &dir) {
 }
 
 // Run only a sibling binary and pass fixed arguments, never a shell command.
-// The menu releases the window, audio device and pad before spawning it.
+// Audio and pad are released before spawning. The launch surface goes
+// away on the first visible frame, or immediately without progress support.
 enum class Outcome { Normal, Recovered, Failed, BothFailed };
-inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int action) {
+struct Window;
+inline int runChild(const char **args, Window *app, bool vk, bool retry, bool &presented);
+inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int action, Window *app = nullptr) {
     const bool gpu = config.engine && action == Launch;
     const auto tool = std::to_string(action);
+    bool presented = false;
     auto run = [&](bool vk, bool retry) {
         const auto binary = dir / (vk ? "ikaros_gpu" : "ikaros");
         const char *args[5]{};
@@ -32,17 +38,7 @@ inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int act
         args[i++] = retry ? "--fallback-gl" : "--configured";
         if (action >= FirstTool)
             args[i++] = tool.c_str();
-        SDL_Process *game = SDL_CreateProcess(args, false);
-        if (!game) {
-            std::cerr << binary << " • " << SDL_GetError() << '\n';
-            return Settings::startupFailure;
-        }
-        int code = -1;
-        const bool done = SDL_WaitProcess(game, true, &code);
-        SDL_DestroyProcess(game);
-        if (!done || code)
-            std::cerr << binary << " • exit " << code << '\n';
-        return done ? code : -1;
+        return runChild(args, action == Launch ? app : nullptr, vk, retry, presented);
     };
     // The launcher saved the entire plan before spawning the game. Reload the
     // same snapshot as the camera so a later save from a second launcher is
@@ -57,7 +53,7 @@ inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int act
         return returned(Outcome::Normal);
     // 126/127 are executable and loader failures. Never retry a signal,
     // a wait error, a tool or a game error after the first image.
-    if (!gpu || config.renderer != Settings::automatic ||
+    if (presented || !gpu || config.renderer != Settings::automatic ||
         (code != Settings::startupFailure && code != 126 && code != 127))
         return returned(Outcome::Failed);
     std::cerr << tr("IKAROS • Vulkan indisponible, démarrage avec OpenGL.",
@@ -83,6 +79,11 @@ struct Window : Controls {
     SDL_Window *window = nullptr;
     SDL_Renderer *renderer = nullptr;
     SDL_Texture *texture = nullptr;
+    SDL_Texture *video = nullptr;
+    SitePreview film;
+    unsigned lastAction = 0;
+    SDL_FRect screen{};
+    bool upload = false;
     SDL_Gamepad *controller = nullptr;
     std::vector<Hit> hits;
     float mouseX = -1, mouseY = -1, ux = 1, uy = 1;
@@ -107,14 +108,35 @@ struct Window : Controls {
         SDL_SetWindowMinimumSize(window, std::min(880, int(1280 * size)), std::min(540, int(800 * size)));
         findPad();
     }
-    ~Window() {
+    void releaseInput() {
         preview.stop();
-        if (controller)
+        if (controller) {
             SDL_CloseGamepad(controller);
-        if (texture)
-            SDL_DestroyTexture(texture);
+            controller = nullptr;
+        }
+        if (const auto systems = SDL_WasInit(SDL_INIT_GAMEPAD | SDL_INIT_AUDIO))
+            SDL_QuitSubSystem(systems);
+    }
+    void releaseWindow() {
+        if (!window)
+            return;
+        // The renderer owns both textures. Do not retain a hidden GPU
+        // surface or a Wayland window during the flight.
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
+        window = nullptr;
+        renderer = nullptr;
+        texture = video = nullptr;
+        // A flight can last hours. Release decoded menu art while waiting.
+        for (auto &photo : art.photo)
+            photo = {};
+        art.charts = {};
+        film.select({}, 0);
+        std::vector<uint8_t>().swap(film.pixels);
+    }
+    ~Window() {
+        releaseInput();
+        releaseWindow();
     }
     void findPad() {
         if (controller || !SDL_WasInit(SDL_INIT_GAMEPAD))
@@ -129,7 +151,7 @@ struct Window : Controls {
         dirty = true;
     }
     int paintedCity = -1;
-    void paint() {
+    void paint(StartupView *startup = nullptr) {
         dirty = false;
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
             return;
@@ -146,10 +168,15 @@ struct Window : Controls {
             if (!texture || !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE))
                 throw std::runtime_error(SDL_GetError());
         }
+        if (startup) {
+            screen = {};
+            return uploadCanvas(startup->frame(art, pw, ph, m.s));
+        }
         Canvas c{art, pw, ph};
         ux = c.w / w;
         uy = c.h / h;
         View v{m, c};
+        v.clipState = film.key == m.previewSite() ? film.state : SitePreview::Pending;
         v.mouseX = mouseX;
         v.mouseY = mouseY;
         v.controllerConnected = controller != nullptr;
@@ -162,11 +189,61 @@ struct Window : Controls {
         v.draw();
         paintedCity = m.chartOpen() ? m.chartMap : -1;
         hits = std::move(v.hits);
+        screen = {};
+        for (const Hit &hit : hits)
+            if (hit.kind == ClipArea) {
+                const Rect b = hit.rect;
+                screen = {float(c.px(b.x)), float(c.px(b.y)), float(c.px(b.x + b.w) - c.px(b.x)),
+                          float(c.px(b.y + b.h) - c.px(b.y))};
+            }
+        uploadCanvas(c);
+    }
+    void uploadCanvas(Canvas &c) {
         c.makeOpaque();
-        if (!SDL_UpdateTexture(texture, nullptr, c.pixels.data(), pw * int(sizeof(Color))) ||
-            !SDL_RenderClear(renderer) || !SDL_RenderTexture(renderer, texture, nullptr, nullptr) ||
-            !SDL_RenderPresent(renderer))
+        if (!SDL_UpdateTexture(texture, nullptr, c.pixels.data(), c.width * int(sizeof(Color))))
             throw std::runtime_error(SDL_GetError());
+        present();
+    }
+    // Keep the map, text, controls and hit boxes untouched between movie frames.
+    void present() {
+        if (!texture || !SDL_RenderClear(renderer) || !SDL_RenderTexture(renderer, texture, nullptr, nullptr))
+            throw std::runtime_error(SDL_GetError());
+        if (screen.w > 0 && film.shown && m.previewSite() == film.key) {
+            if (!video) {
+                video = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_BGRA32, SDL_TEXTUREACCESS_STREAMING,
+                                          clip::width, clip::height);
+                upload = true;
+            }
+            if (!video ||
+                (upload && !SDL_UpdateTexture(video, nullptr, film.pixels.data(), clip::width * 4)) ||
+                !SDL_RenderTexture(renderer, video, nullptr, &screen)) {
+                film.unavailable();
+                dirty = true;
+            } else {
+                upload = false;
+                SDL_FRect progress{screen.x, screen.y + screen.h - 2, screen.w * film.shown / clip::frames,
+                                   2};
+                SDL_SetRenderDrawColor(renderer, 119, 241, 216, 255);
+                SDL_RenderFillRect(renderer, &progress);
+            }
+        }
+        if (!SDL_RenderPresent(renderer))
+            throw std::runtime_error(SDL_GetError());
+        finishPreparation();
+    }
+    void animate(uint64_t now) {
+        const auto hidden =
+            SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED);
+        const auto old = film.state;
+        dirty |= film.select(hidden ? clip::Key{} : m.previewSite(), now);
+        if (lastAction != clipAction)
+            film.toggle(now);
+        lastAction = clipAction;
+        const bool changed = film.update(now);
+        dirty |= film.state != old;
+        upload |= changed;
+        if (!dirty && changed && texture)
+            present();
     }
     int hover(float x, float y) const {
         for (int i = int(hits.size()) - 1; i >= 0; --i)
@@ -190,17 +267,29 @@ struct Window : Controls {
                 m.chartAnchor = index;
             dirty |= m.popup != index;
             m.popup = index;
+        } else if (m.previewSite().map == 2 && over >= 0 && hits[over].kind == Pick &&
+                   hits[over].index < int(alpineSites.size())) {
+            dirty |= m.popup != hits[over].index;
+            m.popup = hits[over].index;
         }
         dirty |= drag >= 0 || before != over;
     }
     void event(const SDL_Event &e) {
         const int wasFullscreen = m.s.fullscreen;
         switch (e.type) {
+        case SDL_EVENT_DROP_FILE:
+            if (e.drop.data)
+                dropGhost(e.drop.data);
+            break;
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             result = Leave;
             return;
         case SDL_EVENT_RENDER_DEVICE_RESET:
+            if (video) {
+                SDL_DestroyTexture(video);
+                video = nullptr;
+            }
             if (texture) {
                 SDL_DestroyTexture(texture);
                 texture = nullptr;
@@ -351,10 +440,14 @@ struct Window : Controls {
     }
     int run() {
         while (result == Stay) {
+            animate(SDL_GetTicks());
             if (dirty)
                 paint();
             SDL_Event e{};
-            if (m.playing ? SDL_WaitEventTimeout(&e, 12) : SDL_WaitEvent(&e)) {
+            int delay = dirty ? 0 : film.delay(SDL_GetTicks());
+            if (m.playing && (delay < 0 || delay > 12))
+                delay = 12;
+            if (delay < 0 ? SDL_WaitEvent(&e) : SDL_WaitEventTimeout(&e, delay)) {
                 event(e);
                 while (result == Stay && SDL_PollEvent(&e))
                     event(e);
@@ -368,5 +461,81 @@ struct Window : Controls {
         }
         return result;
     }
+    // Keep resize/expose responsive. The saved plan is immutable until
+    // the child exits, so menu clicks and hotplug never claim its controls.
+    bool loadingEvents() {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            switch (e.type) {
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                return false;
+            case SDL_EVENT_RENDER_DEVICE_RESET:
+            case SDL_EVENT_RENDER_TARGETS_RESET:
+            case SDL_EVENT_WINDOW_RESTORED:
+            case SDL_EVENT_WINDOW_EXPOSED:
+            case SDL_EVENT_WINDOW_RESIZED:
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                event(e);
+            }
+        }
+        return true;
+    }
 };
+
+inline int runChild(const char **args, Window *app, bool vk, bool retry, bool &presented) {
+    StartupChannel link;
+    if (app && app->window) {
+        app->releaseInput();
+        app->dirty = true;
+    }
+    auto *game = link.spawn(args, app && app->window);
+    if (!game) {
+        std::cerr << args[0] << " • " << SDL_GetError() << '\n';
+        return Settings::startupFailure;
+    }
+    int code = -1;
+    bool exited = false;
+    if (app && app->window) {
+        StartupView view{startup::Stage::Launch, vk, retry};
+        // Old game binaries may not report any milestones. The handshake
+        // timeout only dismisses the menu, never aborts or relaunches a game.
+        const Uint64 helloBy = SDL_GetTicks() + 2000;
+        while (link.enabled) {
+            app->dirty |= link.update(view.stage);
+            if (view.stage == startup::Stage::Ready) {
+                presented = true;
+                break;
+            }
+            if (SDL_WaitProcess(game, false, &code)) {
+                exited = true;
+                break;
+            }
+            if (!app->loadingEvents() || (view.stage == startup::Stage::Launch && SDL_GetTicks() > helloBy))
+                break;
+            if (app->dirty)
+                try {
+                    app->paint(&view);
+                } catch (const std::exception &e) {
+                    std::cerr << "IKAROS • " << e.what() << '\n';
+                    break;
+                }
+            SDL_Delay(12);
+        }
+        if (!exited)
+            app->releaseWindow();
+    }
+    const bool done = exited || SDL_WaitProcess(game, true, &code);
+    // A fast exit or a dismissed progress screen can race the first frame.
+    if (link.enabled && !presented) {
+        auto last = startup::Stage::Launch;
+        presented = link.update(last) && last == startup::Stage::Ready;
+        if (presented && app)
+            app->releaseWindow();
+    }
+    SDL_DestroyProcess(game);
+    if (!done || code)
+        std::cerr << args[0] << " • exit " << code << '\n';
+    return done ? code : -1;
+}
 } // namespace ik::menu

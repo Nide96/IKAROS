@@ -61,10 +61,32 @@ enum Result { Stay = -2, Leave = -1, Launch = 0, FirstTool = 5 };
 struct Controls {
     Model m;
     Preview preview;
+    unsigned clipAction = 0;
     int result = Stay, drag = -1;
     Rect rail{};
     std::string notice;
     Controls(Settings s, bool vk) : m(s, vk) {}
+    void dropGhost(const std::filesystem::path &file) {
+        int id = -1;
+        if (!trial::importFile(file, id)) {
+            notice = tr("Import impossible. Vérifie le fichier .ikg et le parcours.",
+                        "Import failed. Check the .ikg file and course.");
+            return;
+        }
+        drag = -1;
+        m.switchTab(FlightPlan);
+        m.chooseMap(cityTrials[id].map);
+        m.displayedCourse = -1;
+        m.s.activity = 3;
+        m.s.trial = id;
+        m.s.trialGhost = trial::Imported;
+        m.rebuild();
+        for (int i = 0; i < int(m.rows.size()); ++i)
+            if (m.rows[i].field == &Settings::trialGhost)
+                m.row = i;
+        notice = tr("Fantôme importé. Le record personnel est conservé.",
+                    "Ghost imported. Personal best preserved.");
+    }
     void fly() {
         if (m.canLaunch()) {
             result = Launch;
@@ -159,12 +181,20 @@ struct Controls {
             else
                 result = Leave;
             break;
+        case SDLK_PAGEUP:
+        case SDLK_PAGEDOWN:
+            m.pageBy(k == SDLK_PAGEUP ? -1 : 1);
+            break;
         case SDLK_C:
             if (m.chartOpen())
                 m.browseCity(1 - m.chartMap);
             break;
         case SDLK_M:
             openChart();
+            break;
+        case SDLK_P:
+            if (m.previewSite().valid())
+                ++clipAction;
             break;
         case SDLK_TAB:
             if (m.popup < 0)
@@ -214,6 +244,8 @@ struct Controls {
         switch (button) {
         case SDL_GAMEPAD_BUTTON_LEFT_STICK:
             return key(SDLK_M);
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+            return key(SDLK_P);
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
             return key(SDLK_RIGHT);
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
@@ -257,11 +289,18 @@ struct Controls {
         if (m.confirmReset && (h.kind != RowBody || h.index != m.row))
             m.rebuild();
         switch (h.kind) {
+        case ClipArea:
+            if (m.previewSite().valid())
+                ++clipAction;
+            break;
         case ChartTrial:
             if (m.chartOpen()) {
                 m.popup = h.index;
                 m.selectChartTrial();
             }
+            break;
+        case ChartPage:
+            m.pageBy(h.index);
             break;
         case ChartCity:
             if (m.chartOpen() && m.chartMap != h.index)

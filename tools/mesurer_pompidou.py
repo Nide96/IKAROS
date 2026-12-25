@@ -126,7 +126,7 @@ def summary(root, model, job, stem, startup=None):
         or (startup is not None and device != startup)
         or not (
             meta.get("IKAROS") == sdl.VERSION
-            or (startup is None and meta.get("IKAROS") == "0.22.0-dev")
+            or (startup is None and meta.get("IKAROS") in ("0.22.0-rc.1", "0.22.0-dev", "0.22.0-rc.1+paris", "0.23.0-dev"))
         )
         or meta.get("Present") != ("offscreen" if district.texture else "immediate")
         or meta.get("Fullscreen") != ("no" if district.texture else "yes")

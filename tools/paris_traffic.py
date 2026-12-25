@@ -191,7 +191,8 @@ def resample(p, spacing):
     return np.column_stack([np.interp(s, arc, v) for v in q.T])
 
 
-def smooth(loop, sigma):
+def lane_points(loop):
+    """Place each directed road on the same lane as the Paris street atlas."""
     parts = []
     for e in loop:
         for a, b in itertools.pairwise(e.p):
@@ -207,7 +208,11 @@ def smooth(loop, sigma):
                 strength = np.clip((435 - np.abs(s)) / 60, 0, 1)
                 lane += np.outer((-4.68 + 0.00089 * s - v) * strength, ACROSS)
             parts.append(lane)
-    pts = np.concatenate(parts)
+    return np.concatenate(parts)
+
+
+def smooth(loop, sigma):
+    pts = lane_points(loop)
     pts = ndimage.gaussian_filter1d(pts, sigma, axis=0, mode="wrap")
     return resample(pts, 2.0)
 

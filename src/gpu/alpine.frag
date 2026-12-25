@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#include "airlight.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
@@ -14,6 +15,7 @@ layout(std140,set=3,binding=0) uniform Scene {
 layout(set=2,binding=2) uniform sampler2DShadow nearShade;
 layout(set=2,binding=3) uniform sampler2DArray bounceMap;
 layout(set=2,binding=4) uniform sampler2DShadow movingShade;
+layout(set=2,binding=5) uniform sampler3D localLight;
 #include "lighting.glsl"
 
 float hash(vec2 p) {
@@ -110,6 +112,13 @@ void main(){
         q.x*=sign(pos.x);
         if(surface==8) {
             vec2 uv=abs(N.y)>.75?q.zx:vec2(abs(N.x)>.7?q.z:q.x,q.y);
+            if(filmQuality.x>.5 && dist<32. && options.y<.5) {
+                vec3 r=ray;
+                r.x*=sign(pos.x);
+                vec2 along=abs(N.y)>.75?r.zx:vec2(abs(N.x)>.7?r.z:r.x,r.y);
+                float height=texture(materials,vec3(uv*vec2(.18,.83),7)).a;
+                uv+=along*(.019*(.55-height)/max(.4,abs(dot(N,ray))))*(1.-smoothstep(8.,32.,dist));
+            }
             float grain=texture(materials,vec3(uv*vec2(.18,.83),7)).a;
             base*=.77+.63*grain;
             vec4 detail=texture(materials,vec3(uv*vec2(.18,.83),15));
@@ -154,14 +163,8 @@ void main(){
     if(night) rgb*=vec3(.46,.53,.69);
     rgb+=emission;
     if(surface==16) rgb=mix(rgb,vec3(.2,.14,.08),smoothstep(42.,90.,dist));
-    float facing=pow(max(0.,dot(ray,sunLight.xyz)),8.);
-    vec3 haze=night?mix(vec3(.26,.32,.49),vec3(.92,.463,.293),facing):
-                    mix(vec3(.762,.79,.819),vec3(1.,.765,.574),facing);
-    vec3 overcast=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w);
-    if(night) overcast*=vec3(.43,.50,.66);
-    float density=.00068+options.z*.00165+options.w*.00205;
-    density*=1.-.39*smoothstep(62.,362.,.5*(pos.y+eyeTime.y));
-    rgb=mix(mix(haze,overcast,storm),rgb,exp(-dist*density));
+    rgb=ikAir(rgb,ray,sunLight.xyz,night,options.zw,2,dist,.5*(pos.y+abs(eyeTime.y)),
+              smoothstep(2560.,3050.,dist));
     rgb=max(vec3(.0),(rgb-.31)*(night?1.048:1.115)+.31);
     rgb+=vec3(.008,.015,.028)*(1.-smoothstep(.0,.43,rgb.g));
     vec3 shoulder=max(rgb-.704,0.);

@@ -10,7 +10,25 @@ layout(location=4) in vec4 pivot;
 layout(location=5) in vec4 axis;
 uniform mat4 vp;
 uniform int crowds;
+uniform vec3 eye;
 out vec3 pos,n,c;
+out vec4 seat;
+// Opaque tinted windows. Project the eye ray onto the nearer seat row in
+// local metres. Keep the denominator for perspective-correct interpolation.
+vec4 seatProjection(float tag,vec3 p,vec3 camera) {
+    bool side=tag==1.25 || tag==1.4375;
+    bool high=tag>1.3;
+    if(side) {
+        p=p.zyx;
+        camera=camera.zyx;
+    }
+    float plane=side?sign(p.z)*.4:(p.z>0.?(high?.83:.25):(high?-1.31:-.91));
+    float z=(camera.z-p.z)*sign(p.z);
+    vec2 uv=(p.xy*(camera.z-plane)+camera.xy*(plane-p.z))*sign(p.z);
+    if(side) uv.x+=(high?.24:.33)*z;
+    uv.y-=z*(high?.408:.294);
+    return vec4(uv,z,side?(high?1.07:.58):.4);
+}
 flat out int surface;
 flat out float stopLight;
 flat out float roadFade;
@@ -19,20 +37,43 @@ void main(){
     c=tint;pos=localPos;n=normal;
     stopLight=0.;
     roadFade=0.;
+    seat=vec4(0.);
     if (crowds==0) {
         roadFade=max(0.,-pivot.w);
         vec3 side=vec3(axis.z,0.,-axis.x);
         mat3 basis=mat3(side,vec3(0.,1.,0.),axis.xyz);
+        if(surface==1 && kind>1.) {
+            vec3 delta=eye-pivot.xyz;
+            float z=dot(delta.xz,axis.xz);
+            seat=seatProjection(kind,pos,vec3(dot(delta,side),delta.y-axis.y*z,z));
+        }
+        int code=int(max(0.,pivot.w)*.15915494309);
         if(surface==6||surface==7){
-           vec2 hub=vec2(-.47,surface==6?1.29:-1.29);
+           bool vintage=kind==6.25 || kind==7.25;
+           vec2 hub=vec2(-.47,(surface==6?1.:-1.)*(vintage?1.20:1.29));
            float r=cos(pivot.w),s=sin(pivot.w);
            mat2 wheel=mat2(r,s,-s,r);
            pos.yz=hub+wheel*(pos.yz-hub);
            n.yz=wheel*n.yz;
+           if(surface==6 && code>=2) {
+               float yaw=.01*float((code-2)%25-12);
+               float c=cos(yaw),sine=sin(yaw);
+               mat2 steering=mat2(c,-sine,sine,c);
+               vec2 axle=vec2(sign(pos.x)*(vintage?.63:.8475),hub.y);
+               pos.xz=axle+steering*(pos.xz-axle);
+               n.xz=steering*n.xz;
+           }
         }
         pos=pivot.xyz+basis*pos;
         n=vec3(side*n.x+vec3(0.,1.,0.)*n.y+vec3(axis.x,0.,axis.z)*(n.z-axis.y*n.y));
         stopLight=axis.w;
+        if(kind==2.25) {
+            bool on=code>=27 && (code>=52)==(localPos.x>0.);
+            surface=3;
+            if(stopLight>=0.) stopLight=on?1.:0.;
+            c*=on?.94:.14;
+        } else if(kind==3.25)
+            c*=mix(.12,1.,smoothstep(.06,.68,stopLight));
     }
     gl_ClipDistance[0]=pos.y+.01;
     gl_Position=vp*vec4(pos,1.);
@@ -40,6 +81,18 @@ void main(){
 )GL";
 constexpr char parisActorFs[] = R"GL(
 in vec3 pos,n,c;
+in vec4 seat;
+// Dark fabric behind the glass. Both rows fade to the ordinary tinted
+// material before their projected size is too small to resolve.
+float upholstery(vec4 seat) {
+    vec2 p=seat.xy/max(.04,seat.z);
+    vec2 q=vec2(abs(abs(p.x)-seat.w),p.y);
+    // Keep headrest widths in metres even as the row spacing changes.
+    vec2 pad=max(vec2(q.x,abs(q.y-.05))-vec2(.064,.046),vec2(0.));
+    float rest=1.-smoothstep(.00045,.0041,dot(pad,pad));
+    float shoulder=1.-smoothstep(.17,.254,q.x+1.8*max(0.,q.y+.12));
+    return max(shoulder,rest);
+}
 flat in int surface;
 flat in float stopLight;
 flat in float roadFade;
@@ -72,6 +125,12 @@ void main(){
     }
     if(surface==1){
         vec3 reflected=atmosphere(ray);
+        if(dist<43. && seat.z>.1){
+            float contrast=(1.-smoothstep(27.,43.,dist))*smoothstep(.10,.27,seat.z);
+            float fabric=contrast*upholstery(seat);
+            rgb*=1.+.10*contrast-.45*fabric;
+            reflected*=1.-.19*fabric*(1.-rim);
+        }
         rgb=mix(rgb*.72,reflected,.21+.61*rim)+.82*spec*(1.-weather);
     }else if(surface==4){
         rgb=mix(rgb,atmosphere(ray),.14+.27*rim)+.67*spec*(1.-weather);
@@ -178,7 +237,7 @@ struct ParisAnimation {
     std::unique_ptr<ParisWorker> worker;
     Shader actor, fall;
     ParisShelter shelter;
-    std::array<Buffer, ParisActivity::vehicles * 2> models;
+    std::array<Buffer, ParisActivity::fixtures * 2> models;
     Buffer people;
     GLuint instances = 0, fallVAO = 0, fallVBO = 0;
     ParisMoment frame{};

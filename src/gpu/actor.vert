@@ -10,12 +10,25 @@ layout(location=5) in vec4 axis;
 vec3 worldPosition(vec3 p) {
     return pivot.xyz+vec3(axis.z,0.,-axis.x)*p.x+vec3(0.,p.y,0.)+axis.xyz*p.z;
 }
-mat2 wheelRotation(inout vec3 p,int material) {
-    vec2 hub=vec2(-.47,material==6?1.29:-1.29);
+// ParisTraffic::wheelPose. The fractional turn rolls both axles and
+// the whole turns carry the signed steering angle and indicator state.
+int wheelCode() { return int(max(0.,pivot.w)*.15915494309); }
+void wheelRotation(inout vec3 p,inout vec3 normalAtWheel,int material) {
+    bool vintage=kind==6.25 || kind==7.25;
+    vec2 hub=vec2(-.47,(material==6?1.:-1.)*(vintage?1.20:1.29));
     float r=cos(pivot.w),s=sin(pivot.w);
     mat2 wheel=mat2(r,s,-s,r);
     p.yz=hub+wheel*(p.yz-hub);
-    return wheel;
+    normalAtWheel.yz=wheel*normalAtWheel.yz;
+    int code=wheelCode();
+    if(material==6 && code>=2) {
+        float yaw=.01*float((code-2)%25-12);
+        float c=cos(yaw),sine=sin(yaw);
+        mat2 steering=mat2(c,-sine,sine,c);
+        vec2 axle=vec2(sign(p.x)*(vintage?.63:.8475),hub.y);
+        p.xz=axle+steering*(p.xz-axle);
+        normalAtWheel.xz=steering*normalAtWheel.xz;
+    }
 }
 #ifdef IK_ACTOR_DEPTH
 layout(std140,set=1,binding=0) uniform Caster { mat4 vp; };
@@ -27,7 +40,8 @@ void main() {
         return;
     }
     vec3 p=localPos;
-    if(material==6 || material==7) wheelRotation(p,material);
+    vec3 wheelNormal=normal;
+    if(material==6 || material==7) wheelRotation(p,wheelNormal,material);
     gl_Position=vp*vec4(worldPosition(p),1.);
 }
 #else
@@ -47,11 +61,29 @@ layout(location=3) flat out int surface;
 layout(location=4) flat out float brake;
 layout(location=5) flat out int vehicle;
 layout(location=6) flat out float roadFade;
+layout(location=7) out vec4 seat;
+// Opaque tinted windows. Project the eye ray onto the nearer seat row in
+// local metres. Keep the denominator for perspective-correct interpolation.
+vec4 seatProjection(float tag,vec3 p,vec3 camera) {
+    bool side=tag==1.25 || tag==1.4375;
+    bool high=tag>1.3;
+    if(side) {
+        p=p.zyx;
+        camera=camera.zyx;
+    }
+    float plane=side?sign(p.z)*.4:(p.z>0.?(high?.83:.25):(high?-1.31:-.91));
+    float z=(camera.z-p.z)*sign(p.z);
+    vec2 uv=(p.xy*(camera.z-plane)+camera.xy*(plane-p.z))*sign(p.z);
+    if(side) uv.x+=(high?.24:.33)*z;
+    uv.y-=z*(high?.408:.294);
+    return vec4(uv,z,side?(high?1.07:.58):.4);
+}
 
 void main() {
     surface=int(kind+.5);
     vehicle=0;
     roadFade=0.;
+    seat=vec4(0.);
     c=tint;
     vec3 p=localPos;
     n=normal;
@@ -80,16 +112,31 @@ void main() {
     // wheel angle supplies the same coverage to all triangles of the car.
     roadFade=max(0.,-pivot.w);
     if(surface==6||surface==7) {
-        n.yz=wheelRotation(p,surface)*n.yz;
+        wheelRotation(p,n,surface);
     }
     // Pedestrian vertices are already animated in world space. Their
     // transform is the identity. Cars follow the road grade in axis.y.
     vec3 side=vec3(axis.z,0.,-axis.x);
     pos=worldPosition(p);
+    if(surface==1 && kind>1.) {
+        vec3 delta=eyeTime.xyz-pivot.xyz;
+        float z=dot(delta.xz,axis.xz);
+        seat=seatProjection(kind,p,vec3(dot(delta,side),delta.y-axis.y*z,z));
+    }
     n=side*n.x+vec3(0.,n.y,0.)+vec3(axis.x,0.,axis.z)*(n.z-axis.y*n.y);
     // VehicleMotion::encode packs a one-based slot above the brake level.
     vehicle=int(max(0.,axis.w)*.5);
     brake=axis.w-2.*float(vehicle);
+    // Fractional material codes are reserved for road models. Keep
+    // ordinary lamps, train windows and festive meshes independent.
+    if(kind==2.25) {
+        int code=wheelCode();
+        bool on=code>=27 && (code>=52)==(localPos.x>0.);
+        surface=3;
+        if(brake>=0.) brake=on?1.:0.;
+        c*=on?.94:.14;
+    } else if(kind==3.25)
+        c*=mix(.12,1.,smoothstep(.06,.68,brake));
     gl_Position=vp*vec4(pos,1.);
 }
 #endif

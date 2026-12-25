@@ -1,0 +1,294 @@
+// CPU only. Compare the Vulkan input loop to the common gate judge, then
+// drive it through an SDL virtual controller in an isolated player directory.
+#include "gpu/pilot.hpp"
+#include <iostream>
+using namespace ik;
+using ik::gpu::Pilot;
+namespace fs = std::filesystem;
+
+namespace {
+void check(bool ready, const char *why) {
+    if (!ready)
+        throw std::runtime_error(why);
+}
+void key(Pilot &p, SDL_Keycode code) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = code;
+    p.event(e);
+}
+Sticks command(const Flight &f, double pitch) {
+    const auto &track = f.rush.route();
+    V delta = track.gates[f.rush.next] - f.a.p;
+    if (f.rush.inGallery())
+        return {clamp(.24 * delta.y - .074 * f.a.v.y, -.32, .32), 0., 0., pitch};
+    double roll = .12 * glm::dot(delta, track.right()) - .035 * glm::dot(f.a.v, track.right());
+    return {clamp(.38 * delta.y - .077 * f.a.v.y, -.75, .75), 0., clamp(roll, -.65, .65), pitch};
+}
+void isolated(int id, bool traffic) {
+    const auto &track = cityTrials[id];
+    Pilot p(!track.map, track.site, false, false, traffic, false, true);
+    for (double pitch : {.5, .74, .94}) {
+        p.startTrial(id);
+        Flight reference;
+        reference.c = p.f.c;
+        reference.launchTrial(id);
+        for (int i = 0; i < 60 * 45 && !p.trialFinished(); ++i) {
+            const auto u = command(p.f, pitch);
+            for (int j = 0; j < 8; ++j)
+                reference.tick(u);
+            // Uneven render boundaries must never quantise gate times.
+            if (i & 1) {
+                p.advanceSticks(u, 3);
+                p.advanceSticks(u, 5);
+            } else
+                p.advanceTrial(u, 8);
+            check(p.f.a.p == reference.a.p && p.f.rush.next == reference.rush.next,
+                  "Flight diverged between the shared judge and the Vulkan pilot");
+        }
+        check(p.f.done && reference.done && p.f.rush.split == reference.rush.split &&
+                  p.f.flying == reference.flying && p.f.wind == V(0),
+              "Incorrect trial clock or wind");
+        key(p, SDLK_E);
+        check(p.race.assisted && !p.race.record && !p.race.saved && !p.race.exported &&
+                  p.race.medal == Medal::None && p.race.personal.best.frames.empty(),
+              "Scripted input changed a record");
+    }
+    key(p, SDLK_F4);
+    check(!p.f.rush.active && p.f.mode == GPS && p.f.grounded && p.f.departure == unsigned(track.site),
+          "Wrong pad on leaving a trial");
+    p.startFree(track.site);
+    p.advanceSticks({.9, 0, 0, 0}, 16);
+    check(p.f.mode == SPORT && !p.f.grounded && std::abs(p.f.flying - 16 * step) < 1.e-8 &&
+              p.body.p == p.f.a.p,
+          "Free-flight stick loop");
+    key(p, SDLK_F4);
+    check(p.f.rush.active && p.f.rush.course == id && p.race.assisted,
+          "F4 from a compatible free-flight site");
+    p.advanceTrial({0., 0., 0., -.75}, 480 * 3);
+    check(p.trialFinished() && p.f.drillMiss && !p.f.done, "Leaving the course failed to stop the clock");
+    key(p, SDLK_R);
+    check(!p.trialFinished() && p.f.rush.first == 0, "Restart after gate miss");
+}
+
+struct Pad {
+    Pilot &p;
+    SDL_JoystickID id{};
+    SDL_Joystick *js{};
+    explicit Pad(Pilot &pilot) : p(pilot) {
+        check(SDL_Init(SDL_INIT_GAMEPAD), "Gamepad subsystem");
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.name = "IKAROS trial test";
+        desc.naxes = 6;
+        desc.nbuttons = 16;
+        id = SDL_AttachVirtualJoystick(&desc);
+        check(id && p.radio.open(id), "Virtual gamepad");
+        js = SDL_GetGamepadJoystick(p.radio.dev);
+        p.radio.cal.expo = 0.;
+        p.radio.cal.dead = .01;
+        for (int axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER})
+            check(SDL_SetJoystickVirtualAxis(js, axis, -32768), "Neutral triggers");
+    }
+    ~Pad() {
+        p.radio.close();
+        SDL_DetachVirtualJoystick(id);
+        SDL_Quit();
+    }
+    void sample(Sticks input, double dt = 1. / 60.) {
+        const double raw[] = {input.yaw, -input.gas, input.roll, -input.pitch};
+        for (int i = 0; i < 4; ++i) {
+            double value = raw[i];
+            if (value)
+                value = .99 * value + std::copysign(.01, value);
+            check(SDL_SetJoystickVirtualAxis(js, i, Sint16(std::lround(32767. * value))), "Axis");
+        }
+        SDL_UpdateJoysticks();
+        p.advance(dt);
+    }
+    void press(SDL_GamepadButton b, bool shoulder = false) {
+        check(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, shoulder), "LB");
+        SDL_UpdateJoysticks();
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        e.gbutton.which = id;
+        e.gbutton.button = b;
+        p.event(e);
+    }
+    void fly(double pitch, int until = 4) {
+        sample({}, 0.);
+        for (int i = 0; i < 60 * 45 && !p.trialFinished() && p.f.rush.next < until; ++i)
+            sample(command(p.f, pitch));
+        check(p.f.rush.next == until && !p.f.drillMiss && !p.f.crashed, "Virtual gamepad missed a gate");
+    }
+};
+
+void manual(int id) {
+    const auto &track = cityTrials[id];
+    Pilot p(!track.map, track.site, false, false, true);
+    Pad pad(p);
+    LaunchSettings s;
+    s.map = track.map;
+    s.activity = 3;
+    s.trial = id;
+    s.trialGhost = trial::Own;
+    s.wind = true;
+    s.hud = false;
+    s.camera = LaunchSettings::topDown;
+    s.mode = ACRO;
+    p.configure(s);
+    for (auto k : {SDLK_B, SDLK_F, SDLK_C, SDLK_V, SDLK_N, SDLK_H})
+        key(p, k);
+    check(p.f.rush.active && p.f.rush.course == id && p.viewId() == 1 && p.hud && !p.demo && p.f.unlimited &&
+              p.f.mode == SPORT && p.cameraPreference() == s.camera && !p.rival(),
+          "Trial launch or locked controls");
+    key(p, SDLK_ESCAPE);
+    pad.sample({0., 0., 0., 1.}, .15);
+    check(p.paused && p.f.flying == 0., "Pause advanced the clock");
+    pad.press(SDL_GAMEPAD_BUTTON_START);
+    pad.fly(.74);
+    const auto first = p.f.rush.split;
+    check(p.race.medal == Medal::Silver && p.race.saved && p.race.stored && p.race.record &&
+              p.race.personal.best.split == first && !p.race.assisted && !p.race.log.assisted,
+          "Unranked complete run");
+    auto logs = listLogs();
+    Log log;
+    check(!logs.empty() && logs.front().trial == id && trial::eligible(logs.front()) &&
+              readLog(logs.front(), log) && trial::fromLog(log, id, first).has_value(),
+          "Blackbox cannot replay a Vulkan race");
+    pad.press(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    key(p, SDLK_E);
+    int files = 0, source = -1;
+    for (const auto &file : fs::directory_iterator("runs/partage"))
+        if (file.path().filename().string().starts_with(track.key)) {
+            check(trial::importFile(file.path(), source), "Import of the exported course");
+            ++files;
+        }
+    check(p.race.exported && !p.race.exportFailed && files == 1 && source == id,
+          "Duplicate or missing export");
+    key(p, SDLK_RETURN);
+    check(p.rival() == &p.race.personal.best && !p.ghostPose(), "Ghost visible before start");
+    pad.fly(.74, 2);
+    check(p.ghostPose().has_value(), "Ghost not visible after launch");
+    // Pausing, changing focus and resuming cannot reset a valid lap or
+    // advance the ghost. Enter / South resume here just as in OpenGL.
+    const auto frozen = *p.ghostPose();
+    const auto clock = p.f.flying;
+    for (auto k : {SDLK_RETURN, SDLK_KP_ENTER}) {
+        SDL_Event leave{};
+        leave.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+        p.event(leave);
+        pad.sample({}, .15);
+        key(p, k);
+        check(!p.paused && p.f.flying == clock && p.ghostPose() && p.ghostPose()->t == frozen.t,
+              "Keyboard resume changed the trial clock");
+    }
+    pad.press(SDL_GAMEPAD_BUTTON_START);
+    pad.press(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(!p.paused && p.f.flying == clock && p.f.rush.next == 2, "South restarted a paused trial");
+    pad.press(SDL_GAMEPAD_BUTTON_EAST);
+    check(p.paused && !p.quit, "East should pause the challenge");
+    pad.press(SDL_GAMEPAD_BUTTON_EAST);
+    check(!p.paused && !p.quit && p.f.flying == clock, "East should resume the challenge");
+    pad.press(SDL_GAMEPAD_BUTTON_WEST);
+    check(p.f.rush.first == 1 && p.race.assisted && !p.ghostPose(), "Wrong practice sector");
+    pad.fly(.74, 2);
+    auto pose = p.ghostPose();
+    check(pose && std::abs(pose->t - first[0] - p.f.rush.elapsed(p.f.flying)) < 1.e-6, "Sector ghost desync");
+    pad.fly(.94);
+    key(p, SDLK_E);
+    check(!p.race.exported && p.race.saved && !p.race.record && p.race.medal == Medal::None &&
+              p.race.personal.best.split == first && p.race.personal.sectors == first,
+          "Practice improved record or allowed export");
+    p.race.ghost = trial::Imported;
+    pad.press(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(!p.race.assisted && p.rival() == &p.race.imported && p.race.imported.split == first,
+          "Imported opponent unavailable on next trial");
+    pad.fly(.94);
+    check(p.race.record && p.race.medal == Medal::Gold && p.race.reference == first &&
+              p.race.personal.best.split == p.f.rush.split &&
+              p.race.personal.best.seconds() < trial::total(first),
+          "Personal best or imported split comparison");
+    trial::Personal checkDisk;
+    checkDisk.load(id);
+    check(checkDisk.best.split == p.f.rush.split, "Missing personal best after restart");
+    pad.press(SDL_GAMEPAD_BUTTON_START);
+    pad.press(SDL_GAMEPAD_BUTTON_WEST, true);
+    check(!p.quit && !p.paused && !p.f.rush.active && p.f.mode == GPS && p.f.env.breeze && !p.hud &&
+              p.f.departure == unsigned(track.site) && p.cameraPreference() == s.camera,
+          "Back to free flight");
+    key(p, SDLK_F4);
+    key(p, SDLK_P);
+    key(p, SDLK_F4);
+    check(!p.quit && !p.paused && !p.f.rush.active && p.f.mode == GPS, "F4 while paused");
+    key(p, SDLK_F4);
+    pad.press(SDL_GAMEPAD_BUTTON_START);
+    pad.press(SDL_GAMEPAD_BUTTON_WEST);
+    check(p.quit && p.paused && p.f.rush.active, "West alone did not return to settings");
+    check(!SDL_WasInit(SDL_INIT_VIDEO), "Tests are CPU only");
+    std::cout << track.key << " • " << trial::total(first) << " / " << checkDisk.best.seconds() << " s\n";
+}
+
+void interrupted() {
+    Pilot p(true, cityTrials[0].site, false, false);
+    Pad pad(p);
+    LaunchSettings s;
+    s.activity = 3;
+    s.trial = 0;
+    s.trialGhost = trial::Off;
+    p.configure(s);
+    check(!p.rival(), "Ghost disabled");
+    const auto count = listLogs().size();
+    pad.fly(.74, 2);
+    key(p, SDLK_ESCAPE);
+    key(p, SDLK_B);
+    const auto logs = listLogs();
+    check(p.quit && logs.size() == count + 1 && logs.front().result == "stopped" &&
+              !trial::eligible(logs.front()),
+          "Unfinished race must remain a partial Blackbox");
+}
+
+void blocked() {
+    // Regular files stand in for unavailable player folders. No permission
+    // changes are needed and this behaves the same in CI as on a laptop.
+    std::ofstream("local") << "busy";
+    std::ofstream("runs") << "busy";
+    Pilot p(true, cityTrials[0].site, false, false);
+    Pad pad(p);
+    p.startTrial(0, 0, true);
+    pad.fly(.94);
+    key(p, SDLK_E);
+    check(p.f.done && !p.race.stored && !p.race.record && !p.race.saved && !p.race.exported &&
+              p.race.exportFailed,
+          "Inaccessible user files reported as saved");
+    key(p, SDLK_RETURN);
+    check(!p.rival() && !p.trialFinished(), "A failed save became a permanent ghost");
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_DEVICE, "");
+    const auto source = fs::current_path();
+    const auto base = fs::absolute(argc > 1 ? argv[1] : ".work/trials-gpu-qa") /
+                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    fs::create_directories(base);
+    fs::copy_file(source / "flight.cfg", base / "flight.cfg");
+    fs::create_directory_symlink(source / "assets", base / "assets");
+    fs::current_path(base);
+    for (int id = 0; id < int(cityTrials.size()); ++id)
+        for (bool traffic : {true, false})
+            isolated(id, traffic);
+    check(!fs::exists("runs") && !fs::exists("local"), "Automated trials wrote player data");
+    for (int id = 0; id < int(cityTrials.size()); ++id)
+        manual(id);
+    interrupted();
+    fs::create_directory("blocked");
+    fs::copy_file(base / "flight.cfg", base / "blocked/flight.cfg");
+    fs::create_directory_symlink(source / "assets", base / "blocked/assets");
+    fs::current_path("blocked");
+    blocked();
+    fs::current_path(source);
+}

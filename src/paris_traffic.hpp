@@ -1,6 +1,7 @@
 #pragma once
 #include "perth.hpp"
-#include "traffic_rules.hpp"
+#include "traffic_corridor.hpp"
+#include "deuche_route.hpp"
 #include <fstream>
 
 namespace ik {
@@ -17,6 +18,8 @@ class ParisTraffic {
         unsigned route = ~0u;
         double station = 0., rate = 1.;
         bool following = false;
+        bool deuche = false;
+        unsigned driver = ~0u;
         bool tall() const { return variant == 14 || variant == 15; }
     };
 
@@ -44,8 +47,12 @@ class ParisTraffic {
     std::vector<Route> routes;
     std::vector<Pose> fixed;
     std::vector<traffic::Site> sites;
+    unsigned calibratedApproaches = 0;
     std::array<std::vector<unsigned>, side * side> junctionCells;
     std::vector<Slot> slots;
+    deuche::Tour tour;
+    traffic::Corridor corridor;
+    Bounds corridorBounds;
     // IKS1 covers a wider area than the Paris strip. Keep the existing
     // Paris grid unchanged and centre the Perth grid on the Swan.
     const bool perth;
@@ -80,6 +87,20 @@ class ParisTraffic {
         double distance, rate;
         int destination;
     };
+    // Keep the original short slots for wheel tracks. In the linked block
+    // a driver can wait much longer than eight seconds, so cull the block
+    // once and resolve each of its drivers exactly once, in both solvers.
+    bool vehicles(F eye, float radius, auto visit) const {
+        if (corridor.active() && corridorBounds.overlaps({eye - F(radius), eye + F(radius)}))
+            for (unsigned i = 0; i < corridor.drivers(); ++i)
+                if (visit(Slot{corridorBounds, corridor.route, i}))
+                    return true;
+        return query(eye, radius, [&](const Slot &s) {
+            if (s.route != stationary && s.route == corridor.route)
+                return false;
+            return visit(s);
+        });
+    }
     Pose pose(const Slot &s, double seconds, V *velocity = nullptr, Stride *stride = nullptr) const {
         if (s.route == stationary)
             return fixed[s.index];
@@ -88,7 +109,8 @@ class ParisTraffic {
         const double time = std::max(0., seconds) * 4. + .25 * r.phase;
         const auto whole = uint64_t(time / step);
         const unsigned count = n / step;
-        const unsigned driver = (s.index + count - unsigned(whole % count)) % count;
+        const bool linked = s.route == corridor.route && !stride;
+        const unsigned driver = linked ? s.index : (s.index + count - unsigned(whole % count)) % count;
         const unsigned key = s.route * 617u + driver * 179u;
         double u = time - double(whole) * step;
         if (stride) {
@@ -102,8 +124,20 @@ class ParisTraffic {
         }
         traffic::Motion motion;
         double station = (s.index * step + u) * .25;
-        bool previousLap = false;
-        if (!r.rules.empty()) {
+        double lap = double((whole + driver) / count);
+        if (linked) {
+            const auto clock = corridor.driver(driver, seconds);
+            station = clock.station;
+            lap = clock.lap;
+            motion.rate = clock.rate;
+            motion.brake = clock.brake;
+            if (clock.rate < .9) {
+                // Driver IDs keep their cyclic order on the single lane.
+                const unsigned leader = (driver + corridor.drivers() - 1) % corridor.drivers();
+                double headway = traffic::wrap(corridor.driver(leader, seconds).station - station, n * .25);
+                motion.following = headway < 2.8;
+            }
+        } else if (!r.rules.empty()) {
             for (const auto &rule : r.rules) {
                 // Leave five seconds for anticipation before the stop. Only
                 // the free-flow clock selects the driver and the section.
@@ -114,7 +148,7 @@ class ParisTraffic {
             }
             station -= motion.delay;
             if (station < 0.) {
-                previousLap = true;
+                lap -= 1.;
                 station += n * .25;
             }
         }
@@ -147,7 +181,7 @@ class ParisTraffic {
         axis /= glm::length(F2(axis.x, axis.z));
         // Keep the livery and odometer attached to the driver when crossing
         // a slot boundary or the seam of a circuit.
-        const double travel = (double((whole + driver) / count) - double(previousLap)) * r.length +
+        const double travel = lap * r.length +
                               glm::mix(a.distance, i + 1 == n ? r.length : b.distance, f);
         if (stride) {
             stride->seed = key;
@@ -161,10 +195,10 @@ class ParisTraffic {
         return {position,        axis,    float(traffic::wrap(travel / .32, 2 * pi)),
                 brake,           model,   false,
                 s.route,         station, motion.rate,
-                motion.following};
+                motion.following, false, driver};
     }
 
-    void regulate(const std::filesystem::path &path) {
+    void regulate(const std::filesystem::path &path, const traffic::sumo::Cache &profiles) {
         using namespace traffic;
         std::ifstream in(path);
         auto require = [&](bool ok) {
@@ -191,6 +225,7 @@ class ParisTraffic {
                         (perth ? -2.35f : 2.35f) * glm::cross(lane.forward, F(0, 1, 0)) - F(0, .8f, 0);
             lane.arrival = .25 * lane.stop - route.phase / 16.;
         };
+        unsigned controlled = 0;
         auto install = [&](Approach &lane, bool yield, int emptySlot = -1) {
             auto &r = routes[lane.route];
             double length = r.points.size() * .25;
@@ -219,6 +254,12 @@ class ParisTraffic {
                 recovery = std::min(recovery, length - next - 14.);
             }
             r.rules.push_back({.25 * lane.stop, lane.release, lane.gap, recovery, yield, emptySlot});
+            if (!yield) {
+                ++controlled;
+                r.rules.back().profile = profiles.get(lane.route, lane.stop, sites.size(),
+                                                      wrap(lane.release - lane.arrival, interval));
+                calibratedApproaches += bool(r.rules.back().profile);
+            }
         };
         for (unsigned id = 0; id < count; ++id) {
             traffic::Site site;
@@ -277,11 +318,53 @@ class ParisTraffic {
             sites.push_back(site);
         }
         require((in >> std::ws).eof());
+        // Never mix two braking models in a partially installed network.
+        if (calibratedApproaches != controlled || controlled != profiles.size()) {
+            for (auto &route : routes)
+                for (auto &rule : route.rules)
+                    rule.profile.reset();
+            calibratedApproaches = 0;
+        }
+    }
+
+    void connect(const traffic::sumo::Cache &profiles, const std::filesystem::path &controls,
+                 traffic::Flow flow) {
+        traffic::Corridor plan;
+        if (!calibratedApproaches || !plan.load(profiles, controls, perth, flow) ||
+            plan.route >= routes.size() || plan.original >= sites.size())
+            return;
+        const auto &old = sites[plan.original];
+        if (old.rule != traffic::Rule::Pelican || old.a.route != plan.route ||
+            (old.paired() && old.b.route != plan.route))
+            return;
+        for (const auto &s : sites)
+            if (s.id != plan.original && (s.a.route == plan.route || s.b.route == plan.route))
+                return;
+        const auto &points = routes[plan.route].points;
+        traffic::Site first, second;
+        first.id = plan.original;
+        second.id = unsigned(sites.size());
+        if (!plan.crossing(first, 0, points) || !plan.crossing(second, 1, points))
+            return;
+        // Assign the new index only after checking BOTH sides of the link.
+        std::erase(junctionCells[row(old.a.center) * side + col(old.a.center)], plan.original);
+        for (const auto &s : {first, second})
+            junctionCells[row(s.a.center) * side + col(s.a.center)].push_back(s.id);
+        sites[first.id] = std::move(first);
+        sites.push_back(std::move(second));
+        for (const auto &p : points)
+            corridorBounds.add(p.p);
+        // Expand by a spline control arm beyond the sampled route.
+        corridorBounds.lo -= F(2.f);
+        corridorBounds.hi += F(2.f);
+        corridor = std::move(plan);
     }
 
   public:
     explicit ParisTraffic(const std::filesystem::path &file, bool australian = false,
-                          const std::filesystem::path &controls = {})
+                          const std::filesystem::path &controls = {},
+                          const std::filesystem::path &tourFile = {}, uint64_t session = 0,
+                          traffic::Flow flow = traffic::Flow::Peak)
         : perth(australian) {
         static_assert(sizeof(F) == 12);
         std::ifstream in(file, std::ios::binary);
@@ -316,6 +399,8 @@ class ParisTraffic {
                 read(p.p);
                 require(valid(p.p));
             }
+            if (!perth)
+                champs::alignLanes(points, [](Point &p) -> F & { return p.p; });
             float distance = 0;
             for (unsigned i = 0; i < n; ++i) {
                 auto &q = points[i];
@@ -332,8 +417,12 @@ class ParisTraffic {
             }
             route.length = distance;
         }
-        if (!controls.empty())
-            regulate(controls);
+        if (!controls.empty()) {
+            traffic::sumo::Cache profiles;
+            profiles.load(controls.parent_path() / "queues.ikq", file, controls);
+            regulate(controls, profiles);
+            connect(profiles,controls,flow);
+        }
         for (unsigned id = 0; id < total; ++id) {
             const auto &route = routes[id];
             const auto &points = route.points;
@@ -375,8 +464,12 @@ class ParisTraffic {
             insert({{p, p}, stationary, i});
         }
         require(in.peek() == std::char_traits<char>::eof());
+        if (!perth && !tourFile.empty())
+            tour = deuche::Tour(tourFile, session);
     }
     const std::vector<traffic::Site> &junctions() const { return sites; }
+    unsigned sumoApproaches() const { return calibratedApproaches; }
+    const traffic::Corridor &linked() const { return corridor; }
     void localSites(F eye, float radius, auto visit) const {
         float reach = radius + 50.f;
         F lo = eye - F(reach), hi = eye + F(reach);
@@ -399,10 +492,13 @@ class ParisTraffic {
                     // Look at approaching drivers and acknowledge a stop.
                     // Query around the walker, independent of the camera.
                     auto &pose = p.manner;
-                    pose.phone = false;
-                    pose.gesture = 0.f;
+                    if (!site.path || !p.yielding) {
+                        pose.phone = false;
+                        pose.gesture = 0.f;
+                    }
                     float gaze = 0.f, weight = 0.f;
-                    double age = traffic::wrap(seconds - site.crossingStart);
+                    double age =
+                        site.path ? site.trip(seconds).age : traffic::wrap(seconds - site.crossingStart);
                     float wave = float(sm(.1, .6, age) * (1. - sm(.8, 1.65, age)));
                     visit(p.point, seconds, 15.f, [&](const Pose &car, float d2) {
                         if (car.route != site.a.route && (!site.paired() || car.route != site.b.route))
@@ -430,18 +526,76 @@ class ParisTraffic {
                 glm::dmat3 basis(glm::cross(forward, up), up, forward);
                 ActorProbe probe{glm::transpose(basis) * (point - V(lane.post)), radius};
                 if (probe.capsule(V(0), 2.6 * up, .057) ||
-                    probe.box(2.62 * up, s.lights() ? V(.20, .54, .17) : V(.36, .34, .045)))
+                    probe.box(2.62 * up, s.lights() ? V(.20, .54, .17) : V(.36, .34, .045)) ||
+                    (s.path && probe.box(1.83 * up, V(.10,.185,.145))))
                     hit = {"Impact avec un panneau ou un feu", basis * probe.normal};
             });
         });
         return hit;
     }
     bool paris() const { return !perth; }
-    size_t moving() const { return slots.size() - fixed.size(); }
+    size_t moving() const {
+        size_t local = corridor.active() ? routes[corridor.route].points.size() / step : 0;
+        return slots.size() - fixed.size() + tour.active() - local + corridor.drivers();
+    }
     size_t parked() const { return fixed.size(); }
-    size_t circuits() const { return routes.size(); }
+    size_t circuits() const { return routes.size() + tour.active(); }
+    const deuche::Tour &excursion() const { return tour; }
+    // Keep Pose::wheel and every physics sample in radians. A few complete
+    // turns of the *display* angle carry steering and turn signals without
+    // changing the 32-byte instance, braking, motion tags or distant fade.
+    // The rear and front tyres still roll through exactly the same distance.
+    float wheelPose(const Pose &p, float distance2, double seconds) const {
+        if (p.parked || distance2 > 80.f * 80.f || p.route >= circuits())
+            return p.wheel;
+        auto turn = [](F a, F b) { return a.z * b.x - a.x * b.z; };
+        float angle, bend;
+        if (p.deuche) {
+            F previous = tour.heading(p.station - 1.2);
+            angle = turn(previous, tour.heading(p.station + 1.2));
+            bend = turn(previous, tour.heading(p.station + std::max(3., p.rate * 12.)));
+        } else {
+            const auto &points = routes[p.route].points;
+            const unsigned n = unsigned(points.size());
+            double station = 4. * p.station;
+            unsigned i = unsigned(station);
+            float u = float(station - i);
+            auto heading = [&](unsigned k) {
+                return glm::mix(points[k % n].axis, points[(k + 1) % n].axis, u);
+            };
+            // Wheelbase times signed curvature in the vehicle frame. Clamp to
+            // 0.12 rad to keep both tyre shoulders inside the swept body box.
+            F previous = heading(i + n - 1), next = heading(i + 1);
+            float span = glm::mix(glm::distance(points[(i + n - 1) % n].p, points[(i + 1) % n].p),
+                                  glm::distance(points[i % n].p, points[(i + 2) % n].p), u);
+            angle = 2.58f * turn(previous, next) / std::max(.1f, span);
+            // Look ahead 1.5 s on the planned path, including while queued.
+            // The clock is independent of frame rate, camera and draw order.
+            bend = turn(previous, heading(i + 6));
+        }
+        int steer = int(std::round(std::clamp(angle, -.12f, .12f) * 100.f));
+        int flash = std::abs(bend) > .34f && traffic::wrap(seconds * 1.4 + p.route * .273, 1.) < .48
+                        ? (bend < 0.f ? 1 : 2)
+                        : 0;
+        if (steer == 0 && flash == 0)
+            return p.wheel;
+        // Reserve turns 0 and 1 for unencoded rolls including 2 pi rounded.
+        int code = 14 + steer + 25 * flash;
+        // Leave headroom on either side of integer multiples of 2 pi.
+        return float(2. * pi * code + std::clamp(double(p.wheel), .00005, 2. * pi - .00005));
+    }
     template <class Visitor> void visit(F eye, double seconds, float radius, Visitor callback) const {
-        query(eye, radius, [&](const Slot &s) {
+        if (tour.active()) {
+            auto car = tour.pose(seconds);
+            F d = car.position - eye;
+            float d2 = glm::dot(d, d);
+            if (d2 <= radius * radius) {
+                Pose p{car.position, car.axis, float(traffic::wrap(car.distance / .317, 2 * pi)), car.brake,
+                       deuche::Tour::livery, false, unsigned(routes.size()), car.distance, car.speed / 8., false, true};
+                callback(p, d2);
+            }
+        }
+        vehicles(eye, radius, [&](const Slot &s) {
             const Pose p = pose(s, seconds);
             F delta = p.position - eye;
             float d2 = glm::dot(delta, delta);
@@ -498,11 +652,20 @@ class ParisTraffic {
     }
     ActorHit vehicleContact(V p, double seconds, V radius) const {
         ActorHit hit;
-        query(F(p), 3.f + 2.f * float(radius.x), [&](const Slot &s) {
+        if (tour.active()) {
+            auto car = tour.pose(seconds);
+            if (Car::touchesPose(p, radius.x, &hit.normal, {car.position, car.axis, 0.}, false, false,
+                                 radius.y, &hit.depth, true)) {
+                hit.cause = "Impact avec un véhicule";
+                hit.velocity = car.velocity;
+                return hit;
+            }
+        }
+        vehicles(F(p), 3.f + 2.f * float(radius.x), [&](const Slot &s) {
             V velocity(0);
             const Pose q = pose(s, seconds, &velocity);
             if (!Car::touchesPose(p, radius.x, &hit.normal, {q.position, q.axis, 0.}, false, q.tall(),
-                                  radius.y, &hit.depth))
+                                  radius.y, &hit.depth, q.deuche))
                 return false;
             hit.cause = q.parked ? "Impact avec une voiture garée" : "Impact avec un véhicule";
             hit.velocity = velocity;
@@ -517,14 +680,17 @@ class ParisTraffic {
         return contact.cause != nullptr;
     }
 };
-inline const ParisTraffic &parisTraffic() {
+// One immutable city per process. Free flights initialise it before the
+// render workers. Benchmarks, test probes and authored flights use phase zero.
+inline const ParisTraffic &parisTraffic(uint64_t session = 0) {
     static const ParisTraffic city(resource("assets/paris/traffic.ikt"), false,
-                                   resource("assets/paris/junctions.ikj"));
+                                   resource("assets/paris/junctions.ikj"),
+                                   resource("assets/paris/deuche.ikv"), session, traffic::requestedFlow());
     return city;
 }
 inline const ParisTraffic &perthTraffic() {
     static const ParisTraffic city(resource("assets/perth/traffic.ikt"), true,
-                                   resource("assets/perth/junctions.ikj"));
+                                   resource("assets/perth/junctions.ikj"), {}, 0, traffic::requestedFlow());
     return city;
 }
 // The same closed circuits run in both renderers, including the static

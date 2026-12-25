@@ -57,7 +57,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.22.0-rc.1" : "LINUX  /  0.22.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.30.0" : "LINUX  /  0.30.0", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -65,7 +65,7 @@ inline void Session::title() {
         d.label(radio.dev ? glButtons(radio, "Carré   /   DÉFI DES ARCADES") : "F4   /   DÉFI DES ARCADES",
                 d.w - x - 158, d.h - 157, 15, aqua, 1, 1.2, .5);
         d.label("PARIS   /   FRANCE", d.w - x, d.h - 114, 15, white, 1, 2.4, 1);
-        d.label(fmt("CIRCUIT D’IÉNA  /  RAYON 4 KM  /  %u DÉPARTS", unsigned(parisSites.size())), d.w - x,
+        d.label(fmt("D’IÉNA À NATION  /  %u DÉPARTS", unsigned(parisSites.size())), d.w - x,
                 d.h - 90, 13, gold, 2, 1.3, 1);
         d.label("© IGN · Immergis / Ville de Paris · Codriver · © OpenStreetMap contributors", d.w - x,
                 d.h - 64, 11, white, 2, .2, 1);
@@ -312,7 +312,7 @@ inline void Session::help() {
     auto &d = ui;
     float x = d.w / 2 - 477, y = d.h / 2;
     if (f.perth) {
-        d.label(f.paris ? "PARIS    /    RAYON 4 KM    /    PLAFOND 1 500 M"
+        d.label(f.paris ? "PARIS    /    IÉNA À NATION    /    PLAFOND 1 500 M"
                         : "PERTH    /    6 KM DE RAYON    /    PLAFOND 1 500 M",
                 x, y - 290, 13, gold, 2, 2);
         d.label(f.rush.active ? f.rush.route().name()
@@ -950,7 +950,7 @@ inline void Session::result() {
                                           : "Appuie sur Entrée en démonstration pour prendre la main.")
                             : "Essaie la même trajectoire en FPV.";
         } else if (f.cause == "Limite du secteur de Perth" || f.cause == "Limite du secteur de Paris") {
-            line1 = f.paris ? "Le rayon de vol est de 4 km. Le plafond est à 1 500 m au-dessus de la Seine."
+            line1 = f.paris ? "La carte se prolonge vers Nation. Le plafond est à 1 500 m au-dessus de la Seine."
                             : "Le secteur s’étend à 6 km du pont et 1 500 m au-dessus de la Swan.";
             line2 = "Suis le repère H pour retrouver le ponton.";
         } else if (f.inWater())
@@ -996,15 +996,29 @@ inline void Session::result() {
     if (!pause && school.soft && school.finished)
         line1 = fmt("Posé de précision   /   %.2f m/s", f.landing);
     if (!pause && f.rush.active) {
-        auto split = [&](int n) {
-            return f.rush.split[n] > 0 ? fmt("%.3f s", f.rush.split[n]) : std::string("·");
-        };
-        line1 = "S1    " + split(0) + "       /       S2    " + split(1) + "       /       S3    " + split(2);
+        line1.clear();
+        for (int i = 0; i < 3; ++i) {
+            double s = f.rush.split[i], best = personal.sectors[i];
+            line1 += fmt("%sS%d   ", i ? "      /      " : "", i + 1);
+            line1 += s > 0 ? fmt("%.3f s", s) : "·";
+            if (best > 0 && s > 0 && !log.assisted)
+                line1 += fmt("  (%+.3f)", s - best);
+        }
         double best = bestTimes[f.rush.course];
-        line2 = log.assisted ? "Entraînement hors classement."
-                : best > 0   ? fmt("Record de session   %.3f s.", best)
-                             : f.rush.route().name();
-        glTranslate(line2);
+        if (log.assisted || f.rush.first)
+            line2 = tr("Entraînement hors classement.", "Unranked practice.");
+        else if (!trialStored)
+            line2 = tr("Record non enregistré.", "Record not saved.");
+        else {
+            line2.clear();
+            if (f.done)
+                line2 = std::string(medalName(f.rush.route().medals.award(f.rush.elapsed(f.flying)))) + "   ·   ";
+            if (best > 0)
+                line2 += fmt(trialRecord ? tr("Nouveau record   %.3f s", "New best   %.3f s")
+                                        : tr("Record   %.3f s", "Best   %.3f s"), best);
+            else
+                line2 += f.rush.route().name();
+        }
         line2 += radio.dev ? glButtons(radio, "    Croix   Refaire le parcours")
                            : glText("    Entrée   Refaire le parcours");
     }

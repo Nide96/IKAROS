@@ -1,5 +1,6 @@
 #pragma once
 #include "gpu/indirect.hpp"
+#include "gpu/local_light.hpp"
 
 namespace ik::gpu {
 // Fragment slot 1. Do not extend Scene: the lake and the vegetation append
@@ -7,13 +8,34 @@ namespace ik::gpu {
 struct alignas(16) LightField {
     M closeVP{1};
     glm::vec4 grid{}, params{};
+    glm::vec4 origin{}, inverseExtent{}, halfExtent{};
+    glm::vec4 quality{}; // Near material relief, extended penumbra
+    static constexpr float reach = 56.f;
+    // The local texture covers a short section of a street. Don't switch
+    // volumes while a pixel in the current one can still contribute.
+    bool select(const local::Volume &v, F eye) {
+        F outside = glm::max(glm::abs(v.coordinates(eye)) - v.halfSize(), F(0.f));
+        const float bias = (v.pitch.x + v.pitch.y + v.pitch.z) * (.95f / 3.f);
+        // A visible receiver may lie just outside the box when its normal
+        // moves the lookup inside. Leave that margin to the shader fade.
+        if (glm::dot(outside, outside) >= (reach + bias) * (reach + bias)) {
+            origin.w = 0.f;
+            return false;
+        }
+        origin = {v.center, bias};
+        inverseExtent = {1.f / (v.pitch * v.dimensions()), v.axis.x};
+        halfExtent = {v.halfSize(), v.axis.y};
+        return true;
+    }
     void configure(const indirect::Domain &d) {
+        origin.w = 0.f;
         grid = {d.center, 1.f / d.inner, 1.f / d.outer};
         params = {255.f * d.heightStep, d.id == indirect::lake.id ? 14.f : 28.f, .65f,
                   std::min(1.75f, d.inner / indirect::side * .52f)};
     }
 };
-static_assert(sizeof(LightField) == 96 && offsetof(LightField, grid) == 64);
+static_assert(sizeof(LightField) == 160 && offsetof(LightField, quality) == 144 &&
+              offsetof(LightField, grid) == 64 && offsetof(LightField, origin) == 96);
 
 inline constexpr int nearSide = 1536;
 inline constexpr float nearRadius = 48.f, recenterDistance = 14.f;

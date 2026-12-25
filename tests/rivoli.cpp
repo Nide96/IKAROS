@@ -6,6 +6,38 @@ void require(bool ok, const char *why) {
     if (!ok)
         throw std::runtime_error(why);
 }
+void pierJoints(const Metro &metro) {
+    // Each 3.07 m upright above the spring is shared by the two stone
+    // faces of the pier, plus the adjacent arch except at the 16 openings.
+    // Count exact coordinates across block boundaries, including the arch
+    // behind each pier. A millimetre-wide slit must fail this check.
+    std::map<std::array<float, 3>, unsigned> joints;
+    for (unsigned i = 0; i < metro.blocks.size(); ++i) {
+        const auto &b = metro.blocks[i];
+        if (b.layer != 1 || !rivoli_gallery::candidate(b))
+            continue;
+        auto mesh = metro.load(i);
+        for (size_t j = 0; j < mesh.size(); j += 3) {
+            if (mesh[j].id != 8)
+                continue;
+            for (int k = 0; k < 3; ++k) {
+                F p = mesh[j + k].p, q = mesh[j + (k + 1) % 3].p;
+                require(glm::clamp(p, b.lo, b.hi) == p, "Raccord du pilier hors du bloc");
+                if (q.y < p.y)
+                    std::swap(p, q);
+                if (p.y >= 10.f && p.y <= 12.f && p.x == q.x && p.z == q.z &&
+                    std::abs(q.y - p.y - 3.07f) < .001f)
+                    ++joints[{p.x, p.y, p.z}];
+            }
+        }
+    }
+    unsigned open = 0;
+    for (auto &[p, count] : joints) {
+        require(count == 2 || count == 3, "Pilier en double ou fissure au départ de la voûte");
+        open += count == 2;
+    }
+    require(joints.size() == 189 * 4 && open == 16 * 2, "Inventaire des jonctions de Rivoli");
+}
 void fly(Session &g, bool altitude) {
     for (int i = 0; i < 720 && g.page == Page::Fly; ++i) {
         auto &f = g.f;
@@ -110,6 +142,7 @@ int main(int argc, char **argv) {
     const auto &galleries = map.metro.rivoliGalleries();
     require(galleries.ends.size() == 16, "Inventaire des débouchés de Rivoli");
     require(galleries.duplicates > 0, "Contrôle des piliers dupliqués inactif");
+    pierJoints(map.metro);
     int rays = 0;
     for (auto portal : galleries.ends) {
         const V front(portal.front.x, 0., portal.front.y);
@@ -165,6 +198,7 @@ int main(int argc, char **argv) {
     Flight warm;
     warm.launchPerth();
     auto work = std::filesystem::path(argc > 1 ? argv[1] : ".work/rivoli-qa");
+    work /= std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     std::filesystem::create_directories(work / "runs");
     std::filesystem::current_path(work);
     TrialClock r;
@@ -212,6 +246,48 @@ int main(int argc, char **argv) {
     Review review;
     review.examine(copy, saved);
     require(review.headline.find("Rivoli") != std::string::npos, "Bilan confondu avec Iéna");
+    g.box();
+    g.key(SDLK_E);
+    require(std::filesystem::is_directory("runs/partage"), "Export du fantôme au clavier");
+    g.padKey(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    int files = 0;
+    for (const auto &file : std::filesystem::directory_iterator("runs/partage")) {
+        trial::Ghost ghost;
+        require(trial::read(file.path(), ghost, 0) && ghost.split == g.f.rush.split,
+                "Fantôme du mauvais parcours");
+        ++files;
+    }
+    require(files == 2, "Export du fantôme à la manette");
+    trial::Ghost reopened;
+    const auto onDisk = trial::exportFile(copy, saved);
+    require(!onDisk.empty() && trial::read(onDisk, reopened, 0) && reopened.split == race.split,
+            "Les secteurs changent après relecture de la Blackbox");
+    int track = -1;
+    require(trial::importFile(onDisk, track) && track == 0, "Import de la course enregistrée");
+    {
+        Session next;
+        next.trialGhost = trial::Imported;
+        next.startRivoli();
+        require(next.rival() == &next.imported && next.imported.split == race.split &&
+                    !next.ghostPose(next.f),
+                "Fantôme au départ avant le déclenchement du chrono");
+        pilot(next, 1);
+        const auto pose = next.ghostPose(next.f);
+        require(pose && std::abs(pose->t - next.f.rush.elapsed(next.f.flying)) < 1.e-8,
+                "Fantôme importé décalé à la première porte");
+        next.trialGhost = trial::Off;
+        require(!next.rival() && !next.ghostPose(next.f), "Fantôme encore présent après désactivation");
+        next.trialGhost = trial::Own;
+        require(next.rival() == &next.personal.best && next.personal.best.split == race.split,
+                "Record personnel perdu au changement de référence");
+        next.startRivoli(1);
+        pilot(next, 2);
+        const auto sector = next.ghostPose(next.f);
+        require(sector && std::abs(sector->t - next.f.rush.elapsed(next.f.flying) - race.split[0]) < 1.e-8,
+                "Le fantôme doit reprendre au deuxième secteur");
+    }
+    g.key(SDLK_ESCAPE);
+    require(g.page == Page::Result, "Fermeture de la Blackbox");
     g.key(SDLK_R);
     // The shop wall on the north side must still cause a physical impact.
     for (int i = 0; i < 120 && g.page == Page::Fly; ++i) {

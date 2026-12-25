@@ -1,4 +1,5 @@
 #include "menu/control.hpp"
+#include "frame_limit.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -79,6 +80,29 @@ static void charts() {
             c.pad(SDL_GAMEPAD_BUTTON_EAST);
             check(m.popup < 0 && m.s.site == n && c.result == Stay, "Cancel preserves selected pin");
             c.key(SDLK_M);
+            v.draw();
+            const int count = int(pads.size());
+            const int first = n / m.chartRows() * m.chartRows();
+            int rows = 0;
+            for (const Hit &h : v.hits) {
+                if (h.kind == Pick) {
+                    check(h.index == first + rows && h.rect.h >= 40.f,
+                          "Visible rows are contiguous with a usable click target");
+                    ++rows;
+                }
+            }
+            check(rows == std::min(m.chartRows(), count - first), "Incomplete launch list");
+            if (m.chartPages() > 1) {
+                c.click(find(ChartPage, 1), 0);
+                const int next = ((n / m.chartRows() + 1) % m.chartPages()) * m.chartRows();
+                check(m.chartOpen() && m.popup == std::min(count - 1, next + n % m.chartRows()) &&
+                          m.chartAnchor == m.popup && m.s.site == n,
+                      "Paging changes map focus, never the saved departure");
+                c.key(SDLK_PAGEUP);
+                check(m.chartOpen() && m.popup / m.chartRows() == n / m.chartRows(),
+                      "Page up returns to the previous group of departures");
+                v.draw();
+            }
             c.click(find(Pick, n), 0);
             check(m.s.site == n && m.popup < 0, "List and pin agree");
         }
@@ -133,7 +157,7 @@ static void charts() {
         else
             input.click(*button, button->rect.x);
         check(input.result == Stay && !m.chartOpen() && m.s.map == track.map && m.s.activity == 3 &&
-                  m.s.trial == id && m.s.departure() == track.site && m.s.engine == Settings::gl &&
+                  m.s.trial == id && m.s.departure() == track.site && m.s.engine == Settings::vulkan &&
                   m.s.sportMusic(),
               "Select trial without takeoff");
         check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 3),
@@ -144,6 +168,15 @@ static void charts() {
         check(m.s.trial != id && ik::cityTrials[m.s.trial].map == track.map, "Cycle local courses");
         input.key(SDLK_LEFT);
         check(m.s.trial == id, "Return to course");
+        m.row = field(m, &Settings::trialGhost);
+        check(m.s.trialGhost == ik::trial::Own, "Personal ghost by default");
+        input.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        check(m.s.trialGhost == ik::trial::Imported && m.s.trial == id, "Select a visiting ghost");
+        input.key(SDLK_LEFT);
+        input.key(SDLK_LEFT);
+        check(m.s.trialGhost == ik::trial::Off, "Disable ghost");
+        input.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        check(m.s.trialGhost == ik::trial::Own, "Restore personal ghost");
         input.key(SDLK_1);
         m.chooseMap(0);
         check(m.s.site == 12 && !m.s.activity && m.s.engine, "Trial kept free flight settings");
@@ -153,7 +186,14 @@ static void charts() {
     Controls locked(vk, true);
     locked.key(SDLK_M);
     locked.key(SDLK_X);
-    check(locked.m.chartOpen() && locked.m.chartTrial() < 0, "Explicit Vulkan cannot start OpenGL race");
+    check(!locked.m.chartOpen() && locked.m.s.activity == 3 && locked.m.s.engine == Settings::vulkan,
+          "Explicit Vulkan can select Iéna from the map");
+    Controls offline({}, false);
+    offline.key(SDLK_M);
+    offline.key(SDLK_X);
+    check(offline.m.s.activity == 3 && offline.m.s.engine == Settings::gl &&
+              offline.m.s.renderer == Settings::automatic,
+          "OpenGL course when Vulkan is absent");
     Controls lake({}, true);
     lake.m.chooseMap(2);
     lake.key(SDLK_M);
@@ -166,6 +206,8 @@ static void persistence() {
     const auto path = fs::path(dir) / "settings" / "test.cfg";
     Settings s;
     const auto defaults = Settings::load(path);
+    check(defaults.maxFps == 0, "A new plan has no frame cap");
+    check(defaults.weather == 0, "A new plan must start under clear skies");
     for (auto f : Settings::fields) {
         check(defaults.*f.member == s.*f.member, "Missing file defaults");
         s.*f.member = s.*f.member == f.lo ? f.hi : f.lo;
@@ -176,6 +218,7 @@ static void persistence() {
     s.normalize();
     check(s.save(path), "Create settings directory");
     auto stored = Settings::load(path);
+    check(stored.weather == 3, "Changing weather remains an explicit saved choice");
     for (auto f : Settings::fields)
         check(stored.*f.member == s.*f.member, f.key);
 
@@ -186,6 +229,19 @@ static void persistence() {
     stored = Settings::load(path);
     check(stored.site == 0 && stored.weather == 1 && stored.activity == 0, "Invalid Perth options");
     s.engine = 1;
+    for (int language : {0, 1})
+        for (int quality : {Settings::Extreme110, Settings::Extreme125, Settings::Extreme150}) {
+            Settings chosen;
+            chosen.language = language;
+            chosen.vkQuality = quality;
+            chosen.maxFps = language ? 120 : 60;
+            check(chosen.save(path), "Save extreme graphics settings");
+            Model reopened(Settings::load(path), true);
+            check(reopened.s.language == language && reopened.s.vkQuality == quality && !reopened.s.weather &&
+                      reopened.s.cinematic() && reopened.s.maxFps == chosen.maxFps &&
+                      reopened.s.cinemaScale() == (quality == 5 ? 110 : quality == 4 ? 125 : 150),
+                  "Vulkan quality must survive a restart and language change");
+        }
     for (int view = 0; view <= Settings::topDown; ++view) {
         s.camera = view;
         check(s.save(path) && Settings::load(path).camera == view, "Remember Vulkan camera");
@@ -193,9 +249,11 @@ static void persistence() {
     const Settings inFlight = Settings::load(path);
     auto other = inFlight;
     other.volume = 16;
+    other.maxFps = 60;
     check(other.save(path) && inFlight.rememberCamera(2, path), "Save camera on return");
     stored = Settings::load(path);
-    check(stored.camera == 2 && stored.volume == 16, "Camera overwrote an unrelated setting");
+    check(stored.camera == 2 && stored.volume == 16 && stored.maxFps == 60,
+          "Camera overwrote an unrelated setting");
     check(inFlight.rememberCamera(0, path) && Settings::load(path).camera == 2,
           "A stale session overwrote a newer camera selection");
     check(!s.save(path / "nested.cfg"), "Refuse a file as settings directory");
@@ -210,9 +268,20 @@ static void persistence() {
     check(stored.fpvProfile == Settings::Original && !stored.fpvAxis && !stored.fpvCurve &&
               stored.fpvRollP == 100 && stored.fpvThrust == 100 && !stored.fpvWash,
           "Reject out-of-range tuning fields without losing valid settings");
+    std::ofstream(path) << "fps=1\nmaxFps=60\nmaxFps=90\nmaxFps=121\n";
+    check(Settings::load(path).maxFps == 60, "Ignore invalid frame limits after a valid one");
+    for (int invalid : {-1, 1, 30, 59, 61, 90, 119, 144, 999}) {
+        std::ofstream(path) << "maxFps=" << invalid << "\n";
+        check(Settings::load(path).maxFps == 0, "Unsupported frame limit");
+        Settings bad;
+        bad.maxFps = invalid;
+        bad.normalize();
+        check(bad.maxFps == 0, "Never clamp an invalid limit to a valid cap");
+    }
     for (int engine : {0, 1}) {
         std::ofstream(path) << "engine=" << engine << "\nmap=1\nsite=4\n";
         auto legacy = Settings::load(path);
+        check(legacy.maxFps == 0, "Keep older profiles uncapped");
         check(legacy.renderer == engine && legacy.site == 4 && legacy.fpvProfile == Settings::Original,
               "Respect explicit pre-Auto renderer and legacy physics");
         check(legacy.save(path) && Settings::load(path).renderer == engine, "Migrate old profile");
@@ -308,17 +377,22 @@ static void flightPlan() {
             }
             check(m.s.site == 0, "Wrap to first site");
         }
-        check(visited == 38, "Site count");
+        check(visited == int(ik::parisSites.size() + ik::perthSites.size() + ik::alpineSites.size()), "Site count");
         m.chooseMap(0);
         m.row = field(m, &Settings::activity);
         input.key(SDLK_LEFT);
-        check(m.s.activity == (engine ? 2 : 3) && m.s.departure() == 16 &&
-                  (engine ? !m.rows[field(m, &Settings::site)].enabled
-                          : m.rows[field(m, &Settings::trial)].enabled),
-              "Rivoli activity and fixed departure");
-        if (!engine)
-            check(!m.rows.back().enabled && m.rows.back().choices.front().label == "FPV",
-                  "Rivoli time trial requires FPV");
+        check(m.s.activity == 3 && m.s.departure() == 16 && m.s.engine == engine &&
+                  m.rows[field(m, &Settings::trial)].enabled,
+              "Time trial in both renderers");
+        check(!m.rows.back().enabled && m.rows.back().choices.front().label == "FPV" &&
+                  !m.rows[m.rows.size() - 2].enabled &&
+                  m.rows[m.rows.size() - 2].choices.front().label == "Sport",
+              "Rivoli time trial requires Sport FPV");
+        if (engine) {
+            input.key(SDLK_LEFT);
+            check(m.s.activity == 2 && m.s.departure() == 16 && !m.rows[field(m, &Settings::site)].enabled,
+                  "Demo with a fixed departure");
+        }
         m.chooseMap(2);
         check(!m.s.activity, "Drop incompatible activity");
         m.switchTab(Image);
@@ -327,29 +401,98 @@ static void flightPlan() {
         check(!m.s.hud && m.rows[field(m, &Settings::fps)].enabled == !engine,
               "FPS counter depends on HUD only with Vulkan");
         m.switchTab(World);
-        for (int quality : {0, 1, 2}) {
+        constexpr int scales[] = {0, 0, 0, 150, 125, 110};
+        for (int quality : {0, 1, 2, 3, 4, 5}) {
             m.s.vkQuality = quality;
             m.rebuild();
             check(m.rows.back().enabled == (engine && quality > 0), "Christmas follows dynamic world");
+            check(m.s.balanced() == (engine && quality == 1) &&
+                      m.s.cinematic() == (engine && quality >= 3) &&
+                      m.s.cinemaScale() == (engine ? scales[quality] : 0),
+                  "Vulkan presets must leave OpenGL unchanged");
         }
     }
+}
+
+static void frameLimits() {
+    using ik::frameDelayNs;
+    constexpr Uint64 t = 4'200'000'000'000ULL;
+    check(!frameDelayNs(0, t, t) && !frameDelayNs(30, t, t) && !frameDelayNs(60, t, t - 1),
+          "Off, invalid rate or reversed clock");
+    for (int rate : {60, 120}) {
+        const Uint64 period = rate == 60 ? 16'666'667 : 8'333'334;
+        check(frameDelayNs(rate, t, t) == period && frameDelayNs(rate, t, t + 4'000'000) == period - 4'000'000 &&
+                  !frameDelayNs(rate, t, t + period) && !frameDelayNs(rate, t, t + period + 1),
+              "Cap includes existing work, slow frames and display waits");
+        check(frameDelayNs(rate, UINT64_MAX - 100, UINT64_MAX) == period - 100,
+              "Frame limiter clock must not wrap");
+    }
+    for (int engine : {Settings::gl, Settings::vulkan})
+        for (int language : {0, 1}) {
+            Settings settings;
+            settings.language = language;
+            settings.renderer = engine;
+            settings.hud = 0;
+            settings.fps = 1;
+            settings.vkQuality = Settings::Extreme150;
+            Controls c(settings, true);
+            auto &m = c.m;
+            m.switchTab(Image);
+            m.row = field(m, &Settings::maxFps);
+            const auto &r = m.rows[m.row];
+            check(r.enabled && r.choices.size() == 3 && r.selected(m.s) == 0 &&
+                      r.choices.front().label == (language ? "Unlimited" : "Sans limite"),
+                  "Frame limit choices and default in both languages");
+            c.key(SDLK_RIGHT);
+            check(m.s.maxFps == 60, "Keyboard selects 60 FPS");
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            check(m.s.maxFps == 120 && m.s.fps && !m.s.hud && m.s.vsync && m.s.taa &&
+                      m.s.vkQuality == Settings::Extreme150,
+                  "120 FPS stays independent of HUD, VSync and quality");
+            c.key(SDLK_RETURN);
+            check(m.popup == 2, "Frame limit popup selection");
+            c.key(SDLK_DOWN);
+            c.key(SDLK_RETURN);
+            check(m.popup < 0 && !m.s.maxFps, "Disable frame cap again");
+        }
 }
 
 static void automatic() {
     Controls c({}, true);
     auto &m = c.m;
     check(m.s.engine == 1 && m.s.renderer == Settings::automatic && m.s.vkQuality == 1,
-          "Default medium Vulkan");
+          "Default balanced Vulkan");
     m.row = field(m, &Settings::vkQuality);
-    c.key(SDLK_LEFT);
+    c.key(SDLK_RIGHT);
+    check(m.s.vkQuality == 2 && !m.s.cinematic() && m.s.dynamicWorld(), "Standard follows Balanced");
+    c.key(SDLK_RIGHT);
+    check(m.s.cinemaScale() == 110 && m.s.vkQuality == 5, "Extreme 110 follows Standard");
+    c.key(SDLK_RIGHT);
+    check(m.s.cinemaScale() == 125, "Extreme 125 follows 110");
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    check(m.s.cinemaScale() == 110, "Controller cycles back to 110");
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    c.key(SDLK_RIGHT);
+    check(m.s.cinemaScale() == 150, "Extreme 150 follows 125");
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    check(m.s.cinemaScale() == 125, "Controller cycles back to 125");
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    check(m.s.cinemaScale() == 150, "Controller advances to 150");
+    c.key(SDLK_RIGHT);
     m.switchTab(Image);
     check(m.s.vkQuality == 0 && m.rows.front().selected(m.s) == 0, "Quick quality mirrors Graphics");
+    const int camera = m.s.camera, physics = m.s.fpvProfile;
+    m.row = field(m, &Settings::vkQuality);
+    c.key(SDLK_LEFT);
+    check(m.s.cinematic() && m.s.dynamicWorld() && m.s.camera == camera && m.s.fpvProfile == physics,
+          "Cinematic quality keeps the camera and flight settings");
+    c.key(SDLK_RIGHT);
     m.switchTab(FlightPlan);
     m.s.site = 12;
     m.s.camera = Settings::topDown;
     m.row = field(m, &Settings::activity);
     c.key(SDLK_LEFT);
-    check(m.s.activity == 3 && !m.s.engine && m.s.departure() == 16 && m.s.renderer == 2, "Route time trial");
+    check(m.s.activity == 3 && m.s.engine && m.s.departure() == 16 && m.s.renderer == 2, "Route time trial");
     c.key(SDLK_LEFT);
     check(m.s.activity == 2 && m.s.engine && m.s.departure() == 16 && m.s.camera == Settings::topDown,
           "Route Rivoli demo");
@@ -416,7 +559,9 @@ static void navigation() {
     c.key(SDLK_KP_ENTER);
     c.key(SDLK_RIGHT);
     check(m.chartOpen() && m.zoom == 1 && m.popup == 0, "Zoom keeps the departure in focus");
-    for (auto name : {"JARDIN DU LUXEMBOURG", "PALAIS-ROYAL · BASSIN", "PALAIS-ROYAL · COLONNES",
+    for (auto name : {"PLACE DU TERTRE", "PARVIS DU SACRÉ-CŒUR",
+                      "PLACE DE LA BASTILLE", "PLACE DE LA NATION", "ARÈNES DE LUTÈCE", "SAINT-ÉTIENNE-DU-MONT", "CHAPELLE DE LA SORBONNE", "VAL-DE-GRÂCE", "SAINT-GERMAIN-DES-PRÉS", "TOUR JEAN-SANS-PEUR", "SAINT-SULPICE", "SAINT-GERVAIS", "PALAIS D’ANTIN",
+                      "JARDIN DU LUXEMBOURG", "PALAIS-ROYAL · BASSIN", "PALAIS-ROYAL · COLONNES",
                       "SAINT-GERMAIN-L’AUXERROIS", "FONTAINE SAINT-MICHEL", "BOURSE DE COMMERCE",
                       "RÉPUBLIQUE", "SAINTE-CHAPELLE"}) {
         c.key(SDLK_UP);
@@ -441,7 +586,7 @@ static void navigation() {
     check(m.popup == 20, "Repeat arrow reaches Les Halles");
     c.key(SDLK_DOWN, false, true);
     check(m.popup == 21, "Repeat arrow reaches Centre Pompidou");
-    for (int site = 22; site <= 29; ++site) {
+    for (int site = 22; site < int(ik::parisSites.size()); ++site) {
         c.key(SDLK_DOWN, false, true);
         check(m.popup == site, "Repeat arrow reaches the new Paris sites");
     }
@@ -638,7 +783,7 @@ static void constraints() {
     check(m.rows.back().enabled && m.s.fps && m.s.hud, "HUD restores the counter");
 
     m.s.renderer = Settings::automatic;
-    for (auto focus : {&Settings::fullscreen, &Settings::vsync}) {
+    for (auto focus : {&Settings::fullscreen, &Settings::vsync, &Settings::maxFps}) {
         m.s.map = 2;
         m.s.activity = 4;
         m.rebuild();
@@ -677,6 +822,10 @@ static void mouse() {
     click(SetMap, 2);
     click(RowBody, field(m, &Settings::site));
     check(m.popup == 0 && !m.s.site, "Clicking the lake departure opens both piers");
+    check(m.previewSite() == ik::clip::Key{2, 0}, "Lake launch video");
+    c.key(SDLK_P);
+    c.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    check(c.clipAction == 2 && m.popup == 0 && !m.s.site && c.result == Stay, "Local playback only");
     click(Panel);
     check(m.popup == 0, "Clicking in the list header does not dismiss the list");
     click(Pick, 1);
@@ -690,12 +839,17 @@ static void mouse() {
     click(SetLang, 1);
     check(!m.s.engine && ik::english, "Mouse renderer and language");
     click(RowBody, field(m, &Settings::site));
+    for (int page = 0; page < m.chartPages() && m.popup / m.chartRows() != 18 / m.chartRows(); ++page)
+        click(ChartPage, 1);
     click(Pick, 18);
     check(m.s.site == 18 && m.popup < 0, "Mouse selection");
     click(RowBody, field(m, &Settings::site));
     click(Outside);
     check(m.s.site == 18 && m.popup < 0, "Dismiss popup");
     click(SetTab, Image);
+    click(RowBody, field(m, &Settings::maxFps));
+    click(Pick, 2);
+    check(m.s.maxFps == 120 && m.s.vsync, "Frame cap and vertical sync via mouse");
     click(Decrease, field(m, &Settings::glQuality));
     click(RowBody, field(m, &Settings::scale));
     check(m.s.scale == 100 && m.popup < 0, "Slider label must not change the resolution");
@@ -774,6 +928,7 @@ int main() try {
     check(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "Force dummy audio");
     check(SDL_Init(SDL_INIT_EVENTS), "SDL events");
     persistence();
+    frameLimits();
     flightPlan();
     automatic();
     navigation();
@@ -785,7 +940,7 @@ int main() try {
     audio();
     check(!SDL_WasInit(SDL_INIT_VIDEO), "No window or GPU required");
     SDL_Quit();
-    std::cout << "Launcher: settings, 38 sites, controls, CPU view and dummy audio OK\n";
+    std::cout << "Launcher: settings, all sites, controls, CPU view and dummy audio OK\n";
 } catch (const std::exception &e) {
     std::cerr << "Launcher: " << e.what() << '\n';
     SDL_Quit();

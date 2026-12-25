@@ -31,11 +31,14 @@ def local(p, site="halles"):
     return (np.asarray(p) - center) @ rot.T
 
 
-def nearby(root, bounds=(3880, -760, 4310, -410)):
-    """Yield IDs in the exact order used by Metro, including the relief layer."""
+def nearby(root, bounds=(3880, -760, 4310, -410), *, include_relief=True):
+    """Yield IDs in Metro order. Roof-only builds need no relief archive."""
     west, north, east, south = bounds
     start = 0
-    for extra, source in enumerate((root / "metro.iks", root / "relief.ikd")):
+    sources = (root / "metro.iks",)
+    if include_relief:
+        sources += (root / "relief.ikd",)
+    for extra, source in enumerate(sources):
         f = source.open("rb")
         try:
             magic, count = struct.unpack("<4sI", f.read(8))
@@ -70,7 +73,7 @@ def nearby(root, bounds=(3880, -760, 4310, -410)):
             f.close()
 
 
-def retile(floors, tiles, patch, *additional):
+def retile(floors, tiles, patch, *additional, riverbanks=None):
     """Keep dry terrain complete on the native 128 m grid used by Shoreline.
 
     An opening filled in the building layer alone looks correct close up
@@ -90,9 +93,16 @@ def retile(floors, tiles, patch, *additional):
 
     surface = np.concatenate([surface_of(g) for g in (floors, *additional)])
     triangles = sh.polygons(surface["p"][:, :, ::2].astype(float))
+    seam_heights = {}
     for index, n, size, bounds, old in tiles:
         x, _, z, xx, _, zz = bounds
-        if xx - x != 128.0 or zz - z != 128.0:
+        # A cropped river tile ends at its original shoreline rather than
+        # on the regular grid. Only allow it with a complete source mesh,
+        # whose wet faces and exact footprint are checked after packing.
+        bank = riverbanks is not None and index in riverbanks
+        if not (0 < xx - x <= 128. and 0 < zz - z <= 128.) or (
+            not bank and (xx - x != 128.0 or zz - z != 128.0)
+        ):
             raise ValueError(f"Incomplete source tile {index}")
         tile = sh.box(x, z, xx, zz)
         inside = sh.covers(tile, triangles)
@@ -114,16 +124,45 @@ def retile(floors, tiles, patch, *additional):
                 if abs(up) > 1.0e-9:
                     parts.append(cut if up > 0 else cut[::-1])
         block = np.concatenate([old, surface[inside], np.array(parts, dtype=VERTEX).reshape(-1, 3)])
+        # A round trip through a rotated local frame can leave a zero
+        # coordinate a few picometres from the *exact* tile axis. Unlike
+        # other 128 m edges, this survives float32 conversion at zero.
+        for axis, interval in ((0, (x, xx)), (2, (z, zz))):
+            if 0.0 in interval:
+                coord = block["p"][:, :, axis]
+                coord[abs(coord) < 1.0e-9] = 0.0
+        # On slender triangles two cuts of a shared edge can round to
+        # identical packed X/Z but different interpolated Y. Weld only
+        # coincident tile-boundary positions, including adjoining tiles.
+        for face in block["p"]:
+            for point in face:
+                a, y, b = point
+                if a in (x, xx) or b in (z, zz):
+                    shared = seam_heights.setdefault((a, b), y)
+                    if abs(shared - y) > 0.001:
+                        raise ValueError(f"Discontinuous terrain at {a}, {b}")
+                    point[1] = shared
         faces = sh.polygons(block["p"][:, :, ::2].astype(float))
-        error = sh.symmetric_difference(tile, sh.union_all(faces)).area
+        # A precinct can share a tile with the Seine without touching
+        # the bank. Verify the exact original footprint and the packed
+        # waterline triangles instead of treating missing water as land.
+        target = tile
+        if bank:
+            source = riverbanks[index]
+            target = sh.union_all(sh.polygons(source["p"][:, :, ::2].astype(float)))
+            def wet(mesh):
+                return mesh[mesh["p"][:, :, 1].min(axis=1) <= 0.01]
+            if not np.array_equal(wet(source), wet(block)):
+                raise ValueError(f"Changed shoreline at {index}")
+        error = sh.symmetric_difference(target, sh.union_all(faces)).area
         if (
             error > 1.0e-6
-            or abs(sh.area(faces).sum() - tile.area) > 1.0e-6
-            or block["p"][:, :, 1].min() <= 0.01
+            or abs(sh.area(faces).sum() - target.area) > 1.0e-6
+            or (not bank and block["p"][:, :, 1].min() <= 0.01)
         ):
-            raise ValueError(f"Unverified dry tile {index}, uncovered {error:.8f} m²")
+            raise ValueError(f"Unverified terrain tile {index}, uncovered {error:.8f} m²")
         patch.replace(index, n, size, 0, 0, block)
-    print(f"  {len(tiles)} complete dry tiles, 128 x 128 m")
+    print(f"  {len(tiles)} terrain tiles verified, {len(riverbanks or {})} along the river")
 
 
 def split(mesh, limit=3750):
@@ -164,6 +203,7 @@ class Overlay:
         self.claimed = set()
         self.ground = {}
         self.structures = {}
+        self.accessories = {}
         self.recut = set()
         names = () if after is None else (after,) if isinstance(after, (str, Path)) else after
         for name in names:
@@ -173,14 +213,29 @@ class Overlay:
                 if magic != b"IKH1" or base != self.base or not 1 <= n <= 2048:
                     raise ValueError("Incompatible preceding overlay")
                 offset = 12 + 52 * n
+                prior_index = -1
                 for _ in range(n):
-                    idx, old, size, kind, _, count, packed, *box = struct.unpack("<7I6f", f.read(52))
+                    idx, old, size, kind, detail, count, packed, *box = struct.unpack(
+                        "<7I6f", f.read(52)
+                    )
+                    if idx <= prior_index or kind not in (0, 1, 2, 3, 256, 257, 258):
+                        raise ValueError("Incompatible preceding block order or layer")
+                    prior_index = idx
+                    if path.name == "toits.ikh" and not (
+                        (kind == 257 and detail == 0) or kind == 258
+                    ):
+                        raise ValueError("Roof pass must replace an existing building or accessory")
                     if kind == 256:
                         if idx not in self.ground or self.ground[idx][2:4] != (old, size):
                             raise ValueError("Incompatible preceding terrain")
                     elif kind == 257:
                         if idx not in self.structures or self.structures[idx][2:4] != (old, size):
                             raise ValueError("Incompatible preceding building")
+                    elif kind == 258:
+                        if (path.name != "toits.ikh" or idx not in self.accessories
+                            or self.accessories[idx][2:4] != (old, size)
+                            or self.accessories[idx][-1] != detail):
+                            raise ValueError("Incompatible preceding roof accessory")
                     elif idx in self.claimed:
                         raise ValueError("Duplicate preceding block ID")
                     if idx > self.base:
@@ -189,9 +244,13 @@ class Overlay:
                         self.ground[idx] = path, offset, count, packed, box
                     if kind in (1, 257):
                         self.structures[idx] = path, offset, count, packed, box
+                    if kind in (2, 258):
+                        self.accessories[idx] = path, offset, count, packed, box, detail
                     offset += packed
                     self.claimed.add(idx)
                     self.base += int(idx == self.base)
+                if f.seek(0, 2) != offset:
+                    raise ValueError("Invalid preceding payload size")
         self.next = self.base
 
     def building(self, index):
@@ -233,10 +292,10 @@ class Overlay:
         else:
             self.records[index] = (length, size, *encode(layer, detail, mesh))
 
-    def add(self, builder):
+    def add(self, builder, limit=3750):
         for layer, detail, mesh in builder.emit():
             print(f"  layer {layer}, radius {detail:3d} : {len(mesh):6d} triangles")
-            for part in split(mesh):
+            for part in split(mesh, limit):
                 if self.empty:
                     index, n, size = self.empty.pop()
                 else:
@@ -256,7 +315,9 @@ class Overlay:
         if not self.records or len(header) != header_size:
             raise ValueError("Invalid IKH1 index")
         tmp = output.with_suffix(".ikh.tmp")
-        tmp.write_bytes(struct.pack("<4sII", b"IKH1", self.base, len(self.records)) + header + payload)
+        tmp.write_bytes(
+            struct.pack("<4sII", b"IKH1", self.base, len(self.records)) + header + payload
+        )
         tmp.replace(output)
         print(
             f"{output.name}: {self.base} base blocks, {len(self.records)} records, "
@@ -328,5 +389,7 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    survey = json.loads(gzip.decompress(Path(__file__).with_name("paris_halles.json.gz").read_bytes()))
+    survey = json.loads(
+        gzip.decompress(Path(__file__).with_name("paris_halles.json.gz").read_bytes())
+    )
     reconstruct(args.root, args.output or args.root / "halles.ikh", survey)

@@ -39,11 +39,21 @@ int main(int argc, char **argv) {
     f.a.p = {76, .03, -75};
     f.contact(f.a.p + .11 * up);
     verify(f.inWater() && f.crashed, "Chute dans la Swan");
-    f.reset();
-    f.launchPerth();
-    f.a.p = {83, 2, -85.49};
-    f.contact({72, 2, -85.49});
-    verify(f.crashed && f.cause == "Impact urbain", "Traversée rapide du pilier");
+    // The old third middle cylinder filled a real gap. Keep the same
+    // fast sweep through it, and hit each of the four physical stems.
+    auto sweep = [&](double x, double z, bool solid) {
+        f.reset();
+        f.launchPerth();
+        f.a.p = {x + 5.5, 2, z};
+        f.contact({x - 5.5, 2, z});
+        verify(solid ? f.crashed && f.cause == "Impact urbain" : !f.crashed,
+               solid ? "Traversée rapide du pilier" : "Pilier fantôme sous Elizabeth Quay");
+    };
+    sweep(77.5, -85.49, false);
+    sweep(34., -108., true);
+    sweep(77.5, -89.5, true);
+    sweep(77.5, -81.5, true);
+    sweep(113., -50., true);
     f.reset();
     verify(!f.perth && f.a.p == start + foot * up, "Retour Alpes");
     for (double speed : {0., 1.25, 4.0}) {

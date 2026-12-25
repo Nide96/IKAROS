@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "airlight.glsl"
 layout(std140,set=3,binding=0) uniform Scene {
     mat4 vp; vec4 eyeTime; vec4 sunLight; vec4 options; mat4 sunVP; vec4 tiles;
     vec4 effects;
@@ -15,8 +17,7 @@ void main(){
     float wet=options.z+options.w;
     vec2 p=vec2(atan(d.x,-d.z)*.15915494+.57,1.-asin(h)*.63661977);
     vec3 air=textureLod(clouds,p+vec2(.00023*eyeTime.w,0.),0.).rgb*2.;
-    vec3 horizon=dusk?mix(vec3(.26,.32,.49),vec3(.92,.463,.293),pow(s,6.)):
-                      mix(vec3(.762,.79,.819),vec3(1.,.765,.574),pow(s,8.));
+    vec3 horizon=ikClearRim(d,sunLight.xyz,dusk);
     vec3 c;
     if(dusk){
         float west=pow(s,5.);
@@ -31,7 +32,7 @@ void main(){
         c+=vec3(1.,.8,.65)*smoothstep(.99989,.99996,s);
     }
     c=mix(horizon,c,smoothstep(-.044,.072,d.y));
-    vec3 bank=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),options.w)*(dusk?vec3(.43,.50,.66):vec3(1.));
+    vec3 bank=ikCloudRim(options.w,dusk);
     bank*=mix(1.,.56+.61*dot(air,vec3(.3,.595,.105)),smoothstep(.0,.3,h));
     color=vec4(mix(c,bank,wet),1.);
 }

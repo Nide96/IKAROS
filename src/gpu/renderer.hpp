@@ -4,21 +4,28 @@
 #include "rotor_wash.hpp"
 #include "gpu/city.hpp"
 #include "gpu/textures.hpp"
+#include "gpu/facades.hpp"
+#include "gpu/rivoli_materials.hpp"
 #include "gpu/actors.hpp"
 #include "gpu/airframe.hpp"
+#include "gpu/trial_draw.hpp"
 #include "gpu/lights.hpp"
 #include "gpu/budget.hpp"
+#include "gpu/frame_trace.hpp"
 #include "gpu/hud.hpp"
 #include "gpu/reflection.hpp"
 #include "gpu/trees.hpp"
 #include "gpu/temporal.hpp"
+#include "gpu/cinema.hpp"
 #include "gpu/alpine_scene.hpp"
+#include "map_startup.hpp"
+#include "startup_progress.hpp"
 #include <bit>
 #include <optional>
 
 namespace ik::gpu {
 // The texture path is identical on both cities, including one-layer fallback
-// data for resources unused on a map. All producers run before either view.
+// data for resources unused on a map. Both views use the same visible atlas.
 class Renderer {
     SDL_GPUDevice *dev;
     const bool paris, alpine;
@@ -29,6 +36,7 @@ class Renderer {
     std::optional<CityImages> images;
     Actors actors;
     Airframe drone;
+    TrialDraw trialMarkers;
     ik::water::Wash rotor{};
     vegetation::Flow air{};
     Lights lights;
@@ -40,22 +48,39 @@ class Renderer {
     static constexpr auto target = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     static constexpr auto ztarget = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
     SDL_GPUGraphicsPipeline *urban = nullptr, *solar = nullptr, *sky = nullptr, *river = nullptr;
-    SDL_GPUGraphicsPipeline *mirrorCity = nullptr;
+    SDL_GPUGraphicsPipeline *mirrorCity = nullptr, *mirrorMask = nullptr, *lakeDepth = nullptr;
+    SDL_GPUGraphicsPipeline *mirrorOpaque = nullptr;
     SDL_GPUGraphicsPipeline *opaque{}, *occluder{}, *foliage{}, *treeDepth{};
-    SDL_GPUTextureSamplerBinding bindings[11]{}, cloud{};
+    static constexpr unsigned citySamplers = 14;
+    SDL_GPUTextureSamplerBinding bindings[citySamplers]{}, cloud{};
+    // Slot 13 borrows one ready 3D texture. Only the current map is loaded.
+    std::array<SDL_GPUTexture *, std::size(local::volumes)> localTextures{};
+    size_t localSize = 0;
+    uint64_t localCount = 0;
+    double localLoadMs = 0;
+    bool bc7 = false, gallery = false;
     SDL_GPUSampler *reflectionSampler = nullptr;
+    Cinema film;
+    unsigned shadowSide = nearSide;
+    std::array<SDL_GPUTexture *, 2> alternateNear{};
     struct Targets {
         Uint32 width = 0, height = 0;
         SDL_GPUTexture *msaa = nullptr, *z = nullptr, *mirror = nullptr, *resolved = nullptr;
+        SDL_GPUTexture *contacts = nullptr, *bounce = nullptr;
         Temporal history;
-    } native, reduced, turn;
+    } native, reduced, turn, extreme;
     int sceneScale = 100, mirrorScale = 100;
     Targets &targetsFor(int percent) {
+        // All Extreme profiles reuse the same storage. A size change
+        // invalidates the temporal history before any new pixels are read.
+        if (percent > 100)
+            return extreme;
         return percent == 100 ? native : (percent == Budget::Resolution::reduced ? reduced : turn);
     }
     // Precaching uses separate texture arrays so pending uploads can
     // never replace a visible street or ortho tile before a boundary.
     SDL_GPUTexture *margin[2]{};
+    std::optional<Transfer> spareUpload;
     F anchor{1e8f}, shadowSun{};
     F nearAnchor{1e8f}, nearSun{};
     LightField field;
@@ -108,7 +133,118 @@ class Renderer {
         }
     }
 
-    enum class Pass { Opaque, Cutout, Mirror, Occluders, Sky, Water, Depth, Canopy, CanopyDepth };
+    void stageSpare(SDL_GPUCommandBuffer *cmd, const CityImages::SpareTile &tile) {
+        const Uint32 side = tile.side();
+        auto *&cache = margin[tile.binding - 2];
+        if (!cache)
+            cache = texture(rgba, sampled, side, side,
+                            tile.binding == 2 ? TileMargin<4>::capacity
+                            : paris           ? TileMargin<8>::capacity
+                                              : TileMargin<4, 2>::capacity);
+        if (!spareUpload) {
+            const size_t maxSide = paris ? AerialMap::side : StreetMap::side;
+            spareUpload.emplace(dev, maxSide * maxSide * 4, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+        }
+        const auto *pixels = images->decode(tile);
+        auto *buffer = spareUpload->buffer;
+        auto *ptr = requireGPU(SDL_MapGPUTransferBuffer(dev, buffer, true), "Réserve de textures");
+        std::memcpy(ptr, pixels, size_t(side) * side * 4);
+        SDL_UnmapGPUTransferBuffer(dev, buffer);
+        auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Préchargement des textures");
+        SDL_GPUTextureTransferInfo source{buffer, 0, side, side};
+        SDL_GPUTextureRegion to{cache, 0, Uint32(tile.layer), 0, 0, 0, side, side, 1};
+        SDL_UploadToGPUTexture(copy, &source, &to, false);
+        SDL_EndGPUCopyPass(copy);
+        ++tiles.staged;
+    }
+
+    void loadLocal(SDL_GPUCopyPass *copy, uint32_t map, const std::filesystem::path &dir) {
+        const auto start = std::chrono::steady_clock::now();
+        auto upload = [&](Uint32 w, Uint32 h, Uint32 d, const uint8_t *src) {
+            SDL_GPUTextureCreateInfo ci{};
+            ci.type = SDL_GPU_TEXTURETYPE_3D;
+            ci.format = rgba;
+            ci.usage = sampled;
+            ci.width = w;
+            ci.height = h;
+            ci.layer_count_or_depth = d;
+            ci.num_levels = 1;
+            ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            auto *t = SDL_CreateGPUTexture(dev, &ci);
+            if (t) {
+                Transfer transfer(dev, size_t(w) * h * d * 4, src);
+                SDL_GPUTextureTransferInfo source{transfer.buffer, 0, w, h};
+                SDL_GPUTextureRegion to{t, 0, 0, 0, 0, 0, w, h, d};
+                SDL_UploadToGPUTexture(copy, &source, &to, false);
+            }
+            return t;
+        };
+        auto &slot = bindings[13];
+        slot.sampler = sampler(false);
+        for (size_t i = 0; i < localTextures.size(); ++i) {
+            const auto &v = local::volumes[i];
+            if (v.map != map)
+                continue;
+            auto data = local::read(dir / (std::string(v.name) + ".ikz"), v);
+            if (!data.empty() && (localTextures[i] = upload(v.nx, v.nz, 6 * v.ny, data.data()))) {
+                slot.texture = localTextures[i];
+                localSize += data.size();
+            }
+        }
+        if (!slot.texture) {
+            // SDL requires a valid binding even when the branch is disabled.
+            constexpr uint8_t neutral[]{0, 0, 0, 255};
+            slot.texture = requireGPU(upload(1, 1, 1, neutral), "Texture de lumière neutre");
+        }
+        localLoadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    }
+    void selectLocal(F eye) {
+        field.origin.w = 0.f;
+        for (size_t i = 0; i < localTextures.size(); ++i)
+            if (localTextures[i] && field.select(local::volumes[i], eye)) {
+                bindings[13].texture = localTextures[i];
+                ++localCount;
+                break;
+            }
+    }
+
+    // Both texture arrays include their entire mip chain. Read the cache
+    // directly into staging memory, then upload one contiguous mip at a time.
+    bool loadArray(SDL_GPUCopyPass *copy, int index, const char *file, SDL_GPUTextureFormat format,
+                   unsigned side, unsigned layers, unsigned levels, unsigned stride, auto offset, auto load) {
+        if (!paris || !SDL_GPUTextureSupportsFormat(dev, format, SDL_GPU_TEXTURETYPE_2D_ARRAY, sampled))
+            return false;
+        auto path = std::filesystem::path(SDL_GetBasePath()) / "gpu" / file;
+        if (!std::filesystem::is_regular_file(path))
+            return false;
+        const auto size = stride * layers;
+        Transfer data(dev, size, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+        auto ptr = static_cast<uint8_t *>(SDL_MapGPUTransferBuffer(dev, data.buffer, false));
+        if (!ptr)
+            return false;
+        bool ok;
+        try {
+            ok = load(path, {ptr, size});
+        } catch (...) {
+            SDL_UnmapGPUTransferBuffer(dev, data.buffer);
+            throw;
+        }
+        SDL_UnmapGPUTransferBuffer(dev, data.buffer);
+        if (!ok)
+            return false;
+        auto &b = bindings[index];
+        b = {texture(format, sampled, side, side, layers, levels), sampler(index == 12, true)};
+        for (unsigned i = 0; i < layers; ++i)
+            for (unsigned level = 0; level < levels; ++level) {
+                SDL_GPUTextureTransferInfo from{data.buffer, i * stride + offset(level), 0, 0};
+                auto w = side >> level;
+                SDL_GPUTextureRegion to{b.texture, level, i, 0, 0, 0, w, w, 1};
+                SDL_UploadToGPUTexture(copy, &from, &to, false);
+            }
+        return true;
+    }
+
+    enum class Pass { Opaque, Cutout, Mirror, DepthMask, Occluders, Sky, Water, Depth, Canopy, CanopyDepth };
     SDL_GPUGraphicsPipeline *pipeline(Pass mode, const char *vert, const char *frag, int samplers,
                                       bool instanced = false) {
         const bool onlyDepth = mode == Pass::Depth || mode == Pass::CanopyDepth;
@@ -120,7 +256,7 @@ class Renderer {
         if (!onlyDepth) {
             ci.target_info.num_color_targets = 1;
             ci.target_info.color_target_descriptions = &attachment;
-            if (mode == Pass::Occluders)
+            if (mode == Pass::Occluders || mode == Pass::DepthMask)
                 attachment.blend_state.enable_color_write_mask = true;
         }
         ci.target_info.has_depth_stencil_target = true;
@@ -131,8 +267,9 @@ class Renderer {
             onlyDepth ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL : SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
         ci.rasterizer_state.enable_depth_clip = true;
         ci.multisample_state.sample_count = onlyDepth ? SDL_GPU_SAMPLECOUNT_1 : samples;
-        ci.multisample_state.enable_alpha_to_coverage =
-            mode == Pass::Cutout && samples != SDL_GPU_SAMPLECOUNT_1;
+        // Cutouts write the sample mask explicitly. Their alpha holds depth
+        // for reprojection, or projected height in the reflection.
+        ci.multisample_state.enable_alpha_to_coverage = false;
         ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         SDL_GPUVertexBufferDescription layout[]{
             {0, sizeof(QuayVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0},
@@ -154,23 +291,39 @@ class Renderer {
                                      (positionOnly ? 1u : 4u) + (instanced ? (onlyDepth ? 2u : 3u) : 0u)};
         ci.vertex_shader = shader(dev, vert);
         try {
-            ci.fragment_shader = shader(dev, frag, samplers, positionOnly ? 0 : cityMaterial ? 2 : 1,
+            const bool noUniforms = positionOnly || mode == Pass::DepthMask;
+            ci.fragment_shader = shader(dev, frag, samplers, noUniforms ? 0 : cityMaterial ? 2 : 1,
                                         cityMaterial ? 1 : 0);
         } catch (...) {
             SDL_ReleaseGPUShader(dev, ci.vertex_shader);
             throw;
         }
-        auto *pipe = SDL_CreateGPUGraphicsPipeline(dev, &ci);
+        auto *pipe = createGraphicsPipeline(dev, &ci);
         SDL_ReleaseGPUShader(dev, ci.vertex_shader);
         SDL_ReleaseGPUShader(dev, ci.fragment_shader);
         return requireGPU(pipe, frag);
+    }
+    void shadeTrees(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const M &vp,
+                    const Scene *frame = nullptr) {
+        SDL_BindGPUGraphicsPipeline(pass, treeDepth);
+        PlantScene plants{};
+        if (frame)
+            plants = {*frame, air};
+        else
+            plants.scene.options.x = -1.f; // static horizon, shelter or cached close layer
+        plants.scene.vp = vp;
+        SDL_PushGPUVertexUniformData(cmd, 0, &plants, sizeof plants);
+        const glm::vec4 season(bareCanopy ? 0.f : 1.f);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &season, sizeof(season));
+        SDL_BindGPUFragmentSamplers(pass, 0, &bindings[4], 1);
+        trees.draw(pass, frame != nullptr);
     }
     void depthPass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const M &vp, F eye) {
         // Bare twigs cast solar shadows, but pass snow. Treating every
         // branch as a solid roof punched square holes in snow on the ground.
         const bool includeTrees = trees.enabled && !(bareCanopy && dst == bindings[7].texture);
         if (includeTrees)
-            trees.cull(cmd, vp, eye, false, true);
+            trees.cull(cmd, vp, eye, false, true, 0.f, budget.cinematic() && dst == bindings[8].texture);
         SDL_GPUDepthStencilTargetInfo attachment{};
         attachment.texture = dst;
         attachment.clear_depth = 1.f;
@@ -186,14 +339,8 @@ class Renderer {
             SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof(vp));
             city->draw(pass, vp, eye, dst == futureShadow ? City::Draw::FutureShadow : City::Draw::Shadow);
         }
-        if (includeTrees) {
-            SDL_BindGPUGraphicsPipeline(pass, treeDepth);
-            SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof(vp));
-            const glm::vec4 season(bareCanopy ? 0.f : 1.f);
-            SDL_PushGPUFragmentUniformData(cmd, 0, &season, sizeof(season));
-            SDL_BindGPUFragmentSamplers(pass, 0, &bindings[4], 1);
-            trees.draw(pass);
-        }
+        if (includeTrees)
+            shadeTrees(cmd, pass, vp);
         SDL_EndGPURenderPass(pass);
     }
     void shadows(SDL_GPUCommandBuffer *cmd, F eye, F sun, bool rainy, const std::optional<F> &cut) {
@@ -228,7 +375,7 @@ class Renderer {
         if (closeRefresh) {
             nearAnchor = eye;
             nearSun = sun;
-            field.closeVP = solarMatrix(eye, sun, nearRadius, nearSide);
+            field.closeVP = solarMatrix(eye, sun, nearRadius, shadowSide);
             depthPass(cmd, bindings[8].texture, field.closeVP, eye);
             tiles.nearUpdated = true;
         }
@@ -257,7 +404,7 @@ class Renderer {
         }
     }
     void dropTargets(Targets &frame) {
-        for (auto **t : {&frame.mirror, &frame.msaa, &frame.z, &frame.resolved})
+        for (auto **t : {&frame.mirror, &frame.msaa, &frame.z, &frame.resolved, &frame.contacts, &frame.bounce})
             if (*t) {
                 SDL_ReleaseGPUTexture(dev, *t);
                 *t = nullptr;
@@ -273,12 +420,13 @@ class Renderer {
         frame.height = h;
         if (samples != SDL_GPU_SAMPLECOUNT_1)
             frame.msaa = texture(color, target, w, h, 1, 1, samples);
-        frame.z = texture(depth, ztarget, w, h, 1, 1, samples);
+        frame.z = texture(depth, budget.cinematic() ? ztarget | sampled : ztarget, w, h, 1, 1, samples);
         const unsigned levels = std::min<unsigned>(ReflectionBand::levels, std::bit_width(std::max(w, h)));
         frame.mirror = texture(color, target | sampled, w, h, 1, levels);
     }
     void view(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const Scene &s, const Pilot &p,
-              const Targets &frame, bool reflection, ReflectionBand band = {}) {
+              const Targets &frame, bool reflection, ReflectionBand band = {},
+              const ReflectionMask *mask = nullptr, const DistantWater &water = {}) {
         const M culling = reflection ? band.frustum(s.vp, frame.height) : s.vp;
         const F eye = F(s.eyeTime);
         trees.cull(cmd, culling, eye, reflection, false, budget.sweep);
@@ -293,7 +441,7 @@ class Renderer {
         depthInfo.texture = frame.z;
         depthInfo.clear_depth = 0;
         depthInfo.load_op = SDL_GPU_LOADOP_CLEAR;
-        depthInfo.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        depthInfo.store_op = budget.cinematic() && !reflection ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
         depthInfo.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         depthInfo.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, &surface, 1, &depthInfo), "Vue de la ville");
@@ -306,16 +454,31 @@ class Renderer {
             SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
-            SDL_BindGPUFragmentSamplers(pass, 0, bindings, 11);
+            SDL_BindGPUFragmentSamplers(pass, 0, bindings, citySamplers);
             lights.bind(pass);
         };
+        // The lake covers the valley bottom. Reuse the final water vertex
+        // shader and depth test to skip shading the invisible terrain below.
+        if (!reflection && lakeDepth) {
+            SDL_BindGPUGraphicsPipeline(pass, lakeDepth);
+            SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
+            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        }
+        if (mask) {
+            SDL_BindGPUGraphicsPipeline(pass, mirrorMask);
+            SDL_PushGPUVertexUniformData(cmd, 0, mask->kept.data(), sizeof(mask->kept));
+            SDL_DrawGPUPrimitives(pass, 6, ReflectionMask::cols * ReflectionMask::rows, 0, 0);
+        }
         const PlantScene plants{s, air};
-        const LightMaps maps{bindings[8], bindings[9], bindings[10]};
+        const LightMaps maps{bindings[8], bindings[9], bindings[10], bindings[13]};
         if (alpine)
             lake->draw(cmd, pass, plants, bindings[0], bindings[4], field, maps);
         else if (reflection) {
-            bindCity(mirrorCity);
-            city->draw(pass, culling, eye, City::Draw::Mirror, budget.sweep);
+            auto select = [&](bool elevated) {
+                bindCity(elevated ? mirrorOpaque : mirrorCity);
+            };
+            select(false);
+            city->draw(pass, culling, eye, City::Draw::Mirror, budget.sweep, water, select);
         } else {
             // Write the nearest building and road depths before invoking
             // any surface shader. Same view and sample positions, no proxies.
@@ -347,8 +510,11 @@ class Renderer {
                 std::array<glm::vec4, 4> wakes;
                 ik::water::Wash wash;
                 glm::vec4 velocityViewport;
-            } data{s, actors.wakes, rotor, {p.f.a.v.x, p.f.a.v.z, frame.width, frame.height}};
-            static_assert(sizeof(data) == sizeof(Scene) + 7 * sizeof(glm::vec4));
+                glm::vec4 exposure;
+            } data{s, actors.wakes, rotor, {p.f.a.v.x, p.f.a.v.z, frame.width, frame.height},
+                   {budget.cinematic() ? 1.f / 48.f : 1.f / 60.f, budget.cinematic() ? 1.f : 0.f,
+                    sceneScale * .01f, 0.f}};
+            static_assert(sizeof(data) == sizeof(Scene) + 8 * sizeof(glm::vec4));
             SDL_BindGPUGraphicsPipeline(pass, river);
             SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 0, &data, sizeof data);
@@ -364,6 +530,9 @@ class Renderer {
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         if (p.external() && (!reflection || p.body.p.y < 55.))
             drone.draw(cmd, pass, s, bindings[0], p.body, float(p.f.c.arm));
+        if (p.f.rush.active)
+            trialMarkers.draw(cmd, pass, s, p.f.rush, reflection ? std::nullopt : p.ghostPose(),
+                              float(p.f.c.arm));
         // Translucent chimney smoke needs the complete sky and lake behind it.
         if (alpine)
             actors.draw(cmd, pass, s, reflection, field, maps);
@@ -374,12 +543,32 @@ class Renderer {
 
   public:
     bool taa = false, medium = false;
+    void tourTitle(const char *place, int number, int count, bool paused) {
+        hud.tour = {place, number, count, paused};
+    }
     bool adaptivePitch = true;
     bool adaptiveDetail = true, radial = false;
     int mirrorRows = 0;
     SDL_GPUTexture *temporalImage() { return targetsFor(sceneScale).history.latest(); }
     void referenceReflection(bool enable) { radial = enable; }
     surfaces::Audit surfaceAudit() const { return alpine ? lake->audit : city->audit; }
+    bool compressedFacades() const { return bc7; }
+    unsigned galleryBytes() const { return gallery ? rivoli::size : 0; }
+    size_t localBytes() const { return localSize; }
+    uint64_t localFrames() const { return localCount; }
+    double localStartupMs() const { return localLoadMs; }
+    std::string localZones() const {
+        std::string zones;
+        for (size_t i = 0; i < localTextures.size(); ++i)
+            if (localTextures[i]) {
+                if (!zones.empty())
+                    zones += ",";
+                zones += local::volumes[i].name;
+            }
+        return zones.empty() ? "none" : zones;
+    }
+    size_t cachedBlocks() const { return city ? city->cachedBlocks() : 0; }
+    unsigned reorderedBlocks() const { return city ? city->reordered : 0; }
     unsigned parallelFrames() const { return alpine ? lake->hits() : city->concurrent; }
     unsigned terrainRequests() const { return alpine ? lake->requests() : 0; }
     unsigned mirrorSamples() const { return 1u << samples; }
@@ -394,23 +583,21 @@ class Renderer {
     } tiles;
     bool treeCompute() const { return trees.enabled; }
     uint64_t temporalCount() const {
-        return native.history.accumulated + reduced.history.accumulated + turn.history.accumulated;
+        return native.history.accumulated + reduced.history.accumulated + turn.history.accumulated + extreme.history.accumulated;
     }
     // The budget is updated after presenting. Report the sizes just drawn.
     int renderPercent() const { return sceneScale; }
     int reflectionPercent() const { return mirrorScale; }
+    unsigned activeShadowSide() const { return shadowSide; }
+    std::array<unsigned,4> activeExtents() {
+        const auto &a=targetsFor(sceneScale), &b=targetsFor(mirrorScale);
+        return {a.width,a.height,b.width,b.height};
+    }
     SDL_GPUSampleCount samples;
     Renderer(SDL_GPUDevice *device, bool isParis, SDL_GPUTextureFormat format, bool eco,
              bool isAlpine = false)
         : dev(device), paris(isParis), alpine(isAlpine), trees(paris, alpine), actors(paris, alpine),
           color(format) {
-        if (alpine)
-            lake.emplace();
-        else {
-            city.emplace(paris, trees.enabled);
-            shoreline.emplace(perthMap(paris));
-            images.emplace(paris);
-        }
         samples = !eco && SDL_GPUTextureSupportsSampleCount(dev, color, SDL_GPU_SAMPLECOUNT_4) &&
                           SDL_GPUTextureSupportsSampleCount(dev, depth, SDL_GPU_SAMPLECOUNT_4)
                       ? SDL_GPU_SAMPLECOUNT_4
@@ -423,12 +610,23 @@ class Renderer {
         dropTargets(native);
         dropTargets(reduced);
         dropTargets(turn);
-        for (auto *pipe : {urban, mirrorCity, solar, river, sky, opaque, occluder, foliage, treeDepth})
+        dropTargets(extreme);
+        for (auto *pipe :
+             {urban, mirrorCity, mirrorOpaque, mirrorMask, lakeDepth, solar, river, sky, opaque, occluder,
+              foliage, treeDepth})
             if (pipe)
                 SDL_ReleaseGPUGraphicsPipeline(dev, pipe);
         if (futureShadow)
             SDL_ReleaseGPUTexture(dev, futureShadow);
+        for (auto *map : alternateNear)
+            if (map)
+                SDL_ReleaseGPUTexture(dev, map);
         for (auto *t : margin)
+            if (t)
+                SDL_ReleaseGPUTexture(dev, t);
+        if (localSize)
+            bindings[13].texture = nullptr; // a borrowed texture, unlike the 1x1 fallback
+        for (auto *t : localTextures)
             if (t)
                 SDL_ReleaseGPUTexture(dev, t);
         for (auto &b : bindings) {
@@ -444,55 +642,9 @@ class Renderer {
         if (reflectionSampler)
             SDL_ReleaseGPUSampler(dev, reflectionSampler);
     }
-    void init() {
-        if (!alpine) {
-            if (paris)
-                urban = pipeline(Pass::Cutout, "city.vert", "city.frag", 11);
-            // Mirror alpha stores the projected height above the water, so it
-            // must not be interpreted as multisample coverage.
-            mirrorCity = pipeline(Pass::Mirror, "city.vert", "city.frag", 11);
-            opaque = pipeline(Pass::Opaque, "city.vert", "opaque.frag", 11);
-            occluder = pipeline(Pass::Occluders, "depth.vert", "depth.frag", 0);
-            solar = pipeline(Pass::Depth, "depth.vert", "depth.frag", 0);
-        }
-        if (trees.enabled && alpine) {
-            foliage = pipeline(Pass::Canopy, "spruce.vert", "spruce.frag", 2, true);
-            treeDepth = pipeline(Pass::CanopyDepth, "spruce_depth.vert", "deciduous_depth.frag", 1, true);
-        } else if (trees.enabled) {
-            foliage =
-                pipeline(Pass::Canopy, paris ? "deciduous.vert" : "tree.vert", "deciduous.frag", 2, true);
-            treeDepth = pipeline(Pass::CanopyDepth, paris ? "deciduous_depth.vert" : "perth_depth.vert",
-                                 "deciduous_depth.frag", 1, true);
-        }
-        native.history.init(dev, color);
-        if (medium)
-            reduced.history.init(dev, color);
-        if (medium && paris)
-            turn.history.init(dev, color);
-        sky = pipeline(Pass::Sky, "sky.vert", "sky.frag", 1);
-        river = pipeline(Pass::Water, "river.vert", "river.frag", 2);
-        actors.init(dev, color, depth, samples);
-        reflectionSampler = sampler(false, true);
-        bindings[0] = {texture(depth, ztarget | sampled, 3072, 3072), sampler(false, false, true)};
-        bindings[7] = {texture(depth, ztarget | sampled, 512, 512), sampler(false, false, false, true)};
-        actors.shadow = bindings[0];
-        actors.shelter = bindings[7];
-        bindings[8] = {texture(depth, ztarget | sampled, nearSide, nearSide), sampler(false, false, true)};
-        bindings[9] = {texture(rgba, sampled, indirect::side, indirect::side, 2), sampler(false)};
-        bindings[10] = {texture(depth, ztarget | sampled, nearSide, nearSide), sampler(false, false, true)};
-        const auto &domain = alpine ? indirect::lake : paris ? indirect::paris : indirect::perth;
-        field.configure(domain);
-        auto path = std::filesystem::path(SDL_GetBasePath()) / "gpu" / (std::string(domain.name) + ".ikb");
-        auto probes = indirect::read(path, domain);
-        auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Initialisation");
-        auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Transfert initial");
-        pixels(copy, bindings[9].texture, 0, 0, indirect::side, indirect::side, 2, probes.data());
-        hud.init(dev, color, SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_SAMPLECOUNT_1, copy);
-        drone.init(dev, color, depth, samples, copy);
-        trees.init(dev, copy);
+    std::vector<uint8_t> skyPixels(int width, int height) const {
         // The lake has no city atlas. Sample noise on a circle so the clouds
         // meet at the azimuth seam and drift continuously across the sky.
-        int width = alpine ? 1024 : 2048, height = width / 4;
         std::vector<uint8_t> bytes(width * height * 4, 255);
         if (alpine) {
             for (int x = 0; x < width; ++x) {
@@ -514,9 +666,132 @@ class Renderer {
             for (size_t i = 0; i < skyData.size() / 3; i++)
                 std::memcpy(&bytes[4 * i], &skyData[3 * i], 3);
         }
+        return bytes;
+    }
+
+    void init() {
+        // The command stream and every device upload stay on this thread.
+        // CPU jobs write disjoint storage and are joined before its first use.
+        const unsigned lanes = map_startup::lanes();
+        const auto root = std::filesystem::path(SDL_GetBasePath()) / "gpu";
+        std::optional<SurfaceMaps> material;
+        std::optional<CityImages::ParisDetails> details;
+        std::optional<forest::Forest> forestData;
+        const int width = alpine ? 1024 : 2048, height = width / 4;
+        std::vector<uint8_t> bytes;
+        std::vector<QuayVertex> core;
+        panorama::Mesh background;
+        Mesh terrain;
+        startup::signal(startup::Stage::Map);
+        map_startup::Task mapJob(lanes >= 2, [&] {
+            if (alpine) {
+                lake.emplace();
+                terrain = lake->buildTerrain();
+            } else {
+                city.emplace(paris, trees.enabled, root / "paris.iko");
+                map_startup::Task meshJob(lanes >= 4, [&] { core = city->buildCore(); });
+                map_startup::Task groveJob(trees.enabled && lanes >= 5, [&] {
+                    if (trees.enabled)
+                        forestData.emplace(trees.buildForest());
+                });
+                shoreline.emplace(perthMap(paris));
+                bytes = skyPixels(width, height);
+                images.emplace(paris);
+                meshJob.wait();
+                groveJob.wait();
+            }
+        });
+        map_startup::Task materialJob(lanes >= 3, [&] {
+            if (!alpine) {
+                material.emplace(CityImages::materials());
+            } else {
+                auto &maps = material.emplace();
+                if (trees.enabled) {
+                    constexpr int stride = 4 * SurfaceMaps::pixels;
+                    static_assert(2 * SurfaceMaps::layers == 16);
+                    maps.data.resize((16 + spruce::needleLayers) * stride);
+                    spruce::needles(maps.data.data() + 16 * stride, maps.side);
+                }
+            }
+        });
+        map_startup::Task horizonJob((paris || alpine) && lanes >= 4, [&] {
+            if (paris) {
+                background = panorama::load();
+                details.emplace();
+            } else if (alpine) {
+                bytes = skyPixels(width, height);
+                if (trees.enabled)
+                    forestData.emplace(trees.buildForest());
+            }
+        });
+        startup::signal(startup::Stage::Pipelines);
+        if (paris || alpine)
+            mirrorMask = pipeline(Pass::DepthMask, "reflection_mask.vert", "depth.frag", 0);
+        if (alpine) {
+            lakeDepth = pipeline(Pass::DepthMask, "river.vert", "depth.frag", 0);
+        } else {
+            if (paris) {
+                urban = pipeline(Pass::Cutout, "city.vert", "city.frag", citySamplers);
+                mirrorOpaque = pipeline(Pass::Mirror, "city.vert", "reflected.frag", citySamplers);
+            }
+            // Mirror alpha stores the projected height above the water, so it
+            // must not be interpreted as multisample coverage.
+            mirrorCity = pipeline(Pass::Mirror, "city.vert", "city.frag", citySamplers);
+            opaque = pipeline(Pass::Opaque, "city.vert", "opaque.frag", citySamplers);
+            occluder = pipeline(Pass::Occluders, "depth.vert", "depth.frag", 0);
+            solar = pipeline(Pass::Depth, "depth.vert", "depth.frag", 0);
+        }
+        if (trees.enabled && alpine) {
+            foliage = pipeline(Pass::Canopy, "spruce.vert", "spruce.frag", 2, true);
+            treeDepth = pipeline(Pass::CanopyDepth, "spruce_depth.vert", "deciduous_depth.frag", 1, true);
+        } else if (trees.enabled) {
+            foliage =
+                pipeline(Pass::Canopy, paris ? "deciduous.vert" : "tree.vert", "deciduous.frag", 2, true);
+            treeDepth = pipeline(Pass::CanopyDepth, paris ? "deciduous_depth.vert" : "perth_depth.vert",
+                                 "deciduous_depth.frag", 1, true);
+        }
+        native.history.init(dev, color);
+        if (medium)
+            reduced.history.init(dev, color);
+        if (medium && paris)
+            turn.history.init(dev, color);
+        if (budget.cinematic()) {
+            extreme.history.init(dev, color);
+            film.prepare(dev, color, samples);
+        }
+        sky = pipeline(Pass::Sky, "sky.vert", "sky.frag", 1);
+        river = pipeline(Pass::Water, "river.vert", "river.frag", 2);
+        actors.init(dev, color, depth, samples);
+        reflectionSampler = sampler(false, true);
+        bindings[0] = {texture(depth, ztarget | sampled, 3072, 3072), sampler(false, false, true)};
+        bindings[7] = {texture(depth, ztarget | sampled, 512, 512), sampler(false, false, false, true)};
+        actors.shadow = bindings[0];
+        actors.shelter = bindings[7];
+        shadowSide = budget.cinematic() ? Cinema::shadowSide : nearSide;
+        bindings[8] = {texture(depth, ztarget | sampled, shadowSide, shadowSide), sampler(false, false, true)};
+        bindings[9] = {texture(rgba, sampled, indirect::side, indirect::side, 2), sampler(false)};
+        bindings[10] = {texture(depth, ztarget | sampled, shadowSide, shadowSide), sampler(false, false, true)};
+        const auto &domain = alpine ? indirect::lake : paris ? indirect::paris : indirect::perth;
+        field.configure(domain);
+        auto path = root / (std::string(domain.name) + ".ikb");
+        auto probes = indirect::read(path, domain);
+        mapJob.wait();
+        materialJob.wait();
+        horizonJob.wait();
+        startup::signal(startup::Stage::Textures);
+        auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Initialisation");
+        auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Transfert initial");
+        pixels(copy, bindings[9].texture, 0, 0, indirect::side, indirect::side, 2, probes.data());
+        loadLocal(copy, domain.id, path.parent_path());
+        hud.init(dev, color, SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_SAMPLECOUNT_1, copy);
+        drone.init(dev, color, depth, samples, copy);
+        if (forestData) {
+            trees.init(dev, copy, *forestData);
+            forestData.reset();
+        }
         cloud = {texture(rgba, sampled, width, height), sampler(true)};
         pixels(copy, cloud.texture, 0, 0, width, height, 1, bytes.data());
-        std::array<bool, 8> mip{};
+        std::array<bool, citySamplers> mip{};
         auto uploadImage = [&](int i, int w, int h, int layers, const uint8_t *data) {
             unsigned levels = i == 3 ? 1 : std::bit_width(unsigned(std::max(w, h)));
             auto &b = bindings[i];
@@ -528,27 +803,51 @@ class Renderer {
             }
         };
         if (alpine) {
-            lake->init(dev, copy, color, depth, samples);
-            SurfaceMaps materials;
-            static_assert(2 * SurfaceMaps::layers == 16);
-            constexpr int stride = 4 * SurfaceMaps::pixels;
-            const int layers = 16 + (trees.enabled ? spruce::needleLayers : 0);
-            if (trees.enabled) {
-                materials.data.resize(layers * stride);
-                spruce::needles(materials.data.data() + 16 * stride, materials.side);
+            lake->init(dev, copy, color, depth, samples, terrain);
+            uploadImage(4, material->side, material->side, 16 + (trees.enabled ? spruce::needleLayers : 0),
+                        material->data.data());
+        } else {
+            namespace f = facades;
+            namespace r = rivoli;
+            bc7 = loadArray(copy, 5, "paris.i7c", SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, f::side, f::layers,
+                            f::levels, f::stride, f::offset, f::load);
+            images->init(uploadImage, bc7, &*material, details ? &*details : nullptr);
+            details.reset();
+            gallery = loadArray(copy, 12, "rivoli.ikm", rgba, r::side, r::layers, r::levels, r::stride,
+                                r::offset, r::load);
+            if (!gallery) {
+                constexpr uint8_t blank[]{128, 128, 128, 178, 128, 128, 128, 178};
+                uploadImage(12, 1, 1, 2, blank);
             }
-            uploadImage(4, materials.side, materials.side, layers, materials.data.data());
-        } else
-            images->init(uploadImage);
+            city->init(dev, copy, core, background);
+        }
         SDL_EndGPUCopyPass(copy);
-        for (int i = 1; i <= 6; ++i)
+        for (unsigned i = 1; i < mip.size(); ++i)
             if (mip[i])
                 SDL_GenerateMipmapsForGPUTexture(cmd, bindings[i].texture);
         requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Chargement des textures");
     }
 
+    void prepareLaunch(F eye) {
+        if (!paris || !city || map_startup::lanes() < 3)
+            return;
+        auto *cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Quartier de départ");
+        SDL_GPUCopyPass *copy = nullptr;
+        try {
+            copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Transfert du quartier");
+            city->prime(copy, eye);
+        } catch (...) {
+            if (copy)
+                SDL_EndGPUCopyPass(copy);
+            SDL_CancelGPUCommandBuffer(cmd);
+            throw;
+        }
+        SDL_EndGPUCopyPass(copy);
+        requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Chargement du quartier");
+    }
+
     void draw(SDL_GPUCommandBuffer *present, SDL_GPUTexture *dst, Uint32 w, Uint32 h, const Pilot &p,
-              bool benchmark, bool fpsVisible, float fps) {
+              bool benchmark, bool fpsVisible, float fps, FrameTrace *trace = nullptr) {
         auto &f = p.f;
         rotor = ik::water::wash(f);
         air = vegetation::sample(f);
@@ -559,31 +858,52 @@ class Renderer {
                               f.mode == ACRO && !f.crashed,
                           float(glm::degrees(f.w.x)));
         const int detail = medium ? budget.level : 2;
-        actors.begin({p.eye, p.dir, tick, climate, detail, false, paris, false, p.traffic,
+        actors.begin({p.eye, p.dir, tick, climate, detail, f.rush.inGallery(), paris, false, p.traffic,
                       active ? &parisTraffic() : nullptr,
                       active && p.christmas ? &perthMap(true).metro.lampPositions : nullptr, alpine,
-                      p.christmas, f.env, f.streetDrone()});
+                      p.christmas, f.env, f.streetDrone(), p.lighting, p.weather == 3});
         // Keep each size resident once used. A reflection-only change
         // leaves the scene history intact. Never reuse a stale size's TAA.
-        const auto scale = medium ? budget.resolution : Budget::Resolution{};
-        sceneScale = budget.rapidPitch ? Budget::Resolution::rotation : scale.scenePercent();
-        mirrorScale = budget.rapidPitch ? Budget::Resolution::rotation : scale.mirrorPercent();
+        sceneScale = medium ? budget.scale(false) : 100;
+        mirrorScale = medium ? budget.scale(true) : 100;
         const bool upscale = renderPercent() < 100;
         // Reserve fallback storage during display setup. A pressure change
         // must never allocate MSAA colour and depth on its first live frame.
-        if (medium && (native.width != w || native.height != h))
+        if (medium && !budget.cinematic() && (native.width != w || native.height != h))
             resize(reduced, Budget::Resolution::extent(w), Budget::Resolution::extent(h));
         auto &frame = targetsFor(sceneScale);
         auto &reflected = targetsFor(mirrorScale);
         if (sceneScale != mirrorScale)
-            resize(frame, w, h);
+            resize(frame, Budget::Resolution::extent(w, sceneScale), Budget::Resolution::extent(h, sceneScale));
         resize(reflected, Budget::Resolution::extent(w, mirrorScale),
                Budget::Resolution::extent(h, mirrorScale));
-        if (upscale && !frame.resolved)
+        const unsigned side = budget.cinematic() ? Cinema::shadowSide : nearSide;
+        if (side != shadowSide) {
+            // Only the paired benchmark changes profiles in the same process.
+            for (unsigned i = 0; i < 2; ++i) {
+                if (!alternateNear[i])
+                    alternateNear[i] = texture(depth, ztarget | sampled, side, side);
+                std::swap(bindings[8 + 2 * i].texture, alternateNear[i]);
+            }
+            shadowSide = side;
+            nearAnchor = F(1e8f);
+            frame.history.invalidate();
+        }
+        if (budget.cinematic()) {
+            extreme.history.init(dev, color);
+            film.prepare(dev, color, samples);
+            if (!frame.contacts)
+                frame.contacts = texture(Cinema::format, target | sampled, (frame.width + 1) / 2,
+                                         (frame.height + 1) / 2);
+            if (!frame.bounce)
+                frame.bounce = texture(Cinema::format, target | sampled, (frame.width + 1) / 2,
+                                       (frame.height + 1) / 2);
+        }
+        if ((upscale || budget.cinematic()) && !frame.resolved)
             frame.resolved = texture(color, target | sampled, frame.width, frame.height);
-        auto *sceneTarget = upscale ? frame.resolved : dst;
+        auto *sceneTarget = (upscale || budget.cinematic()) ? frame.resolved : dst;
         auto &history = frame.history;
-        for (auto *other : {&native, &reduced, &turn})
+        for (auto *other : {&native, &reduced, &turn, &extreme})
             if (other != &frame)
                 other->history.invalidate();
         // Submit the offscreen passes first. GPU work can overlap recording the
@@ -591,6 +911,8 @@ class Renderer {
         auto *cmd = medium ? requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Préparation de la scène")
                            : present;
         auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Préparation de la ville");
+        if (f.rush.active)
+            trialMarkers.prepare(dev, color, depth, samples, copy);
         const auto upcoming = p.upcomingCut();
         const F velocity(f.a.v);
         tiles = {};
@@ -599,31 +921,19 @@ class Renderer {
             lake->passed = f.passed;
             lake->prepare(viewProjection, p.eye, velocity);
         } else {
-            city->prepare(dev, copy, p.eye, velocity, upcoming);
+            city->prepare(copy, p.eye, velocity, upcoming, f.flying);
             tiles.directBlocks = city->stats.direct;
             tiles.stagedBlocks = city->stats.staged;
         }
         bool ortho = false;
+        std::optional<CityImages::SpareTile> spare;
         if (images)
-            images->stream(
+            spare = images->stream(
                 p.eye,
                 [&](int i, int x, int y, int tw, int th, const uint8_t *data) {
                     pixels(copy, bindings[i].texture, x, y, tw, th, 1, data);
                     ortho |= i == 2;
                     ++tiles.uploaded;
-                },
-                [&](int i, Uint32 layer, Uint32 side, const uint8_t *data) {
-                    auto *&cache = margin[i - 2];
-                    if (!cache)
-                        cache = texture(rgba, sampled, side, side,
-                                        i == 2  ? TileMargin<4>::capacity
-                                        : paris ? TileMargin<8>::capacity
-                                                : TileMargin<4, 2>::capacity);
-                    Transfer upload(dev, size_t(side) * side * 4, data);
-                    SDL_GPUTextureTransferInfo source{upload.buffer, 0, side, side};
-                    SDL_GPUTextureRegion to{cache, 0, layer, 0, 0, 0, side, side, 1};
-                    SDL_UploadToGPUTexture(copy, &source, &to, false);
-                    ++tiles.staged;
                 },
                 [&](int i, Uint32 layer, Uint32 x, Uint32 y, Uint32 side) {
                     SDL_GPUTextureLocation from{margin[i - 2], 0, layer, 0, 0, 0},
@@ -632,13 +942,15 @@ class Renderer {
                     ortho |= i == 2;
                     ++tiles.reused;
                 },
-                velocity, upcoming);
-        bool showHud = !benchmark && (p.hud || p.paused || f.crashed);
+                velocity, upcoming, f.flying);
+        bool showHud = hud.tour || (!benchmark && (p.hud || p.paused || f.crashed || f.rush.active));
         if (showHud)
             hud.prepare(copy, f, w, h, p.lighting, p.weather, p.demo, p.paused, fpsVisible, fps, p.rivoli(),
                         bool(p.radio.dev), p.radio.xbox, taa, p.traffic ? detail : -1, budget.cost,
-                        p.viewId(), p.soundInfo());
+                        p.viewId(), p.soundInfo(), f.rush.active ? &p.race : nullptr);
+        markFrame(trace, FrameTrace::Scene);
         actors.prepare(copy);
+        markFrame(trace, FrameTrace::Actors);
         if (!alpine)
             lights.prepare(dev, copy, p.eye, tick, p.traffic, p.lighting, climate,
                            alpine ? nullptr : &actors.nearby(), active && p.christmas, paris);
@@ -649,8 +961,10 @@ class Renderer {
                                : paris         ? F(-.93, .48, .64)
                                : alpine        ? F(-.78, .68, -.42)
                                                : F(-.685, .82, -1.));
+        selectLocal(p.eye);
+        field.quality = budget.cinematic() ? glm::vec4(1,1,0,0) : glm::vec4(0);
+        markFrame(trace, FrameTrace::Lights);
         shadows(cmd, p.eye, sun, climate.x + climate.y > 0, upcoming);
-        actors.cast(cmd, bindings[10].texture, field.closeVP);
         Scene s{viewProjection,
                 glm::vec4(p.eye, tick),
                 glm::vec4(sun, p.lighting),
@@ -660,9 +974,15 @@ class Renderer {
                           0, climate.x, climate.y),
                 sunVP,
                 glm::vec4(1u << samples, cover.x, cover.y, frame.height),
-                glm::vec4(p.traffic, medium ? 122.f + 38.f * budget.load : 160.f, 0.f,
+                glm::vec4(p.traffic, budget.cinematic() ? 240.f : medium ? 122.f + 38.f * budget.load : 160.f, 0.f,
                           p.traffic && p.christmas && (alpine || p.lighting == 2) ? 1.f : 0.f)};
+        actors.cast(cmd, bindings[10].texture, field.closeVP, [&](SDL_GPURenderPass *pass) {
+            if (budget.cinematic() && trees.enabled)
+                shadeTrees(cmd, pass, field.closeVP, &s);
+        });
+        markFrame(trace, FrameTrace::Shadows);
         actors.simulateDrops(cmd, s);
+        markFrame(trace, FrameTrace::Weather);
         Scene reflection = s;
         reflection.vp = glm::scale(s.vp, F(1, -1, 1));
         reflection.eyeTime.y *= -1;
@@ -672,25 +992,44 @@ class Renderer {
         const float distance =
             shoreline ? (radial ? shoreline->distance(p.eye) : shoreline->visibleDistance(p.eye, s.vp))
                       : lake->visibleDistance(p.eye, s.vp);
-        auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height);
+        auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height, paris && !radial);
+        ReflectionMask mask;
+        const auto water = paris && !radial
+                               ? DistantWater(rays, p.eye, distance, reflected.width, reflected.height)
+                               : DistantWater{};
+        // Looking straight down over the lake usually leaves the entire
+        // mirror visible, so skip the CPU grid walk in that orientation.
+        auto protectWater = [&](const auto &coast) {
+            return mask.build(coast, rays, p.eye, distance, reflected.width, reflected.height, band);
+        };
+        const bool masked = !radial && mirrorMask &&
+                            (lake ? p.dir.y > -.94f && protectWater(*lake)
+                                  : mask.distant(water, rays, reflected.height, band) || protectWater(*shoreline));
         mirrorRows = band.end - band.start;
-        view(cmd, reflected.mirror, reflection, p, reflected, true, band);
+        view(cmd, reflected.mirror, reflection, p, reflected, true, band, masked ? &mask : nullptr, water);
         SDL_GenerateMipmapsForGPUTexture(cmd, reflected.mirror);
+        markFrame(trace, FrameTrace::Reflection);
         if (cmd != present) {
             requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Envoi des ombres et du reflet");
             cmd = present;
         }
+        markFrame(trace, FrameTrace::SendReflection);
         if (taa) {
             s.effects.z = 1.f;
             view(cmd, history.begin(frame.width, frame.height), s, p, frame, false);
+            markFrame(trace, FrameTrace::Main);
             history.resolve(cmd, sceneTarget, s, p, actors.motion, adaptiveDetail);
         } else {
             history.invalidate();
             view(cmd, sceneTarget, s, p, frame, false);
+            markFrame(trace, FrameTrace::Main);
         }
         // Scale only resolved colour. Never interpolate packed depth or
         // water masks before TAA. Draw instruments at display resolution.
-        if (upscale) {
+        if (budget.cinematic())
+            film.resolve(cmd, sceneTarget, frame.z, frame.contacts, frame.bounce, dst, frame.width, frame.height, w, h,
+                         s, bindings[0], p.fov, alpine, p.lighting == 2, climate.x + climate.y);
+        else if (upscale) {
             SDL_GPUBlitInfo blit{};
             blit.source = {sceneTarget, 0, 0, 0, 0, frame.width, frame.height};
             blit.destination = {dst, 0, 0, 0, 0, w, h};
@@ -707,6 +1046,13 @@ class Renderer {
             hud.draw(cmd, pass);
             SDL_EndGPURenderPass(pass);
         }
+        markFrame(trace, FrameTrace::Resolve);
+        // The current views never sample spare layers. Decode while the
+        // GPU works on shadows and reflections. A later boundary copy is
+        // ordered after this upload on the same queue.
+        if (spare)
+            stageSpare(cmd, *spare);
+        markFrame(trace, FrameTrace::Prefetch);
     }
 };
 } // namespace ik::gpu

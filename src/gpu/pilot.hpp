@@ -5,6 +5,7 @@
 #include "sound.hpp"
 #include "weather.hpp"
 #include "launch_fpv.hpp"
+#include "gpu/trial_session.hpp"
 #include <optional>
 
 namespace ik::gpu {
@@ -12,6 +13,7 @@ namespace ik::gpu {
 // shared with OpenGL. The pilot itself never opens a graphics context or saves settings.
 struct Pilot {
     Flight f;
+    TrialSession race;
     Radio radio;
     Pose body;
     F eye{}, dir{}, vertical{};
@@ -54,19 +56,21 @@ struct Pilot {
     bool rivoli() const { return path == CityRoute::Rivoli; }
     bool alpine() const { return path == CityRoute::Alpine; }
 
-    Pilot(bool paris, int site, bool autoRoute, bool rivoli, bool dynamic = false, bool alpine = false)
+    Pilot(bool paris, int site, bool autoRoute, bool rivoli, bool dynamic = false, bool alpine = false,
+          bool isolated = false)
         : traffic(dynamic), path(alpine   ? CityRoute::Alpine
                                  : !paris ? CityRoute::Quay
                                  : rivoli ? CityRoute::Rivoli
-                                          : CityRoute::Paris) {
+                                          : CityRoute::Paris), offline(isolated) {
         std::ifstream cfg("flight.cfg");
         if (cfg && !f.c.load(cfg))
             throw std::runtime_error(tr("Paramètres flight.cfg invalides", "Invalid flight.cfg settings"));
-        radio.readAcro();
+        if (!offline)
+            radio.readAcro();
         launch(site, autoRoute);
-        if (SDL_WasInit(SDL_INIT_GAMEPAD))
+        if (!offline && SDL_WasInit(SDL_INIT_GAMEPAD))
             radio.scan();
-        if (SDL_WasInit(SDL_INIT_AUDIO))
+        if (!offline && SDL_WasInit(SDL_INIT_AUDIO))
             sound.init();
     }
     Pilot(const Pilot &) = delete;
@@ -104,16 +108,80 @@ struct Pilot {
         radio.enableRumble = s.rumble;
         adaptive = s.adaptive;
         radio.adaptive = adaptive && radio.sony;
-        if (demo)
+        race.ghost = s.trialGhost;
+        if (s.activity == 3)
+            startTrial(s.trial, 0, true);
+        else if (demo)
             aim(f.a, F2(0));
         else
             setupManual();
+    }
+
+    bool trialFinished() const { return f.rush.active && (f.done || f.crashed || f.drillMiss); }
+    const trial::Ghost *rival() const { return race.rival(f); }
+    std::optional<trial::Frame> ghostPose() const { return race.pose(f); }
+
+    void startTrial(int course, int sector = 0, bool manual = false) {
+        const auto &track = cityTrials.at(course);
+        if (alpine() || (path == CityRoute::Quay) != (track.map == 1))
+            throw std::invalid_argument("Wrong map for city trial");
+        if (manual && !offline)
+            race.finish(f);
+        if (!f.rush.active)
+            freeHud = hud;
+        resetView(false);
+        f.launchTrial(course, sector);
+        environment();
+        race.begin(f, manual && !offline);
+        if (radio.dev)
+            radio.needCentre = true;
+        camera = 1;
+        downView = false;
+        hud = true;
+        aim(f.a, F2(0));
+    }
+
+    void startFree(unsigned site, Mode mode = SPORT) {
+        if (f.rush.active) {
+            camera = preferredView == LaunchSettings::topDown ? 1 : preferredView;
+            hud = freeHud;
+        }
+        startMode = mode;
+        launch(site, false);
+    }
+
+    // Test path: same controller, contacts, fixed clock and lens as a live
+    // flight, without input polling, device effects or user data writes.
+    void advanceSticks(const Sticks &input, int ticks) {
+        if (demo || ticks < 0)
+            throw std::invalid_argument("Invalid stick sequence");
+        if (paused)
+            return;
+        if (ticks && f.rush.active && !trialFinished())
+            race.scripted();
+        now += ticks * step;
+        fly(input, ticks, ticks * step, false);
+    }
+    void advanceTrial(const Sticks &input, int ticks) {
+        if (!f.rush.active)
+            throw std::logic_error("No active trial");
+        advanceSticks(input, ticks);
     }
 
     // Benchmark entry point. Evaluating a pose never polls a controller,
     // advances physics or samples the system clock.
     void route(double seconds) {
         cityRoute(f, path, seconds, traffic);
+        f.rpm.fill(f.a.rpm);
+        aim(f.a, F2(0));
+    }
+    // Sample all four regular camera rigs from the same observation
+    // course. Nothing is written to the pilot's input or preferences.
+    void observePose(const Pose &pose, double seconds) {
+        f.flying = seconds;
+        f.started = true;
+        f.grounded = false;
+        f.a = pose;
         f.rpm.fill(f.a.rpm);
         aim(f.a, F2(0));
     }
@@ -134,7 +202,7 @@ struct Pilot {
         return F(probe.a.p);
     }
     void selectCamera(int choice) {
-        if (choice < 0 || choice > LaunchSettings::topDown)
+        if (f.rush.active || choice < 0 || choice > LaunchSettings::topDown)
             return;
         preferredView = choice;
         if (choice != LaunchSettings::topDown)
@@ -142,6 +210,8 @@ struct Pilot {
         lookDown(choice == LaunchSettings::topDown);
     }
     void lookDown(bool enabled) {
+        if (f.rush.active)
+            return;
         downView = enabled;
         rig.last = -10;
         aim(f.a, demo ? F2(0) : radio.head);
@@ -153,6 +223,7 @@ struct Pilot {
         switch (e.type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            race.finish(f);
             quit = true;
             break;
         case SDL_EVENT_WINDOW_MINIMIZED:
@@ -171,6 +242,8 @@ struct Pilot {
             }
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
+            if (offline)
+                break;
             radio.scan();
             radio.adaptive = adaptive && radio.sony;
             break;
@@ -190,7 +263,7 @@ struct Pilot {
     void advance(double dt) {
         dt = clamp(dt, 0., .20);
         now += dt;
-        if (SDL_WasInit(SDL_INIT_GAMEPAD))
+        if (!offline && SDL_WasInit(SDL_INIT_GAMEPAD))
             radio.update(dt, now);
         if (paused)
             return;
@@ -200,39 +273,19 @@ struct Pilot {
             f.streetOffset = elapsed - loop;
             route(loop);
         } else {
-            bool hit = false;
-            if (!f.crashed) {
-                f.actorWeather = weather;
+            Sticks input{};
+            int ticks = 0;
+            if (!f.crashed && !trialFinished()) {
                 f.acro = f.pilotProfile(radio.acro());
-                const Sticks input = radio.sticks(dt, f.mode, true, &f.acro);
+                if (!offline)
+                    input = radio.sticks(dt, f.mode, true, &f.acro);
                 // Accumulate in ticks so an exact 1/60 s gives eight steps
                 // without losing the final tick to repeated subtraction.
                 fractionalTicks += dt / step;
-                int ticks = int(fractionalTicks);
+                ticks = int(fractionalTicks);
                 fractionalTicks -= ticks;
-                for (int i = 0; i < ticks; ++i) {
-                    f.tick(input);
-                    if (f.crashed) {
-                        hit = true;
-                        if (f.inWater())
-                            crash.water.start(f.a, f.w, f.c.totalMass(), f.c.arm, f.waterRpm, f.perth);
-                        else if (f.impactRpm >= 0)
-                            crash.start(f);
-                        break;
-                    }
-                }
-            } else {
-                elapsed = min(elapsed + dt, crash.valid() ? crash.duration() : Immersion::length);
             }
-            ImpactView contact{crash.valid() ? &crash : nullptr, elapsed};
-            WaterView wet{&crash.water, elapsed - (crash.valid() ? crash.waterAt : 0.)};
-            const Pose pose = wet ? wet.pose() : contact ? contact.pose() : f.a;
-            if (f.crashed)
-                downView = false;
-            aim(pose, radio.head, wet, contact);
-            sound.followImpact(contact);
-            sound.follow(wet);
-            radio.effects(f, !f.crashed, now, hit, wet ? wet.time : -1.);
+            fly(input, ticks, dt, !offline);
         }
         if (sound.stream && !muted) {
             F2 sky = worldForecast(f.paris, alpine(), weather, sceneTime() * (traffic && demo ? 6. : 1.));
@@ -241,13 +294,15 @@ struct Pilot {
                                 : demo    ? Listening::Demo
                                           : Listening::Pilot,
                                 sky, 0, 0, traffic);
-            sound.pump(f, !f.crashed, camera == 1 || downView, volume,
+            sound.pump(f, !f.crashed && !trialFinished(), camera == 1 || downView, volume,
                        viewId() == 2 ? .54f * sinf(.29f * float(sceneTime())) : 0.f);
         }
     }
 
   private:
     CityRoute path;
+    const bool offline;
+    bool freeHud = true;
     CameraRig rig;
     int preferredView = 1;
     Sound sound;
@@ -257,12 +312,52 @@ struct Pilot {
     double soundInfoUntil = 0;
     double now = 0, fractionalTicks = 0, elapsed = 0;
 
+    void fly(const Sticks &input, int ticks, double dt, bool live) {
+        bool hit = false;
+        if (f.crashed) {
+            elapsed = min(elapsed + dt, crash.valid() ? crash.duration() : Immersion::length);
+        } else if (!trialFinished()) {
+            f.actorWeather = weather;
+            f.actorLight = lighting;
+            for (int i = 0; i < ticks; ++i) {
+                f.tick(input);
+                if (f.rush.active)
+                    race.sample(f, input);
+                if (f.crashed) {
+                    hit = true;
+                    if (f.rush.active) {
+                        crash = race.log.impact;
+                        if (race.log.water.valid())
+                            crash.water = race.log.water;
+                    } else if (f.inWater())
+                        crash.water.start(f.a, f.w, f.c.totalMass(), f.c.arm, f.waterRpm, f.perth);
+                    else if (f.impactRpm >= 0)
+                        crash.start(f);
+                    break;
+                }
+                if (trialFinished())
+                    break;
+            }
+        }
+        ImpactView contact{crash.valid() ? &crash : nullptr, elapsed};
+        WaterView wet{&crash.water, elapsed - (crash.valid() ? crash.waterAt : 0.)};
+        const Pose pose = wet ? wet.pose() : contact ? contact.pose() : f.a;
+        if (f.crashed)
+            downView = false;
+        aim(pose, live ? radio.head : F2(0), wet, contact);
+        if (live) {
+            sound.followImpact(contact);
+            sound.follow(wet);
+            radio.effects(f, !f.crashed && !trialFinished(), now, hit, wet ? wet.time : -1.);
+        }
+    }
+
     void setupManual() {
         f.select(startMode);
         f.acro = f.pilotProfile(radio.acro());
         aim(f.a, F2(0));
     }
-    void launch(unsigned site, bool automatic) {
+    void resetView(bool automatic) {
         paused = false;
         demo = automatic;
         rig.last = -10;
@@ -274,6 +369,17 @@ struct Pilot {
         sound.silence();
         sound.follow({});
         sound.followImpact({});
+    }
+    void environment() {
+        f.unlimited = true;
+        f.continuousTraffic = true;
+        f.liveTraffic = traffic && f.paris;
+        f.liveWaterfront = traffic && !f.paris;
+        f.actorLight = lighting;
+        f.actorWeather = weather;
+    }
+    void launch(unsigned site, bool automatic) {
+        resetView(automatic);
         f.reset();
         if (alpine()) {
             const auto &pad = alpineSites.at(site);
@@ -287,10 +393,7 @@ struct Pilot {
             f.select(GPS);
         } else
             f.launchCity(path != CityRoute::Quay, site);
-        f.unlimited = true;
-        f.continuousTraffic = true;
-        f.liveTraffic = traffic && f.paris;
-        f.liveWaterfront = traffic && !f.paris;
+        environment();
         if (demo)
             route(0.);
         else
@@ -309,11 +412,27 @@ struct Pilot {
         // discard a flight. Match the classic OpenGL pause and return keys.
         if (fromLauncher && k == SDLK_ESCAPE)
             pause(!paused);
-        else if (k == SDLK_ESCAPE || (fromLauncher && paused && k == SDLK_B))
+        else if (k == SDLK_ESCAPE || (fromLauncher && paused && k == SDLK_B)) {
+            race.finish(f);
             quit = true;
-        else if (k == SDLK_P)
+        } else if (k == SDLK_P)
             pause(!paused);
-        else if (k == SDLK_R)
+        else if (k == SDLK_F4 && !demo && (!paused || f.rush.active) && !alpine()) {
+            if (f.rush.active) {
+                race.finish(f);
+                startFree(f.rush.route().site, GPS);
+            } else {
+                const int map = f.paris ? 0 : 1, course = trialAt(map, f.departure);
+                startTrial(course >= 0 ? course : defaultTrial(map), 0, true);
+            }
+        } else if (f.rush.active && paused && (k == SDLK_RETURN || k == SDLK_KP_ENTER))
+            pause(false);
+        else if (f.rush.active && k == SDLK_E && f.done && !paused)
+            race.share(f);
+        else if (f.rush.active && (k == SDLK_R || k == SDLK_RETURN || k == SDLK_KP_ENTER)) {
+            const int sector = k == SDLK_R && !f.done ? f.rush.cleared() : 0;
+            startTrial(f.rush.course, sector, race.userFlight());
+        } else if (k == SDLK_R)
             launch(f.departure, false);
         else if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
             launch(f.departure, !demo);
@@ -321,7 +440,7 @@ struct Pilot {
             selectCamera(downView ? camera : LaunchSettings::topDown);
         else if (k == SDLK_C && !paused && !f.crashed)
             selectCamera(downView ? camera : (camera + 1) % 3);
-        else if (k == SDLK_H)
+        else if (k == SDLK_H && !f.rush.active)
             hud = !hud;
         else if (k == SDLK_M) {
             muted = !muted;
@@ -337,7 +456,7 @@ struct Pilot {
             christmas = !christmas;
         else if (k == SDLK_L)
             lighting = lighting == 1 ? 2 : 1;
-        else if (!demo && !paused && !f.crashed) {
+        else if (!demo && !paused && !f.crashed && !f.rush.active) {
             if (k == SDLK_N && f.grounded && !f.started)
                 launch((f.departure + 1) % (alpine() ? alpineSites.size() : f.sites().size()), false);
             else if (k == SDLK_B)
@@ -360,8 +479,12 @@ struct Pilot {
         case SDL_GAMEPAD_BUTTON_START:
             return key(SDLK_P);
         case SDL_GAMEPAD_BUTTON_EAST:
-            if (paused)
+            if (fromLauncher && f.rush.active)
+                return key(SDLK_ESCAPE);
+            if (paused) {
+                race.finish(f);
                 quit = true;
+            }
             break;
         case SDL_GAMEPAD_BUTTON_SOUTH:
             return key(SDLK_RETURN);
@@ -369,7 +492,15 @@ struct Pilot {
             key(shift ? SDLK_V : SDLK_C);
             break;
         case SDL_GAMEPAD_BUTTON_WEST:
+            // Handle the chord before West alone, which returns to the
+            // launcher from a paused flight.
+            if (shift && (!paused || f.rush.active) && !demo && !alpine())
+                return key(SDLK_F4);
             return key(fromLauncher && paused ? SDLK_B : SDLK_R);
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+            if (f.rush.active && f.done)
+                return key(SDLK_E);
+            break;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
             return key(shift ? SDLK_N : SDLK_F);
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT:

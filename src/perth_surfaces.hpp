@@ -51,6 +51,7 @@ struct CitySurfaces {
             parisRameaux(maps.data.data() + layers * stride, maps.side);
             layers += 3;
         }
+        layers = maps.appendShops(layers);
         glGenTextures(1, &surfaces);
         glActiveTexture(GL_TEXTURE14);
         glBindTexture(GL_TEXTURE_2D_ARRAY, surfaces);
@@ -136,7 +137,7 @@ struct CitySurfaces {
                         continue;
                     }
                     auto pixels =
-                        tile ? tile->pixels.data() : archive.read(std::clamp(i, 0, 31), std::clamp(j, 0, 31));
+                        tile ? tile->pixels.data() : archive.readClamped(i, j);
                     tile ? ++hits : ++misses;
                     glTexSubImage2D(GL_TEXTURE_2D, 0, dx, dz, archive.side, archive.side, format,
                                     GL_UNSIGNED_BYTE, pixels);
@@ -152,8 +153,8 @@ struct CitySurfaces {
         }
         if (anticipate) {
             warming = true;
-            roadMargin.center(x, z);
-            airMargin.center(x, z);
+            roadMargin.center(x, z, true);
+            airMargin.center(x, z, true);
         } else
             clearMargin();
         originX = x;
@@ -214,6 +215,116 @@ vec2 slope(vec2 p,float m) {
 float band(float x,float halfWidth,float aa) {
     float a=max(aa,.0001);
     return clamp((halfWidth+a-abs(x))/(2.*a),0.,min(1.,halfWidth/a));
+}
+// Shared by the two city renderers. Position is in metres, UV runs down
+// the shop window. The sign, near stock and back wall have separate planes.
+float stripeCoverage(float x,float width,float footprint);
+vec3 streetFront(vec3 lit,vec2 coord,int mat,int tag,vec3 p,vec3 n,vec3 ray,float dist,int day,inout float gloss) {
+    float width=max(.0001,fwidth(coord.x));
+    float height=max(.0001,fwidth(coord.y));
+    vec3 gold=vec3(1.,.773,.428);
+    vec3 sky=mix(vec3(.29,.375,.412),vec3(.71,.782,.858),smoothstep(-.22,.46,ray.y));
+    if(day==2)sky*=.36;
+    float shine=pow(1.-clamp(-dot(n,ray),0.,1.),3.);
+    float fine=1.-smoothstep(27.,64.,dist);
+    if(mat==47) {
+#ifdef IK_RIVOLI
+        // Include both neighbouring stripes once the period is subpixel.
+        float between=stripeCoverage(coord.x*15.-.5,.464,width*15.);
+#else
+        float between=band(fract(coord.x*15.)-.5,.232,width*15.);
+#endif
+        float trim=band(coord.y-.89,.015,height);
+        float thread=cos(coord.x*942.)*(1.-smoothstep(.0008,.0033,width));
+        float amount=tag%3==0?.23:.76;
+        vec3 cloth=mix(lit,vec3(.91,.814,.627)*(day==2?.59:.93),amount*between);
+        return mix(cloth*(.84+.16*coord.y+.029*thread),gold*.81,.82*trim);
+    }
+    if(mat==49) {
+        gloss=.55;
+#ifdef IK_RIVOLI
+        // A 26 mm handle becomes a single pixel sooner in a side view.
+        // Keep its diffuse colour, taper the small polished highlight.
+        float resolved=1.-smoothstep(.013,.052,length(fwidth(p)));
+        return lit*(1.12+.32*shine*resolved)+gold*(.117+.143*resolved);
+#else
+        return lit*(1.12+.32*shine)+.26*gold;
+#endif
+    }
+    if(mat==48 || mat==46) {
+        vec2 plane=vec2(dot(p.xz,vec2(n.z,-n.x)),-p.y);
+#ifdef IK_RIVOLI
+        bool sill=mat==48 && coord.y>1.5;
+        if(sill)plane=plane.yx;
+#endif
+        float grain=0.;
+        if(materialPass==1 && fine>.001) {
+#ifdef IK_RIVOLI
+            if(paris==1 && textureSize(rivoliMaps,0).x==1024)
+                grain=texture(rivoliMaps,vec3((mat==46?plane.yx:plane)*vec2(1.38,.67),1.)).r-.502;
+            else
+#endif
+                grain=layer((mat==46?plane.yx:plane)*vec2(1.84,.63),7.).a-.51;
+        }
+        gloss=.13;
+        lit=lit*(.96+fine*grain*.81)+.059*shine*sky;
+#ifdef IK_RIVOLI
+        if(sill && fine>.001)
+            return mix(lit,rvKickboard(lit,gold*(day==2?.39:.67),coord,3.),fine);
+#endif
+        if(mat==48)return lit;
+    }
+    if(materialPass==0 || dist>99.)return lit;
+    int slices=textureSize(materials,0).z;
+    if(slices<21)return lit;
+    float slice=float(slices-5+tag/8);
+    if(mat==46) {
+        vec2 span=vec2(.497,.0605);
+        vec2 q=(coord-vec2(.5,.485))*vec2(1.18,1.52)+.5;
+        vec2 label=vec2(.0015+.5*float(tag%2),paris==1?0.:.0605)+span*clamp(q,0.,1.);
+        vec4 glyph=textureGrad(materials,vec3(label,slice),dFdx(q)*span,dFdy(q)*span);
+        float ink=band(q.x-.5,.478,width)*band(q.y-.5,.46,height)*(1.-smoothstep(39.,92.,dist));
+#ifdef IK_RIVOLI
+        // Two columns and two languages share one atlas. Fade only the
+        // name once the pixel footprint spans a large part of that cell.
+        ink*=1.-smoothstep(.085,.29,max(1.18*width,1.52*height));
+#endif
+        vec2 rose=(abs(coord-.5)-vec2(.438,0.))*vec2(6.51,1.);
+        float dotSize=abs(rose.x)+abs(rose.y);
+        vec3 enamel=mix(lit,gold*.94,band(dotSize,.042,6.*width));
+        // One independent sign per channel and column. The shop name
+        // stays fixed when the camera or time of day changes.
+        return mix(enamel,vec3(1.,.863,.568)*(day==2?1.19:1.),glyph[(tag%8)/2]*ink);
+    }
+    // Clip the oblique ray before sampling the edge of a neighbouring shop.
+    vec2 shift=vec2(dot(ray.xz,vec2(n.z,-n.x)),-ray.y)*vec2(.342,.607)/max(.18,-dot(n,ray));
+    vec2 stop=(.5-sign(shift)*(coord-.5))/max(abs(shift),vec2(.0001));
+    float reach=clamp(min(stop.x,stop.y),0.,1.);
+    vec2 back=coord+shift*reach;
+    vec2 scale=vec2(.961,.561);
+    // Shift by entire bays, keeping the lettering on the menu readable.
+    // Derivatives come from the continuous projection, never from fract.
+    vec2 bay=vec2(fract(back.x+.25*float(tag%4)),clamp(back.y,0.,1.));
+    vec2 uv=vec2(.0195,.138)+bay*scale;
+    vec2 grad=coord+shift;
+    vec3 room=textureGrad(materials,vec3(uv,slice),dFdx(grad)*scale,dFdy(grad)*scale).rgb;
+    vec3 jamb=mix(vec3(.199,.105,.052),vec3(.351,.213,.086),reach);
+    room=mix(jamb,room,smoothstep(.92,1.,reach));
+    vec2 show=coord+shift*min(reach,.19);
+    if((tag&4)!=0)show.x=1.-show.x;
+    vec2 shelf=vec2(show.x,(show.y-.42)*2.65);
+    vec2 display=vec2(.02,.728)+clamp(shelf,0.,1.)*vec2(.96,.256);
+    vec4 stock=textureGrad(materials,vec3(display,slice),dFdx(shelf)*vec2(.96,.256),dFdy(shelf)*vec2(.96,.256));
+    float mask=band(shelf.y-.5,.485,2.65*height)*smoothstep(.16,.19,reach);
+    mask*=1.-band(show.x-.5,.148,width);
+    room=room*(1.-mask*stock.a)+mask*stock.rgb;
+    room*=(day==2?1.11:.93)*mix(vec3(1.034,.93,.865),vec3(.895,.99,1.08),float(tag%3)*.5);
+    float post=band(coord.x-.5,.005,width);
+    float glass=band(coord.y-.49,.478,height)*(1.-post);
+    float rail=band(coord.y-.262,.004,height);
+    vec3 interior=mix(room,sky,clamp(.142+.54*shine,.093,.78));
+    gloss=(.2+.49*shine)*glass;
+    return mix(lit,mix(interior,gold*.69,.87*rail),glass*(1.-smoothstep(55.,99.,dist)));
 }
 // Integrate a periodic stripe over the pixel, including fractional periods.
 // Drop the integer part first to retain precision kilometres from the origin.
@@ -286,7 +397,100 @@ void streetFinish(inout vec3 road,inout vec3 sidewalk,float edge,float aa,
     sidewalk*=1.+close*(.15*lip-.16*band(edge+.246,.016,aa))+.48*fine*grain;
     sidewalk+=close*patina*vec3(.14,.062,.015);
 }
-vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int quality,inout float gloss,inout vec3 localLight,inout float carShade) {
+// The avenue is cut into the original terrain by paris_champs_sol.py.
+// Work in metres along/across the Arc--Concorde axis. Use each street's
+// local transverse coordinate for zebras, including the oblique side roads.
+vec3 champsSurface(int zone,vec2 p,float transverse,float chip,float paving,
+                   float patch,float wear,vec4 grass,out float paint,out float ruts) {
+    vec2 delta=p-vec2(392.22036,-1881.3108);
+    vec2 axis=vec2(.89684878,.44233728);
+    vec2 q=vec2(dot(delta,axis),dot(delta,vec2(-axis.y,axis.x)));
+    vec2 span=fwidth(q);
+    float s=q.x,t=abs(q.y);
+    float aa=clamp(.6*span.y,.015,1.8);
+    float zebra=stripeCoverage(transverse, .50, fwidth(transverse));
+    float fine=1.-smoothstep(.056,.25,max(span.x,span.y));
+    float dust=chip-.31, grit=paving-.69;
+    paint=0.;
+    ruts=0.;
+    if(zone==205) return vec3(.33,.438,.194)*(.96+.8*(grass.a-.42)+.64*patch);
+    if(zone==204) return vec3(.703,.645,.53)*(.98+1.16*dust+grit+patch);
+    if(zone==209) return vec3(.152,.163,.175)*(1.+.73*grit+.29*patch);
+    if(zone==203||zone==206||zone==207) {
+        bool lip=zone!=203;
+        vec2 stepSize=lip?vec2(1.13,.34):vec2(.92,.51);
+        vec2 uv=q/stepSize;
+        vec2 pixel=span/stepSize;
+        float offset=.5*mod(floor(uv.y),2.)*(1.-smoothstep(.4,1.,pixel.y));
+        float a=stripeCoverage(uv.x+offset,.016/stepSize.x,pixel.x);
+        float b=stripeCoverage(uv.y,.016/stepSize.y,pixel.y);
+        float seam=a+b-a*b;
+        float inlay=lip?0.:max(band(t-18.10,.18,aa),band(t-23.35,.18,aa));
+        vec3 stone=lip?vec3(.69,.66,.602):vec3(.552,.542,.527);
+        return stone*(1.+1.06*grit+.71*patch+.54*dust-.27*inlay-.35*seam);
+    }
+    if(zone==208) {
+        paint=.82*band(q.y+21.05,.053,aa)*stripeCoverage(s/5.,.45,span.x/5.);
+        return mix(vec3(.197,.21,.217)*(1.+dust+patch),vec3(.77,.74,.66),paint);
+    }
+    // Dark setts with alternating courses and pale worn tops. The joint
+    // filter tends to its area average at shallow FPV viewing angles.
+    vec2 uv=q/vec2(.156,.225);
+    float shift=.5*mod(floor(uv.x),2.);
+    float joint=stripeCoverage(uv.x,.057,span.x/.156);
+    float jointB=stripeCoverage(uv.y+shift,.044,span.y/.225);
+    float seam=mix(.098,joint+jointB-joint*jointB,fine);
+    vec2 centre=q-vec2(1228.35,-.07);
+    float radius=length(centre);
+    float way=smoothstep(29.,34.,abs(centre.x))*(1.-smoothstep(13.45,14.,t));
+    float track=band(t-12.47,1.015,aa)*way;
+    float lane=abs(mod(t+1.82,3.64)-1.82);
+    ruts=(1.-smoothstep(.115,.47+aa,abs(lane-.93)))*way*(1.-track);
+    float dash=stripeCoverage(s/13.,.232,span.x/13.);
+    float line=max(band(t,.074,aa),band(lane,.053,aa)*dash);
+    float bus=band(t-7.28,.116,aa)*smoothstep(1260.,1265.,s);
+    float edge=band(t-11.06,.075,aa);
+    paint=max(edge,max(bus,line))*way;
+    // The central disc is painted flush. Preserve the six approaches.
+    float ringAA=clamp(.58*fwidth(radius),.026,2.);
+    float hatch=stripeCoverage((centre.x-.37*centre.y)/1.21,.49,(span.x+.37*span.y)/1.21);
+    paint=max(paint,max(band(radius-4.77,.112,ringAA),hatch*(1.-smoothstep(4.44-ringAA,4.44+ringAA,radius))));
+    if(zone==202) paint=zebra;
+    paint*=1.-smoothstep(.76,2.4,max(span.x,span.y));
+    vec3 surface=mix(vec3(.290,.287,.28),vec3(.33,.318,.293),track);
+    surface*=1.+.84*dust+.51*grit+.61*wear+.68*patch-.29*seam-.137*ruts;
+    return mix(surface,vec3(.845,.829,.769)*(.935+.64*dust+wear),.9*paint);
+}
+// The survey stops at the two portals. Light the vaulted passage in
+// metric tunnel coordinates so the strips also work in the shadow of
+// the roundabout and do not require a set of dynamic point lights.
+vec3 etoileBore(int tag,vec2 coord,vec3 base,vec3 lit) {
+    vec2 f=max(fwidth(coord),vec2(.002));
+    float pool=.5+.5*cos(coord.x*.897598);
+    float stripe=abs(coord.y);
+    float light=.27+.14*pool;
+    vec3 fill=vec3(1.,.884,.727);
+    vec3 colour=base*fill*light+lit*.23;
+    if(tag==226) {
+        float dash=stripeCoverage(coord.x*.25,.53,f.x*.25);
+        float mark=band(stripe,.067,f.y*.61)*dash;
+        colour+=vec3(.39,.358,.294)*mark;
+        colour+=.07*fill*pool*band(stripe-2.42,.54,f.y+.47);
+    } else if(tag==227) {
+        float joint=max(stripeCoverage(coord.x/1.125,.016,f.x/1.125),
+                        stripeCoverage(coord.y/.34,.043,f.y/.34));
+        colour*=1.-.26*joint-.36*(1.-smoothstep(.07,.62,coord.y));
+        colour=mix(colour,vec3(.047,.178,.208),band(coord.y-.86,.121,.61*f.y));
+        colour+=vec3(.36,.271,.093)*band(coord.y-1.08,.032,.61*f.y);
+    } else {
+        float lamps=stripeCoverage(coord.x/7.,.38,f.x/7.);
+        float tube=band(stripe-2.42,.087,f.y*.62);
+        colour+=fill*lamps*(2.45*tube+.31*band(stripe-2.42,.29,f.y+.28));
+    }
+    return colour;
+}
+vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int quality,
+                   inout float gloss,inout vec3 localLight,inout float carShade,int zone,float transverse) {
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
     vec2 pavingSpan=fwidth(p);
     float aa=clamp(.67*footprint,.012,2.1);
@@ -365,16 +569,24 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
 #endif
     bitumen+=vec3(.18,.123,.07)*lit*glint*(.62+chip+.9*wear);
     bitumen=mix(bitumen,vec3(.84,.823,.747)*(.93+wear*1.5+(chip-.31)*.39),paint*.92);
-    if(dist<75. && pavement>0.)
+    bool champs=paris==1 && zone>=201 && zone<=209;
+    if(!champs && dist<75. && pavement>0.)
         streetFinish(bitumen,concrete,edge,kerbAA,chip-.31,paving-.69,wear,patch,paint,dist,footprint);
     vec3 road=mix(concrete,bitumen,asphalt);
+    if(champs) {
+        road=champsSurface(zone,p,transverse,chip,paving,patch,wear,grass,paint,ruts);
+        pavement=1.;
+        gutterShade=0.;
+        asphalt=(zone<=202 || zone==208)?1.:0.;
+        lawn=zone==205?1.:0.;
+    }
     if(quality==1 && dist<75.){
 #ifdef IK_PBR
-        vec4 finish=mix(layer(pavingUV,9.),layer(turfUV,10.),lawn*(1.-pavement));
+        vec4 finish=mix(layer(pavingUV,9.),layer(turfUV,10.),lawn*(champs?1.:1.-pavement));
         surfaceDetail=mix(finish,layer(chipUV,8.),asphalt);
         vec2 bumps=(surfaceDetail.rg-128./255.)*2.*legacyWeight(dist);
 #else
-        vec2 bumps=mix(slope(pavingUV,1.),slope(turfUV,2.),lawn*(1.-pavement));
+        vec2 bumps=mix(slope(pavingUV,1.),slope(turfUV,2.),lawn*(champs?1.:1.-pavement));
         bumps=mix(bumps,slope(chipUV,0.),asphalt);
 #endif
         float relief=1.+(.16+.51*lit)*dot(bumps,solar.xz)*(1.-smoothstep(39.,75.,dist));

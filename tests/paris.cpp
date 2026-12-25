@@ -6,6 +6,33 @@ static void verify(bool ok, const char *reason) {
         throw std::runtime_error(reason);
 }
 
+static void crossFaubourg() {
+    Flight f;
+    f.launchParis(40);
+    f.unlimited = true;
+    f.env.breeze = false;
+    f.a.p = {5770., 160., 995.};
+    f.a.q = Q(1, 0, 0, 0);
+    f.select(SPORT);
+    bool seam = false, behind = false;
+    for (int i = 0; i < 118 * 480; ++i) {
+        f.tick({i ? 0. : 1., 0, 1, 0});
+        verify(!f.crashed && !f.done && f.edgeDistance() > -1.e-6, "Coupure vers Nation");
+        if (f.a.p.x > 6143. && f.a.p.x < 6145.)
+            seam |= f.a.v.x > 20. && f.edgeDistance() > 225.;
+        if (f.a.p.x > 7958. && f.a.p.x < 7959.)
+            behind |= f.a.v.x > 20.;
+    }
+    verify(seam && behind && abs(f.a.p.x - 8095.) < .1 && horiz(f.a.v) < .1, "Freinage après Nation");
+    for (int i = 0; i < 5 * 480; ++i)
+        f.tick({0., 0., -1., 0.});
+    verify(!f.crashed && f.edgeDistance() > 30., "Retour vers la Bastille impossible");
+    for (int i = 0; i <= 100; ++i) {
+        V p = glm::mix(V(5809, 42, 456), V(7769.94, 30, 1003.74), i * .01);
+        verify(parisBoundary(p).gap > 200., "Bastille et Nation doivent rester reliées");
+    }
+}
+
 static void crossParis() {
     Flight f;
     f.launchParis();
@@ -105,7 +132,7 @@ int main(int argc, char **argv) {
         Flight f;
         std::cout << parisSites[i].name << std::endl;
         f.launchParis(i);
-        verify(horiz(f.a.p - f.chartCenter()) < parisRadius && f.departure == i, "Départ hors carte");
+        verify(f.edgeDistance() > 0 && f.departure == i, "Départ hors carte");
         verify(f.paris && f.perth && f.grounded && f.freeFly && f.mode == GPS, "Départ parisien");
         verify(f.groundBelow(1.).supports(), "Appui manquant");
         for (int j = 0; j < 480; j++)
@@ -328,16 +355,26 @@ int main(int argc, char **argv) {
     for (bool far : {false, true}) {
         unsigned start = far ? bastille.proxy : bastille.first;
         unsigned count = far ? bastille.levels.front() : bastille.levels.back();
-        float tip = 0;
         for (unsigned i = start; i < start + count; ++i) {
-            const auto &v = map.vertices[i];
-            if (horiz(V(v.p) - july) < 10. && v.p.y > 62.f) {
-                tip = std::max(tip, v.p.y);
-                verify(v.id == 18 && (v.params - 1) / 33 == 4, "Dorure du Génie de la Liberté");
-            }
+            auto p = V(map.vertices[i].p);
+            verify(horiz(p - july) >= 6. || p.y < 24.56, "Double colonne de Juillet");
         }
-        verify(abs(tip - 62.674f) < .05f, "Sommet de la colonne de Juillet");
     }
+    float tip = 0;
+    unsigned gilt = 0;
+    for (unsigned i = 0; i < map.metro.blocks.size(); ++i) {
+        const auto &page = map.metro.blocks[i];
+        if ((page.layer != 1 && page.layer != 2) || !page.overlaps({{5806, 57, 454}, {5812, 63, 459}}))
+            continue;
+        for (const auto &v : map.metro.load(i)) {
+            if (horiz(V(v.p) - july) > 3. || v.p.y < 57.8f)
+                continue;
+            tip = std::max(tip, v.p.y);
+            verify(v.id == 44 && v.params == 221, "Dorure du Génie de la Liberté");
+            ++gilt;
+        }
+    }
+    verify(gilt > 8000 && abs(tip - 61.89f) < .05f, "Sommet de la colonne de Juillet");
     verify(abs(map.below({5914.5, 80., 741.5}, 80.).point.y - 38.04) < .3 &&
                abs(map.below({5965.5, 80., 629.5}, 80.).point.y - 42.26) < .3,
            "Verrières sud ou aile est de l’Opéra Bastille");
@@ -374,6 +411,7 @@ int main(int argc, char **argv) {
     crash.reset();
     verify(!crash.paris && !crash.perth && crash.a.p == start + foot * up, "Retour au Val d’Or");
     crossParis();
+    crossFaubourg();
     if (argc > 1) {
         std::filesystem::create_directories(argv[1]);
         std::filesystem::current_path(argv[1]);

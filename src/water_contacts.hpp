@@ -116,9 +116,8 @@ inline bool kayak(ActorProbe &q, alpine_life::Paddle boat, double t) {
         return true;
     V width = .089 * glm::normalize(glm::cross(shaft, z));
     for (double side : {-1., 1.}) {
-        V hand = center + (.351 * side) * shaft;
-        V shoulder = chest + side * (.169 * x + .106 * cos(pose.phase) * z);
-        V elbow = glm::mix(hand, shoulder, .49) + .106 * side * x - .095 * up;
+        auto arm = pose.arm(boat.heading, float(side));
+        V hand(arm.hand), shoulder(arm.shoulder), elbow(arm.elbow);
         V end = center + (1.178 * side) * shaft, root = center + (.81 * side) * shaft;
         if (q.capsule(shoulder, elbow, .059) || q.capsule(elbow, hand, .043) ||
             q.triangle(root - .29 * width, root + .29 * width, end + width) ||

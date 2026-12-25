@@ -9,6 +9,16 @@
 
 Le code original d’IKAROS est publié sous [licence MIT](LICENSE). Les données géographiques, modèles et photographies conservent leurs licences propres. Les crédits s’appliquent aussi aux cartes visibles dans les captures et les vidéos du projet.
 
+## Préparation des villes · 0.23
+
+- © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), extraits distribués par [OpenStreetMap France](https://download.openstreetmap.fr/) et [BBBike](https://extract.bbbike.org/). Les bases adaptées du [mobilier](src/furniture_data.inc) et des [devantures](src/storefront_data.inc) sont disponibles sous [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Les noms d’arrêts et les repères géographiques figurent dans les fichiers. Les enseignes commerciales et les intérieurs sont des créations du jeu.
+- [OSM2World 0.4.0](https://osm2world.org/) · conversion externe de contrôle pour les formes et dimensions du [mobilier urbain](docs/v66/mobilier.md). Les maillages embarqués sont générés par IKAROS.
+- [Eclipse SUMO](https://sumo.dlr.de/) · calcul hors ligne des [profils de freinage et de redémarrage](docs/v66/sumo.md) et des [deux circuits à feux coordonnés](docs/v69/README.md). Les données sont livrées dans `queues.ikq` et `corridor.ikc`. Le jeu ne distribue pas les exécutables de SUMO ou d’OSM2World.
+- Perth · les [traversées écartées](tools/perth_freeways.csv) et les [parcours à pied déplacés](tools/perth_walks.csv) constituent des bases adaptées © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), sous [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- [Open Sans](fonts/) · titres des abribus et [dessins de vitrines](tools/bake_storefronts.cpp) générés hors ligne. Les noms des établissements sont fictifs.
+- **Richard Geldreich, Jr.** · [bc7enc](https://github.com/richgel999/bc7enc_rdo) · [licence MIT](tools/third_party/bc7enc/LICENSE). Encodage hors ligne des photographies de façades en BC7.
+- **Arseny Kapoulkine** · [meshoptimizer 0.22](https://github.com/zeux/meshoptimizer/tree/v0.22) · [licence MIT](tools/third_party/meshoptimizer/meshoptimizer.h). Analyse et réordonnancement des triangles des détails urbains lors de la construction.
+
 ## Physique de vol Acro · 0.20
 
 - **TII Racing** · [Race Against the Machine, v3.0.0](https://github.com/tii-racing/drone-racing-dataset/releases/tag/v3.0.0), données sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). IKAROS a filtré et transformé six vols pilotés pour étudier la [traînée](docs/v38/README.md) et douze autres pour comparer les [commandes radio et vitesses de rotation](docs/v39/README.md). Le graphique de la phase 2 inclut un extrait interpolé du gyroscope du vol 17p. La [phase 3](docs/v40/README.md) réutilise les 18 vols pour étudier la poussée et la réponse moteur. Son graphique contient 1,4 s d’accéléromètre filtré du vol 17p. Les enregistrements bruts ne sont pas distribués avec le jeu. Voir les articles de Michael Bosello et coll. sur [le jeu de données](https://doi.org/10.1109/LRA.2024.3371288) et [l’extension de course](https://doi.org/10.1109/LRA.2026.3653405).
@@ -27,7 +37,11 @@ Le code original d’IKAROS est publié sous [licence MIT](LICENSE). Les donnée
 | © 2026 [Codriver / 9570-6198 Québec inc.](https://3d-assets.codriver.io/) | 33 modèles de monuments et de ponts en deux niveaux de détail. Reprojection, recalage, adaptation des matériaux, des volumes et des ornements, calcul d’occlusion et conversion en triangles. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Coordonnées, emprises et axes géographiques utilisés par les modèles Codriver. | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 
+La [reprise des toitures](docs/v63/toitures.md) exploite 115 dalles du LiDAR HD et 76 orthophotographies IGN. Les références du [faubourg Saint-Antoine, de la Nation et de la Bastille](docs/v63/paris-est.md) précisent les sources des relevés, les plantations et les photographies ayant guidé la modélisation.
+
 La [notice de Paris](assets/paris/NOTICE.txt) détaille les monuments et les références des reconstructions. Les ensembles de la Concorde et de Bastille incluent aussi les fontaines de la Concorde et la colonne de Juillet. Les [modèles de la révision utilisée](https://github.com/codriver-io/codriver-3d-assets/tree/e9619339dd3d74d81cb87302e4692082e0c3dbff/public/models) sont identifiés par leurs [empreintes SHA-256](tools/paris.sha256). Comme le précise [Codriver](https://3d-assets.codriver.io/licenses), la licence des modèles couvre les contributions de leurs auteurs. Les éventuels droits sur les œuvres architecturales représentées et les marques restent distincts.
+
+Les [reprises locales après la RC 0.22](docs/v63/reperes.md) s’appuient sur les empreintes des bâtiments de la BD TOPO® et les nuages de points LiDAR HD de l’IGN, sous Licence Ouverte 2.0. Les photos ont guidé le dessin des façades et des sculptures. Les modèles et les ornements sont propres au jeu.
 
 ## Perth · Elizabeth Quay
 
@@ -46,8 +60,8 @@ Les bases adaptées sont mises à disposition sous [Open Database License 1.0](h
 
 | Carte | Fichiers de la base adaptée | Préparation |
 |---|---|---|
-| [Paris](assets/paris/) | `seine.ikp`, `monuments.ikm`, `monuments.json`, `metro.iks`, `metro.iks.1`, `metro.iks.2`, `lamps.ikl`, `essences.ike`, `hiver.ikx`, `streets.iks`, `traffic.ikt`, `junctions.ikj` | [Sources](tools/paris_fetch.py) · [Conversion](tools/paris_pack.py) · [Modèles](tools/paris_models.py) · [Façades](tools/paris_fronts.py) · [Carrefours](tools/traffic_controls.py) |
-| [Perth](assets/perth/) | `quay.ikp`, `metro.iks`, `groves.ikg`, `central.ikt`, `streets.iks`, `traffic.ikt`, `walks.ikt`, `junctions.ikj` | [Sources](tools/perth_fetch.py) · [Conversion](tools/perth_pack.py) · [Secteurs](tools/perth_metro.py) · [Voirie](tools/perth_streets.py) · [Trajets simulés](tools/perth_traffic.py) · [Carrefours](tools/traffic_controls.py) |
+| [Paris](assets/paris/) | `seine.ikp`, `monuments.ikm`, `monuments.json`, `metro.iks`, `metro.iks.1`, `metro.iks.2`, `metro.iks.3`, `faubourg.iks`, `faubourg.ikt`, `faubourg.ikh`, `bastille.ikh`, `nation.ikh`, `ponts.ikh`, `champs.ikh`, `guichets.ikh`, `lamps.ikl`, `essences.ike`, `hiver.ikx`, `streets.iks`, `traffic.ikt`, `junctions.ikj`, `queues.ikq`, `corridor.ikc` | [Sources](tools/paris_fetch.py) · [Conversion](tools/paris_pack.py) · [Modèles](tools/paris_models.py) · [Façades](tools/paris_fronts.py) · [Carrefours](tools/traffic_controls.py) · [Circulation](docs/v66/sumo.md) |
+| [Perth](assets/perth/) | `quay.ikp`, `bridge.ikv`, `metro.iks`, `groves.ikg`, `central.ikt`, `streets.iks`, `traffic.ikt`, `walks.ikt`, `junctions.ikj`, `queues.ikq`, `corridor.ikc` | [Sources](tools/perth_fetch.py) · [Conversion](tools/perth_pack.py) · [Secteurs](tools/perth_metro.py) · [Voirie](tools/perth_streets.py) · [Trajets simulés](tools/perth_traffic.py) · [Carrefours](tools/traffic_controls.py) · [Circulation](docs/v66/sumo.md) |
 
 Pour partager une capture ou un film de ces villes, joindre les crédits de la carte concernée et un lien vers cette page et les données adaptées. Les [recommandations de la fondation OpenStreetMap](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) couvrent les jeux, les simulations et les vidéos.
 
@@ -55,6 +69,7 @@ Pour partager une capture ou un film de ces villes, joindre les crédits de la c
 
 - Le drone IK04 a été modélisé pour IKAROS avec [Blender](https://www.blender.org/). Voir la [scène source](assets/IK04.blend), le [maillage](assets/IK04.mesh) et le [script de construction](tools/airframe.py).
 - Le ciel urbain reprend [Industrial Sunset (Pure Sky)](https://polyhaven.com/a/industrial_sunset_puresky) de **Sergej Majboroda et Jarod Guest**, Poly Haven, [CC0](https://polyhaven.com/license), rééchantillonné pour le moteur.
+- Les [sources de Rivoli](tools/materials/rivoli) proviennent de Poly Haven sous [CC0](https://polyhaven.com/license). [Concrete Floor](https://polyhaven.com/a/concrete_floor) d’**eye-candy.xyz** fournit le grain du dallage, [Oak Veneer 01](https://polyhaven.com/a/oak_veneer_01) de **Jenelle van Heerden** le fil du bois et [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) de **Rob Tuytel** les aspérités de la pierre. IKAROS adapte les couleurs, les normales et la rugosité à la galerie. Ce sont des matériaux de référence génériques.
 - Les planches de textures [sols](assets/perth/materials/ground.png) et [structures](assets/perth/materials/structures.png) ont été créées pour IKAROS avec la génération d’images d’OpenAI. Les shaders ajoutent du relief et des détails de surface.
 - Le relief du Val d’Or et les [bruitages du simulateur](src/sound.hpp) sont procéduraux. Le moteur synthétise notamment les rotors, le vent, les chocs et l’eau.
 
@@ -76,6 +91,18 @@ Les huit pistes de vol adaptent des œuvres du domaine public. Le [générateur]
 Le moteur produit aussi les [effets de vol](src/flight_foley.hpp) et les [ambiances des cartes](src/soundscape.hpp) par synthèse.
 
 **Archives audio.** Les [premiers extraits du jeu](docs/v29/README.md) conservent l’ancienne adaptation au piano électrique du *Prélude en do majeur* de Bach, BWV 846/1, mesures 1 à 19. Ce morceau ne fait plus partie de la sélection en vol. Sources du domaine public · [manuscrit autographe de 1722, P 415](https://commons.wikimedia.org/wiki/File:Bach-wtc1-prelude1-ms.jpg) et [édition Franz Kroll, Bach-Gesellschaft, volume XIV](https://imslp.org/wiki/Prelude_and_Fugue_in_C_major,_BWV_846_(Bach,_Johann_Sebastian)#IMSLP2206), Breitkopf & Härtel, Leipzig, 1866, planche B.W. XIV, IMSLP 02206.
+
+## Paris · Horizon et terrasses
+
+Le [catalogue des 200 lieux](tools/paris-200.csv) combine les contrôles de la carte et une sélection géolocalisée issue d’un extrait Geofabrik du 23 décembre 2026, © [les contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les détails de la [place du Tertre](docs/v63/reperes.md) utilisent les vues déjà référencées. Les [volumes lointains](docs/v70/README.md) et le terrain utilisent les relevés IGN de la [série des toitures](docs/v63/toitures.md), sous Licence Ouverte 2.0.
+
+Les [sept silhouettes et les portails](docs/v73/sommets.md) de la phase 10 reprennent six dalles du même relevé LiDAR HD de l’IGN. Les [aménagements de la butte Montmartre](docs/v73/butte.md) utilisent également la dalle 0651_6866 et les emprises OpenStreetMap de l’extrait parisien. Les façades et sculptures sont des interprétations géométriques propres à IKAROS. Les photographies utilisées pour les proportions ne sont pas redistribuées. Les [51 aperçus du lanceur](docs/v73/README.md) sont des vues du simulateur. Les crédits de chaque carte s’appliquent à ses séquences.
+
+## Paris à trois vitesses · Film 0.30.0
+
+Le [film et les captures](docs/media/paris-030/README.md) sont des vues du simulateur. Les trajectoires programmées passent par la physique de vol d’IKAROS. Les bruits de vol sont issus du jeu. Les trois morceaux instrumentaux ont été créés pour ce montage avec Sound d’OpenAI. Les crédits de la carte de Paris, des textures et des modèles s’appliquent aux images.
+
+Les [toitures](docs/v63/toitures.md), le [faubourg Saint-Antoine](docs/v63/paris-est.md), les [ponts à Paris et Perth](docs/v76/README.md), les [Champs-Élysées](docs/v77/README.md) et les [guichets du Louvre](docs/v78/README.md) ont chacun une notice de reconstruction. Le relief et les hauteurs de Paris s’appuient sur le LiDAR HD de l’IGN. La BD ORTHO® guide notamment la couleur des toits. Les passages et la voirie s’appuient aussi sur les données des contributeurs d’OpenStreetMap et de la Ville de Paris. Les photos d’architecture utilisées comme références pour ces chantiers ne sont pas incluses dans le film.
 
 ## Paris → Perth · FPV Freestyle
 

@@ -290,6 +290,11 @@ def analyse(
     )
     if sdl_gpu and taa:
         entry += f"\n    TAA actif   {report['Temporal frames']}/{len(times)} trames accumulées"
+    if sdl_gpu and "Facade format" in report:
+        entry += (
+            f"\n    Façades {report['Facade format']} • reliefs {report['Detail format']}"
+            f" • blocs réordonnés chargés {report['Reordered blocks']}/{report['Cached blocks']}"
+        )
     if medium:
         slow = sum(t > 1000 / 48 for t in times)
         entry += (
@@ -495,6 +500,24 @@ def summary_label(sdl_gpu, medium, mondes=False):
 
 def verified_summary(job):
     """Relire exclusivement les couples TXT/CSV créés pour cette demande."""
+    if job.get("startup"):
+        if __package__:
+            from . import mesurer_demarrage
+        else:
+            import mesurer_demarrage
+        return mesurer_demarrage.verify(ROOT, MODEL, job)
+    if job.get("validation"):
+        if __package__:
+            from . import validation_vol
+        else:
+            import validation_vol
+        return validation_vol.verify(ROOT, MODEL, job)
+    if job.get("profiles"):
+        if __package__:
+            from . import mesurer_profils
+        else:
+            import mesurer_profils
+        return mesurer_profils.verify(ROOT, MODEL, job)
     if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments")):
         if __package__:
             from . import mesurer_pompidou
@@ -566,6 +589,24 @@ def verified_summary(job):
 
 def measure(passes, job=None, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
     if job is not None:
+        if job.get("startup"):
+            if __package__:
+                from . import mesurer_demarrage
+            else:
+                import mesurer_demarrage
+            return mesurer_demarrage.run(ROOT, MODEL, job, build)
+        if job.get("validation"):
+            if __package__:
+                from . import validation_vol
+            else:
+                import validation_vol
+            return validation_vol.run(ROOT, MODEL, job, build)
+        if job.get("profiles"):
+            if __package__:
+                from . import mesurer_profils
+            else:
+                import mesurer_profils
+            return mesurer_profils.run(ROOT, MODEL, job, build)
         if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments")):
             if __package__:
                 from . import mesurer_pompidou

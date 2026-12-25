@@ -27,8 +27,8 @@ inline Mesh parisVan(int variant, bool detailed) {
         F last = point(-end + bevel, -.58f);
         auto skirt = [&](float z, float y) {
             F next = point(z, y);
-            Panel{last, next, point(z, -.086f), point(last.z, -.086f)}.fill(m, out,
-                                                                            bus ? blue : paint * .89f);
+            Panel{last, next, point(z, -.086f), point(last.z, -.086f)}.fill(m, out, bus ? blue : paint * .89f,
+                                                                            4);
             if (detailed)
                 Panel{last, next, next - .2f * out, last - .2f * out}.fill(m, -U, rubber);
             last = next;
@@ -41,7 +41,7 @@ inline Mesh parisVan(int variant, bool detailed) {
                 skirt(axle - .352f * cosf(a), -.47f + .352f * sinf(a));
             }
             skirt(axle + .381f, -.58f);
-            wheel(m, s, axle, detailed);
+            wheel(m, s, axle, detailed, bus ? 2 : 1);
         }
         skirt(end - bevel, -.58f);
         Panel{point(-end + bevel, -.086f), point(end - bevel, -.086f), point(end - bevel, belt),
@@ -54,8 +54,8 @@ inline Mesh parisVan(int variant, bool detailed) {
                    {s * shoulder, top, aft + bevel}};
         if (bus) {
             // The folding door on the kerb side continues below the sill.
-            side.part(0, .315f).pane(m, out, ink, glass, detailed);
-            side.part(.315f, .51f).pane(m, out, ink, glass, detailed);
+            side.part(0, .315f).pane(m, out, ink, glass, detailed, .036f, highSide);
+            side.part(.315f, .51f).pane(m, out, ink, glass, detailed, .036f, highSide);
             if (s < 0) {
                 if (!detailed)
                     m.box({s * .913f, -.246f, side.point(.625f, 0).z}, {.014f, .605f, .936f}, ink);
@@ -68,12 +68,31 @@ inline Mesh parisVan(int variant, bool detailed) {
                     }
                 }
             } else
-                side.part(.51f, .74f).pane(m, out, ink, glass, detailed);
-            side.part(.74f, 1).pane(m, out, ink, glass, detailed);
+                side.part(.51f, .74f).pane(m, out, ink, glass, detailed, .036f, highSide);
+            side.part(.74f, 1).pane(m, out, ink, glass, detailed, .036f, highSide);
             if (detailed) {
                 // Two tones of the belt line and the charging socket cover.
                 m.box({s * .913f, -.024f, -.967f}, {.012f, .022f, 1.99f}, white);
                 m.box({s * .915f, -.29f, -1.835f}, {.018f, .181f, .166f}, navy);
+                // Charging hatch, side marker and fleet stripe. The folding
+                // doors occupy the forward part of the opposite flank.
+                for (float z : {-1.90f, 1.90f})
+                    m.box({s * .913f, -.176f, z}, {.017f, .027f, .103f}, amber, 2);
+                auto flank = [&](float a, float y) { return F(s * .919f, y, a); };
+                auto stripe = [&](float a, float height, F tint) {
+                    Panel{flank(a, -.485f), flank(a + height, -.485f), flank(a + height + .34f, -.151f),
+                          flank(a + .34f, -.151f)}
+                        .fill(m, out, tint);
+                };
+                stripe(-.806f, .128f, white);
+                stripe(-.634f, .067f, cyan);
+                if (s > 0) {
+                    for (float z : {.12f, .774f})
+                        Panel{flank(z, -.539f), flank(z + .014f, -.539f), flank(z + .014f, -.092f),
+                              flank(z, -.092f)}
+                            .fill(m, out, navy);
+                    m.box({s * .918f, -.187f, .241f}, {.021f, .037f, .169f}, ink);
+                }
             }
         } else {
             // Contrasting diagonal cargo stripes share edges with the metal
@@ -88,7 +107,7 @@ inline Mesh parisVan(int variant, bool detailed) {
             stripe(.187f, .232f, mango);
             Panel{side.point(.232f, 0), side.point(.65f, 0), side.point(.65f, 1), side.point(.352f, 1)}.fill(
                 m, out, paint);
-            side.part(.65f, 1).pane(m, out, ink, glass, detailed);
+            side.part(.65f, 1).pane(m, out, ink, glass, detailed, .036f, highSide);
             if (detailed) {
                 // A folded parcel pictogram laid on the sloped flank.
                 auto emblem = [&](float u, float v) -> F {
@@ -130,10 +149,10 @@ inline Mesh parisVan(int variant, bool detailed) {
         Panel face{
             {-faceWidth, -.58f, z}, {faceWidth, -.58f, z}, {faceWidth, belt, z}, {-faceWidth, belt, z}};
         face.part(0, 1, 0, .18f).fill(m, out, ink);
-        face.part(0, 1, .18f, 1).fill(m, out, bus ? blue : paint);
+        face.part(0, 1, .18f, 1).fill(m, out, bus ? blue : paint, 4);
         Panel screen{{-bottom, belt, base}, {bottom, belt, base}, {upper, top, crown}, {-upper, top, crown}};
         if (bus) {
-            screen.part(0, 1, 0, .77f).pane(m, out, ink, glass, detailed);
+            screen.part(0, 1, 0, .77f).pane(m, out, ink, glass, detailed, .036f, highScreen);
             screen.part(0, 1, .77f, 1).fill(m, out, ink);
             if (detailed) {
                 // Amber route number 42, readable at both ends.
@@ -157,7 +176,7 @@ inline Mesh parisVan(int variant, bool detailed) {
                 }
             }
         } else if (front)
-            screen.pane(m, out, ink, glass, detailed);
+            screen.pane(m, out, ink, glass, detailed, .036f, highScreen);
         else {
             screen.part(0, .494f).fill(m, out, paint);
             screen.part(.494f, .506f).fill(m, out, slate);
@@ -192,11 +211,11 @@ inline Mesh parisVan(int variant, bool detailed) {
                     m.tri(b, a, c, bus ? blue : paint);
             }
             auto at = [&](float x, float y) { return F(sign * x, y, z + s * .018f); };
-            Panel{at(.382f, -.123f), at(.755f, -.091f), at(.755f, .017f), at(.406f, -.009f)}.fill(
-                m, out, front ? lamp : tail, front ? 2 : 3);
+            optics(m, {at(.382f, -.123f), at(.755f, -.091f), at(.755f, .017f), at(.406f, -.009f)}, out, front,
+                   detailed);
             if (detailed)
                 corner.part(.13f, .87f, front ? .66f : .34f, .93f)
-                    .fill(m, out, front ? amber : tail, front ? 2 : 3);
+                    .fill(m, out, front ? amber : tail * .72f, front ? indicator : 3);
         }
         if (detailed) {
             if (front) {
@@ -208,10 +227,12 @@ inline Mesh parisVan(int variant, bool detailed) {
                 m.box({0, -.075f, 2.182f}, {.70f, .105f, .023f}, ink);
                 m.box({0, -.076f, 2.196f}, {.641f, .018f, .008f}, bus ? cyan : chrome, 4);
                 m.box({0, -.418f, 2.184f}, {1.17f, .064f, .021f}, ink);
+            } else {
+                auto lamp = screen.part(.318f, .682f, .682f, .738f);
+                F d = out * .013f;
+                Panel{lamp.a + d, lamp.b + d, lamp.c + d, lamp.d + d}.fill(m, out, tail, stopLamp);
             }
-            m.box({0, -.306f, s * 2.185f}, {.508f, .109f, .035f}, ivory);
-            for (float x : {-.227f, .227f})
-                m.box({x, -.306f, s * 2.204f}, {.047f, .101f, .007f}, navy);
+            plate(m, {0, -.306f, s * 2.196f}, out, bus ? 42 : 137);
             m.box({0, -.535f, s * 2.191f}, {1.545f, .086f, .054f}, rubber);
         }
     }
@@ -228,6 +249,14 @@ inline Mesh parisVan(int variant, bool detailed) {
         if (detailed)
             for (float z : {-1.38f, .36f})
                 m.box({0, 1.128f, z}, {1.52f, .042f, .074f}, chrome, 4);
+    }
+    if (detailed) {
+        for (auto &v : m.v) {
+            if (v.mat == highScreen || (v.mat == 4 && std::abs(v.n.z) > .88f))
+                v.n = glm::normalize(v.n + F(.18f * v.p.x, .18f * v.p.y, 0));
+            else if (v.mat == highSide || (v.mat == 4 && std::abs(v.n.x) > .88f))
+                v.n = glm::normalize(v.n + F(0, .27f * v.p.y, .053f * v.p.z));
+        }
     }
     transport::finish(m);
     return m;

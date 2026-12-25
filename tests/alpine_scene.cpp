@@ -71,6 +71,17 @@ static bool visible(const gpu::alpine::Layout &layout, const Mesh &mesh, const M
     if (!ok || !draws || draws > 64 || !submitted[layout.structures.first] ||
         submitted[layout.meadow.first] != detail || submitted[layout.lights.first] != festive)
         return false;
+    // The main prepass must only write depth for static triangles that
+    // will be shaded at precisely the same location in the colour pass.
+    size_t masked = 0;
+    layout.visible(vp, false, false, [&](Uint32 first, Uint32 count) {
+        if (first + count > Uint32(layout.meadow.first) ||
+            !std::all_of(submitted.begin() + first, submitted.begin() + first + count, [](bool v) { return v; }))
+            ok = false;
+        masked += count;
+    });
+    if (!ok || masked != size_t(std::count(submitted.begin(), submitted.begin() + layout.meadow.first, true)))
+        return false;
     // Every visible above-water triangle must survive conservative patch culling.
     for (int i = 0; i < layout.structures.first; ++i) {
         F p = mesh.v[mesh.idx[i]].p;
