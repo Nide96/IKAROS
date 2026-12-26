@@ -129,6 +129,10 @@ Les [passages des Panoramas, Jouffroy et Verdeau](docs/v86/README.md) utilisent 
 
 Les [galeries et les seuils des Halles](docs/v85/README.md) utilisent les dalles LiDAR HD IGN 0651_6863 et 0652_6863 et les orthophotographies IGN sous Licence Ouverte 2.0. Axes, commerces et emprises © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les références photographiques et les choix d’interprétation sont documentés pour [les vitrines](docs/v85/boutiques.md), [le début de la rue Montmartre](docs/v85/montmartre.md), [Turbigo](docs/v85/turbigo.md) et [la porte du Louvre](docs/v85/bourse.md). Aucune de ces photos n’est embarquée.
 
+## Paris, entre ciel et verre · Film 0.40.0
+
+Le [film de présentation](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-Paris-Entre-ciel-et-verre.mp4) et son aperçu animé montrent des vols programmés dans IKAROS, rendus sous Vulkan sur une Radeon 780M. Le montage reprend les trois instrumentaux de *Paris à trois vitesses* et les sons de vol du simulateur. Les images utilisent les données de la carte de Paris, notamment celles de l’IGN, de la Ville de Paris et des contributeurs d’OpenStreetMap (ODbL), ainsi que les modèles et textures crédités sur cette page.
+
 ## Paris à trois vitesses · Film 0.30.0
 
 Le [film et les captures](docs/media/paris-030/README.md) sont des vues du simulateur. Les trajectoires programmées passent par la physique de vol d’IKAROS. Les bruits de vol sont issus du jeu. Les trois morceaux instrumentaux ont été créés pour ce montage avec Sound d’OpenAI. Les crédits de la carte de Paris, des textures et des modèles s’appliquent aux images.

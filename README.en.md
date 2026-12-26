@@ -6,9 +6,24 @@
 
 **v0.40.0** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [All releases](https://github.com/Nide96/IKAROS/releases)
 
-## Inside the covered passages of Paris · IKAROS 0.40.0
+## Paris, entre ciel et verre · IKAROS 0.40.0
 
-[![45 · Passage du Grand-Cerf · Footbridges over the checkered floor](docs/media/paris-040/cerf-nef.webp)](docs/media/paris-040/cerf-nef.webp)
+<p align="center">
+  <a href="https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-Paris-Entre-ciel-et-verre.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/paris-040/entre-ciel-et-verre.jpg">
+      <img src="docs/media/paris-040/vol.webp" width="100%" alt="Paris, entre ciel et verre. Fly from the Eiffel Tower into the covered arcades. Download the full film.">
+    </picture>
+  </a>
+  <br>
+  <a href="https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-Paris-Entre-ciel-et-verre.mp4"><strong>↓ Download the gameplay trailer</strong></a> &nbsp;·&nbsp; 5 min · MP4 · 720p · 97.4 MB
+</p>
+
+Cruise above Paris in GPS mode, chase the 2 CV in Sport and switch to Acro for a roll in front of the Eiffel Tower. At **02:32**, fly through seven covered arcades, from Grand-Cerf to Prado.
+
+Scripted flights in IKAROS · Radeon 780M · Vulkan · [Credits](CREDITS.md)
+
+### Inside the covered passages of Paris
 
 Launch at **47 · Panoramas**. Fly past Stern, cross Boulevard Montmartre and enter **Jouffroy**. Turn left at the Hôtel Chopin, descend over the stairs and turn right by the bookshop. Cross Rue de la Grange-Batelière to reach **Verdeau**.
 
@@ -22,7 +37,7 @@ Paris now has **59 free-flight sites** across **53.81 km²** and **14 time trial
 | :---: | :---: | :---: |
 | [![48 · Passage Jouffroy · Beneath the clock and the glass roof](docs/media/paris-040/jouffroy-nef.webp)](docs/media/paris-040/jouffroy-nef.webp) | [![51 · Galerie Colbert · The statue in the centre of the rotunda](docs/media/paris-040/colbert-rotonde.webp)](docs/media/paris-040/colbert-rotonde.webp) | [![55 · Passage du Prado · The turn beneath the dome](docs/media/paris-040/prado-rotonde.webp)](docs/media/paris-040/prado-rotonde.webp) |
 
-**[15 in-game screenshots with launch numbers](docs/media/paris-040/README.en.md)**
+[45 · Grand-Cerf](docs/media/paris-040/cerf-nef.webp) · **[15 in-game screenshots with launch numbers](docs/media/paris-040/README.en.md)**
 
 <details>
 <summary>Explore the 0.31.0 gallery · Paris at street level</summary>

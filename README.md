@@ -6,9 +6,24 @@
 
 **v0.40.0** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Toutes les versions](https://github.com/Nide96/IKAROS/releases)
 
-## Sous les verrières de Paris · IKAROS 0.40.0
+## Paris, entre ciel et verre · IKAROS 0.40.0
 
-[![45 · Passage du Grand-Cerf · Les passerelles au-dessus du damier](docs/media/paris-040/cerf-nef.webp)](docs/media/paris-040/cerf-nef.webp)
+<p align="center">
+  <a href="https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-Paris-Entre-ciel-et-verre.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/paris-040/entre-ciel-et-verre.jpg">
+      <img src="docs/media/paris-040/vol.webp" width="100%" alt="Paris, entre ciel et verre. De la tour Eiffel aux passages couverts en drone. Télécharger le film de présentation.">
+    </picture>
+  </a>
+  <br>
+  <a href="https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-Paris-Entre-ciel-et-verre.mp4"><strong>↓ Télécharger le film de présentation</strong></a> &nbsp;·&nbsp; 5 min · MP4 · 720p · 97,4 Mo
+</p>
+
+Survole Paris en GPS, suis la 2 CV en Sport et passe en Acro pour un tonneau face à la tour Eiffel. À **02:32**, le drone s’engouffre dans sept passages couverts, du Grand-Cerf au Prado.
+
+Vols programmés dans IKAROS · Radeon 780M · Vulkan · [Crédits](CREDITS.md)
+
+### Sous les verrières de Paris
 
 Choisis le départ **47 · Panoramas**. Longe la devanture de Stern, traverse le boulevard Montmartre et entre dans **Jouffroy**. À l’hôtel Chopin, tourne à gauche, descends au-dessus des marches puis vire à droite devant la librairie. De l’autre côté de la rue de la Grange-Batelière, file sous la verrière de **Verdeau**.
 
@@ -22,7 +37,7 @@ Paris compte désormais **59 départs libres** sur **53,81 km²** de zone de vol
 | :---: | :---: | :---: |
 | [![48 · Passage Jouffroy · Sous l’horloge de la verrière](docs/media/paris-040/jouffroy-nef.webp)](docs/media/paris-040/jouffroy-nef.webp) | [![51 · Galerie Colbert · La statue au centre de la rotonde](docs/media/paris-040/colbert-rotonde.webp)](docs/media/paris-040/colbert-rotonde.webp) | [![55 · Passage du Prado · Le virage au pied de la coupole](docs/media/paris-040/prado-rotonde.webp)](docs/media/paris-040/prado-rotonde.webp) |
 
-**[15 captures du jeu avec les numéros de départ](docs/media/paris-040/README.md)**
+[45 · Grand-Cerf](docs/media/paris-040/cerf-nef.webp) · **[15 captures du jeu avec les numéros de départ](docs/media/paris-040/README.md)**
 
 <details>
 <summary>Revoir les captures de la 0.31.0 · Paris à hauteur de rue</summary>
