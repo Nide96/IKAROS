@@ -305,14 +305,14 @@ inline void Session::overlays(const Flight &a) {
     if (page == Page::Replay) {
         auto &l = playback();
         auto &s = l.frames[l.cursor(l.play)];
+        const auto sticks = radio.physical({s.u.yaw, -s.u.gas, s.u.roll, -s.u.pitch});
         for (int i = 0; i < 2; ++i) {
             F2 center(d.w * .5f + (i ? 66 : -66), d.h - 157);
             d.circle(center, 48, glass);
             d.circle(center, 45, fade(dim, .75), 1.2);
             d.line(center - F2(38, 0), center + F2(38, 0), 1, fade(dim, .4));
             d.line(center - F2(0, 38), center + F2(0, 38), 1, fade(dim, .4));
-            d.circle(center + F2(i ? s.u.roll : s.u.yaw, i ? -s.u.pitch : -s.u.gas) * 34.f, 6,
-                     i ? gold : aqua);
+            d.circle(center + F2(sticks[2 * i], sticks[2 * i + 1]) * 34.f, 6, i ? gold : aqua);
         }
         d.label(fmt("%.2f s", l.play), d.w * .5, d.h - 218, 14, white, 2, 0, .5);
     }
@@ -335,21 +335,31 @@ inline void Session::overlays(const Flight &a) {
             d.label(fmt(tr("Fantôme    %d pts    %.1f m", "Ghost    %d pts    %.1f m"), bestScore, distance),
                     46, 100, 12, aqua, 2);
     }
-    if (manual && page == Page::Fly && !instruments && radio.dev) {
+    if (page == Page::Fly && !testing && !autoFly && (a.freeFly || school.id >= 0)) {
+        const char *notice = radio.notice();
+        if (notice || (a.grounded && radio.armRequired())) {
+            const float top = d.h - (timer < noteUntil ? 193 : 149);
+            d.box(d.w * .5 - 222, top, 444, 33, glass);
+            d.label(notice ? notice : tr("Drone armé", "Drone armed"), d.w * .5, top + 22, 14,
+                    notice ? gold : aqua, 1, 0, .5);
+        }
+    }
+    if (manual && page == Page::Fly && !instruments && radio.active()) {
         float left = 31;
         float top = 121;
         d.box(left, top, 160, 103, glass);
-        d.label(radio.needCentre ? tr("RELÂCHE LES STICKS", "CENTRE STICKS")
-                                 : tr("MODE 2    /    ACTIF", "MODE 2    /    ACTIVE"),
+        d.label(radio.needCentre ? (radio.lowThrottle() ? tr("GAZ EN BAS", "THROTTLE LOW")
+                                                        : tr("RELÂCHE LES STICKS", "CENTRE STICKS"))
+                                 : fmt(tr("MODE %d    /    ACTIF", "MODE %d    /    ACTIVE"), radio.layout()),
                 left + 12, top + 22, 11, radio.needCentre ? gold : aqua, 2);
+        const auto sticks =
+            radio.physical(radio.needCentre ? radio.raw : Axes{u.yaw, -u.gas, u.roll, -u.pitch});
         for (int i = 0; i < 2; ++i) {
             F2 origin(left + 44 + 72 * i, top + 62);
             d.circle(origin, 27, fade(dim, .54), 1);
             d.line(origin - F2(26, 0), origin + F2(26, 0), .8f, fade(dim, .4));
             d.line(origin - F2(0, 26), origin + F2(0, 26), .8f, fade(dim, .4));
-            F2 delta = i ? F2(u.roll, -u.pitch) : F2(u.yaw, -u.gas);
-            if (radio.needCentre)
-                delta = F2(radio.raw[i * 2], radio.raw[i * 2 + 1]);
+            F2 delta(sticks[i * 2], sticks[i * 2 + 1]);
             d.circle(origin + 21.f * delta, 4, radio.needCentre ? gold : aqua);
         }
     }

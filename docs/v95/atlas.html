@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS · Paris 9ᵉ en vol</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ebf4f4;background:#09131d;font:15px/1.46 system-ui,sans-serif}
+main{width:min(1520px,96%);margin:18px auto}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,38px);font-weight:620;letter-spacing:-.03em}h2{font-size:clamp(17px,1.8vw,25px);line-height:1.16;font-weight:600}
+a{color:#86e7d8}header,nav,.line,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:12px}
+small,.small{font-size:12px;color:#acc3d4}strong{font-size:12px;font-weight:650;letter-spacing:.13em;color:#66dec7}
+.tag{color:#9bb4c9;font:12px/1.55 ui-monospace,monospace;text-align:right}
+nav{padding:10px 0;border-top:1px solid #253748}
+button,select,input{font:inherit;color:inherit;padding:7px 10px;background:#142437;border:1px solid #35495e;border-radius:6px;max-width:100%;cursor:pointer}
+input{cursor:text}input::placeholder{color:#92a9bd}button:enabled:hover,button[aria-pressed=true]{background:#204556;border-color:#76dcca}button:disabled{opacity:.5}
+button:focus-visible,select:focus-visible,.pin:focus-visible circle{outline:2px solid #fff}
+label{cursor:pointer;color:#aec4d5;font-size:13px}input[type=checkbox]{accent-color:#5cd9bc;vertical-align:middle}
+.pip{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);margin-right:6px}
+.grid{display:grid;grid-template-columns:1fr 1.09fr;align-items:start;gap:14px}
+section,article{background:#101f2d;border:1px solid #23384b;border-radius:10px;overflow:hidden}
+.bar,.copy{padding:13px 15px}.stretch{flex:1}
+#map{display:block;width:100%;background:#0d1925;touch-action:manipulation}
+.pin{cursor:pointer}.pin text{pointer-events:none;fill:#0a1a21;font-weight:800;font-size:30px;text-anchor:middle}
+.pin:hover circle,.pin:focus-visible circle{stroke:white;stroke-width:6px}
+.pin.selected circle{stroke:#fff;stroke-width:7px}.pin.selected{text-shadow:none}
+#status{font-size:12px;letter-spacing:.06em;font-weight:650}
+figure{margin:0;position:relative;background:#070e16;aspect-ratio:1.6;overflow:hidden}
+#photo{display:block;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+#target{position:absolute;width:8%;aspect-ratio:1;border:2px solid #fff6ae;border-radius:50%;box-shadow:0 0 0 1px #080f17aa,0 0 9px #0006;transform:translate(-50%,-50%);pointer-events:none}
+#strip{display:flex;overflow:auto;gap:5px;padding:7px 12px 0}#strip button{padding:2px;flex:none}#strip img{display:block;width:68px;height:42px}
+.copy p{margin:6px 0 10px}.copy p:last-child{margin:0}#proof{font-size:13px;color:#abc3d5}
+#position,#camera{font:12px/1.5 ui-monospace,monospace;color:#c3d6e5;overflow-wrap:anywhere}
+#camera{margin-top:5px}.line+.line{margin-top:8px}#legend{color:#b4cadb;font-size:13px}
+#inventory{margin-top:16px;padding:14px}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(236px,1fr));gap:7px;margin:12px 0 0}
+#list button{display:flex;align-items:center;font-size:14px;text-align:left;gap:10px}
+.id{border-radius:4px;padding:1px 5px;color:#0a1a21;background:var(--ink);font-weight:740}
+footer{font-size:12px;color:#91acbd;padding:12px 4px}details{margin-top:8px;color:#acc3d4;font-size:13px}summary{cursor:pointer}details p{margin:8px 0}
+dialog{background:#09131d;color:white;border:1px solid #415267;padding:5px;max-height:99vh;max-width:99vw;border-radius:8px}dialog::backdrop{background:#030912e6}dialog img{max-width:96vw;max-height:87vh;display:block}dialog .line{padding:6px}
+[hidden]{display:none!important}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.tag{text-align:left}.bar,.copy{padding:10px}.line{gap:7px}nav{gap:6px}#map{max-height:62vh}nav button{font-size:13px}#list{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<header><div><strong>IKAROS &nbsp; / &nbsp; INSPECTION FPV &nbsp; / &nbsp; 26.12.2026</strong><h1>Paris 9ᵉ · Du trottoir aux toits</h1></div>
+<div class="tag">217 CADRAGES · 2,18 KM²<br>RADEON 780M · VULKAN · EXTRÊME 110 %</div></header>
+<nav id="filters" aria-label="Filtrer les points"></nav>
+<div class="grid">
+<section>
+<div class="line bar"><b class="stretch" id="counter"></b><button id="minus" aria-label="Dézoomer">−</button><button id="plus" aria-label="Zoomer">+</button><button id="reset">Recentrer</button></div>
+<svg id="map" viewBox="2520 -3188 2010 1910" xmlns="http://www.w3.org/2000/svg" aria-label="Plan du 9e arrondissement, nord en haut"></svg>
+<div class="bar"><div class="line">
+<label><input type="checkbox" id="probes">76 alertes de la sonde</label>
+<label><input type="checkbox" id="cams">217 caméras</label></div>
+<p class="small" id="legend">Choisir un numéro pour voir le défaut. La limite du 9ᵉ est tracée en turquoise.</p>
+<div class="line" style="margin-top:10px"><select id="views" class="stretch" aria-label="Inspecter les 217 cadrages"></select><button id="allshots">Voir</button></div>
+</div></section>
+<article id="detail">
+<div class="bar"><div class="line"><span class="stretch" id="status"></span><button id="prev" aria-label="Précédent">←</button><button id="next" aria-label="Suivant">→</button></div>
+<h2 id="name"></h2></div>
+<figure><img id="photo" alt="Capture en vol" tabindex="0"><span id="target"></span></figure>
+<div id="strip"></div>
+<div class="copy">
+<div class="line"><button id="expand">Agrandir</button><label id="ring"><input type="checkbox" id="mark" checked>Pointer le détail</label><span class="small stretch" id="sequence"></span></div>
+<p id="obs"></p><strong id="action">REPRISE PROPOSÉE</strong><p id="fix"></p><p id="proof"></p>
+<div id="position"></div><div id="camera"></div>
+</div></article>
+</div>
+<section id="inventory"><div class="line"><b class="stretch">Registre des sites</b><input type="search" id="search" placeholder="Rue, place, bloc…" aria-label="Recherche"><select id="themes" aria-label="Thème"></select></div><div id="list"></div></section>
+<details><summary>Lecture des résultats et limites du relevé</summary>
+<p>Les numéros regroupent les observations par site. Les 29 sites retenus dans le 9ᵉ comprennent 12 priorités de vol rasant et 17 reprises de détail ou de monument. Les quatre cas en attente et l’escalier du 8ᵉ sont comptés à part. Un même lieu peut présenter plusieurs problèmes.</p>
+<p>La sonde a échantillonné 15 891 positions dans les rues nommées. Elle a signalé 48 contacts et 28 différences de niveau sans contact. Les alertes restent distinctes des défauts observés. Plusieurs peuvent concerner le même tronc, une cour ou les deux étages d’un pont. Le relevé n’est pas exhaustif.</p>
+<p>Les clichés hors écran sont des cadrages du moteur, sans chronométrage. La position du site diffère de celle de la caméra. Le repère circulaire désigne la zone à regarder sur la première image. Les distances locales sont en mètres. L’axe X pointe à l’est, Z au sud. La conversion utilise Lambert-93. Les références numériques OSM désignent les objets de l’extrait local. Les altitudes correspondent au zéro du jeu.</p>
+</details>
+<footer>Tracés © contributeurs OpenStreetMap · ODbL 1.0 &nbsp; / &nbsp; LiDAR HD IGN · Licence Ouverte 2.0 &nbsp; / &nbsp; Captures IKAROS · 54 109 blocs</footer>
+</main>
+<dialog id="zoom"><img id="large" alt="Vue agrandie"><div class="line"><span class="stretch" id="caption"></span><button id="close">Fermer</button></div></dialog>
+<script>
+const data=/*RECORDS*/;
+const el=id=>document.getElementById(id),keys=Object.keys(data.plans),svg=el('map');
+const colors={'1':'#ff856d','2':'#ffcf70',V:'#9cc2ff',X:'#bdadcd'};
+const titles={'1':'P1 · Vol rasant','2':'P2 · Détail et repères',V:'À vérifier',X:'Hors secteur'};
+let filter='*',site=data.sites[0],view='',scale=1,selected=data.sites;
+const clean=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const label=k=>data.axes[k.slice(0,6)]|| (k.startsWith('toit-')?'Survol '+k.slice(5):k.startsWith('sol-')?'Relief '+k.slice(4):k.replaceAll('-',' '));
+const number=i=>String(i).padStart(2,'0');
+function addOption(id,title,value){el(id).add(new Option(title,value))}
+function button(title,fn){const b=document.createElement('button');b.textContent=title;b.onclick=fn;return b}
+for(const t of ['*',...Object.keys(titles)]){
+ const n=data.sites.filter(s=>s.priorite===t).length;
+ const b=button(t==='*'?'Tous les sites':titles[t]+' · '+n,()=>{filter=t;refresh()});
+ b.dataset.f=t;if(n)b.innerHTML='<i class="pip" style="--ink:'+colors[t]+'"></i>'+b.textContent;
+ el('filters').append(b)
+}
+addOption('themes','Tous les thèmes','*');
+for(const t of new Set(data.sites.map(s=>s.theme)))addOption('themes',t,t);
+keys.forEach((k,i)=>addOption('views',number(i+1)+' · '+label(k)+' / '+k,k));
+const flat=points=>points.map(p=>p.join(',')).join(' ');
+const path=lines=>lines.map(l=>'M'+l.join(' ')).join('');
+const outline=flat(data.border);
+let background='<polygon points="'+outline+'" fill="#182d3e"/>';
+for(const [kind,color,width] of [['park','#234741',0],['rue','#354b5b',3],['main','#556c7e',7]]){
+ background+='<path stroke="'+color+'" stroke-width="'+width+'" fill="'+(kind==='park'?color:'none')+'" d="'+path(data.roads[kind])+'"/>'
+}
+background+='<polygon points="'+outline+'" fill="none" stroke="#52cbb5" stroke-width="4"/>';
+for(const [x,z,name] of [[2920,-3104,'CLICHY'],[3525,-2939,'PIGALLE'],[4060,-3012,'ANVERS'],[3010,-2502,'TRINITÉ'],[3465,-2530,'ST-GEORGES'],[4100,-2522,'MONTHOLON'],[3450,-2128,'LORETTE'],[3875,-2060,'CADET'],[2834,-1727,'OPÉRA'],[3835,-1512,'GRANDS BOULEVARDS'],[2600,-2400,'8ᵉ'],[4440,-2030,'10ᵉ'],[3430,-1380,'2ᵉ']]){
+ background+='<text x="'+x+'" y="'+z+'" fill="#b9cfde" font-size="29" font-weight="570" text-anchor="middle" stroke="#101f2d" stroke-width="7" paint-order="stroke">'+name+'</text>'
+}
+background+='<path d="M2595 -3084l18 -50 18 50 -18 -11z" fill="#e1fffc"/><text x="2602" y="-3038" fill="#e1fffc" font-size="33">N</text><path d="M4060 -1355v12h250v-12" fill="none" stroke="#abced4" stroke-width="4"/><text x="4120" y="-1360" fill="#abced4" font-size="34">250 m</text>';
+function pins(){
+ let h='';
+ const offsets={1:[34,-31],3:[-20,21],5:[-26,-8],6:[-14,22],7:[-14,-30],8:[-31,-9],9:[43,18],13:[-19,-12],14:[-21,26],15:[-17,-17],16:[28,0],17:[42,-10],18:[-22,-52],19:[26,24],20:[18,7],21:[20,0],22:[50,-30],23:[-11,49],25:[9,-38],27:[22,-10],30:[26,-39],31:[-12,-9],32:[-25,-32],33:[9,10],34:[-13,-8]};
+ const active=[...selected].sort((a,b)=>Number(a===site)-Number(b===site));
+ for(const s of active){
+   const [dx,dz]=(offsets[s.id]||[0,0]).map(n=>n/scale);
+   h+='<path d="M'+s.x+' '+s.z+' l'+dx+' '+dz+'" stroke="'+colors[s.priorite]+'" stroke-width="4"/><g role="button" tabindex="0" aria-label="'+s.lieu+'" data-id="'+s.id+'" transform="translate('+(s.x+dx)+' '+(s.z+dz)+') scale('+(1/scale)+')" class="pin '+(site===s?'selected':'')+'"><title>'+s.lieu+'</title><circle r="27" stroke="#0d1925" stroke-width="4" fill="'+colors[s.priorite]+'"/><text y="10">'+number(s.id)+'</text></g>';
+ }
+ return h;
+}
+function draw(){
+ const [x,y,z,tx,ty,tz]=data.plans[view].pose;
+ const cx=site?site.x:x,cz=site?site.z:z;
+ svg.setAttribute('viewBox',scale===1?'2520 -3188 2010 1910':[cx-1005/scale,cz-955/scale,2010/scale,1910/scale].join(' '));
+ let h=background;
+ if(el('cams').checked)for(const k of keys){
+   const [u,,v]=data.plans[k].pose;
+   h+='<circle data-key="'+k+'" cx="'+u+'" cy="'+v+'" r="'+(10/scale)+'" fill="#8ef0ec" stroke="#0d1925" style="cursor:pointer"><title>'+k+'</title></circle>'
+ }
+ if(el('probes').checked)for(const [u,v,name,kind] of data.alerts){
+   h+='<circle cx="'+u+'" cy="'+v+'" r="'+(8/scale)+'" fill="'+(kind?'#ff8bdf':'#b8e3ff')+'" stroke="#0d1925"><title>'+name+' · '+(kind||'niveau')+'</title></circle>'
+ }
+ const factor=Math.min(65/Math.hypot(tx-x,tz-z),1);
+ h+='<path d="M'+x+' '+z+' l'+(tx-x)*factor+' '+(tz-z)*factor+'" stroke="white" stroke-width="4"/><circle cx="'+x+'" cy="'+z+'" r="7" fill="#fff"/>';
+ if(!site)h+='<circle cx="'+x+'" cy="'+z+'" r="18" stroke="#fff" stroke-width="4" fill="none"/>';
+ h+=pins();
+ svg.innerHTML=h;
+ el('legend').textContent=el('probes').checked?'Rose · contact. Bleu clair · écart de niveau. Zoomer pour séparer les points proches.':el('cams').checked?'Points turquoise · caméras. Cliquer sur un point pour ouvrir la vue.':'Cliquer sur un numéro. La ligne turquoise marque la limite du 9ᵉ.';
+}
+function setView(k){
+ view=k;el('views').value=k;const info=data.plans[k],pos=info.pose;
+ el('photo').src=info.image;el('photo').alt=site?site.lieu:label(k);
+ el('name').textContent=site?site.lieu:label(k);
+ el('status').textContent=site?number(site.id)+' / '+titles[site.priorite]+' / '+site.theme:'CADRAGE '+(keys.indexOf(k)+1)+' SUR '+keys.length;
+ el('status').style.color=site?colors[site.priorite]:'#73e6d3';
+ el('obs').textContent=site?site.constat:'Vue de contrôle. Ce cadrage peut être masqué par un toit ou un arbre.';
+ el('action').hidden=!site;el('fix').textContent=site?site.suite:'';
+ el('proof').textContent=site?site.preuve:'';
+ el('position').textContent=site?'Site X '+site.x+'  Z '+site.z+' m · '+site.lat+', '+site.lon+(site.blocs==='—'?'':' · Blocs '+site.blocs):'';
+ el('camera').textContent='Caméra X '+pos[0]+'  Y '+pos[1]+'  Z '+pos[2]+' m · '+pos[6]+'°';
+ const pics=site?site.vues.split(' '):[];
+ el('strip').replaceChildren();el('strip').hidden=pics.length<2;
+ for(const p of pics){
+   const b=button('',()=>setView(p));b.title=p;b.setAttribute('aria-pressed',String(p===k));
+   const img=new Image();img.src=data.plans[p].image;img.alt=p;b.append(img);el('strip').append(b)
+ }
+ el('sequence').textContent=(site?(pics.indexOf(k)+1)+' / '+pics.length+' · ':'')+k;
+ el('ring').hidden=k!==pics[0];el('target').hidden=el('ring').hidden||!el('mark').checked;
+ if(site){const [x,y]=site.point.split(',');el('target').style.left=x+'%';el('target').style.top=y+'%'}
+ for(const b of el('list').children)b.setAttribute('aria-pressed',String(!!site&&b.dataset.id===String(site.id)));
+ draw()
+}
+function choose(s){site=s;setView(s.vues.split(' ')[0])}
+function inspect(k){site=null;setView(k)}
+function refresh(){
+ selected=data.sites.filter(s=>(filter==='*'||s.priorite===filter)&&(el('themes').value==='*'||el('themes').value===s.theme)&&clean(s.lieu+' '+s.blocs+' '+s.id).includes(clean(el('search').value)));
+ for(const b of el('filters').children)b.setAttribute('aria-pressed',String(filter===b.dataset.f));
+ el('list').replaceChildren();
+ for(const s of selected){
+   const b=button('',()=>{choose(s);el('detail').scrollIntoView({block:'nearest'})});b.dataset.id=s.id;
+   const code=document.createElement('span');code.className='id';code.style.setProperty('--ink',colors[s.priorite]);code.textContent=number(s.id);
+   b.append(code,document.createTextNode(s.lieu));el('list').append(b)
+ }
+ el('counter').textContent=selected.length+(selected.length===1?' site':' sites')+' · 9ᵉ et abords';
+ if(selected.length)choose(selected.includes(site)?site:selected[0]);else {el('list').textContent='Aucun site. Modifier les filtres.';inspect(view||keys[0])}
+}
+function move(step){
+ if(site)choose(selected[(selected.indexOf(site)+selected.length+step)%selected.length]);
+ else inspect(keys[(keys.indexOf(view)+keys.length+step)%keys.length])
+}
+svg.onclick=e=>{const pin=e.target.closest('[data-id]');if(pin)choose(data.sites[Number(pin.dataset.id)-1]);else if(e.target.dataset.key)inspect(e.target.dataset.key)};
+svg.onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.id)choose(data.sites[Number(e.target.dataset.id)-1])};
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);el('search').oninput=refresh;el('themes').onchange=refresh;
+el('mark').onchange=()=>setView(view);el('cams').onchange=el('probes').onchange=draw;
+el('plus').onclick=()=>{scale=Math.min(8,scale*2);draw()};el('minus').onclick=()=>{scale=Math.max(1,scale/2);draw()};el('reset').onclick=()=>{scale=1;draw()};
+el('allshots').onclick=()=>inspect(el('views').value);
+el('photo').onclick=el('expand').onclick=()=>{el('large').src=data.plans[view].image;el('caption').textContent=view+' · '+el('name').textContent;el('zoom').showModal()};
+el('photo').onkeydown=e=>{if(e.key==='Enter')el('expand').click()};
+el('close').onclick=()=>el('zoom').close();
+refresh();
+</script></body></html>

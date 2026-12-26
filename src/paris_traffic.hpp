@@ -329,7 +329,11 @@ class ParisTraffic {
                 require(glm::distance(a.center, b.center) < 46.f);
             // Retain pedestrian crossings, archived SUMO profile indices
             // and IDs even when a former vehicle circuit is now pedestrian.
-            site.footOnly = routes[a.route].precinct && !site.paired();
+            // At Réaumur only the former market approach is pedestrian.
+            // Retain the cross street's lights, braking and signal contacts.
+            site.closedA = routes[a.route].precinct;
+            site.closedB = site.paired() && routes[b.route].precinct;
+            site.footOnly = site.closedA && (!site.paired() || site.closedB);
             junctionCells[row(a.center) * side + col(a.center)].push_back(id);
             sites.push_back(site);
         }
@@ -427,8 +431,12 @@ class ParisTraffic {
                 // The service loop at Debelleyme uses the pedestrian link
                 // from Poitou to Vieille-du-Temple. Keep its walker and SUMO
                 // reference, but no circulating drivers or vehicle contacts.
-                route.precinct = (!service && starts(4212.01f, -3.94f, 4)) || // Palmier
-                                 (service && starts(5376.58f, -443.92f, 7)); // Debelleyme
+                route.precinct = (!service && (starts(4212.01f, -3.94f, 4) ||       // Palmier
+                                               starts(4226.40f, -1191.73f, 6))) ||  // Nil, Damiette, Forges
+                                 (service && (starts(5376.58f, -443.92f, 7) ||     // Debelleyme
+                                              starts(4115.06f, -1340.19f, 15) ||   // Poissonnière
+                                              starts(3712.71f, -848.24f, 26) ||    // Montmartre, Aboukir
+                                              starts(4171.80f, -806.00f, 4)));     // Montorgueil, Mauconseil
                 route.delivery = service && (starts(4320.68f, -265.15f, 5) || // Saint-Denis
                                              starts(4313.40f, -627.72f, 4) || // Lescot
                                              starts(4315.84f, -635.77f, 3));  // Rambuteau

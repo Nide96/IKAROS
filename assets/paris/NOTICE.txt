@@ -1,5 +1,67 @@
 IKAROS 0.14.0-dev • Paris / La Seine
-Données extraites et adaptées du 18 au 25 décembre 2026.
+Données extraites et adaptées du 18 au 26 décembre 2026.
+
+Palais-Royal, Sainte-Foy, Vendôme, Brady et rue d’Alsace
+Les calques courroyale.ikh, saintefoy.ikh, templecour.ikh et brady.ikh
+utilisent les tracés et points d’intérêt © contributeurs OpenStreetMap
+(ODbL 1.0) et les relevés LiDAR HD IGN (Licence Ouverte 2.0).
+Les devantures, décors, couronnements et portions masquées sont interprétés.
+Sources et limites dans docs/v89. Aucune photographie redistribuée.
+
+Galeries Vivienne et Colbert
+Le calque vivienne.ikh reprend les cheminements et points d’intérêt
+© contributeurs OpenStreetMap, ODbL 1.0, et les retours du LiDAR HD
+IGN 0651_6864, Licence Ouverte 2.0. Les décors, la statue et les marches
+sont interprétés. Sources dans docs/v88/README.md. Les photos ne sont
+pas redistribuées.
+
+Panoramas, Jouffroy et Verdeau
+Axes et commerces © contributeurs OpenStreetMap, ODbL 1.0.
+Altitudes et verrières dérivées du LiDAR HD IGN 0651_6864,
+Licence Ouverte 2.0. Le calque boulevards.ikh interprète les vitrines,
+les décors et les marches. Sources et limites dans docs/v86/README.md.
+Aucune photo n’est embarquée.
+
+Grand-Cerf, Bourg-l’Abbé, porte du Louvre et pointe Saint-Eustache
+Le calque galeries.ikh reprend les axes, implantations et emprises
+© contributeurs OpenStreetMap, ODbL 1.0, les mesures du LiDAR HD et
+des vues aériennes de l’IGN, Licence Ouverte 2.0. Les boutiques, décors,
+escaliers et verrières sont interprétés. Sources et limites dans
+docs/v85/README.md. Les photographies ne sont pas redistribuées.
+
+Montorgueil, rue Montmartre et petites rues jusqu’au Grand Rex
+Tracés et points de commerce © contributeurs OpenStreetMap, ODbL 1.0.
+Contrôle du terrain par le LiDAR HD de l’IGN, Licence Ouverte 2.0.
+Le calque montorgueil.ikh, ses étals, son mobilier, ses plaques, le portique
+et l’escalier de Sentier sont des interprétations graphiques. Les références
+photographiques des rues et des sept façades culturelles (Petite Égypte,
+Ici, Delamain, Shakespeare and Company, Variétés, Nouveautés, Max Linder)
+sont répertoriées dans docs/v84/README.md et non embarquées.
+
+Forum des Halles, Sentier, République, 9e et 10e arrondissements
+Les 19 boutiques, 16 vitrines fixes et deux terrasses du calque forum.ikh,
+les enseignes, les produits et les parcours sont des créations pour le jeu.
+Le patio et les deux ailes reprennent les repères du calque des Halles.
+Plan de la Ville de Paris et photos de référence dans docs/v83/README.md.
+Les nouveaux commerces de rue
+s'appuient sur les points et les voies © contributeurs OpenStreetMap,
+ODbL 1.0, https://www.openstreetmap.org/copyright. Coordonnées et
+identifiants dans src/storefront_data.inc. Voir docs/v82 pour le plan,
+les limites de l'interprétation et la reproduction des contrôles.
+
+Canal Saint-Martin · de République à Stalingrad
+Les contours des bassins et les tracés de promenade des quais et du 9e
+proviennent des données © contributeurs OpenStreetMap, ODbL 1.0.
+Voir https://www.openstreetmap.org/copyright, tools/paris_canal_axes.py,
+tools/paris_bassins.py, src/canal_walks.hpp et src/cadet_walks.hpp.
+Les cotes d'eau sont des estimations pour une scène statique. Le calque
+canaldetail.ikh reprend le tablier du calque canal.ikh et les appuis
+des Récollets. Assemblages et peinture sont interprétés pour le jeu.
+Sources du terrain et des ouvrages préexistants, IGN BD TOPO et LiDAR HD.
+Pont Maria Pacôme, géométrie du tablier et du passage en eau d'après les
+objets OSM 1016396881 et 250823005. Profil ajusté avec le LiDAR HD IGN,
+dalle LHD_FXX_0653_6865, classe 17. Voir tools/paris_pacome.py.
+La structure sous le tablier et les garde-corps sont interprétés.
 
 0.31 · Entre la rue de Rivoli et la Seine
 Les calques sens, miron, morland, village, asnier, passages, megisserie
@@ -587,3 +649,62 @@ docs/v63/paris-est.md et docs/v63/toitures.md détaillent les sources,
 les contrôles et les limites. Le programme externe Roofer 1.0.0 a servi
 à la préparation des modèles. Il n’est pas livré avec le jeu.
 https://github.com/3DBAG/roofer/releases/tag/v1.0.0
+
+Quais du Louvre, galeries des Panoramas, Marais et rues du 10e (v90)
+Les corrections du masque de voirie streets.iks sont produites par
+tools/paris_seuils90.py à partir des mêmes voies et accès.
+Les calques gares.ikh, quais.ikh, sentier.ikh et marais.ikh utilisent
+les tracés © les contributeurs d’OpenStreetMap (ODbL 1.0) et des cotes
+du LiDAR HD de l’IGN (Licence Ouverte 2.0). Les voûtes, devantures,
+marches et ouvrages de soutènement sont en partie interprétés.
+Sources et limites par secteur dans docs/v90/README.md. Les photographies
+de repérage ne sont pas redistribuées.
+
+Passage du Caire, port du Louvre, Canopée et place Raoul-Follereau (v91)
+caire.ikh, portlouvre.ikh, parvis.ikh, follereau.ikh et les seuils
+piétons de streets.iks utilisent les données © les contributeurs
+d’OpenStreetMap (ODbL 1.0) et le LiDAR HD IGN (Licence Ouverte 2.0).
+Les façades, boutiques et formes sous les couvertures sont en partie
+interprétées. Voir docs/v91/README.md pour les relevés et leurs limites.
+Aucune photo de référence n’est redistribuée.
+
+Halles, Palais-Royal, Tuileries, Sentier, Marais et 10e (v92)
+centrepieton.ikh, berges.ikh, sentierbis.ikh, garesnouveau.ikh et les seuils
+de streets.iks utilisent les données © les contributeurs d’OpenStreetMap
+(ODbL 1.0) et le LiDAR HD IGN (Licence Ouverte 2.0). Les détails des
+vitrines, des sous-faces et des ouvrages couverts sont interprétés.
+Relevés, photographies consultées et limites dans docs/v92/README.md.
+Aucune photo de référence n’est redistribuée.
+
+Galerie Véro-Dodat, Palais-Royal, Jacobins, Prado, Halles et 10e (v93)
+vero.ikh, prado.ikh, saint.ikh, vincentbis.ikh et raccords de streets.iks.
+© les contributeurs d’OpenStreetMap (ODbL 1.0), LiDAR HD IGN (Licence
+Ouverte 2.0). Ornements, étalages, sous-faces et profils des ouvrages
+interprétés. Sources et limites dans docs/v93/README.md. Les photographies
+de référence ne sont pas redistribuées.
+
+Paris · Louvre et quais, Châtelet et Innocents, Verdun et Colonel-Fabien
+(louvrebis.ikh, innocentsbis.ikh, verdunbis.ikh). © les contributeurs
+d’OpenStreetMap (ODbL 1.0), LiDAR HD IGN (Licence Ouverte 2.0).
+Marches, mobilier, grilles et couronnes des arbres en partie interprétés.
+Relevés, méthode et limites dans docs/v94/README.md.
+
+Paris · Opéra, Rochechouart et passages du 9e (neuf.ikh)
+© les contributeurs d’OpenStreetMap (ODbL 1.0), LiDAR HD IGN (Licence
+Ouverte 2.0). Les volumes sculptés, décors de théâtre, profils de rampes
+et intérieurs des passages sont interprétés. Photos de référence non
+redistribuées. Voir docs/v96/README.md.
+
+Paris · Quartier latin et Jardin des Plantes (cinq.ikh)
+© les contributeurs d’OpenStreetMap (ODbL 1.0), LiDAR HD IGN (Licence
+Ouverte 2.0). Empreintes, axes et relevés locaux dans docs/v97 et docs/v98.
+Décors des façades et des porches, niveaux sous Port-Royal et profils de
+raccord interprétés. Les ouvertures en jeu ne décrivent pas les accès réels.
+
+Paris 7e (sept.ikh) · © les contributeurs d’OpenStreetMap, ODbL 1.0.
+Altimétrie d’Iéna · IGN LiDAR HD, Licence Ouverte 2.0. Voir docs/v99.
+
+Paris, rues et quais des 1er, 2e, 3e, 5e, 7e, 9e et 10e (ruesfin.ikh).
+© les contributeurs d’OpenStreetMap, ODbL 1.0. IGN LiDAR HD, Licence
+Ouverte 2.0. Adaptations locales des cheminements, du mobilier et des
+plantations décrites dans docs/v100.

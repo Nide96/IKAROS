@@ -49,7 +49,7 @@ int main() try {
         }
     }
     std::cout << count << " départs dégagés sur les trois cartes\n";
-    return count != 51;
+    return count != int(parisSites.size() + perthSites.size() + alpineSites.size());
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';
     return 1;

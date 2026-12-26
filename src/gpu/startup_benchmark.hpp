@@ -1,6 +1,7 @@
 #pragma once
 #include "gpu/device.hpp"
 #include "gpu/endurance_flight.hpp"
+#include "gpu/startup_memory.hpp"
 #include <chrono>
 
 namespace ik::gpu::startup_test {
@@ -14,7 +15,7 @@ inline auto ns(Moment a, Moment b) {
 // and checks hits and misses at exit. Neither process warms up before frame 0.
 template <class Game>
 void measure(Game &g, const endurance::Route &route, bool warm, Moment start, Moment deviceReady,
-             const std::string &stamp) {
+             const std::string &stamp, StartupMemory &memory) {
     auto &d = g.d;
     auto &p = g.pilot;
     auto &draw = g.draw;
@@ -44,6 +45,7 @@ void measure(Game &g, const endurance::Route &route, bool warm, Moment start, Mo
         if (!i) {
             first = end;
             atFirst = pipelineStats.calls;
+            memory.firstFrame();
         }
         if (draw.activeExtents() != std::array<unsigned, 4>{2112, 1320, 2112, 1320} ||
             draw.activeShadowSide() != 3072 || draw.renderPercent() != 110 ||
@@ -52,6 +54,7 @@ void measure(Game &g, const endurance::Route &route, bool warm, Moment start, Mo
             throw std::runtime_error("Conditions du démarrage modifiées");
     }
     pipelineStats.enabled = false;
+    memory.finish();
     const auto id = std::string("demarrage-") + route.name + (warm ? "-chaud-" : "-froid-") + stamp;
     const auto path = "runs/" + id;
     // The three comparison views are outside the timed interval. Avoid
@@ -84,6 +87,7 @@ void measure(Game &g, const endurance::Route &route, bool warm, Moment start, Mo
            << "\nRender ns = " << ns(ready, first) << "\nFirst ns = " << ns(start, first)
            << "\nPipelines = " << pipelineStats.calls << "\nPipelines at first = " << atFirst
            << "\nPipelines ns = " << pipelineStats.ns << '\n';
+    memory.write(report);
     csv.close();
     report.close();
     if (!csv || !report)

@@ -30,6 +30,12 @@ static void movieSnapshots(Window &app, const fs::path &captures) {
                   "Stale image for new site");
             now += 180;
             app.animate(now);
+            if (!map && i >= 55 && i <= 58 && !fs::exists(app.film.key.path())) {
+                app.paint();
+                check(app.film.state == SitePreview::Missing && !app.screen.w && app.m.hasMatch(),
+                      "Street pad must replace missing footage with its local chart");
+                continue;
+            }
             check(app.film.state == SitePreview::Playing && app.film.shown == 1, "Missing launch movie");
             app.paint();
             check(app.video && app.screen.w > 0 && app.screen.h > 0 && !app.upload,
@@ -341,9 +347,39 @@ static void simulate(const fs::path &captures) {
     if (app.m.popup / app.m.chartRows() != 11 / app.m.chartRows())
         hit(ChartPage, 1);
     hit(Pick, 11);
+    hit(ChartFree, 11);
     check(app.m.s.language == 1 && app.m.s.engine == 0 && app.m.s.site == 11, "scaled clicks");
     hit(OpenChart, 0);
-    check(app.m.chartOpen(), "Scaled map button");
+    check(app.m.chartOpen(), "Scaled thumbnail opens the map");
+    hit(ToggleList, 0);
+    app.paint();
+    check(!app.m.chartList && !app.screen.w && !app.m.previewSite().valid(),
+          "Hide the list and stop showing video");
+    hit(Marker, 19);
+    hit(ToggleList, 0);
+    check(app.m.chartList && app.m.pinned && app.m.popup == 19 && app.m.s.site == 11,
+          "The pinned site survives a change of map width");
+    hit(ToggleList, 0);
+    SDL_Event search{};
+    search.type = SDL_EVENT_KEY_DOWN;
+    search.key.key = SDLK_F;
+    search.key.mod = SDL_KMOD_CTRL;
+    app.event(search);
+    check(app.m.chartList && app.m.typing, "Search restores the list in full width mode");
+    hit(Outside, 0);
+    check(!app.m.chartOpen() && app.m.s.site == 11 && app.result == Stay, "Close cancels the preview");
+    hit(OpenChart, 0);
+    hit(SearchField, 0);
+    app.paint();
+    check(SDL_TextInputActive(app.window), "Map search activates UTF-8 input");
+    SDL_Event typed{};
+    typed.type = SDL_EVENT_TEXT_INPUT;
+    typed.text.text = "Montorgueil";
+    app.event(typed);
+    check(app.m.matches.size() == 1 && app.m.popup == 55, "SDL map search");
+    hit(ClearSearch, 0);
+    app.paint();
+    check(!SDL_TextInputActive(app.window) && app.m.matches.size()==59,"Restore launcher shortcuts");
     app.paint();
     auto tower = std::find_if(app.hits.begin(), app.hits.end(),
                               [](auto &h) { return h.kind == Marker && h.index == 2; });
@@ -379,15 +415,20 @@ static void simulate(const fs::path &captures) {
     check(app.m.zoom == 1, "Zoom button");
     hit(Zoom, -1);
     hit(Marker, 19);
+    app.event(hover);
+    check(app.m.popup == 19 && app.m.pinned,"Hover cannot steal a selected pin");
+    hit(ChartFree, 19);
     check(app.m.popup < 0 && app.m.s.site == 19 && app.result == Stay, "Scaled Paris marker");
     hit(SetMap, 1);
     hit(OpenChart, 0);
     hit(Marker, 3);
+    hit(ChartFree, 3);
     check(!app.m.chartOpen() && app.m.s.site == 3 && app.result == Stay, "Scaled Perth marker");
     hit(SetMap, 0);
     check(app.m.s.site == 19, "Restore Paris departure");
     hit(OpenChart, 0);
     hit(Marker, 11);
+    hit(ChartFree, 11);
     hit(SetTab, Audio);
     hit(Scale, 1);
     check(app.m.s.volume == 50, "slider midpoint");

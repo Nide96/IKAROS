@@ -1,0 +1,42 @@
+bourdonnais Deux bandes pavées se rejoignent sur environ 132 m. Le mât se décale sur le côté du passage.
+bourdonnais-rampe Le profil garde deux niveaux au droit de la passerelle. Vérifier la jonction de la rampe et du mur.
+bourdonnais-ciel Les raccords des pavés sont visibles de part et d’autre de la passerelle. Les bords de rive restent anguleux.
+brouardel Le pied du candélabre quitte la trajectoire. La lanterne garde sa position au-dessus du chemin.
+ferrie Le mât est déporté sur console. Comparer le dégagement entre les arbres et la bordure.
+unesco Le pied est écarté de l’axe devant l’UNESCO. Le point lumineux reste à la même hauteur.
+alexandre-est Trajet de contrôle sur le tablier, à l’intérieur des pylônes. Les socles restent solides.
+alexandre-ouest Retour sur le tablier. Conserver une marge au niveau des piédestaux.
+alexandre-berge Trajet de contrôle au niveau du quai. Les arches et les escaliers restent en place.
+bourguiba-fin Contrôle du dénivelé près des garde-corps. La berge basse et l’esplanade restent distinctes.
+loridan-aval Cinq plantations en conflit avec le mur ou le chemin ont été retirées. Suivre la bande au pied du soutènement.
+loridan-amont Le raccord du chemin se prolonge sur 28 m vers le coude du quai. Les arbres du niveau supérieur restent en place.
+chirac Le profil du chemin rejoint la pente voisine au pied du mur.
+luynes Dans la cour, le sol est raccordé au passage. Le contrôle porte uniquement sur la partie libre.
+honore Deux jeunes arbres gardent leur pied. Repérer les nouvelles grilles et les premières branches relevées.
+feuillants Deux couronnes ont été remontées. Les troncs restent des obstacles.
+triolet Point à revoir en vol. L’arbre de cette allée a été conservé.
+chat-nord Le pavage suit le couloir dégagé. Le retrait maximal de façade de 83 cm est une approximation.
+bouvart-sud Le mur latéral recule localement de 52 cm au maximum. Le fond de l’impasse reste fermé.
+boule Un arbre gênant a été retiré et le dévers de l’allée réduit.
+chaptal Comparer la hauteur des premières branches et le passage sous les couronnes.
+choron Les premières branches ont été relevées. Les pieds et les sommets des arbres gardent leur position.
+verdun Contrôle des obstacles conservés sur l’avenue. Vérifier la marge de côté.
+follereau Les arbres et les lampadaires restent en place. Contrôler le passage entre les troncs et la chaussée.
+boutron Contrôle des abords des marches. Le mobilier reste en place.
+scribe Le pied du candélabre se décale vers la bordure. Le bras porte la lanterne à son emplacement initial.
+tournelle-a Le profil sous l’arche rejoint les tronçons de rive. Les murs conservent leur dénivelé.
+montebello-quai Le chemin se prolonge sous le pont au Double. Le raccord au pied du mur reste anguleux.
+montebello-seine Vue témoin depuis l’eau. Les découpes en dents de scie de la maçonnerie restent visibles.
+tournelle-seine Vue témoin depuis la Seine. Le lit du fleuve reste inchangé.
+supervielle Le raccord entre le jardin et le trottoir ramène le dénivelé de 50 à 17 cm sur deux mètres au point mesuré.
+rambuteau Six joints de dalles sont refermés. Le trajet des visiteurs suit le nouveau profil du parvis.
+camus Les premières branches laissent 2,55 m de hauteur libre. Le tronc et sa grille restent en place.
+dunkerque Le mât est décalé de l’axe de passage. La console conserve l’emplacement de la lanterne.
+grenier L’ancien emplacement du lampadaire est dégagé. Le nouveau pied reste solide.
+brady Le candélabre a été décalé sur la traversée du boulevard de Strasbourg. Surveiller la circulation.
+chat-retour Retour dans la rue du Chat-qui-Pêche. Garder le centre de la bande pavée.
+bouvart-retour Depuis l’impasse, suivre le pavage vers la sortie.
+monte-pied Le drone peut rester sur le quai sous le pont au Double. Le bas de la maçonnerie reste irrégulier.
+monte-retour Même passage dans le sens opposé. La bande centrale est libre sur le trajet testé.
+saint-bernard Six tronçons ont été raccordés. La limite avec l’eau conserve son profil anguleux.
+tournelle-retour Retour sous le pont. Le trajet testé passe entre la pente latérale et le bord du quai.

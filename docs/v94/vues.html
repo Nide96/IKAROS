@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKAROS · Paris en vol rasant</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a131c;color:#f6f7f1;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1360px,96%);margin:2vh auto}header,nav,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}strong,small{font-size:.77rem;letter-spacing:.13em;color:#66e3c2;font-weight:650}h1{font-size:clamp(20px,3vw,32px);font-weight:550;margin:.25rem 0}h2{font-size:1.1rem;margin:0 auto 0 0}
+nav,.row{margin:12px 0}button,select{background:#142638;border:1px solid #3c5165;color:inherit;font:inherit;border-radius:.45rem;padding:8px 12px;cursor:pointer;max-width:100%}button:enabled:hover,button[aria-pressed=true]{color:#10232b;background:#66e3c2}button:disabled{opacity:.42}
+figure{margin:0 auto;background:black;position:relative;aspect-ratio:1.6;width:min(100%,102vh);overflow:hidden;border-radius:8px}img{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+figure.zoom img{image-rendering:pixelated}figcaption{position:absolute;bottom:2%;left:1.6%;padding:5px 10px;background:#0a131ccd;border-radius:5px;font-weight:600}
+input{accent-color:#66e3c2;flex:1;min-width:110px;cursor:pointer}#divider{position:absolute;inset:0 auto 0 50%;background:#faf4db;width:2px;box-shadow:0 0 3px #000}
+#motion,#compare{width:100%}#motion input{max-width:550px}p,footer{margin:8px 0;color:#b1c6d9}footer{font-size:.8rem;border-top:1px solid #2e465d;padding-top:10px}[hidden]{display:none!important}
+</style>
+<main>
+<header><div><strong>IKAROS &nbsp; / &nbsp; PARIS &nbsp; / &nbsp; 94</strong><h1>Paris en vol rasant</h1></div><small>RADEON 780M &nbsp; · &nbsp; VULKAN &nbsp; · &nbsp; EXTRÊME 110 %</small></header>
+<nav><select id="group" aria-label="Secteur"></select><select id="site" aria-label="Point de vue"></select>
+<button id="prev" aria-label="Vue précédente">←</button><button id="next" aria-label="Vue suivante">→</button><small id="count"></small></nav>
+<div class="row"><h2 id="title"></h2><button id="still">Rendu actuel</button><button id="pair">Comparer</button></div>
+<figure id="stage"><img id="after" alt=""><img id="before" alt=""><div id="divider"></div><figcaption id="caption"></figcaption></figure>
+<div id="motion" class="row"><button id="run">Lecture</button><button id="zoom">Détail sans perte</button><input id="frame" aria-label="Image" type="range" min="0" max="15" value="7"><output id="number"></output></div>
+<div id="compare" class="row"><span id="left"></span><input aria-label="Part de la vue de gauche" id="split" type="range" value="50"><span id="right"></span></div>
+<p id="info"></p>
+<footer>Captures hors écran. Les vues de géométrie sur CPU servent à examiner les formes. Images réduites pour cet album. Les mesures utilisent les PNG en pleine définition.</footer>
+</main>
+<script>
+const data=/*DATA*/, images=/*IMAGES*/;
+const el=id=>document.getElementById(id), groups=[...new Set(data.map(d=>d.group))];
+let index=0, compare=true, zoom=false, timer=null, step=1;
+function fill(menu,entries){menu.replaceChildren(...entries.map(([value,name])=>new Option(name,value)))}
+fill(el('group'),groups.map(name=>[name,name]));
+function stop(){clearInterval(timer);timer=null;el('run').textContent='Lecture'}
+function showFrame(){
+ const d=data[index],n=Number(el('frame').value);
+ const [a,b]=compare?(d.series?(zoom?d.crop:d.series).map(s=>s[n]):d.cpu||[d.old,d.gpu]):[null,d.gpu];
+ el('stage').className=zoom?'zoom':'';
+ el('zoom').setAttribute('aria-pressed',String(zoom));
+ el('zoom').textContent=zoom?'Revoir la verrière':'Détail sans perte';
+ if(d.series&&compare)el('caption').textContent=zoom?'780M · Extrait 384 × 240 px':'780M · Rotation';
+ el('after').src=images[b];
+ if(compare)el('before').src=images[a];
+ el('number').textContent=(n+1)+' / 16';
+ const x=Number(el('split').value);
+ el('divider').style.left=x+'%';el('before').style.clipPath='inset(0 '+(100-x)+'% 0 0)';
+}
+function view(choice){
+ stop();zoom=false;const d=data[index];compare=choice&&('old' in d||!!d.series||!!d.cpu);
+ el('still').setAttribute('aria-pressed',String(!compare));el('pair').setAttribute('aria-pressed',String(compare));
+ el('pair').disabled=!('old' in d||d.series||d.cpu);
+ el('pair').textContent=d.cpu?'Comparer sur CPU':d.series?'Comparer en mouvement':'Comparer';
+ el('motion').hidden=!compare||!d.series;
+ for(const id of ['compare','divider','before'])el(id).hidden=!compare;
+ el('left').textContent=d.series?'Masque':'Avant';el('right').textContent=d.series?'Verre continu':'Après';
+ el('caption').textContent=compare&&d.cpu?'CPU · Géométrie':compare&&d.series?'780M · Rotation':'780M · Vue fixe';
+ el('info').textContent=!compare?'Vue actuelle dans le jeu. '+(d.group.startsWith('Forum')?'Les deux vues de l’aile nord sont espacées de neuf secondes.':''):
+ d.series?'Même éclairage, deux traitements du verre. Écart temporel moyen après compensation du mouvement sur 255 niveaux, de '+d.res[0].toFixed(3)+' à '+d.res[1].toFixed(3)+'. Une valeur plus basse indique une image plus stable.':
+ d.cpu?'Déplacez le curseur pour examiner les marches, assises, bordures et appuis. Le rendu actuel montre le résultat avec matériaux et éclairage.':
+ 'Même cadrage avant et après le travail sur la lumière et le verre. Le portail du Bouloi a également reçu une correction de lettrage.';
+ showFrame();
+}
+function select(i){
+ index=(i+data.length)%data.length;const d=data[index];el('group').value=d.group;
+ fill(el('site'),data.flatMap((v,j)=>v.group===d.group?[[j,v.title]]:[]));
+ el('site').value=String(index);el('title').textContent=d.title;el('count').textContent=(index+1)+' / '+data.length;
+ el('frame').value='7';el('split').value='50';view(!!d.series||'old' in d);
+}
+el('prev').onclick=()=>select(index-1);el('next').onclick=()=>select(index+1);
+el('site').onchange=e=>select(Number(e.target.value));
+el('group').onchange=e=>select(data.findIndex(d=>d.group===e.target.value));
+el('still').onclick=()=>view(false);el('pair').onclick=()=>view(true);
+el('frame').oninput=()=>{stop();showFrame()};el('split').oninput=showFrame;
+el('zoom').onclick=()=>{zoom=!zoom;showFrame()};
+el('run').onclick=()=>{
+ if(timer!==null){stop();return}
+ el('run').textContent='Pause';timer=setInterval(()=>{
+ let i=Number(el('frame').value);if(i===15)step=-1;if(i===0)step=1;
+ el('frame').value=i+step;showFrame();
+ },80)
+};
+select(0);
+</script>
+</html>

@@ -41,9 +41,9 @@ static void geometry() {
         for (int gate = 0; gate < 4; ++gate) {
             const M model = TrialGeometry::hoop(track, gate, eye);
             check(glm::length(V(eye) + V(model[3]) - track.gates[gate]) < 1.e-4 &&
-                      glm::length(V(model[0]) - track.radius * track.right()) < 1.e-5 &&
+                      glm::length(V(model[0]) - track.radius * track.right(gate)) < 1.e-5 &&
                       glm::length(V(model[1]) - track.radius * up) < 1.e-5 &&
-                      glm::length(V(model[2]) + track.radius * track.forward) < 1.e-5,
+                      glm::length(V(model[2]) + track.radius * track.normal(gate)) < 1.e-5,
                   "Hoop does not match the physics gate");
         }
         trial::Frame pose{.4, track.gates[2], glm::angleAxis(.4, up)};
@@ -94,9 +94,9 @@ static void instruments() {
             race.reference = {3., 3., 3.};
             const auto &track = f.rush.route();
             for (int gate = 0; gate < 4; ++gate) {
-                f.a.p = track.gates[gate] + .1 * track.forward;
+                f.a.p = track.gates[gate] + .1 * track.normal(gate);
                 f.flying = 1. + 2. * gate;
-                check(!f.rush.advance(f.a.p - .2 * track.forward, f.a.p, f.flying, step),
+                check(!f.rush.advance(f.a.p - .2 * track.normal(gate), f.a.p, f.flying, step),
                       "Unexpected miss through visual gate");
                 if (gate < 3)
                     checkLayout();

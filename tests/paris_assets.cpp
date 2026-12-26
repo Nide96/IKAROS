@@ -36,6 +36,11 @@ int main() {
     }
     verify(elevations.count >= 60 && elevations.file.peek() == EOF, "Archive IKF incomplète");
     size_t trees = 0, rails = 0, bulbs = 0;
+    // At Arletty two streetlights now use the bridge's own four-sided
+    // lanterns (warm glass, material 14) instead of generic closed bulbs.
+    const std::array<F, 2> arletty = {F(5430.5342f, 15.9092f, -1768.3025f),
+                                      F(5449.1890f, 15.9092f, -1777.7551f)};
+    std::array<size_t, 2> glass{};
     std::array<size_t, 5> spray{};
     std::array<size_t, 10> highRise{};
     size_t planted = 0, deck = 0;
@@ -169,6 +174,9 @@ int main() {
             awnings += v.id == 28;
             rails += v.id == 24;
             bulbs += v.id == 7;
+            if (v.id == 14)
+                for (size_t j = 0; j < arletty.size(); ++j)
+                    glass[j] += glm::distance(v.p, arletty[j]) < .34f;
         }
     }
     verify(oldCoaches.empty(), "Bloc de gare absent");
@@ -198,7 +206,14 @@ int main() {
     verify(trees > 100000 && rails > 0, "Détail des rues absent");
     verify(pools && lawns && std::all_of(spray.begin() + 1, spray.end(), [](auto n) { return n > 0; }),
            "Les éléments de la fontaine sont incomplets");
-    verify(bulbs == 36 * metro.lampPositions.size(), "Décalage entre lampes et sources lumineuses");
+    for (size_t j = 0; j < arletty.size(); ++j) {
+        auto centered = [&](auto p) { return glm::distance(F(p), arletty[j]) < .002f; };
+        verify(glass[j] == 4 * 6 &&
+                   std::count_if(metro.lampPositions.begin(), metro.lampPositions.end(), centered) == 1,
+               "Lanterne de la passerelle Arletty incomplète ou désaxée");
+    }
+    verify(bulbs == 36 * (metro.lampPositions.size() - arletty.size()),
+           "Décalage entre lampes et sources lumineuses");
     for (auto p : metro.lampPositions)
         verify(abs(p.x - parisCenter.x) < 4096 && abs(p.z) < 4096 && p.y > 1 && p.y < 155,
                "Position de lampadaire hors carte");

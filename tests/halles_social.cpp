@@ -4,6 +4,7 @@
 #include <iostream>
 #include <map>
 #include <string_view>
+#include <vector>
 
 using namespace ik;
 namespace hs = halles_social;
@@ -46,12 +47,16 @@ static void checkWalks() {
         actors += w.route.people;
     for (auto &f : hs::flights)
         actors += f.people;
-    check(actors == 107, "Unexpected number of travellers");
+    check(actors == 107 + 28, "Unexpected number of travellers");
+    std::vector<F> forum;
+    unsigned patio = 0, south = 0, balcony = 0;
+    float otherRoutes = 100.f;
     float closest = 100.f;
     unsigned gestures = 0, replies = 0, stops = 0, planted = 0, checks = 0;
     for (int tick = 0; tick < 1200; ++tick) {
         double seconds = tick * .1;
         std::map<unsigned, F> current;
+        forum.clear();
         hs::visit(true, eye, seconds, 480, [&](const pw::Place &p, double walk, unsigned seed, bool covered) {
             check(hs::near(true, p.point, .1f), "Missed walker when probing locally");
             if (tick)
@@ -60,6 +65,22 @@ static void checkWalks() {
                 closest = std::min(closest, glm::distance(p.point, other.second));
             current.emplace(seed, p.point);
             const auto &m = p.manner;
+            // The eight earlier circuits and three stair routes keep their IDs.
+            if (seed >= hs::waySeed(8) && seed < hs::waySeed(11)) {
+                forum.push_back(p.point);
+                check(covered && !m.phone && p.point.y > 9.f, "Unexpected upper Forum pose");
+                if (m.moving < .01f && p.yielding < .01f) {
+                    check(m.gaze > .7f, "Shopper faces away from the railing or window");
+                    if (seed < hs::waySeed(9))
+                        patio += m.lookUp < -.4f;
+                    else if (seed < hs::waySeed(10))
+                        south += m.lookUp > 0 && m.gesture > .6f;
+                    else {
+                        check(std::abs(p.point.y - 14.09f) < .01f, "Balcony walker on wrong floor");
+                        balcony += m.lookUp > 0 && m.gesture > .6f;
+                    }
+                }
+            }
             gestures += m.gesture > .69f;
             replies += m.nod > .48f;
             stops += m.moving < .01f;
@@ -87,17 +108,25 @@ static void checkWalks() {
             }
         });
         check(current.size() == actors, "Actor lost or duplicate identity");
+        check(forum.size() == 28, "Upper Forum identity lost");
+        pw::visit({4160, 10, -540}, seconds, 75, false, [&](const auto &p, double, unsigned, bool) {
+            for (auto v : forum)
+                otherRoutes = std::min(otherRoutes, glm::distance(v, p.point));
+        });
         if (!tick)
             first = current;
         last.swap(current);
     }
     check(closest > .64f && planted > 400, "Overlapping travellers or missing stair traversal");
+    check(otherRoutes > .8f, "Upper Forum route crosses an existing pedestrian");
+    check(patio && south && balcony, "Missing patio glances or shopping gestures");
     check(gestures && replies && stops, "Missing conversation or stops");
     hs::visit(true, eye, 0., 480, [&](const auto &p, double, unsigned seed, bool) {
         check(first.at(seed) == p.point, "Replay depends on previous clock");
     });
     std::cout << actors << " travellers, " << checks << " clearances, " << planted
-              << " stair foot plants, closest centres " << closest << " m\n";
+              << " stair foot plants, closest centres " << closest << " m, existing walks " << otherRoutes
+              << " m\n";
 }
 
 static void render() {

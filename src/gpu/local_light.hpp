@@ -90,6 +90,34 @@ inline constexpr Volume volumes[] = {
      {0.56f, 0.52f, 0.63f}, 23, 17, 201, revisions[0]},
     {"megisserie", 1, {4052.604f, 10.50f, -79.558f}, {0.92414683f, 0.38203747f},
      {0.545f, 0.446f, 0.452f}, 75, 15, 21, revisions[0]},
+    // Seven recessed bays and the lower arcade. The Halles volume above covers the
+    // terrace near the Bourse de commerce, outside this field's reach.
+    {"forum", 1, {4200.518f, 3.10f, -519.736f}, {.94215286f, .33518351f},
+     {.32f, .36f, .40f}, 59, 17, 109, revisions[0]},
+    // A single field avoids switching between arcades in rue Saint-Denis.
+    {"galeries", 1, {4397.34f, 12.85f, -840.39f}, {0.96084813f, 0.27707557f},
+     {.55f, .55f, .49f}, 353, 25, 29, revisions[0]},
+    {"louvre", 1, {3918.f, 5.95f, -583.f}, {1.f, 0.f},
+     {.88f, .65f, .68f}, 49, 17, 31, revisions[0], 21.f},
+    // One oriented lattice covers the two bends without changing fields in flight.
+    {"boulevards", 1, {3834.265f, 13.9f, -1662.95f}, {.19286458f, -.98122538f},
+     {.57f, .55f, .50f}, 701, 33, 39, revisions[0]},
+    // The pair of galleries, including the Banque branch and Colbert rotunda.
+    {"vivienne", 1, {3649.f, 14.8f, -1066.f}, {.329904f, -.944014f},
+     {.68f, .68f, .67f}, 175, 23, 137, revisions[0], 21.f},
+    // Continuous field through the western nave, ending at boulevard de Strasbourg.
+    {"brady", 1, {4746.074f, 11.55f, -1582.992f}, {.9295052f, .3688090f},
+     {.50f, .48f, .48f}, 245, 23, 31, revisions[0]},
+    {"vendomecour", 1, {5449.5f, 15.65f, -1011.8f}, {.922964f, -.384886f},
+     {.51f, .62f, .48f}, 153, 27, 35, revisions[0]},
+    // Cover the complete triangle and all six portals in one field.
+    {"caire", 1, {4435.12f, 13.9f, -1202.0f}, {.93792673f, .34683347f},
+     {.72f, .64f, .72f}, 319, 21, 97, revisions[0]},
+    {"vero", 1, {3694.16f, 12.02f, -634.35f}, {.87756462f, .47945838f},
+     {.50f, .48f, .48f}, 191, 21, 25, revisions[0]},
+    // One field in the local axes of both branches, without a seam over the turn.
+    {"prado", 1, {4663.78f, 12.11f, -1418.31f}, {.944718f, .327884f},
+     {.71f, .52f, .71f}, 111, 21, 101, revisions[0]},
     {"quay", 2, {65, 4, -84}, {1, 0}, {.5f, .4f, .5f}, 149, 27, 73, revisions[1]},
     {"chalet", 3, {20, 4, -91}, {1, 0}, {.35f, .35f, .35f}, 111, 29, 95, revisions[2]},
 };

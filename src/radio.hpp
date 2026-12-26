@@ -1,7 +1,10 @@
 #pragma once
 #include "gamepad_identity.hpp"
+#include "i18n.hpp"
+#include "rc_profile.hpp"
 #include "sim.hpp"
 #include <SDL3/SDL.h>
+#include <optional>
 #include <string_view>
 namespace ik {
 using Axes = std::array<double, 4>;
@@ -52,13 +55,122 @@ struct Calibration {
     }
 };
 struct Radio {
+    // An explicitly configured gamepad has two SDL references: the joystick
+    // supplies the physical channels, the gamepad keeps buttons and feedback.
     SDL_Gamepad *dev = nullptr;
+    SDL_Joystick *joystick = nullptr;
+    std::optional<std::string> preferred;
+    rc::Profile rcProfile{};
+    bool waitingForAxes = false;
+    bool armed = false;
+    bool armRequired() const { return mapped() && rcProfile.switches[0].assigned(); }
+    bool armLocked() const { return armRequired() && !armed; }
+    void lockArm() {
+        armed = false;
+        airborne = false;
+        discardSwitches();
+    }
+    void discardSwitches() {
+        switchPrimed = false;
+        held = {};
+        tapped = {};
+    }
+    // Keep a short press that starts and ends between two frame samples.
+    // Held buttons are still read directly for the first sample and hotplug.
+    void switchButton(const SDL_JoyButtonEvent &e) {
+        if (!switchPrimed || !mapped() || e.which != SDL_GetJoystickID(joystick))
+            return;
+        for (size_t i = 0; i < held.size(); ++i) {
+            const auto &s = rcProfile.switches[i];
+            if (s.source == rc::Source::Button && s.channel == e.button) {
+                const bool down = e.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN;
+                tapped[i] |= down && !held[i];
+                held[i] = down;
+            }
+        }
+    }
+    // Read every input even when paused. Only a fresh activation can act,
+    // never a level held across opening, losing focus or restarting a flight.
+    rc::Action switches(bool enabled, bool grounded) {
+        using A = rc::Action;
+        if (!mapped() || !connected() || waitingForAxes) {
+            lockArm();
+            return A::None;
+        }
+        std::array<bool, 3> rising{};
+        for (size_t i = 0; i < held.size(); ++i) {
+            const bool down = rcProfile.switches[i].pressed(joystick, held[i]);
+            rising[i] = tapped[i] || (switchPrimed && down && !held[i]);
+            tapped[i] = false;
+            held[i] = down;
+        }
+        switchPrimed = true;
+        if (!enabled)
+            return A::None;
+        if (rising[2]) {
+            lockArm();
+            return A::Reset;
+        }
+        if (armRequired()) {
+            // An airborne trial or reconnection must not cut power. The
+            // original stick-neutral guard still applies after reconnecting.
+            if (!grounded)
+                armed = true;
+            else if (airborne)
+                armed = false;
+            else if (rising[0] && (armed || (!needCentre && rc::ready(rcProfile, raw)))) {
+                armed = !armed;
+                return A::Arm;
+            }
+            airborne = !grounded;
+        }
+        return rising[1] ? A::Mode : A::None;
+    }
+
+  private:
+    std::array<bool, 3> held{}, tapped{};
+    bool switchPrimed = false, airborne = false;
+
+  public:
+    std::array<bool, SDL_GAMEPAD_AXIS_COUNT> usedAxis{};
+    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> usedButton{};
+    bool mapped() const { return joystick != nullptr; }
+    bool active() const { return mapped() || dev; }
+    bool connected() const {
+        return mapped() ? SDL_JoystickConnected(joystick) : dev && SDL_GamepadConnected(dev);
+    }
+    bool missing() const { return !active() && preferred && !preferred->empty(); }
+    int layout() const { return mapped() ? rcProfile.layout : 2; }
+    bool lowThrottle() const { return mapped() && rcProfile.lowThrottle; }
+    bool throttleLeft() const { return rc::slot(layout(), 1) == 1; }
+    bool yawLeft() const { return rc::slot(layout(), 0) == 0; }
+    const char *notice() const {
+        if (missing())
+            return tr("Radio choisie indisponible   /   Clavier actif",
+                      "Selected controller unavailable   /   Keyboard active");
+        if (!mapped())
+            return nullptr;
+        if (waitingForAxes)
+            return tr("Bouge les deux manches dans chaque direction", "Move both sticks in all directions");
+        if (armLocked() && !needCentre && rc::ready(rcProfile, raw))
+            return held[0] ? tr("Relâche la commande d’armement", "Release the arm switch")
+                           : tr("Désarmé · Actionne la commande d’armement",
+                                "Disarmed · Activate the arm switch");
+        if (!needCentre && !armLocked())
+            return nullptr;
+        if (lowThrottle() && xbox)
+            return tr("Gaz bas, axes centrés, gâchettes relâchées",
+                      "Throttle low, axes centred, triggers released");
+        if (lowThrottle())
+            return tr("Gaz en bas, autres axes au centre", "Throttle low, other axes centred");
+        return xbox ? tr("Relâche sticks et gâchettes", "Release sticks and triggers")
+                    : tr("Centre les deux manches", "Centre both sticks");
+    }
+    Axes physical(const Axes &canonical) const { return rc::physical(layout(), canonical); }
     Calibration cal, trial;
     AcroProfile keyboardAcro, padAcro;
-    AcroProfile &acro() { return dev ? padAcro : keyboardAcro; }
-    std::string acroPath() const {
-        return dev ? path + ".acro" : "local/acro-clavier.cfg";
-    }
+    AcroProfile &acro() { return active() ? padAcro : keyboardAcro; }
+    std::string acroPath() const { return active() ? path + ".acro" : "local/acro-clavier.cfg"; }
     void readAcro() {
         acro() = {};
         AcroProfile p;
@@ -116,10 +228,38 @@ struct Radio {
                 result.replace(pos, old.size(), label);
         return result;
     }
-    double trigger(SDL_GamepadAxis a) const {
-        return dev ? max(0., SDL_GetGamepadAxis(dev, a) / 32767.) : 0.;
+    // A simulator radio can be recognised as a gamepad with a stick bound
+    // to e.g. LT. That channel must not also cause a descent or a button press.
+    void filterBindings() {
+        usedAxis = {};
+        usedButton = {};
+        if (!dev || !mapped())
+            return;
+        int count = 0;
+        auto bindings = SDL_GetGamepadBindings(dev, &count);
+        for (int i = 0; i < count; ++i) {
+            const auto &b = *bindings[i];
+            if (!rcProfile.reserved(b))
+                continue;
+            if (b.output_type == SDL_GAMEPAD_BINDTYPE_AXIS && b.output.axis.axis >= 0 &&
+                b.output.axis.axis < SDL_GAMEPAD_AXIS_COUNT)
+                usedAxis[b.output.axis.axis] = true;
+            else if (b.output_type == SDL_GAMEPAD_BINDTYPE_BUTTON && b.output.button >= 0 &&
+                     b.output.button < SDL_GAMEPAD_BUTTON_COUNT)
+                usedButton[b.output.button] = true;
+        }
+        SDL_free(bindings);
     }
-    bool button(SDL_GamepadButton b) const { return dev && SDL_GetGamepadButton(dev, b); }
+    double trigger(SDL_GamepadAxis a) const {
+        return dev && !usedAxis[a] ? max(0., SDL_GetGamepadAxis(dev, a) / 32767.) : 0.;
+    }
+    bool accepts(SDL_GamepadButton b) const {
+        return dev && b >= 0 && b < SDL_GAMEPAD_BUTTON_COUNT && !usedButton[b];
+    }
+    bool accepts(const SDL_GamepadButtonEvent &e) const {
+        return accepts(SDL_GamepadButton(e.button)) && e.which == SDL_GetGamepadID(dev);
+    }
+    bool button(SDL_GamepadButton b) const { return accepts(b) && SDL_GetGamepadButton(dev, b); }
     bool resistance(int amount) {
         if (!sony || !dev)
             return false;
@@ -140,6 +280,7 @@ struct Radio {
         return ok;
     }
     void close() {
+        lockArm();
         if (dev) {
             if (lastPressure)
                 resistance(0);
@@ -150,6 +291,12 @@ struct Radio {
             SDL_CloseGamepad(dev);
         }
         dev = nullptr;
+        if (joystick)
+            SDL_CloseJoystick(joystick);
+        joystick = nullptr;
+        waitingForAxes = false;
+        usedAxis = {};
+        usedButton = {};
         name = "Clavier";
         link = "";
         raw = {};
@@ -164,19 +311,89 @@ struct Radio {
         feedback.clear();
         deckPad = xbox = sony = gyro = touch = led = rumble = adaptive = activeTouch = needCentre = false;
     }
-    void scan() {
-        if (dev && SDL_GamepadConnected(dev))
-            return;
-        close();
+    bool deviceEvent(const SDL_Event &e, bool adaptiveRequested) {
+        switch (e.type) {
+        case SDL_EVENT_JOYSTICK_ADDED:
+        case SDL_EVENT_GAMEPAD_ADDED:
+            if (!connected()) {
+                bool lost = scan();
+                adaptive = adaptiveRequested && sony;
+                return lost;
+            }
+            break;
+        case SDL_EVENT_JOYSTICK_REMOVED:
+        case SDL_EVENT_GAMEPAD_REMOVED: {
+            const auto id = e.type == SDL_EVENT_JOYSTICK_REMOVED ? e.jdevice.which : e.gdevice.which;
+            if (active() && id == (mapped() ? SDL_GetJoystickID(joystick) : SDL_GetGamepadID(dev))) {
+                close();
+                return true;
+            }
+            break;
+        }
+        case SDL_EVENT_GAMEPAD_REMAPPED:
+            if (mapped() && dev && e.gdevice.which == SDL_GetGamepadID(dev))
+                filterBindings();
+            break;
+        }
+        return false;
+    }
+    // Report loss even if an add event or a periodic scan ran before removal.
+    // Keep an explicit choice locked across unplugging and re-enumeration.
+    bool scan() {
+        if (connected())
+            return false;
+        bool lost = active();
+        if (lost)
+            close();
+        if (!preferred)
+            preferred = rc::selected();
+        if (!preferred->empty()) {
+            for (const auto &device : rc::devices()) {
+                if (device.key != *preferred || !rc::load(device, rcProfile))
+                    continue;
+                auto *handle = SDL_OpenJoystick(device.id);
+                if (!handle)
+                    break;
+                if (SDL_IsGamepad(device.id))
+                    openGamepad(device.id);
+                joystick = handle;
+                lockArm();
+                if (!dev) {
+                    name = device.name;
+                    link = rc::linkName(device.link);
+                    path = rc::profilePath(device.key);
+                    cal = Calibration{};
+                    readAcro();
+                }
+                // Preserve gamepad Expo, gain and the GUID Acro profile, but
+                // never apply a second calibration to rc::sample's output.
+                cal.center = {};
+                cal.lo.fill(-1.);
+                cal.hi.fill(1.);
+                cal.dead = rcProfile.dead;
+                filterBindings();
+                waitingForAxes = true;
+                needCentre = true;
+                std::cout << "SDL3 " << name << " / Mode " << layout() << std::endl;
+                break;
+            }
+            return lost;
+        }
         int count = 0;
         auto ids = SDL_GetGamepads(&count);
         for (int i = 0; i < count && !dev; i++)
-            open(ids[i]);
+            openGamepad(ids[i]);
         SDL_free(ids);
+        return lost;
     }
     bool open(SDL_JoystickID id) {
-        if (dev)
-            return SDL_GetGamepadID(dev) == id;
+        if (active())
+            return id == (mapped() ? SDL_GetJoystickID(joystick) : SDL_GetGamepadID(dev));
+        return !missing() && openGamepad(id);
+    }
+
+  private:
+    bool openGamepad(SDL_JoystickID id) {
         dev = SDL_OpenGamepad(id);
         if (!dev)
             return false;
@@ -185,10 +402,7 @@ struct Radio {
         deckPad = identity.deckPad;
         xbox = identity.xbox;
         name = sony ? "DualSense" : (SDL_GetGamepadName(dev) ? SDL_GetGamepadName(dev) : "Manette");
-        auto con = SDL_GetGamepadConnectionState(dev);
-        link = con == SDL_JOYSTICK_CONNECTION_WIRED      ? "USB"
-               : con == SDL_JOYSTICK_CONNECTION_WIRELESS ? "Sans fil"
-                                                         : "SDL3";
+        link = rc::linkName(rc::connection(SDL_GetGamepadJoystick(dev)));
         auto props = SDL_GetGamepadProperties(dev);
         led = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
         rumble = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
@@ -207,7 +421,11 @@ struct Radio {
                   << std::endl;
         return true;
     }
+
+  public:
     void begin() {
+        if (mapped())
+            return;
         trial = cal;
         trial.center = {};
         stage = 1;
@@ -215,7 +433,7 @@ struct Radio {
         feedback = "Relâche les deux sticks";
     }
     void confirm() {
-        if (!dev)
+        if (!dev || mapped())
             return;
         if (stage == 0) {
             begin();
@@ -241,15 +459,29 @@ struct Radio {
                 feedback = "Échec d'écriture du profil";
         }
     }
-    void update(double dt, double now) {
-        if (now > nextScan) {
+    bool update(double dt, double now) {
+        if (active() && !connected()) {
+            close();
+            return true;
+        }
+        if (!active() && now > nextScan) {
             scan();
             nextScan = now + 1.;
         }
-        if (!dev)
-            return;
-        for (int i = 0; i < 4; i++)
-            raw[i] = clamp(SDL_GetGamepadAxis(dev, SDL_GamepadAxis(i)) / 32767., -1., 1.);
+        if (!active())
+            return false;
+        if (mapped()) {
+            waitingForAxes = !rc::sample(joystick, rcProfile, raw);
+            if (waitingForAxes) {
+                const bool lost = !needCentre;
+                raw = {};
+                needCentre = true;
+                return lost;
+            }
+        } else {
+            for (int i = 0; i < 4; i++)
+                raw[i] = clamp(SDL_GetGamepadAxis(dev, SDL_GamepadAxis(i)) / 32767., -1., 1.);
+        }
         if (stage == 1) {
             if (std::any_of(raw.begin(), raw.end(), [](double v) { return abs(v) > .25; })) {
                 samples = 0;
@@ -264,7 +496,10 @@ struct Radio {
                 trial.lo[i] = min(trial.lo[i], raw[i]);
                 trial.hi[i] = max(trial.hi[i], raw[i]);
             }
-        SDL_GetGamepadPowerInfo(dev, &power);
+        if (dev)
+            SDL_GetGamepadPowerInfo(dev, &power);
+        else
+            SDL_GetJoystickPowerInfo(joystick, &power);
         if (gyro) {
             float s[3]{};
             if (SDL_GetGamepadSensorData(dev, SDL_SENSOR_GYRO, s, 3)) {
@@ -283,13 +518,22 @@ struct Radio {
             head = glm::clamp(head + F2(gy, gx) * float(dt), F2(-.84, -.51), F2(.84, .51));
         else
             head *= expf(-9.f * dt);
-        auto u = cal.process(raw);
-        if (abs(u.gas) + abs(u.yaw) + abs(u.roll) + abs(u.pitch) < .065 &&
-            (!xbox ||
-             (trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) < .05 && trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) < .05)))
-            needCentre = false;
+        if (needCentre && (!xbox || (trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) < .05 &&
+                                     trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) < .05))) {
+            if (mapped())
+                needCentre = !rc::ready(rcProfile, raw);
+            else {
+                const auto u = cal.process(raw);
+                needCentre = abs(u.gas) + abs(u.yaw) + abs(u.roll) + abs(u.pitch) >= .065;
+            }
+        }
+        return false;
     }
     Sticks sticks(double dt, Mode mode, bool customAcro = true, const AcroProfile *resolved = nullptr) {
+        if (armLocked()) {
+            keyboard = {};
+            return {};
+        }
         const bool *k = SDL_GetKeyboardState(nullptr);
         double smooth = 1 - exp(-dt * 11);
         auto key = [&](double &old, double value) {
@@ -316,7 +560,7 @@ struct Radio {
         bool acroMode = mode == ACRO && customAcro;
         const auto &profile = resolved ? *resolved : acro();
         Sticks u{};
-        if (dev && !needCentre)
+        if (active() && !needCentre)
             u = acroMode ? cal.acroSticks(raw, profile) : cal.process(raw);
         double brake = trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
         if (mode == GPS || mode == SPORT) {
@@ -337,7 +581,7 @@ struct Radio {
         };
         merge(u.gas, keyboard.gas);
         auto keyAxis = [&](double x, int axis) {
-            int amount = acroMode && !dev ? profile.expo[axis] : -1;
+            int amount = acroMode && !active() ? profile.expo[axis] : -1;
             return amount < 0 ? x : x * (1. - amount * .01 * (1. - x * x));
         };
         merge(u.pitch, keyAxis(keyboard.pitch, 1));

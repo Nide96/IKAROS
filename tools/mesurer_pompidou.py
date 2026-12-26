@@ -32,6 +32,10 @@ class District(NamedTuple):
 
     @property
     def arguments(self):
+        if self.code in ("boulevards", "vivienne", "gares"):
+            return [f"--visite-{self.code}" if self.tour else f"--chrono-{self.code}"]
+        if self.code == "galeries":
+            return ["--visite-passages" if self.tour else "--chrono-passages"]
         if self.tour:
             return [f"--visite-{self.code}"]
         return [f"--benchmark-{self.code}"] + (["--offscreen"] if self.texture else [])
@@ -42,7 +46,7 @@ def profile(job):
         job.get("backend") == "sdlgpu"
         and type(job.get("passes")) is int
         and job["passes"] == 1
-        and job.get("medium") is True
+        and job.get("medium", False) is ("canal" not in job and "galeries" not in job and "boulevards" not in job and "vivienne" not in job and "gares" not in job)
         and job.get("taa") is True
         and re.fullmatch("[0-9a-f]{24}", job["id"])
         and not any(
@@ -53,6 +57,11 @@ def profile(job):
     districts = (
         ("rivedroite", "Rive droite", 326),
         ("marais", "Le Marais", 240),
+        ("canal", "Canal Saint-Martin", 120),
+        ("gares", "Cinq gares", 90),
+        ("vivienne", "Vivienne et Colbert", 166),
+        ("boulevards", "Panoramas, Jouffroy et Verdeau", 192),
+        ("galeries", "Grand-Cerf et Bourg-l’Abbé", 96),
         ("chatelet", "Les Halles et Châtelet", 120),
         ("monuments", "Grand tour de Paris", 690),
         ("coeur", "Cœur de Paris", 230),
@@ -67,12 +76,13 @@ def profile(job):
         if (
             job.get("pompidou")
             or job.get("visite")
-            or job[code] not in ("rendu", "visite")
+            or (code == "gares" and job[code] != "chrono")
+            or (code in ("vivienne", "boulevards", "galeries") and job[code] == "rendu")
+            or (job[code] not in ("rendu", "visite") and not (code in ("canal", "galeries", "boulevards", "vivienne", "gares") and job[code] == "chrono"))
         ):
             raise ValueError(f"Profil {label} incompatible")
-        return District(
-            code, label, seconds, "visite" if job[code] == "visite" else "texture"
-        )
+        presentation = {"rendu": "texture", "visite": "visite", "chrono": "ecran"}
+        return District(code, label, seconds, presentation[job[code]])
     if job.get("pompidou") is not True or type(job.get("visite", False)) is not bool:
         raise ValueError("Profil Pompidou incompatible")
     return District(
@@ -118,6 +128,11 @@ def summary(root, model, job, stem, startup=None):
         pompidou=district.code == "pompidou",
         rivedroite=district.code == "rivedroite",
         marais=district.code == "marais",
+        canal=district.code == "canal",
+        vivienne=district.code == "vivienne",
+        gares=district.code == "gares",
+        boulevards=district.code == "boulevards",
+        galeries=district.code == "galeries",
         chatelet=district.code == "chatelet",
         coeur=district.code == "coeur",
         cite=district.code == "cite",
@@ -158,16 +173,19 @@ def summary(root, model, job, stem, startup=None):
             ]
         )
     stats = info["all"]
+    quality = ("Extrême 110 % • scène et reflets 2112 × 1320 • sans limiteur • MSAA 4× • TAA"
+               if district.code in ("canal", "galeries", "boulevards", "vivienne", "gares") else "Moyen dynamique • MSAA 4× • TAA • limite 60 FPS")
     return "\n".join(
         [
             stem,
             f"{device[1]} • {device[2]} • {device[0]} • Vulkan • 1920 × 1200 {display}",
-            f"{district.label} • FPV Acro • Moyen dynamique • MSAA 4× • TAA • limite 60 FPS",
+            f"{district.label} • FPV Acro • {quality}",
             f"{stats['frames']} images conformes à la trajectoire CPU • {district.seconds} s simulées",
             f"{stats['fps']:.3f} FPS en moyenne • p99 {stats['p99']:.3f} ms • maximum {stats['maximum']:.3f} ms à {stats['worst_s']:.2f} s ({stats['worst_zone']})",
             f"Scène {stats['scene_min']} % minimum • reflets {stats['reflection_min']} % minimum • {stats['over20']} images au-dessus de 20 ms",
             *(
                 f"{name} • {v['frames']} images • p99 {v['p99']:.3f} ms"
+                + (f" • {v['fps']:.2f} FPS • {meta['Train frames ' + name]} images avec rames" if district.code == "gares" else "")
                 for name, v in info["zones"].items()
             ),
             *checksums,

@@ -33,6 +33,32 @@ static void crossFaubourg() {
     }
 }
 
+static void crossCanal() {
+    Flight f;
+    f.launchParis(43);
+    verify(f.departure == 43 && f.a.p.y > 9.7 && f.a.p.y < 10.1, "Départ du quai de Jemmapes");
+    f.unlimited = true;
+    f.env.breeze = false;
+    f.a.p = {5500., 160., -1160.};
+    f.a.q = Q(1, 0, 0, 0);
+    f.select(SPORT);
+    bool seam = false, upstream = false;
+    for (int i = 0; i < 118 * 480; ++i) {
+        f.tick({i ? 0. : 1., 0, 0, 1});
+        verify(!f.crashed && !f.done && f.edgeDistance() > -1.e-6, "Coupure sur le canal");
+        if (f.a.p.z < -2060. && f.a.p.z > -2070.)
+            seam |= f.a.v.z < -20. && f.edgeDistance() > 595.;
+        if (f.a.p.z < -2930. && f.a.p.z > -2940.)
+            upstream |= f.a.v.z < -20.;
+    }
+    verify(seam && upstream && abs(f.a.p.z + 3384.) < .1 && horiz(f.a.v) < .1, "Freinage après Stalingrad");
+    for (int i = 0; i < 5 * 480; ++i)
+        f.tick({0., 0., 0., -1.});
+    verify(!f.crashed && f.edgeDistance() > 30., "Retour vers les Récollets impossible");
+    for (V p : {V(5675, 23, -2488), V(5724, 23, -2460), V(5924, 27, -2979), V(5419, 15, -1831)})
+        verify(parisBoundary(p).gap > 125., "Quai ou carrefour hors zone");
+}
+
 static void crossParis() {
     Flight f;
     f.launchParis();
@@ -412,6 +438,7 @@ int main(int argc, char **argv) {
     verify(!crash.paris && !crash.perth && crash.a.p == start + foot * up, "Retour au Val d’Or");
     crossParis();
     crossFaubourg();
+    crossCanal();
     if (argc > 1) {
         std::filesystem::create_directories(argv[1]);
         std::filesystem::current_path(argv[1]);

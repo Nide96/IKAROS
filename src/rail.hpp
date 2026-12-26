@@ -116,10 +116,14 @@ struct Service {
     V shift{0.};               // relocation relative to a legacy parked rake
     const Viaduct *viaduct = nullptr;
 
+    double approach = 0.; // metres beyond the original rail bed
+
     double length() const { return profile(stock).pitch * count; }
     double travel() const { return strip - length(); }
     double period() const { return dwell + 2. * run + 6.; }
     bool parked() const { return run == 0.; }
+    static constexpr double cruise = 10.5, ramp = 14.;
+    double junction() const { return strip + 6. - approach; }
     Motion motion(double seconds) const {
         if (parked())
             return {0., 0., 0., 0};
@@ -135,15 +139,30 @@ struct Service {
         if (t >= run && t < run + 6.)
             return {travel(), 0., 0., t < run + 3. ? 1 : -1};
         const bool depart = t < run;
-        const double u = sat((depart ? t : 2. * run + 6. - t) / run);
+        const double leg = depart ? t : 2. * run + 6. - t;
+        if (approach && travel() >= cruise * ramp) {
+            // Integrate smoothstep for traction and braking, with a cruise
+            // between them. The return cab follows the same speed limits.
+            const double a = max(0., min(leg, run - leg));
+            const double f = min(a / ramp, 1.);
+            const double v = cruise * f * f * (3. - 2. * f);
+            const double d = a < ramp ? cruise * ramp * f * f * f * (1. - .5 * f)
+                                      : cruise * (a - .5 * ramp);
+            return {leg < .5 * run ? d : travel() - d, depart ? v : -v, 0., depart ? 1 : -1};
+        }
+        const double u = sat(leg / run);
         const double v = travel() * 30. * sq(u * (1. - u)) / run;
         return {travel() * u * u * u * (10. + u * (6. * u - 15.)), depart ? v : -v, 0., depart ? 1 : -1};
     }
     V point(double s) const {
         if (viaduct)
             return viaduct->at(s);
-        if (site != Site::Bastille)
-            return origin + shift + direction * s;
+        if (site != Site::Bastille) {
+            V p = origin + shift + direction * s;
+            if (approach && site == Site::Montparnasse)
+                p.y += 4.74 * sm(12., 190., s - junction());
+            return p;
+        }
         // The western end curves under the square. Use the same sections
         // as paris_arsenal.viaduct and their actual arc lengths, not a
         // straight chord across the platform. origin is at local x = 0.
@@ -179,61 +198,81 @@ struct Service {
     }
 };
 
+// Rail axes and legacy platform dimensions in the five IKH station models.
+namespace yards {
+using enum Site;
+using enum Stock;
+constexpr double edge = 1.68; // distance from track centre to the widened platform
+struct Yard {
+    Site site;
+    double x, z, angle, height, first, spacing, start, length;
+    Service line(int i, int side, Stock kind, int cars, double phase) const {
+        const V east(cos(angle), 0., sin(angle)), south(-sin(angle), 0., cos(angle));
+        const double island = first + spacing * i;
+        const double offset = site == Lazare ? 4.63 : spacing * .315;
+        const double u = island + side * offset;
+        const bool cross = site == Austerlitz || site == Bastille;
+        V dir = cross ? east : -south;
+        V origin = V(x, height, z) + (cross ? u * south + start * east : u * east + start * south);
+        double distance = length;
+        double edge = yards::edge;
+        int platform = side;
+        if (site == Lazare) {
+            dir = glm::normalize(-.396 * east - .91825 * south);
+            distance += .389 * island;
+        } else if (site == Bastille) {
+            edge = side == -1 ? 1.339 : 1.376;
+            platform = -side;
+        }
+        if (site != Bastille) {
+            const double margin = 6.;
+            origin += dir * margin;
+            distance -= 2. * margin;
+        }
+        const double travel = distance - cars * profile(kind).pitch;
+        const bool metro = kind == Metro;
+        const double run = sqrt(travel * (metro ? 5.1 : 7.4));
+        return {site, kind, cars, platform, origin, dir, distance, edge, phase, run, metro ? 10. : 15.};
+    }
+    Service departure(int i, int side, Stock kind, int cars, double phase, double extra) const {
+        auto s = line(i, side, kind, cars, phase);
+        if (site == Montparnasse) {
+            // The authored bed runs from the south-west exit to the hall.
+            s.origin += s.direction * s.strip;
+            s.direction = -s.direction;
+            s.platform = -s.platform;
+        }
+        s.approach = extra;
+        s.strip += extra;
+        s.run = s.travel() >= Service::cruise * Service::ramp
+                    ? s.travel() / Service::cruise + Service::ramp
+                    : sqrt(s.travel() * 7.4);
+        return s;
+    }
+    Service parkedAt(int i, int cars = 5) const {
+        auto s = line(i, 1, Stock::Express, cars, 0.);
+        s.run = s.dwell = 0.;
+        s.platform = 0;
+        // The original middle rake in Saint-Lazare intersects six
+        // iron supports. Keep its origin to retire the old triangles
+        // and use the next clear rail pair for drawing and contacts.
+        if (site == Site::Lazare && i == 5)
+            s.shift = line(6, -1, Stock::Express, cars, 0.).origin - s.origin;
+        if (site == Site::Austerlitz && i == 2)
+            s.shift = line(i, -1, Stock::Express, cars, 0.).origin - s.origin;
+        return s;
+    }
+};
+constexpr Yard nord{Nord, 4823.8, -2643.3, .305, 25.85, -55.65, 13.75, 79.18, 218.91};
+constexpr Yard est{Est, 5181.3, -2361.8, .37, 18.67, -83.3, 14.01, 136., 224.1};
+constexpr Yard lazare{Lazare, 2614., -2163.8, -.165, 11.43, -78.37, 14.86, -11.64, 130.};
+constexpr Yard montpar{Montparnasse, 2213.6, 1784.3, .714, 30.46, -62.41, 13.93, 247., 224.86};
+constexpr Yard auster{Austerlitz, 5566.8, 1683.2, 1.047, 8.11, -1.62, 14.83, -89.21, 269.6};
+constexpr std::array all{nord, est, lazare, montpar, auster};
+} // namespace yards
+
 inline const auto &fleet() {
-    // Measured frame and deck levels: paris_reperes.json, paris_quais.py,
-    // paris_gares.py, paris_lazare.py, paris_atlantique.py, paris_auster.py.
-    // Heights are rail heads, not the terrain or the passenger platforms.
-    using enum Site;
-    using enum Stock;
-    struct Yard {
-        Site site;
-        double x, z, angle, height, first, spacing, start, length;
-        Service line(int i, int side, Stock kind, int cars, double phase) const {
-            const V east(cos(angle), 0., sin(angle)), south(-sin(angle), 0., cos(angle));
-            const double island = first + spacing * i;
-            const double offset = site == Lazare ? 4.63 : spacing * .315;
-            const double u = island + side * offset;
-            const bool cross = site == Austerlitz || site == Bastille;
-            V dir = cross ? east : -south;
-            V origin = V(x, height, z) + (cross ? u * south + start * east : u * east + start * south);
-            double distance = length;
-            double edge = offset - spacing * .146;
-            int platform = side;
-            if (site == Lazare) {
-                dir = glm::normalize(-.396 * east - .91825 * south);
-                distance += .389 * island;
-                edge = .91825 * offset - 2.;
-            } else if (site == Bastille) {
-                edge = side == -1 ? 1.339 : 1.376;
-                platform = -side;
-            }
-            if (site != Bastille) {
-                const double margin = 6.;
-                origin += dir * margin;
-                distance -= 2. * margin;
-            }
-            const double travel = distance - cars * profile(kind).pitch;
-            const bool metro = kind == Metro;
-            const double run = sqrt(travel * (metro ? 5.1 : 7.4));
-            return {site, kind, cars, platform, origin, dir, distance, edge, phase, run, metro ? 10. : 15.};
-        }
-        Service parkedAt(int i, int cars = 5) const {
-            auto s = line(i, 1, Stock::Express, cars, 0.);
-            s.run = s.dwell = 0.;
-            s.platform = 0;
-            // The original middle rake in Saint-Lazare intersects six
-            // iron supports. Keep its origin to retire the old triangles
-            // and use the next clear rail pair for drawing and contacts.
-            if (site == Site::Lazare && i == 5)
-                s.shift = line(6, -1, Stock::Express, cars, 0.).origin - s.origin;
-            return s;
-        }
-    };
-    constexpr Yard nord{Nord, 4823.8, -2643.3, .305, 25.85, -55.65, 13.75, 79.18, 218.91};
-    constexpr Yard est{Est, 5181.3, -2361.8, .37, 18.67, -83.3, 14.01, 136., 224.1};
-    constexpr Yard lazare{Lazare, 2614., -2163.8, -.165, 11.43, -78.37, 14.86, -11.64, 130.};
-    constexpr Yard montpar{Montparnasse, 2213.6, 1784.3, .714, 30.46, -62.41, 13.93, 247., 224.86};
-    constexpr Yard auster{Austerlitz, 5566.8, 1683.2, 1.047, 8.11, -1.62, 14.83, -89.21, 269.6};
+    using namespace yards;
     static const Viaduct west(-1), east(1);
     auto line5 = [](const Viaduct &path, double phase) {
         const double length = path.length.back();
@@ -246,12 +285,19 @@ inline const auto &fleet() {
     };
     constexpr Yard canal{Bastille, 5808.974, 456.467, .300, 7.7905, 133.3505, 1.473 / .315, 0., 43.61};
     static const std::array lines{
-        nord.line(4, -1, Express, 4, 0.), nord.line(3, -1, Regional, 4, -15.),
-        nord.line(6, 1, Regional, 5, 24.), est.line(5, -1, Regional, 4, 0.), est.line(7, 1, Express, 5, 19.),
-        est.line(3, -1, Regional, 4, -20.), lazare.line(9, -1, Regional, 4, 0.),
-        lazare.line(4, -1, Regional, 3, -16.), montpar.line(4, -1, Express, 5, 0.),
-        montpar.line(7, 1, Regional, 4, 18.), auster.line(1, -1, Regional, 4, 0.),
-        auster.line(2, -1, Express, 4, -18.), line5(west, 30.), line5(east, -30.),
+        nord.departure(4, -1, Express, 4, 8., 140.),
+        nord.departure(3, -1, Regional, 4, -15., 85.),
+        nord.departure(6, 1, Regional, 5, 24., 310.),
+        est.departure(5, -1, Regional, 4, 0., 220.),
+        est.departure(7, 1, Express, 5, 19., 135.),
+        est.departure(3, -1, Regional, 4, -20., 160.),
+        lazare.departure(9, -1, Regional, 4, 12., 460.),
+        lazare.departure(4, -1, Regional, 3, -16., 220.),
+        montpar.departure(4, -1, Express, 5, -14., 470.),
+        montpar.departure(7, 1, Regional, 4, 18., 470.),
+        auster.departure(1, -1, Regional, 3, 10., 65.),
+        auster.departure(2, 1, Express, 4, -18., 440.),
+        line5(west, 30.), line5(east, -30.),
         canal.line(0, -1, Metro, 3, 0.), canal.line(0, 1, Metro, 3, -9.),
         // The last fourteen rakes replace the grey boxes authored by
         // paris_quais.bed. Keep their originals for the geometry filter.
@@ -299,7 +345,7 @@ inline V velocity(const Service &s, const Motion &now, int i, V local) {
 inline ActorHit contact(V point, V radius, double seconds) {
     for (const auto &s : fleet()) {
         const V delta = s.origin - point;
-        if ((!s.viaduct && abs(delta.y) > 6. + radius.y) ||
+        if ((!s.viaduct && abs(delta.y) > (s.site == Site::Montparnasse ? 11. : 6.) + radius.y) ||
             glm::dot(delta, delta) > sq(s.strip + 6. + radius.x))
             continue;
         const Motion now = s.motion(seconds);

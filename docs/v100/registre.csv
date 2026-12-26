@@ -1,0 +1,217 @@
+arr,rue,osm,type,x,z,axe_2m,travers_2m,sol,contact
+7,Pont d'Iéna,1484355844,footway,235.82,-257.17,0.0,0.001,3.753,1
+7,Port de la Bourdonnais,137032402,footway,425.91,-522.94,0.002,1.14,1.865,0
+7,Port de la Bourdonnais,137032402,footway,477.82,-557.65,0.001,0.466,1.82,0
+7,Port de la Bourdonnais,137032402,footway,479.53,-558.68,0.001,0.498,1.819,0
+7,Port de la Bourdonnais,137032402,footway,518.63,-579.79,0.001,0.525,1.798,0
+7,Port de la Bourdonnais,137032402,footway,521.24,-581.19,0.001,0.626,1.796,0
+7,Port de la Bourdonnais,699875764,footway,545.42,-573.58,0.236,0.828,2.674,0
+7,Port de la Bourdonnais,699875764,footway,547.69,-574.65,0.5,1.769,3.316,0
+7,Port de la Bourdonnais,1213647979,footway,551.21,-572.24,0.114,1.804,6.912,0
+7,Port de la Bourdonnais,1213647979,footway,553.18,-573.25,0.915,1.568,6.286,1
+7,Port de la Bourdonnais,1213647979,footway,555.16,-574.26,0.876,1.753,5.303,0
+7,Esplanade Habib Bourguiba,1292364654,footway,1500.87,-660.49,0.03,1.93,7.219,1
+7,Corridor de Nîmes,1565494799,footway,1625.78,168.34,0.042,0.011,11.662,1
+7,Corridor de Metz,1565494802,footway,1697.15,174.61,0.061,0.03,11.702,1
+7,Pont Alexandre III,1311401471,footway,1752.08,-688.77,1.613,0.98,2.838,1
+7,Pont Alexandre III,1311401471,footway,1751.63,-683.12,0.0,0.009,2.168,1
+7,Pont Alexandre III,1311401471,footway,1750.85,-675.5,5.349,3.096,7.518,0
+7,Pont Alexandre III,1311401471,footway,1750.26,-673.23,0.0,0.0,7.518,1
+7,Pont Alexandre III,1311401472,footway,1718.9,-677.77,4.734,0.0,7.518,0
+7,Pont Alexandre III,1311401472,footway,1718.61,-674.98,0.0,0.0,7.518,1
+7,Pont Alexandre III,1311401472,footway,1718.31,-672.19,0.0,0.0,7.518,1
+7,Corridor de Valenciennes,1565494804,footway,1715.46,1.46,0.54,0.06,11.096,0
+7,Corridor de Valenciennes,1565494804,footway,1758.84,4.87,0.025,0.047,11.215,1
+7,Corridor de Metz,1565494802,footway,1702.29,117.5,0.012,0.025,11.497,1
+7,Passage F/7,104446371,footway,2153.72,869.96,0.015,0.012,9.496,1
+1,Place de la Concorde,1330892444,footway,2328.66,-766.08,0.026,0.479,6.29,0
+1,Quai Aimé Césaire,444342115,footway,2796.4,-515.6,0.009,0.47,7.304,0
+1,Quai Aimé Césaire,444342115,footway,2799.06,-514.24,0.009,0.589,7.318,0
+1,Quai Aimé Césaire,444342115,footway,2801.72,-512.87,0.009,0.705,7.331,0
+1,Quai Aimé Césaire,444342115,footway,2804.39,-511.51,0.009,0.827,7.345,0
+1,Quai Aimé Césaire,444342115,footway,2807.05,-510.15,0.009,0.945,7.358,0
+1,Quai Aimé Césaire,444342115,footway,2809.71,-508.79,0.009,1.063,7.372,0
+1,Quai Aimé Césaire,444342115,footway,2812.38,-507.43,0.008,1.187,7.385,0
+1,Quai Aimé Césaire,444342115,footway,2815.04,-506.07,0.001,1.304,7.395,0
+1,Quai Aimé Césaire,444342115,footway,2817.7,-504.71,0.001,1.419,7.396,0
+1,Quai Aimé Césaire,444342115,footway,2820.37,-503.35,0.0,1.543,7.397,0
+1,Quai Aimé Césaire,444342115,footway,2823.03,-501.98,0.001,1.66,7.398,0
+1,Quai Aimé Césaire,444342115,footway,2825.69,-500.62,0.012,1.777,7.403,0
+1,Quai Aimé Césaire,444342115,footway,2828.36,-499.26,0.013,1.922,7.423,0
+1,Quai Aimé Césaire,444342115,footway,2831.02,-497.9,0.013,2.058,7.442,0
+1,Quai Aimé Césaire,444342115,footway,2833.68,-496.54,0.013,2.201,7.462,0
+1,Quai Aimé Césaire,444342115,footway,2836.35,-495.18,0.019,2.346,7.484,0
+1,Quai Aimé Césaire,444342115,footway,2839.01,-493.82,0.02,2.512,7.514,0
+1,Quai Aimé Césaire,444342115,footway,2841.67,-492.46,0.02,2.682,7.544,0
+1,Quai Aimé Césaire,444342115,footway,2844.34,-491.09,0.02,2.848,7.574,0
+1,Quai Aimé Césaire,444342115,footway,2847.0,-489.73,0.023,3.014,7.605,0
+1,Quai Aimé Césaire,444342115,footway,2849.67,-488.37,0.024,3.186,7.641,0
+1,Quai Aimé Césaire,444342115,footway,2852.33,-487.01,0.024,3.357,7.677,0
+1,Quai Aimé Césaire,444342115,footway,2854.99,-485.65,0.025,3.525,7.713,0
+1,Quai Aimé Césaire,444342115,footway,2857.66,-484.29,0.025,3.699,7.75,0
+1,Quai Aimé Césaire,444342115,footway,2860.32,-482.93,0.024,3.869,7.786,0
+1,Quai Aimé Césaire,444342115,footway,2862.98,-481.57,0.024,4.039,7.822,0
+1,Quai Aimé Césaire,444342115,footway,2865.65,-480.2,0.024,4.211,7.858,0
+1,Quai Aimé Césaire,444342115,footway,2868.31,-478.84,0.024,4.379,7.894,0
+1,Quai Aimé Césaire,444342115,footway,2870.97,-477.48,0.023,4.544,7.929,0
+1,Quai Aimé Césaire,444342115,footway,2873.64,-476.12,0.029,4.005,7.966,0
+1,Quai Aimé Césaire,444342115,footway,2876.3,-474.76,0.025,0.683,8.011,0
+1,Port du Louvre,54201721,footway,2973.65,-393.1,0.009,0.057,1.567,1
+1,Pont Royal,176408881,secondary,2975.46,-396.09,0.192,5.814,7.447,0
+7,Promenade Marceline Loridan-Ivens,288594443,footway,2945.31,-266.2,0.654,0.116,2.024,0
+1,Port du Louvre,54201721,footway,3015.96,-372.05,0.005,0.196,1.873,1
+1,Port du Louvre,54201553,footway,3333.22,-262.09,0.052,0.47,1.824,0
+1,Port du Louvre,54201553,footway,3336.04,-261.16,0.02,3.647,1.827,0
+1,Port du Louvre,54201553,footway,3338.85,-260.23,0.003,3.485,1.846,0
+1,Port du Louvre,54201553,footway,3341.66,-259.29,0.004,3.166,1.839,0
+1,Port du Louvre,54201553,footway,3344.47,-258.36,0.004,2.844,1.837,0
+1,Port du Louvre,54201553,footway,3347.28,-257.42,0.009,2.521,1.843,0
+1,Port du Louvre,54201553,footway,3350.09,-256.49,0.013,2.191,1.857,0
+1,Port du Louvre,54201553,footway,3352.91,-255.55,0.03,1.929,1.82,0
+1,Port du Louvre,54201553,footway,3355.72,-254.62,0.005,1.671,1.782,0
+1,Port du Louvre,54201553,footway,3358.53,-253.69,0.02,1.324,1.808,0
+1,Port du Louvre,54201553,footway,3361.34,-252.75,0.004,0.975,1.836,0
+1,Port du Louvre,54201553,footway,3364.15,-251.82,0.004,0.666,1.823,0
+1,Passage Potier,757696137,footway,3441.93,-884.01,0.043,0.469,9.017,0
+1,Passage Potier,757696137,footway,3445.63,-882.71,0.042,0.891,9.1,0
+1,Port du Louvre,54201553,footway,3423.61,-235.94,0.009,0.493,1.831,0
+1,Port du Louvre,54201553,footway,3437.95,-232.93,0.005,0.619,1.851,0
+1,Port du Louvre,54201553,footway,3443.68,-231.73,0.005,1.42,1.836,0
+1,Port du Louvre,54201553,footway,3448.87,-230.96,0.037,0.603,1.842,0
+1,Port du Louvre,54201553,footway,3452.08,-230.53,0.04,1.135,1.907,0
+1,Rue de Beaujolais,19856737,living_street,3575.8,-1003.62,0.021,0.461,8.127,0
+1,Port du Louvre,54201553,footway,3531.46,-217.06,0.004,1.405,2.252,0
+1,Port du Louvre,54201553,footway,3534.08,-216.16,0.003,1.915,2.247,0
+1,Port du Louvre,54201553,footway,3541.96,-213.45,0.002,1.518,2.247,0
+1,Port du Louvre,54201553,footway,3544.58,-212.55,0.001,1.905,2.248,0
+1,Port du Louvre,54201553,footway,3549.83,-210.74,0.0,0.458,2.251,0
+1,Port du Louvre,54201553,footway,3551.72,-210.08,0.003,0.582,2.249,0
+1,Port du Louvre,54201553,footway,3554.29,-209.18,0.014,0.781,2.244,0
+1,Port du Louvre,54201553,footway,3556.87,-208.27,0.163,1.863,2.148,0
+1,Port du Louvre,54201553,footway,3559.45,-207.37,0.188,1.594,1.905,0
+1,Passage des Deux Pavillons,54046942,footway,3609.38,-1000.18,0.213,0.917,9.833,0
+1,Port du Louvre,499277802,footway,3611.97,-195.43,0.009,0.916,1.116,0
+1,Port du Louvre,499277802,footway,3614.92,-194.83,0.012,0.861,1.087,0
+1,Port du Louvre,499277802,footway,3642.69,-189.63,0.084,1.88,1.883,0
+1,Port du Louvre,1203938478,footway,3685.76,-181.34,0.017,2.029,2.191,0
+1,Port du Louvre,1203938478,footway,3688.36,-180.86,0.007,1.14,2.183,0
+5,Rue Royer-Collard,98668721,residential,3783.63,1253.28,0.353,0.062,28.218,0
+5,Voie B/5,957360013,footway,3727.51,1995.47,0.304,0.156,26.646,0
+9,Passage E/9,107602263,footway,3891.97,-2336.07,0.107,0.131,19.554,1
+9,Passage Jouffroy,655016267,footway,3842.79,-1727.67,0.039,0.482,8.171,0
+1,Allée Elsa Triolet,259231517,pedestrian,3872.83,-593.37,0.003,0.003,8.837,1
+9,Passage E/9,107602263,footway,3903.09,-2332.84,0.015,0.068,19.728,1
+1,Allée Saint-John Perse,776067745,footway,4090.66,-624.91,0.002,7.736,9.116,0
+1,Allée Saint-John Perse,776067745,footway,4093.51,-624.01,0.003,7.735,9.115,0
+1,Allée Saint-John Perse,776067745,footway,4096.36,-623.12,0.002,7.733,9.113,0
+1,Allée Blaise-Cendrars,776067744,footway,4062.85,-516.12,5.107,5.107,9.207,0
+1,Allée Blaise-Cendrars,776067744,footway,4068.48,-514.1,5.106,5.106,4.1,1
+1,Place Maurice Quentin,1036607484,pedestrian,4029.65,-510.21,0.048,0.525,8.121,0
+1,Place Maurice Quentin,1036607484,pedestrian,4032.54,-509.12,0.083,0.458,8.217,0
+1,Place Maurice Quentin,1036607484,pedestrian,4035.43,-508.03,0.068,0.538,8.331,0
+1,Rue Montorgueil,146715473,pedestrian,4136.36,-642.83,0.018,0.451,9.011,0
+1,Passage de la Canopée,173314679,footway,4131.65,-501.12,0.001,0.0,9.2,1
+1,Passage de la Canopée,173314679,footway,4127.47,-502.87,0.001,0.001,9.201,1
+1,Passage de la Canopée,173314679,footway,4125.62,-503.64,0.0,0.0,9.201,1
+1,Passage de la Canopée,409117859,footway,4163.38,-575.31,0.003,0.0,9.193,1
+1,Passage de la Canopée,409117859,footway,4166.09,-574.33,0.003,0.0,9.189,1
+1,Passage de la Canopée,409117859,footway,4168.81,-573.35,0.003,0.0,9.185,1
+1,Passage de la Canopée,409117859,footway,4171.52,-572.37,0.003,0.0,9.18,1
+1,Passage de la Canopée,409117859,footway,4174.23,-571.4,0.003,0.0,9.176,1
+1,Passage de la Canopée,409117859,footway,4176.94,-570.42,0.003,0.0,9.172,1
+1,Passage de la Canopée,409117859,footway,4179.66,-569.44,0.003,0.0,9.167,1
+1,Passage de la Canopée,409117859,footway,4182.37,-568.46,0.003,0.0,9.163,1
+1,Passage de la Canopée,409117859,footway,4185.08,-567.48,0.003,0.0,9.159,1
+1,Passage de la Canopée,409117859,footway,4187.8,-566.5,0.003,0.001,9.154,1
+1,Passage de la Canopée,173314679,footway,4194.51,-490.17,0.018,0.01,9.087,1
+1,Passage de la Canopée,173314679,footway,4156.56,-490.72,0.003,0.001,9.161,1
+1,Passage de la Canopée,173314679,footway,4151.02,-493.03,0.003,0.001,9.17,1
+1,Passage de la Canopée,173314679,footway,4145.49,-495.34,0.003,0.001,9.179,1
+1,Passage de la Canopée,173314679,footway,4137.19,-498.81,0.003,0.0,9.192,1
+1,Passage de la Canopée,173314679,footway,4134.42,-499.97,0.003,0.001,9.196,1
+1,Rue des Innocents,53684457,pedestrian,4186.71,-378.23,0.001,0.103,8.763,1
+1,Rue des Innocents,53684457,pedestrian,4192.34,-376.89,0.003,0.097,8.759,1
+1,Rue des Innocents,53684457,pedestrian,4195.15,-376.23,0.013,0.1,8.777,1
+1,Rue des Innocents,53684457,pedestrian,4197.96,-375.56,0.004,0.13,8.787,1
+1,Place Marguerite de Navarre,689291451,footway,4145.93,-347.62,0.018,0.534,8.502,0
+1,Place Marguerite de Navarre,689291451,footway,4144.74,-350.36,0.024,0.703,8.532,0
+1,Place Marguerite de Navarre,689291451,footway,4143.56,-353.09,0.022,0.895,8.567,0
+1,Place Marguerite de Navarre,689291451,footway,4142.86,-354.96,0.03,1.037,8.59,0
+1,Place Marguerite de Navarre,689291451,footway,4142.01,-357.58,0.035,1.269,8.644,0
+1,Place Marguerite de Navarre,689291451,footway,4141.17,-360.19,0.037,1.506,8.694,0
+1,Place Marguerite de Navarre,689291451,footway,4140.32,-362.81,0.038,1.768,8.741,0
+1,Place Marguerite de Navarre,689291451,footway,4139.47,-365.42,0.041,2.037,8.79,0
+1,Place Marguerite de Navarre,689291451,footway,4138.97,-367.35,0.047,2.263,8.836,0
+1,Place Marguerite de Navarre,689291451,footway,4138.48,-369.77,0.045,2.521,8.894,0
+1,Place Marguerite de Navarre,689291451,footway,4138.0,-372.19,0.038,2.762,8.944,0
+1,Place Marguerite de Navarre,689291451,footway,4137.51,-374.6,0.041,2.998,8.992,0
+1,Place Marguerite de Navarre,689291451,footway,4137.33,-376.58,0.045,3.23,9.036,0
+1,Place Marguerite de Navarre,689291451,footway,4137.37,-379.23,0.034,3.489,9.093,0
+1,Place Marguerite de Navarre,689291451,footway,4137.41,-381.87,0.028,3.694,9.13,0
+1,Place Marguerite de Navarre,689291451,footway,4137.45,-383.87,0.026,3.85,9.158,0
+1,Place Marguerite de Navarre,689291451,footway,4137.51,-386.65,0.022,4.105,9.189,0
+5,Rue Jean de Beauvais,97602189,footway,4170.01,872.74,0.312,0.215,12.955,0
+5,Boulevard de Port-Royal,879720890,secondary,4183.74,2205.25,5.794,1.417,14.079,0
+5,Boulevard de Port-Royal,879720890,secondary,4175.43,2203.23,2.298,0.03,9.58,1
+9,Rue Marie-Éléonore de Bellefond,22940779,residential,4228.98,-2292.51,4.482,1.324,18.834,1
+9,Rue Marie-Éléonore de Bellefond,22940796,residential,4216.63,-2296.67,4.578,1.107,17.482,1
+1,Passage de la Canopée,409117859,footway,4207.68,-551.4,0.003,0.002,9.119,1
+1,Passage de la Canopée,409117859,footway,4213.81,-544.52,0.018,0.01,9.087,1
+1,Passage de la Canopée,409117859,footway,4216.58,-540.77,0.016,0.012,9.048,1
+1,Passage de la Canopée,409117859,footway,4221.14,-534.24,0.016,0.012,8.982,1
+1,Passage de la Canopée,409117859,footway,4222.25,-532.58,0.016,0.013,8.966,1
+1,Passage de la Canopée,409117859,footway,4223.79,-530.15,0.016,0.013,8.943,1
+1,Passage de la Canopée,409117859,footway,4225.33,-527.72,0.016,0.013,8.92,1
+1,Passage de la Canopée,173314679,footway,4218.15,-498.41,0.015,0.014,8.888,1
+1,Passage de la Canopée,173314679,footway,4215.46,-497.31,0.015,0.014,8.91,1
+1,Passage de la Canopée,173314679,footway,4212.78,-496.21,0.015,0.014,8.932,1
+1,Passage de la Canopée,173314679,footway,4210.09,-495.11,0.015,0.014,8.955,1
+1,Passage de la Canopée,173314679,footway,4200.12,-491.24,0.018,0.01,9.037,1
+5,Port de Montebello,28896178,footway,4253.91,499.45,0.008,2.12,2.952,0
+5,Port de Montebello,28896178,footway,4251.63,497.75,0.008,1.054,2.964,0
+5,Port de Montebello,28896178,footway,4247.07,494.36,0.008,1.951,2.986,0
+5,Port de Montebello,28896178,footway,4244.79,492.66,0.005,1.152,2.998,0
+5,Port de Montebello,28896178,footway,4242.52,490.97,0.004,1.619,2.995,0
+5,Port de Montebello,28896178,footway,4240.24,489.27,0.019,2.068,2.989,0
+5,Port de Montebello,28896178,footway,4237.96,487.58,0.004,0.948,2.983,0
+5,Port de Montebello,28896178,footway,4235.68,485.88,0.004,0.838,2.977,0
+5,Port de Montebello,28896178,footway,4233.41,484.19,0.004,2.539,2.971,0
+5,Port de Montebello,28896178,footway,4298.9,532.84,0.054,0.602,3.078,0
+5,Port de Montebello,28896178,footway,4296.44,531.22,0.078,1.404,2.969,0
+5,Port de Montebello,28896178,footway,4274.38,516.62,0.038,0.458,2.86,0
+5,Port de Montebello,28896178,footway,4258.51,503.14,0.008,0.789,2.952,0
+5,Port de Montebello,28896178,footway,4257.02,501.82,0.007,1.164,2.943,0
+5,Port de Montebello,28896178,footway,4255.5,500.65,0.007,1.165,2.944,0
+5,Rue Édouard Quénu,30912844,footway,4362.66,1991.15,0.328,0.059,9.249,0
+5,Boulevard de Port-Royal,35099250,secondary,4320.68,2229.64,5.361,1.066,8.3,1
+5,Boulevard de Port-Royal,35099250,secondary,4312.62,2228.26,4.1,0.01,8.305,1
+2,Passage Sainte-Foy,25765679,footway,4499.44,-1263.45,1.08,0.201,9.25,0
+2,Passage Sainte-Foy,25765679,footway,4496.74,-1264.63,0.719,1.01,10.871,0
+2,Passage Sainte-Foy,25765679,footway,4494.91,-1265.43,0.0,0.828,11.05,0
+2,Passage Sainte-Foy,25765679,footway,4493.26,-1266.16,0.0,0.527,11.05,0
+5,Port de la Tournelle,23936800,footway,4547.44,659.37,0.021,0.521,1.872,0
+5,Port de la Tournelle,97880164,footway,4534.42,675.55,0.111,2.76,3.876,0
+5,Port de la Tournelle,97880164,footway,4533.85,674.19,0.652,0.288,3.12,0
+5,Port de la Tournelle,97880166,footway,4555.62,685.66,0.681,2.477,3.693,0
+5,Port de la Tournelle,97880166,footway,4557.38,685.41,0.418,0.18,3.191,0
+5,Rue Rollin,4217156,pedestrian,4552.36,1407.39,0.37,0.034,20.988,0
+3,Passage du Maure,331363058,footway,4628.09,-532.79,0.0,2.687,9.19,0
+3,Passage du Maure,331363058,footway,4628.93,-535.2,0.0,2.539,9.19,0
+3,Passage du Maure,331363058,footway,4629.78,-537.61,0.0,1.877,9.19,0
+3,Passage du Maure,331363058,footway,4631.25,-538.19,0.0,0.457,9.19,0
+3,Passage du Maure,331363058,footway,4632.82,-539.23,0.008,1.471,9.195,0
+5,Rue des Boulangers,4217166,pedestrian,4713.69,1241.88,0.308,0.021,12.336,0
+3,Ruelle de la Roche,1231059977,footway,4964.2,-364.96,0.025,0.008,9.014,1
+10,Rue d'Alsace,27559579,footway,5034.5,-2288.2,0.198,4.014,23.48,0
+10,Square de Verdun,78443895,pedestrian,5305.87,-2120.46,0.091,0.124,16.753,1
+10,Avenue de Verdun,575293001,pedestrian,5348.45,-2140.44,0.016,0.0,16.501,1
+10,Avenue de Verdun,575293001,pedestrian,5351.03,-2141.67,0.016,0.0,16.478,1
+10,Avenue de Verdun,575293001,pedestrian,5356.17,-2144.13,0.0,0.0,16.46,1
+10,Impasse Boutron,1328421396,footway,5336.46,-2192.76,0.02,0.001,21.975,1
+10,Impasse Boutron,1328421400,footway,5345.98,-2183.53,0.008,0.002,20.351,1
+10,Impasse Boutron,1328421402,footway,5353.49,-2178.73,0.013,0.003,18.553,1
+10,Rue Monseigneur Rodhain,100053138,pedestrian,5462.86,-2187.51,0.034,0.697,16.276,0
+10,Rue Monseigneur Rodhain,100053138,pedestrian,5465.37,-2186.11,0.009,0.585,16.248,0
+10,Place Raoul Follereau,733091195,footway,5426.12,-2181.58,0.203,0.637,16.14,0
+10,Place Raoul Follereau,1354298084,footway,5424.7,-2160.07,0.011,0.038,16.239,1
+10,Place Raoul Follereau,1354298084,footway,5454.19,-2158.19,0.026,0.02,16.33,1

@@ -14,7 +14,7 @@ if __package__:
 else:
     from renderer_check import check_renderer
 
-VERSION = "0.31.0"
+VERSION = "0.40.0"
 # Chaque archive garde les contrôles de sa génération de mesures.
 PEDESTRIAN_VERSIONS = (VERSION, "0.30.0", "0.23.0-dev", "0.22.0-rc.1+paris", "0.22.0-rc.1", "0.22.0-dev", "0.21.0-rc.1", "0.21.0-dev")
 CAMERA_VERSIONS = (*PEDESTRIAN_VERSIONS, "0.20.0-rc.1", "0.20.0-dev", "0.19.0-rc.1", "0.19.0-dev", "0.18.0-dev")

@@ -5,9 +5,11 @@
 // worker and fixed-step contacts query the same absolute clock. No allocation,
 // map queries or state shared between cameras. See docs/v79/halles-social.md.
 namespace ik::halles_social {
+enum class View { Street, TransverseSpan, SouthShops, NorthBalcony };
 struct Way {
     paris_walk::Course route;
     double pace;
+    View view = View::Street;
 };
 // Local metre axes from OSM and the as-built Forum. The centimetre profiles
 // use the collision surface, cross-checked outdoors against IGN LiDAR HD.
@@ -29,6 +31,12 @@ inline constexpr Way ways[]{
     {{{4165.181880f, -536.765271f}, {0.94215286f, 0.33518351f}, 36.00f, 0.92f, 9, 61, 2, 0.50f, 3.20f, true}, 1.15},
     // Lower patio
     {{{4157.469020f, -518.068967f}, {0.94215286f, 0.33518351f}, 23.00f, 1.25f, 8, 63, 2, 0.81f, 3.20f, true}, 1.01},
+    // Transverse span, u = 14.8, clear of the two stair landings.
+    {{{4164.804023f, -554.200501f}, {-0.33518351f, 0.94215286f}, 41.00f, 1.25f, 12, 65, 2, 0.81f, 3.20f, true}, 1.14, View::TransverseSpan},
+    // South shop windows at deck level, v = 41.2.
+    {{{4136.901204f, -505.007385f}, {0.94215286f, 0.33518351f}, 31.00f, 1.24f, 10, 67, 2, 0.81f, 3.20f, true}, 1.04, View::SouthShops},
+    // Recessed north balcony, v = -33.8. Single file between the piers and the glass.
+    {{{4164.866426f, -574.663299f}, {0.94215286f, 0.33518351f}, 21.00f, 0.73f, 6, 69, 2, 0.31f, 3.20f, true}, 0.98, View::NorthBalcony},
 };
 inline constexpr paris_walk::Knot grades[]{
     {-120, 861, 862}, {80, 861, 862}, {300, 860, 857}, {590, 854, 851}, {660, 853, 846},
@@ -48,9 +56,15 @@ inline constexpr paris_walk::Knot grades[]{
     {5144, 838, 834},
     {-92, 920, 920}, {3692, 920, 920},
     {-125, 112, 112}, {2425, 112, 112},
+    {-125, 920, 920}, {4225, 920, 920},
+    {-124, 920, 920}, {3224, 915, 915},
+    {-73, 1409, 1409}, {2173, 1409, 1409},
 };
 // clang-format on
 inline constexpr float horizon = 150.f;
+inline constexpr unsigned waySeed(unsigned i) {
+    return 1912319u + i * 1201u;
+}
 struct Flight {
     F2 edge, axis; // upper edge, downhill
     float top, bottom, run, radius;
@@ -74,8 +88,8 @@ inline constexpr Flight flights[]{
 };
 
 inline bool near(bool paris, F eye, float radius) {
-    if (!paris || eye.x < 4120.f - radius || eye.x > 4290.f + radius || eye.z < -570.f - radius ||
-        eye.z > -22.f + radius || std::abs(eye.y - 5.f) > radius + 6.f)
+    if (!paris || eye.x < 4120.f - radius || eye.x > 4290.f + radius || eye.z < -576.f - radius ||
+        eye.z > -22.f + radius || eye.y < 1.f - radius || eye.y > 14.1f + radius)
         return false;
     for (const auto &w : ways)
         if (paris_walk::nearCourse(w.route, eye, radius))
@@ -131,6 +145,28 @@ inline void stairs(unsigned bank, unsigned j, double seconds, auto callback) {
     callback(p, walk, seed, true);
 }
 
+// People keep right on both legs. On the way back from the window they
+// face the patio across the railing. The west side of the transverse span
+// instead faces the garden. A brief queue is not an invitation to browse.
+inline void browse(paris_walk::Place &p, const Way &w, unsigned seed) {
+    auto &m = p.manner;
+    const bool outward = glm::dot(F2(p.forward.x, p.forward.z), w.route.axis) > 0;
+    const bool glass = (w.view == View::SouthShops && outward) || (w.view == View::NorthBalcony && !outward);
+    const bool garden = w.view == View::TransverseSpan && outward;
+    const float rest = (1.f - m.moving) * (1.f - p.yielding);
+    m.phone = false;
+    // The head turns first. Pivot the torso only as the feet come to rest.
+    const float turn = .57f * rest * rest;
+    p.forward = cosf(turn) * p.forward + sinf(turn) * glm::cross(p.forward, F(0, 1, 0));
+    m.gaze = std::lerp(m.gaze, .94f + .12f * m.weight, rest);
+    const float tilt = glass ? .11f : garden ? .02f : w.view == View::NorthBalcony ? -.36f : -.53f;
+    m.lookUp = std::lerp(m.lookUp, tilt + .09f * m.breath, rest);
+    // Some shoppers indicate a display to a companion, who can still nod
+    // in reply. A person looking down from the railing lowers their arms.
+    const float point = glass && (seed & 1u) ? .65f + .27f * m.emphasis : 0.f;
+    m.gesture = std::lerp(m.gesture, point, rest);
+}
+
 inline void visit(bool paris, F eye, double seconds, float limit, auto callback) {
     if (!near(paris, eye, limit))
         return;
@@ -139,7 +175,7 @@ inline void visit(bool paris, F eye, double seconds, float limit, auto callback)
         const auto &c = w.route;
         if (!paris_walk::nearCourse(c, eye, limit))
             continue;
-        const unsigned first = 1912319u + i * 1201u;
+        const unsigned first = waySeed(i);
         paris_walk::circuit(
             eye, seconds, limit, c.length, c.radius, c.room, c.people, first, 41u, unit(first), w.pace,
             c.covered, [&](paris_walk::Track path) { return paris_walk::position(c, path, grades); },
@@ -152,7 +188,9 @@ inline void visit(bool paris, F eye, double seconds, float limit, auto callback)
                 // companions acknowledge the direction. At street level
                 // unaccompanied shoppers face the shop windows or read a
                 // message. Stay on the same actor clock during every stop.
-                if (i == 0 || i == 5 || i == 6) {
+                if (w.view != View::Street) {
+                    browse(p, w, seed);
+                } else if (i == 0 || i == 5 || i == 6) {
                     if (pair) {
                         float sign = member % 5 ? -1.f : 1.f;
                         m.lookUp += rest * .23f;

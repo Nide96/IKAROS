@@ -62,7 +62,7 @@ static void route(bool paris, bool rivoli) {
           "Retour de démonstration");
     for (unsigned i = 1; i <= p.f.sites().size(); ++i) {
         tap(p, SDLK_N);
-        check(p.f.departure == (i + start) % p.f.sites().size(), "Site de lancement");
+        check(!p.streetPad && p.f.departure == (i + start) % p.f.sites().size(), "Site de lancement");
     }
     tap(p, SDLK_F5);
     tap(p, SDLK_L);
@@ -77,6 +77,59 @@ static void route(bool paris, bool rivoli) {
     check(p.weather == 0, "Retour au temps dégagé");
     tap(p, SDLK_ESCAPE);
     check(p.quit, "Sortie de vol");
+}
+static void streetDepartures() {
+    Pilot p(true, int(parisSites.size()), false, false, true, false, true);
+    for (unsigned i = 0; i < Pilot::streetPads.size(); ++i) {
+        const auto &site = Pilot::streetPads[i];
+        const V origin = p.f.a.p;
+        check(p.streetPad == i && p.f.departure < p.f.sites().size() && p.f.liveTraffic &&
+                  horiz(origin - site.probe) < .02 &&
+                  (i == street_pads::panoramas ? abs(origin.y - 9.95) < .20 :
+                   i == street_pads::verdeau ? abs(origin.y - 5.92) < .20 :
+                   i == street_pads::louvre ? abs(origin.y - 9.) < .25 : origin.y > 6. && origin.y < 8.) &&
+                  glm::dot(glm::normalize(V(p.dir.x, 0, p.dir.z)),
+                           glm::normalize(V(site.target.x - site.probe.x, 0, site.target.z - site.probe.z))) > .99,
+              "Orientation du départ piéton");
+        if (i >= street_pads::dussoubs) {
+            // A direct CLI launch, before any input or camera update. Check
+            // that it points at the same landmark as the shortcut reached with N.
+            Pilot direct(true, int(parisSites.size() + i), false, false, true, false, true);
+            check(direct.streetPad == i && direct.viewId() == 1 && !direct.external() &&
+                      direct.f.grounded && direct.f.mode == GPS && direct.f.a.p == origin &&
+                      direct.eye == p.eye && direct.dir == p.dir,
+                  "Départ FPV devant le repère");
+            compare(direct);
+            if (i != street_pads::turbigo && i != street_pads::louvre) {
+                tap(direct, SDLK_F4);
+                check(direct.f.rush.active && direct.f.rush.route().site == int(direct.f.departure) &&
+                          direct.f.rush.route().site >= passage_site::grandCerf,
+                      "Défi de quartier absent depuis le raccourci de rue");
+                tap(direct, SDLK_F4);
+                check(!direct.f.rush.active && direct.f.a.p == origin, "Retour au porche depuis le défi");
+            }
+            // Climb to the reported observation heights before crossing the
+            // stone planter or parapet. The covered passages are entered low.
+            const double level = i == street_pads::turbigo ? 11. : i == street_pads::louvre ? 12.4 : origin.y + 1.8;
+            check(!perthMap(true).intersects(V(origin.x, level, origin.z), site.target, V(hull, foot, hull)),
+                  "Approche obstruée depuis le départ");
+        }
+        check(!perthMap(true).intersects(origin + .42 * up, origin + 18. * up, V(.19)),
+              "Colonne de décollage obstruée");
+        for (double t : {0., 8., 26.}) {
+            p.f.streetOffset = t;
+            for (int j = 0; j < 480; ++j)
+                p.f.tick({.52, 0, 0, 0});
+            check(!p.f.crashed && p.f.started && !p.f.grounded, "Décollage dans la rue");
+            tap(p, SDLK_R);
+            check(p.streetPad == i && p.f.a.p == origin, "Retour au départ piéton");
+        }
+        tap(p, SDLK_RETURN);
+        tap(p, SDLK_RETURN);
+        check(!p.demo && p.f.a.p == origin, "Retour de démo dans la rue");
+        tap(p, SDLK_N);
+    }
+    check(!p.streetPad && p.currentSite() == 0, "Retour aux sites habituels");
 }
 static void alpineFlight() {
     Pilot p(false, 0, true, false, true, true);
@@ -214,7 +267,21 @@ static void cameraViews() {
         tap(p, SDLK_R);
         check(p.viewId() == 2, "Caméra perdue au redémarrage");
     }
-    check(sites == 43 + 6 + 2, "Nombre de sites de lancement");
+    for (int id = 0; id < int(cityTrials.size()); ++id) {
+        const auto &track = cityTrials[id];
+        Pilot pilot(!track.map, track.site, false, false, true, false, true);
+        LaunchSettings cfg;
+        cfg.map = track.map;
+        cfg.activity = 3;
+        cfg.trial = id;
+        for (int sector : {0, 1, 2}) {
+            cfg.trialSector = sector;
+            pilot.configure(cfg);
+            check(pilot.f.rush.course == id && pilot.f.rush.first == sector &&
+                  pilot.f.a.p == track.startPosition(sector), "Wrong trial launch from map");
+        }
+    }
+    check(sites == 59 + 6 + 2, "Nombre de sites de lancement");
 }
 static void cameraObstacles() {
     Pilot p(false, 0, false, false, true, true);
@@ -699,6 +766,7 @@ int main() {
     configuredFlight();
     fpvPhysics();
     cameraViews();
+    streetDepartures();
     cameraObstacles();
     route(true, true);
     route(true, false);
@@ -712,5 +780,5 @@ int main() {
     manual(true);
     SDL_Quit();
     std::cout
-        << "4 caméras • 4 parcours, 33 sites, matrices, commandes et manette virtuelle vérifiés sur CPU\n";
+        << "4 caméras • 4 parcours, départs, matrices, commandes et manette virtuelle vérifiés sur CPU\n";
 }

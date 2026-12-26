@@ -51,10 +51,11 @@ int main() try {
         if (a.metres < 800. || abs(a.metres - b.metres) > 1. || a.inverted[0] < 30 || a.inverted[1] < 30)
             throw std::runtime_error("Vol ou figure incomplet");
         std::cout << route.name << " : " << a.metres << " m, " << a.tick << " ticks\n";
-        if (route.site == endurance::Chalet)
-            continue;
-        const int from = int(route.site);
-        for (int id = from; id <= (route.site == endurance::Quay ? 4 : from); ++id) {
+        static std::array<bool, cityTrials.size()> checked{};
+        for (int id : long_flight::trialsFor(route.site)) {
+            if (checked.at(id) || cityTrials[id].map != int(!route.paris()))
+                throw std::runtime_error("Mauvaise affectation du défi");
+            checked[id] = true;
             int state = 0;
             long_flight::race(p, id, [&](int index) {
                 if (index != state++ || !p.hud || p.viewId() != 1 || p.race.userFlight() ||

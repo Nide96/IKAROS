@@ -11,29 +11,41 @@ struct Chart {
     std::vector<Rect> pins;
     // With the Faubourg in the overview, 2x would merge adjacent Louvre pins.
     static constexpr int magnification(int map, int zoom) {
-        return !map && zoom ? 3 * zoom : (1 << zoom);
+        return !map && zoom ? 3 << (zoom - 1) : (1 << zoom);
     }
-    Chart(Rect r, int map, int focus, int zoom) : frame(r) {
+    Chart(Rect r, int map, int focus, int zoom, const Model *plan = nullptr) : frame(r) {
+        auto position = [&](int i) {
+            if (plan && plan->filter == Model::Timed) {
+                int id = trialAt(map, i);
+                if (id >= 0)
+                    return cityTrials[id].startPosition(i == plan->popup ? plan->sector : 0);
+            }
+            return sites(map)[i].probe;
+        };
         const auto pads = sites(map);
         V lo = pads.front().probe, hi = lo;
         for (auto &pad : pads) {
             lo = glm::min(lo, pad.probe);
             hi = glm::max(hi, pad.probe);
         }
-        auto centre = zoom ? pads[focus].probe : (lo + hi) * .5;
+        auto centre = zoom ? position(focus) : (lo + hi) * .5;
         x = centre.x;
         z = centre.z;
-        metres = std::max((hi.x - lo.x) / (r.w - 108), (hi.z - lo.z) / (r.h - 94)) / magnification(map, zoom);
-        // A close view near the edge should not expose empty space beyond the atlas.
-        const float half = map ? 7800 : 5120, origin = map ? 0 : 3072;
-        const float mx = std::max(0.f, half - frame.w * metres / 2);
-        const float mz = std::max(0.f, (map ? 7800 : 4096) - frame.h * metres / 2);
-        x = std::clamp(x, origin - mx, origin + mx);
-        z = std::clamp(z, -mz, mz);
-        for (auto &site : pads) {
-            pins.push_back({frame.x + frame.w * .5f + float(site.probe.x - x) / metres - 15,
-                            frame.y + frame.h * .5f + float(site.probe.z - z) / metres - 15, 30, 30});
+        // Perth's northern roof sits directly below the command hints.
+        const float padding = map ? 134.f : 94.f;
+        metres =
+            std::max((hi.x - lo.x) / (r.w - 108), (hi.z - lo.z) / (r.h - padding)) / magnification(map, zoom);
+        if (plan && zoom) {
+            x += plan->panX * metres;
+            z += plan->panY * metres;
         }
+        constrain(map);
+        for (int i = 0; i < int(pads.size()); ++i)
+            pins.push_back(project(position(i)));
+        std::vector<bool> visible(pins.size(), !plan);
+        if (plan)
+            for (int i : plan->matches)
+                visible[i] = true;
         // The two views of the Sacré-Cœur start only 12 metres apart.
         // Keep the focused point at its exact zoomed coordinates, moving
         // neighbouring labels out of the selected hit area.
@@ -41,14 +53,15 @@ struct Chart {
             bool moved = false;
             for (size_t i = 0; i < pins.size(); ++i)
                 for (size_t j = 0; j < i; ++j) {
+                    if (!visible[i] || !visible[j])
+                        continue;
                     auto &a = pins[i], &b = pins[j];
                     const float dx = a.x - b.x, dy = a.y - b.y;
                     const float overlap = 34.f - std::max(std::abs(dx), std::abs(dy));
                     if (overlap < .25f)
                         continue;
                     moved = true;
-                    const float weight = zoom && int(i) == focus ? 0.f :
-                                         zoom && int(j) == focus ? 1.f : .5f;
+                    const float weight = zoom && int(i) == focus ? 0.f : zoom && int(j) == focus ? 1.f : .5f;
                     if (std::abs(dx) > std::abs(dy)) {
                         float shift = std::copysign(overlap, dx);
                         a.x += weight * shift;
@@ -63,28 +76,63 @@ struct Chart {
                 break;
         }
     }
+    // Previews use geographic positions directly, without laying out a second set of hit targets.
+    Chart(Rect r, V centre, float scale) : frame(r), x(centre.x), z(centre.z), metres(scale) {}
+    void constrain(int map) {
+        // A close view near the edge should not expose empty space beyond the atlas.
+        const float half = map ? 7800 : 5120, origin = map ? 0 : 3072;
+        const float mx = std::max(0.f, half - frame.w * metres / 2);
+        const float mz = std::max(0.f, (map ? 7800 : 4096) - frame.h * metres / 2);
+        x = std::clamp(x, origin - mx, origin + mx);
+        z = std::clamp(z, -mz, mz);
+    }
+    Rect project(V p) const {
+        return {frame.x + frame.w * .5f + float(p.x - x) / metres - 15,
+                frame.y + frame.h * .5f + float(p.z - z) / metres - 15, 30, 30};
+    }
+    void route(Canvas &c, const CityTrial &trial, int sector) const {
+        auto previous = project(trial.startPosition(sector));
+        for (int i = sector; i < 4; ++i) {
+            auto gate = project(trial.gates[i]);
+            if (shown(gate) && shown(previous)) {
+                c.line(previous.x + 15, previous.y + 15, gate.x + 15, gate.y + 15, 5, ink);
+                c.line(previous.x + 15, previous.y + 15, gate.x + 15, gate.y + 15, 2, amber);
+                c.box({gate.x + 10, gate.y + 10, 10, 10}, amber, 1, 5);
+                c.box({gate.x + 12, gate.y + 12, 6, 6}, ink, 1, 3);
+            }
+            previous = gate;
+        }
+    }
     bool shown(Rect pin) const {
         return pin.x >= frame.x && pin.y >= frame.y && pin.x + pin.w <= frame.x + frame.w &&
                pin.y + pin.h <= frame.y + frame.h;
     }
-    void paint(Canvas &c, int map) const {
+    void paint(Canvas &c, int map) const { paint(c, map, frame); }
+    // The full-window chart continues underneath the floating list. Only frame can contain pins.
+    void paint(Canvas &c, int map, Rect bounds) const {
         const auto &pic = c.art.chart(map);
         if (pic.rgb.empty()) {
-            c.box(frame, 0x1a3245);
+            c.box(bounds, 0x1a3245);
             c.label(tr("Fond de carte indisponible", "Map background unavailable"), frame.x + frame.w / 2,
-                    frame.y + 25, 14, muted, Regular, .5);
+                    frame.y + 65, 14, muted, Regular, .5);
             return;
         }
         const float span = map ? 15600 : 10240, origin = map ? 0 : 3072;
         const float verticalSpan = map ? 15600 : 8192;
         const float dx = metres / c.scale * pic.w / span;
-        const float u = ((x - origin - frame.w * metres / 2) / span + .5f) * pic.w;
-        const float v = ((z - frame.h * metres / 2) / verticalSpan + .5f) * pic.h;
-        int left = c.px(frame.x), top = c.px(frame.y);
-        for (int j = top; j < c.px(frame.y + frame.h); j++) {
+        const float u = ((x - origin + (bounds.x - frame.x - frame.w / 2) * metres) / span + .5f) * pic.w;
+        const float v = ((z + (bounds.y - frame.y - frame.h / 2) * metres) / verticalSpan + .5f) * pic.h;
+        const int left = c.px(bounds.x), top = c.px(bounds.y);
+        const int right = c.px(bounds.x + bounds.w), bottom = c.px(bounds.y + bounds.h);
+        for (int j = top; j < bottom; j++) {
             float t = v + (j - top) * dx;
-            for (int i = left; i < c.px(frame.x + frame.w); i++) {
+            for (int i = left; i < right; i++) {
                 float s = u + (i - left) * dx;
+                // Do not stretch the last streets across unused space on wide screens.
+                if (s < 0 || s >= pic.w || t < 0 || t >= pic.h) {
+                    c.point(i, j, 0x182a3b);
+                    continue;
+                }
                 const unsigned a = unsigned((s - std::floor(s)) * 256),
                                b = unsigned((t - std::floor(t)) * 256);
                 Color upper = blend(pic.at(s + 1, t), pic.at(s, t), a);
@@ -95,18 +143,18 @@ struct Chart {
     }
 };
 
-inline void beacon(Canvas &c, Rect r, int index, bool active, bool chosen) {
+inline void beacon(Canvas &c, Rect r, int index, bool active, bool chosen, bool timed = false) {
     const float x = r.x + 15, y = r.y + 15;
     auto disk = [&](float radius, Color color, float a = 1.f) {
         c.box({x - radius, y - radius, 2 * radius, 2 * radius}, color, a, radius);
     };
-    Color tone = active ? mint : chosen ? amber : text;
+    Color tone = timed ? amber : active || chosen ? mint : 0x80caff;
     if (active)
-        disk(23, mint, .27f);
+        disk(21, tone, .32f);
     disk(15, ink);
     disk(13, tone);
     if (!active && !chosen)
-        disk(11.5f, 0x112131);
-    c.label(std::to_string(index + 1), x, y + 5, 14, active || chosen ? ink : text, Bold, .5);
+        disk(11.f, 0x112131);
+    c.label(std::to_string(index + 1), x, y + 5, 14, active || chosen ? ink : timed ? amber : text, Bold, .5);
 }
 } // namespace ik::menu

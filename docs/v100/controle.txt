@@ -1,0 +1,7 @@
+Stations Counter({7: 25440, 10: 17547, 5: 16909, 9: 15891, 1: 13251, 3: 9097, 2: 8931})
+54314 blocs
+Contacts Counter({1: 39, 7: 13, 10: 9, 9: 4, 5: 3, 3: 1})
+À examiner Counter({1: 132, 5: 30, 7: 26, 10: 13, 3: 6, 9: 5, 2: 4}) Incomplets (exclus) Counter({10: 430, 1: 44, 7: 2, 5: 2})
+Contacts Counter({'': 274, 'structure': 62, 'arbre': 26, 'détail': 17, 'terrain': 5, 'résident': 1}) Counter({'': 316, 'structure': 44, 'arbre': 10, 'détail': 9, 'terrain': 5, 'résident': 1})
+Counter({('1', 'maintenu'): 132, ('5', 'levé'): 130, ('5', 'maintenu'): 30, ('7', 'maintenu'): 26, ('7', 'levé'): 18, ('10', 'maintenu'): 13, ('9', 'levé'): 11, ('1', 'levé'): 6, ('3', 'maintenu'): 6, ('9', 'maintenu'): 5, ('2', 'maintenu'): 4, ('10', 'levé'): 3, ('3', 'levé'): 1})
+nouveaux Counter()

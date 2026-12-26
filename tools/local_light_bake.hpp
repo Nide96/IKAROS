@@ -86,6 +86,18 @@ class Scene {
             throw std::runtime_error("Embree BVH");
     }
 
+    // A finite shadow ray. Ignore the emitting surface itself, never a
+    // wall behind it. The scene and both arguments use volume-local metres.
+    bool clear(F p, F displacement) const {
+        float length = glm::length(displacement);
+        if (length <= .003f)
+            return true;
+        RTCRay r = ray(p, displacement / length);
+        r.tfar = length - .002f;
+        rtcOccluded1(scene.get(), &r);
+        return r.tfar >= 0.f;
+    }
+
     glm::vec4 sample(F p, F d, F disc) const {
         RTCRayHit q{};
         q.ray = ray(p, d);

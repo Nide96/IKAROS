@@ -1,5 +1,6 @@
 #include "gpu/budget.hpp"
 #include "gpu/profile_counters.hpp"
+#include "gpu/startup_memory.hpp"
 #include "gpu/frame_trace.hpp"
 #include <sstream>
 #include <stdexcept>
@@ -23,6 +24,22 @@ int main() {
         a.clients["second"] = a.clients["test"];
         b.clients["second"] = b.clients["test"];
         check(!b.elapsed(a));
+    }
+    {
+        startup_test::Clients clients;
+        startup_test::Counters totals;
+        for (auto id : {"25", "25", "26"}) {
+            std::istringstream input(std::string("drm-driver: amdgpu\ndrm-pdev: 0000:c0:00.0\n"
+                                                 "drm-client-id: ") +
+                                     id + "\ndrm-memory-vram: 200 KiB\ndrm-memory-gtt: 1 MiB\n"
+                                          "drm-resident-vram: 80 KiB\ndrm-shared-gtt: 4096 bytes\n");
+            startup_test::readClient(input, clients, totals);
+        }
+        std::istringstream malformed("drm-driver: amdgpu\ndrm-memory-vram: 512 KiB\n");
+        startup_test::readClient(malformed, clients, totals);
+        check(clients.size() == 2 && totals.size() == 4 && totals.at("memory-vram") == 400 &&
+              totals.at("memory-gtt") == 2048 && totals.at("resident-vram") == 160 &&
+              totals.at("shared-gtt") == 8);
     }
     // A trace must account for every interval in order, even a zero-length
     // pass. Missing markers must not silently wrap an unsigned difference.

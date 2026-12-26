@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>IKAROS · Paris, les chantiers d’urbanisation</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #0a1724;
+      color: #ecf5ff;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 335px 1fr;
+      height: 100dvh;
+    }
+    aside {
+      padding: 24px;
+      overflow: auto;
+      background: #0b1825;
+    }
+    small,
+    h2 {
+      color: #71e4cd;
+      font-weight: 700;
+      letter-spacing: 1.55px;
+      font-size: 12px;
+    }
+    h1 {
+      font-size: 29px;
+      line-height: 1.16;
+      margin: 9px 0 15px;
+    }
+    p {
+      color: #afc3d6;
+      margin: 11px 0;
+    }
+    h2 {
+      margin: 22px 0 10px;
+    }
+    label {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      margin: 8px 0;
+      gap: 7px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      background: #182e42;
+      border: 1px solid #3a526a;
+      border-radius: 7px;
+      padding: 7px 10px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      background: #264762;
+    }
+    input[type="checkbox"] {
+      accent-color: #37d9bc;
+      width: 17px;
+      height: 17px;
+      margin: 0;
+    }
+    select,
+    input[type="search"] {
+      width: 100%;
+      margin-bottom: 6px;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    nav button {
+      font-size: 14px;
+    }
+    a {
+      color: #9edbff;
+    }
+    #legend i {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+    #legend span {
+      margin-left: auto;
+      font-size: 12px;
+      color: #b5c6db;
+    }
+    section {
+      position: relative;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    #plus {
+      position: absolute;
+      top: 17px;
+      right: 16px;
+      display: grid;
+      gap: 5px;
+      text-align: center;
+    }
+    #plus button {
+      font-size: 22px;
+      width: 44px;
+      background: #0b1825ee;
+    }
+    article {
+      position: absolute;
+      bottom: 15px;
+      left: 15px;
+      background: #071524ed;
+      padding: 12px 16px;
+      max-width: min(410px, 90%);
+      border-radius: 8px;
+      border-left: 3px solid #ffbd71;
+      pointer-events: none;
+    }
+    article p {
+      margin: 3px 0 0;
+      font-size: 13px;
+    }
+    footer {
+      margin-top: 24px;
+      color: #a6bdd1;
+      font-size: 12px;
+    }
+    #hits {
+      display: grid;
+      gap: 4px;
+    }
+    #hits button {
+      text-align: left;
+      font-size: 14px;
+    }
+    #hits:empty {
+      display: none;
+    }
+    @media (max-width: 780px) {
+      main {
+        display: flex;
+        flex-direction: column-reverse;
+        height: auto;
+      }
+      section {
+        height: 61dvh;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+      aside {
+        padding: 18px;
+        overflow: visible;
+      }
+      article {
+        padding: 6px 10px;
+        bottom: 5px;
+        left: 6px;
+        font-size: 13px;
+      }
+      h1 {
+        font-size: 23px;
+        margin: 4px 0 10px;
+      }
+      footer {
+        margin-bottom: 18px;
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <small>IKAROS / PARIS • 26.12.2026</small>
+      <h1>Les chantiers<br />d’urbanisation</h1>
+      <input
+        id="find"
+        type="search"
+        placeholder="Rue, passage, monument…"
+        aria-label="Rechercher un lieu"
+      />
+      <div id="hits" aria-live="polite"></div>
+      <nav id="views"></nav>
+      <h2>TRAVAUX PAR CALQUE</h2>
+      <div id="legend"></div>
+      <select id="file" aria-label="Isoler un calque">
+        <option value="">Tous les calques visibles</option>
+      </select>
+      <p>
+        Chaque symbole coloré situe de la géométrie ajoutée ou modifiée dans une
+        maille de 12 m. Les travaux successifs peuvent se recouvrir.
+      </p>
+      <label
+        ><input id="marks" type="checkbox" checked /> Repères
+        géographiques</label
+      >
+      <label
+        ><input id="outline" type="checkbox" checked />
+        <b style="color: #8ec9ee">━</b> Terrain · ≈ 78,6 km²</label
+      >
+      <label
+        ><input id="fly" type="checkbox" checked /><b style="color: #fff08a"
+          >━</b
+        >
+        Zone de vol · <span id="area"></span
+      ></label>
+      <label><input id="starts" type="checkbox" />Départs du jeu</label>
+      <select id="launch" aria-label="Aller à un départ">
+        <option value="">Choisir un décollage…</option>
+      </select>
+      <h2>CONTRÔLE DES RUES</h2>
+      <div id="probe"></div>
+      <p>
+        Seuls les 1ᵉʳ, 2ᵉ, 3ᵉ et 10ᵉ sont sondés. Une marche, un arbre ou une
+        balustrade peuvent expliquer un signal.
+      </p>
+      <p>
+        Cliquer sur un point pour l’identifier. Glisser pour déplacer la carte.
+        Zoom à la molette, à deux doigts ou avec les touches + et −.
+      </p>
+      <footer>
+        Les 20 arrondissements servent de repères. La limite du terrain
+        n’indique ni les limites de vol ni la qualité de finition. Le bâti
+        initial, l’animation et les textures seules ne sont pas comptés parmi
+        les interventions.<br /><br />
+        Fond et tracés ©
+        <a href="https://www.openstreetmap.org/copyright"
+          >les contributeurs d’OpenStreetMap</a
+        >, ODbL 1.0 · LiDAR HD IGN, Licence Ouverte 2.0 · Lambert-93 · IKAROS,
+        données locales.
+      </footer>
+    </aside>
+    <section>
+      <canvas
+        id="map"
+        tabindex="0"
+        aria-label="Carte interactive des travaux à Paris. Les flèches déplacent la vue."
+      ></canvas>
+      <div id="plus">
+        N ↑<button aria-label="Agrandir">+</button
+        ><button aria-label="Réduire">−</button>
+      </div>
+      <article aria-live="polite">
+        <strong id="title"></strong>
+        <p id="desc"></p>
+      </article>
+    </section>
+  </main>
+  <script>
+    "use strict";
+    const D = IKAROS_DATA_PLACEHOLDER;
+    let selectedRoad = null;
+    const roads = new Map(D.base.streets);
+    // One candidate per named way, then choose the best on-screen segment.
+    const streetLabels = [];
+    for (const [t, lines] of roads)
+      for (const a of lines) {
+        let n = a.length,
+          dx = a[n - 2] - a[0],
+          dy = a[n - 1] - a[1],
+          length = Math.hypot(dx, dy);
+        if (length < 20) continue;
+        let j = 0,
+          dist = Infinity;
+        for (let i = 0; i < n; i += 2) {
+          let d =
+            (a[i] - (a[0] + a[n - 2]) / 2) ** 2 +
+            (a[i + 1] - (a[1] + a[n - 1]) / 2) ** 2;
+          if (d < dist) {
+            dist = d;
+            j = i;
+          }
+        }
+        let x = n === 4 ? (a[0] + a[2]) / 2 : a[j],
+          z = n === 4 ? (a[1] + a[3]) / 2 : a[j + 1];
+        streetLabels.push([t, x, z, length, Math.atan(dy / dx)]);
+      }
+    streetLabels.sort((a, b) => b[3] - a[3]);
+    const $ = (id) => document.getElementById(id),
+      map = $("map"),
+      c = map.getContext("2d"),
+      files = Object.keys(D.layers);
+    const checks = [],
+      offsets = [],
+      dots = [],
+      paths = {},
+      pins = D.places,
+      hot = [];
+    function check(where, label, on, color, n) {
+      let row = document.createElement("label"),
+        b = document.createElement("input");
+      b.type = "checkbox";
+      b.checked = on;
+      b.onchange = () => {
+        $("file").value = "";
+        queue();
+      };
+      let i = document.createElement("i");
+      i.style.background = color;
+      row.append(b, i, document.createTextNode(label));
+      if (n !== undefined) {
+        let t = document.createElement("span");
+        t.textContent = n;
+        row.append(t);
+      }
+      if (where === "probe") {
+        i.style.cssText =
+          "width:11px;height:11px;border-radius:50%;background:" + color;
+      }
+      $(where).append(row);
+      return b;
+    }
+    D.labels.forEach((name, i) =>
+      checks.push(
+        check(
+          "legend",
+          name,
+          true,
+          D.colors[i],
+          D.groups.filter((g) => g === i).length,
+        ),
+      ),
+    );
+    let stats = document.createElement("p");
+    stats.textContent =
+      D.alerts.filter((r) => r[3] !== "apparu").length +
+      " alertes au départ · " +
+      D.alerts.filter((r) => r[3] !== "levé").length +
+      " après travaux";
+    $("probe").append(stats);
+    let states = ["maintenu", "apparu", "levé"],
+      shades = ["#ff5679", "#ffdb57", "#83ed87"];
+    states.forEach((s, j) =>
+      offsets.push(
+        check(
+          "probe",
+          ["Maintenues", "Nouvelles", "Levées"][j] +
+            " · " +
+            D.alerts.filter((r) => r[3] === s).length,
+          false,
+          shades[j],
+        ),
+      ),
+    );
+    for (let [i, name] of files.entries()) {
+      let arr = D.layers[name],
+        a = new Int32Array(arr.length * 2);
+      arr.forEach((k, j) => {
+        let ix = Math.round(k / 10000);
+        a[j * 2] = ix * 12 + 6;
+        a[j * 2 + 1] = (k - ix * 10000) * 12 + 6;
+      });
+      dots.push(a);
+    }
+    for (let name of [...files].sort())
+      $("file").add(new Option(name + ".ikh", name));
+    $("area").textContent = D.flight.km2.toLocaleString("fr-FR") + " km²";
+    for (let [i, p] of D.flight.starts.entries())
+      $("launch").add(new Option(p[2], i));
+    $("launch").onchange = () => {
+      if ($("launch").value === "") return;
+      $("starts").checked = true;
+      go(D.flight.starts[+$("launch").value]);
+    };
+    for (let k of ["marks", "outline", "fly", "starts"])
+      $(k).onchange = () => queue();
+    $("file").onchange = () => {
+      let file = $("file").value;
+      if (!file) {
+        view(...views[0]);
+        return;
+      }
+      let a = Infinity,
+        b = Infinity,
+        u = -Infinity,
+        v = -Infinity,
+        pts = dots[files.indexOf(file)];
+      if (!pts.length) {
+        info(file + ".ikh", "Aucune géométrie ajoutée repérée.");
+        queue();
+        return;
+      }
+      for (let i = 0; i < pts.length; i += 2) {
+        a = Math.min(a, pts[i]);
+        b = Math.min(b, pts[i + 1]);
+        u = Math.max(u, pts[i]);
+        v = Math.max(v, pts[i + 1]);
+      }
+      view(
+        file + ".ikh",
+        (a + u) / 2,
+        (b + v) / 2,
+        (u - a) * 1.24 + 150,
+        (v - b) * 1.24 + 150,
+      );
+      info(
+        file + ".ikh",
+        (pts.length / 2).toLocaleString("fr-FR") +
+          " mailles de 12 m contiennent des modifications. Sélectionner « Tous les calques visibles » pour revenir à Paris.",
+      );
+    };
+    function trace(p, a) {
+      p.moveTo(a[0], a[1]);
+      for (let i = 2; i < a.length; i += 2) p.lineTo(a[i], a[i + 1]);
+    }
+    for (let k of [
+      "rue",
+      "main",
+      "park",
+      "water",
+      "seine",
+      "zones",
+      "extent",
+      "flight",
+    ]) {
+      let p = (paths[k] = new Path2D());
+      if (k === "zones")
+        Object.values(D.base.zones).forEach((v) => trace(p, v[0]));
+      else if (k === "extent") trace(p, D.extent);
+      else if (k === "flight") trace(p, D.flight.shape);
+      else
+        D.base[k].forEach((a) => {
+          if (
+            k !== "seine" ||
+            !a.some((n, i) => i % 2 === 1 && n < -1000) ||
+            !a.some((n, i) => i % 2 === 0 && n > 4500)
+          )
+            trace(p, a);
+        });
+    }
+    let X = 4000,
+      Z = -200,
+      S = 0.1,
+      W,
+      H,
+      waiting = false,
+      focus = null,
+      overview = true;
+    const mx = (x) => (x - X) * S + W / 2,
+      my = (z) => (z - Z) * S + H / 2;
+    function info(t, d) {
+      $("title").textContent = t;
+      $("desc").textContent = d;
+    }
+    function view(title, x, z, width, height) {
+      selectedRoad = null;
+      $("find").value = "";
+      $("hits").replaceChildren();
+      overview = title === "Paris";
+      X = x;
+      Z = z;
+      S = Math.min(W / width, H / height);
+      focus = null;
+      info(
+        title,
+        overview
+          ? "Le jaune délimite la zone de vol. Le bleu clair suit le terrain, décor lointain compris."
+          : "Cliquer pour identifier les calques et les repères proches.",
+      );
+      queue();
+    }
+    let views = [
+      ["Paris", 4000, -180, 13200, 10600],
+      ["Centre", 4150, -1200, 4200, 3620],
+      ["Halles", 4130, -659, 830, 840],
+      ["Passages", 4230, -1290, 1660, 1350],
+      ["Louvre", 3000, -480, 1900, 1270],
+      ["Canal", 5410, -1950, 2040, 2360],
+    ];
+    for (let v of views) {
+      let b = document.createElement("button");
+      b.textContent = v[0];
+      b.onclick = () => view(...v);
+      $("views").append(b);
+    }
+    function queue() {
+      if (!waiting) {
+        waiting = true;
+        requestAnimationFrame(draw);
+      }
+    }
+    function dot(x, y, r, col) {
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fillStyle = col;
+      c.fill();
+    }
+    function label(t, x, y, size, color, weight = 600) {
+      c.font = weight + " " + size + "px system-ui";
+      c.lineJoin = "round";
+      c.lineWidth = 4;
+      c.strokeStyle = "#0b1c2a";
+      c.strokeText(t, x, y);
+      c.fillStyle = color;
+      c.fillText(t, x, y);
+    }
+    function active(i) {
+      return $("file").value
+        ? files[i] === $("file").value
+        : checks[D.groups[i]].checked;
+    }
+    function draw() {
+      waiting = false;
+      hot.length = 0;
+      c.setTransform(map.width / W, 0, 0, map.height / H, 0, 0);
+      c.fillStyle = "#102130";
+      c.fillRect(0, 0, W, H);
+      c.save();
+      c.translate(W / 2 - X * S, H / 2 - Z * S);
+      c.scale(S, S);
+      function paint(k, col, w = 0) {
+        if (w) {
+          c.lineWidth = w;
+          c.strokeStyle = col;
+          c.stroke(paths[k]);
+        } else {
+          c.fillStyle = col;
+          c.fill(paths[k]);
+        }
+      }
+      paint("zones", "#172b3d");
+      paint("park", "#203e3d");
+      paint("rue", "#30465a", Math.max(0.5 / S, 4.7));
+      paint("main", "#486075", Math.max(1 / S, 9.5));
+      paint("seine", "#285d82", 90);
+      paint("water", "#285d82");
+      paint("zones", "#90aab580", 1.25 / S);
+      if ($("outline").checked) {
+        paint("extent", "#8ec9ee0a");
+        paint("extent", "#8ec9ee", 1.8 / S);
+      }
+      if ($("fly").checked) paint("flight", "#fff08a", 2 / S);
+      c.restore();
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < files.length; i++) {
+          if (D.groups[i] !== j || !active(i)) continue;
+          let a = dots[i],
+            solo = $("file").value !== "",
+            size = Math.max(solo ? 4 : [1.4, 1.3, 3.8, 6][j], S * 11.4);
+          c.fillStyle = D.colors[j];
+          c.globalAlpha = solo ? 0.93 : [0.28, 0.5, 0.88, 1][j];
+          for (let q = 0; q < a.length; q += 2) {
+            let x = mx(a[q]),
+              y = my(a[q + 1]);
+            if (x < -size || x > W + size || y < -size || y > H + size)
+              continue;
+            c.fillRect(x - size / 2, y - size / 2, size, size);
+          }
+        }
+      c.globalAlpha = 1;
+      if (selectedRoad) {
+        c.save();
+        c.translate(W / 2 - X * S, H / 2 - Z * S);
+        c.scale(S, S);
+        for (let [color, width] of [
+          ["#071622", 5],
+          ["#fff3a8", 2.5],
+        ]) {
+          c.strokeStyle = color;
+          c.lineWidth = width / S;
+          c.stroke(selectedRoad);
+        }
+        c.restore();
+      }
+      let boxes = [];
+      function name(t, x, y, color, size, center = false) {
+        c.font = "600 " + size + "px system-ui";
+        let width = c.measureText(t).width;
+        for (let dx of center ? [-width / 2] : [7, -width - 7]) {
+          let l = x + dx,
+            r = l + width;
+          if (
+            l < 5 ||
+            r > W - 7 ||
+            y < 20 ||
+            y > H - 25 ||
+            boxes.some(
+              ([a, b, k]) =>
+                r > a - 5 && l < b + 5 && Math.abs(k - y) < size + 6,
+            )
+          )
+            continue;
+          boxes.push([l, r, y]);
+          label(t, l, y + 4, size, color);
+          if (!center) {
+            dot(x, y, 3, "white");
+            hot.push([x, y, t, l, r]);
+          }
+          return;
+        }
+      }
+      if ($("starts").checked) {
+        for (let [x, z, t] of D.flight.starts) {
+          let u = mx(x),
+            v = my(z);
+          if (u < 0 || u > W || v < 0 || v > H) continue;
+          dot(u, v, 10, "#082333");
+          dot(u, v, 8.5, "#f1f5ff");
+          c.fillStyle = "#0a1832";
+          c.font = "bold 10px system-ui";
+          c.fillText(t.slice(0, 2), u - 7, v + 3.5);
+          boxes.push([u - 11, u + 11, v]);
+          hot.push([u, v, t, u - 10, u + 10]);
+        }
+      }
+      if ($("marks").checked) {
+        let list =
+          S < 0.18
+            ? pins
+                .slice(D.n)
+                .filter((p) =>
+                  /Sacré-Cœur|Tour Eiffel|Louvre · cour|Arc de triomphe|Gare du Nord|Opéra Bastille|Notre-Dame · chevet|Canal Saint-Martin · écluses|Forum des Halles|Montparnasse · dalle|Place de la Nation|Luxembourg · grand|Pompidou ·/.test(
+                    p[2],
+                  ),
+                )
+            : pins;
+        for (let [x, z, t] of list)
+          if (mx(x) > 0 && mx(x) < W)
+            name(
+              t.split(" · ")[0],
+              mx(x),
+              my(z),
+              "#f7fafb",
+              S < 0.23 ? 12 : 14,
+            );
+        if (S < 0.65)
+          for (let [k, [a, [x, z]]] of Object.entries(D.base.zones))
+            name(
+              k + (k === "1" ? "ᵉʳ" : "ᵉ"),
+              mx(x),
+              my(z),
+              "#a6bdcf",
+              16,
+              true,
+            );
+      }
+      if ($("marks").checked && S >= 0.68) {
+        const used = new Set();
+        for (const [t, x, z, len, angle] of streetLabels) {
+          if (len * S < 50) break;
+          let a = mx(x),
+            b = my(z);
+          if (a < 0 || a > W || b < 0 || b > H || used.has(t)) continue;
+          c.font = "500 12px system-ui";
+          let size = c.measureText(t).width;
+          if (len * S < size * 0.84) continue;
+          let w = (Math.cos(angle) * size) / 2 + 8,
+            h = (Math.abs(Math.sin(angle)) * size) / 2 + 9;
+          if (
+            a - w < 0 ||
+            b - h < 0 ||
+            a + w > W ||
+            b + h > H ||
+            boxes.some(
+              ([l, r, y, v = 11]) =>
+                l < a + w && r > a - w && Math.abs(y - b) < v + h,
+            )
+          )
+            continue;
+          boxes.push([a - w, a + w, b, h]);
+          used.add(t);
+          c.save();
+          c.translate(a, b);
+          c.rotate(angle);
+          label(t, -size / 2, 4, 12, "#c0d8e6", 500);
+          c.restore();
+        }
+      }
+      for (let [x, z, t, s] of D.alerts) {
+        let j = states.indexOf(s);
+        if (!offsets[j]?.checked) continue;
+        dot(mx(x), my(z), 5, "#081622");
+        dot(mx(x), my(z), 3.7, shades[j]);
+      }
+      if (focus) {
+        c.beginPath();
+        c.arc(mx(focus[0]), my(focus[1]), 10, 0, Math.PI * 2);
+        c.strokeStyle = "#fff";
+        c.lineWidth = 2;
+        c.stroke();
+      }
+      let m =
+        [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]
+          .filter((r) => r * S <= Math.min(W * 0.25, 117))
+          .pop() || 1;
+      c.fillStyle = "#f4f9ff";
+      c.fillRect(14, 32, m * S, 3);
+      label(m >= 1000 ? m / 1000 + " km" : m + " m", 14, 25, 13, "#fff");
+    }
+    function pick(x, y) {
+      let a = X + (x - W / 2) / S,
+        b = Z + (y - H / 2) / S,
+        title = "Géométrie locale",
+        details = [],
+        near = 15;
+      for (let [u, v, t, l, r] of hot)
+        if (
+          y >= v - 10 &&
+          y <= v + 10 &&
+          x > Math.min(u, l) - 5 &&
+          x < Math.max(u, r) + 5
+        ) {
+          title = t;
+          a = X + (u - W / 2) / S;
+          b = Z + (v - H / 2) / S;
+          break;
+        }
+      for (let [u, v, t, s, arr, why, old, a0, a1, b0, b1] of D.alerts) {
+        if (!offsets[states.indexOf(s)]?.checked) continue;
+        let dist = Math.hypot(mx(u) - x, my(v) - y);
+        if (dist < near) {
+          near = dist;
+          a = u;
+          b = v;
+          title = t + " · " + arr + (arr === 1 ? "ᵉʳ" : "ᵉ");
+          details = [
+            "Signal " + s,
+            "Contact à 1,80 m · " + (old || "aucun") + " → " + (why || "aucun"),
+          ];
+          if (a0 !== null && a1 !== null)
+            details.push(
+              "Dans l’axe " +
+                a0 +
+                " → " +
+                a1 +
+                " cm, en travers " +
+                b0 +
+                " → " +
+                b1 +
+                " cm",
+            );
+          if (t === "Place Marguerite de Navarre" && s === "apparu")
+            details.push("Le profil transversal descend dans la rampe.");
+          if (t === "Passage de la Canopée")
+            details.push(
+              "Les anciens axes traversent les boutiques. Longer les vitrines.",
+            );
+          if (t === "Rue des Innocents")
+            details.push(
+              "Suivre la bande pavée au sud de l’alignement d’arbres.",
+            );
+        }
+      }
+      const radius = Math.max(10, Math.round(9 / S)),
+        matches = [];
+      dots.forEach((p, i) => {
+        if (!active(i)) return;
+        for (let j = 0; j < p.length; j += 2)
+          if ((p[j] - a) ** 2 + (p[j + 1] - b) ** 2 <= radius ** 2) {
+            matches.push(files[i]);
+            break;
+          }
+      });
+      details.push(
+        "À " +
+          radius +
+          " m autour du point · " +
+          (matches.length ? matches.join(", ") : "aucun calque visible"),
+      );
+      focus = [a, b];
+      info(title, details.join(" / "));
+      queue();
+    }
+    function go([x, z, t]) {
+      selectedRoad = null;
+      if (D.flight.starts.some((p) => p[2] === t)) {
+        $("starts").checked = true;
+        $("launch").value = Number(t.slice(0, 2)) - 1;
+        view(t, x, z, 375, 375);
+        focus = [x, z];
+        info(
+          t,
+          "Décollage dans IKAROS · ./jouer.sh --vulkan --paris " +
+            Number(t.slice(0, 2)),
+        );
+        queue();
+        return;
+      }
+      if (roads.has(t)) {
+        selectedRoad = new Path2D();
+        let a = Infinity,
+          b = Infinity,
+          u = -Infinity,
+          v = -Infinity;
+        for (let line of roads.get(t)) {
+          trace(selectedRoad, line);
+          for (let i = 0; i < line.length; i += 2) {
+            a = Math.min(a, line[i]);
+            u = Math.max(u, line[i]);
+            b = Math.min(b, line[i + 1]);
+            v = Math.max(v, line[i + 1]);
+          }
+        }
+        overview = false;
+        focus = null;
+        X = (a + u) / 2;
+        Z = (b + v) / 2;
+        S = Math.min(W / (1.3 * (u - a) + 180), H / (1.35 * (v - b) + 200));
+        info(
+          t,
+          "Tracé OpenStreetMap en jaune pâle. Les points colorés indiquent les interventions. Cliquer sur un point pour le détail.",
+        );
+        $("hits").replaceChildren();
+        $("find").value = t;
+        queue();
+        return;
+      }
+      overview = false;
+      X = x;
+      Z = z;
+      S = Math.min(W, H) / 300;
+      pick(W / 2, H / 2);
+      $("title").textContent = t;
+      $("hits").replaceChildren();
+      $("find").value = t;
+    }
+    const clean = (t) =>
+      t
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+    const index = [...pins, ...D.flight.starts];
+    for (let p of D.alerts)
+      if (!index.some((q) => q[2] === p[2])) index.push(p);
+    const names = new Set(index.map((p) => p[2]));
+    for (let t of roads.keys()) if (!names.has(t)) index.push([0, 0, t]);
+    const search = index.map((p) => [clean(p[2]), p]);
+    $("find").oninput = (e) => {
+      let q = clean(e.target.value);
+      $("hits").replaceChildren();
+      if (!q) return;
+      for (let [, p] of search
+        .filter(([t]) => t.includes(q))
+        .sort(([a], [b]) => a.length - b.length)
+        .slice(0, 7)) {
+        let b = document.createElement("button");
+        b.textContent = p[2];
+        b.onclick = () => go(p);
+        $("hits").append(b);
+      }
+      if (!$("hits").children.length)
+        $("hits").textContent = "Aucun repère du relevé.";
+    };
+    $("find").onkeydown = (e) => {
+      if (e.key === "Enter") $("hits").querySelector("button")?.click();
+    };
+    function zoom(f, x = W / 2, y = H / 2) {
+      overview = false;
+      let t = Math.max(0.014, Math.min(15, S * f));
+      X += (x - W / 2) * (1 / S - 1 / t);
+      Z += (y - H / 2) * (1 / S - 1 / t);
+      S = t;
+      queue();
+    }
+    map.onwheel = (e) => {
+      e.preventDefault();
+      zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY);
+    };
+    document
+      .querySelectorAll("#plus button")
+      .forEach((b, i) => (b.onclick = () => zoom(i ? 0.65 : 1.55)));
+    let pointers = new Map(),
+      start = null;
+    map.onpointerdown = (e) => {
+      map.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+      start = pointers.size === 1 ? [e.offsetX, e.offsetY] : null;
+    };
+    map.onpointermove = (e) => {
+      let p = pointers.get(e.pointerId);
+      if (!p) return;
+      let x = e.offsetX,
+        y = e.offsetY;
+      overview = false;
+      if (pointers.size === 1) {
+        X -= (x - p[0]) / S;
+        Z -= (y - p[1]) / S;
+      } else if (pointers.size === 2) {
+        let [a, b] = [...pointers.values()].find((q) => q !== p);
+        zoom(
+          Math.hypot(a - x, b - y) /
+            Math.max(1, Math.hypot(a - p[0], b - p[1])),
+          (x + a) / 2,
+          (y + b) / 2,
+        );
+      }
+      pointers.set(e.pointerId, [x, y]);
+      queue();
+    };
+    map.onpointerup = (e) => {
+      if (start && Math.hypot(start[0] - e.offsetX, start[1] - e.offsetY) < 5)
+        pick(e.offsetX, e.offsetY);
+      pointers.delete(e.pointerId);
+      start = null;
+    };
+    map.onpointercancel = (e) => {
+      pointers.delete(e.pointerId);
+      start = null;
+    };
+    map.onkeydown = (e) => {
+      if (e.key === "+" || e.key === "=") zoom(1.5);
+      else if (e.key === "-") zoom(0.67);
+      else if (e.key.startsWith("Arrow")) {
+        overview = false;
+        X += (80 / S) * ((e.key === "ArrowRight") - (e.key === "ArrowLeft"));
+        Z += (80 / S) * ((e.key === "ArrowDown") - (e.key === "ArrowUp"));
+        queue();
+      } else return;
+      e.preventDefault();
+    };
+    new ResizeObserver(() => {
+      W = map.clientWidth;
+      H = map.clientHeight;
+      if (!W || !H) return;
+      map.width = W * devicePixelRatio;
+      map.height = H * devicePixelRatio;
+      if (overview) view(...views[0]);
+      else queue();
+    }).observe(map);
+  </script>
+</html>

@@ -48,17 +48,91 @@ inline bool detachedRoof(const QuayVertex *triangle) {
     return true;
 }
 
+// Adjust the existing concrete, sides and warning strips together. The
+// oblique Saint-Lazare tracks are spaced along the front of the hall.
+struct PlatformGrid {
+    V origin, across;
+    double spacing, halfWidth, extension;
+    explicit PlatformGrid(const yards::Yard &yard) {
+        const auto track = yard.line(0, 1, Stock::Express, 1, 0.);
+        across = glm::cross(track.direction, up);
+        const bool fan = yard.site == Site::Lazare;
+        const double projection = fan ? .91825 / std::hypot(.396, .91825) : 1.;
+        spacing = yard.spacing * projection;
+        halfWidth = fan ? 2. : .146 * spacing;
+        const double offset = fan ? 4.63 * projection : .315 * spacing;
+        origin = track.origin - across * offset;
+        extension = offset - halfWidth - yards::edge;
+    }
+
+    void adjust(QuayVertex &v, Site site) const {
+        const auto rgb = unsigned(v.rgb[0]) << 16 | unsigned(v.rgb[1]) << 8 | v.rgb[2];
+        const double y = v.p.y - origin.y;
+        const bool strip = v.id == 0 && rgb == 0xe4dabf && abs(y - .607) < .002;
+        const bool wall = v.id == 21 && rgb == 0xb7a68b && (abs(y + .34) < .002 || abs(y - .59) < .002);
+        const bool top = v.id == 4 && rgb == 0xaeaaa0 && abs(y - .59) < .002;
+        if (strip || wall || top) {
+            const double x = std::remainder(glm::dot(V(v.p) - origin, across), spacing);
+            const double inset = halfWidth - abs(x);
+            if (strip ? abs(abs(inset - .32) - .085) < .002 : abs(inset) < .002)
+                v.p += F(across * std::copysign(extension, x));
+        }
+        // The two rows of viaduct columns in paris_auster.auster have a
+        // different pitch from the tracks. Centre their posts and braces
+        // on the islands so even an empty track remains unobstructed.
+        if (site == Site::Austerlitz && v.id == 43 && rgb == 0x335974 && v.p.y < 16.f) {
+            const V delta = V(v.p) - origin;
+            const double along = glm::dot(delta, glm::cross(up, across));
+            if (std::min(abs(along - 71.66), abs(along - 81.25)) > .41)
+                return;
+            const double z = glm::dot(delta, across);
+            const int i = int(std::round((z - 6.19) / 13.39));
+            if (i >= 0 && i < 3 && abs(z - (6.19 + i * 13.39)) < 4.81)
+                v.p += F(across * (i * spacing - (6.19 + i * 13.39)));
+        }
+    }
+};
+
+inline constexpr std::string_view stations[]{"nord.ikh", "est.ikh", "lazare.ikh", "montpar.ikh", "auster.ikh"};
+static_assert(std::size(stations) == yards::all.size());
+
+// Cover the new edges and moved supports when culling and loading contacts.
+inline void expandStationBounds(Bounds &box, std::string_view overlay) {
+    if (std::find(std::begin(stations), std::end(stations), overlay) == std::end(stations))
+        return;
+    const float pad = overlay == "auster.ikh" ? 6.2f : .85f;
+    box.lo -= F(pad, 0, pad);
+    box.hi += F(pad, 0, pad);
+}
+
 inline void trimStation(std::vector<QuayVertex> &mesh, std::string_view overlay, unsigned block) {
-    constexpr std::string_view stations[]{"nord.ikh", "est.ikh", "lazare.ikh", "montpar.ikh", "auster.ikh"};
     auto it = std::find(std::begin(stations), std::end(stations), overlay);
     if (it == std::end(stations))
         return;
     auto site = Site(it - std::begin(stations));
     const bool remnant = site == Site::Est && block == 13520 && mesh.size() == 27 * 3;
+    const PlatformGrid grid(yards::all[size_t(site)]);
     size_t kept = 0;
     for (size_t j = 0; j < mesh.size(); j += 3) {
+        // Relocate the two buffer stops now facing the open line.
+        const auto &v = mesh[j];
+        if (site == Site::Montparnasse && v.id == 43 && v.rgb[0] == 64 && v.rgb[1] == 81 && v.rgb[2] == 87) {
+            const auto buffer = [&](const Service &s) {
+                for (int k = 0; k < 3; ++k) {
+                    const V d = V(mesh[j + k].p) - s.point(s.junction() - .635);
+                    if (abs(glm::dot(d, s.direction)) > .28 || abs(glm::dot(d, grid.across)) > 1.22 ||
+                        d.y < -.23 || d.y > .82)
+                        return false;
+                }
+                return true;
+            };
+            if (buffer(services()[8]) || buffer(services()[9]))
+                continue;
+        }
         if (oldCoach(mesh.data() + j, site) || (remnant && detachedRoof(mesh.data() + j)))
             continue;
+        for (size_t k = j; k < j + 3; ++k)
+            grid.adjust(mesh[k], site);
         if (kept != j)
             std::copy_n(mesh.data() + j, 3, mesh.data() + kept);
         kept += 3;

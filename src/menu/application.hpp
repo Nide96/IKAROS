@@ -4,6 +4,7 @@
 #include "startup.hpp"
 #include "prepare_pipe.hpp"
 #include <iostream>
+#include <optional>
 
 namespace ik::menu {
 namespace fs = std::filesystem;
@@ -82,12 +83,15 @@ struct Window : Controls {
     SDL_Texture *video = nullptr;
     SitePreview film;
     unsigned lastAction = 0;
+    Uint64 nextRadioPoll = 0;
     SDL_FRect screen{};
     bool upload = false;
     SDL_Gamepad *controller = nullptr;
+    std::optional<rc::Profile> savedSwitches;
     std::vector<Hit> hits;
     float mouseX = -1, mouseY = -1, ux = 1, uy = 1;
     int stick[2]{};
+    bool panning = false;
     bool dirty = true, padHints = false, deckHost;
     GamepadIdentity identity{};
     Window(Settings config, bool vk, bool deck = false) : Controls(config, vk), deckHost(deck) {
@@ -110,6 +114,8 @@ struct Window : Controls {
     }
     void releaseInput() {
         preview.stop();
+        if (m.tab == RadioTab)
+            m.radio.leave();
         if (controller) {
             SDL_CloseGamepad(controller);
             controller = nullptr;
@@ -138,6 +144,21 @@ struct Window : Controls {
         releaseInput();
         releaseWindow();
     }
+    // Outside the Radio tab keep ordinary gamepad navigation, except for
+    // explicitly assigned flight switches. No profile I/O during polling.
+    void syncSwitches() {
+        savedSwitches.reset();
+        if (!controller)
+            return;
+        const auto key = rc::selected();
+        if (key.empty())
+            return;
+        for (const auto &device : rc::devices({SDL_GetGamepadID(controller)})) {
+            rc::Profile profile;
+            if (device.key == key && rc::load(device, profile))
+                savedSwitches.emplace().switches = profile.switches;
+        }
+    }
     void findPad() {
         if (controller || !SDL_WasInit(SDL_INIT_GAMEPAD))
             return;
@@ -148,11 +169,19 @@ struct Window : Controls {
         SDL_free(ids);
         padHints = controller != nullptr;
         identity = identifyGamepad(controller, deckHost);
+        syncSwitches();
         dirty = true;
     }
     int paintedCity = -1;
     void paint(StartupView *startup = nullptr) {
         dirty = false;
+        const bool search = !startup && m.chartOpen() && m.typing;
+        if (search != SDL_TextInputActive(window)) {
+            if (search)
+                SDL_StartTextInput(window);
+            else
+                SDL_StopTextInput(window);
+        }
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
             return;
         int w = 0, h = 0, pw = 0, ph = 0;
@@ -234,6 +263,13 @@ struct Window : Controls {
     void animate(uint64_t now) {
         const auto hidden =
             SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED);
+        if (m.tab == RadioTab && now >= nextRadioPoll) {
+            nextRadioPoll = now + (hidden ? 250 : 25);
+            if (!hidden && m.radio.tick()) {
+                m.rebuild();
+                dirty = true;
+            }
+        }
         const auto old = film.state;
         dirty |= film.select(hidden ? clip::Key{} : m.previewSite(), now);
         if (lastAction != clipAction)
@@ -253,6 +289,14 @@ struct Window : Controls {
     }
     void pointer(float x, float y) {
         const int before = hover(mouseX, mouseY);
+        if (panning && m.chartOpen() && m.zoom && x >= 0 && y >= 0) {
+            m.panX += mouseX - x * ux;
+            m.panY += mouseY - y * uy;
+            mouseX = x * ux;
+            mouseY = y * uy;
+            dirty = true;
+            return;
+        }
         mouseX = x * ux;
         mouseY = y * uy;
         if (drag >= 0)
@@ -260,13 +304,11 @@ struct Window : Controls {
         const int over = hover(mouseX, mouseY);
         // Keep Enter/A in sync with what the user sees. Moving across a pin
         // should never slide the map out from under the pointer.
-        if (m.chartOpen() && paintedCity == m.chartMap && over >= 0 &&
+        if (m.hasMatch() && !m.pinned && !m.typing && paintedCity == m.chartMap && over >= 0 &&
             (hits[over].kind == Marker || hits[over].kind == Pick || hits[over].kind == ChartTrial)) {
             int index = hits[over].index;
-            if (hits[over].kind == Pick)
-                m.chartAnchor = index;
             dirty |= m.popup != index;
-            m.popup = index;
+            m.focusSite(index, hits[over].kind == Pick);
         } else if (m.previewSite().map == 2 && over >= 0 && hits[over].kind == Pick &&
                    hits[over].index < int(alpineSites.size())) {
             dirty |= m.popup != hits[over].index;
@@ -276,6 +318,7 @@ struct Window : Controls {
     }
     void event(const SDL_Event &e) {
         const int wasFullscreen = m.s.fullscreen;
+        const bool onRadioTab = m.tab == RadioTab;
         switch (e.type) {
         case SDL_EVENT_DROP_FILE:
             if (e.drop.data)
@@ -304,6 +347,7 @@ struct Window : Controls {
             dirty = true;
             return;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            panning = false;
             drag = -1;
             stick[0] = stick[1] = 0;
             return;
@@ -315,6 +359,7 @@ struct Window : Controls {
             pointer(e.motion.x, e.motion.y);
             return;
         case SDL_EVENT_MOUSE_BUTTON_UP:
+            panning = false;
             drag = -1;
             return;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
@@ -328,6 +373,7 @@ struct Window : Controls {
                 paint();
             pointer(e.button.x, e.button.y);
             int i = hover(mouseX, mouseY);
+            panning = m.chartOpen() && m.zoom && i >= 0 && hits[i].kind == ChartArea;
             if (i >= 0)
                 click(hits[i], mouseX);
             break;
@@ -388,11 +434,24 @@ struct Window : Controls {
                 findPad();
             }
             return;
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        case SDL_EVENT_JOYSTICK_BUTTON_UP:
+            // Momentary buttons may be released between two live panel refreshes.
+            if (m.tab == RadioTab && m.radio.captureButton(e.jbutton)) {
+                m.rebuild();
+                dirty = true;
+            }
+            return;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             if (!controller || e.gaxis.which != SDL_GetGamepadID(controller) ||
                 e.gaxis.axis > SDL_GAMEPAD_AXIS_LEFTY)
                 return;
             const int a = e.gaxis.axis, v = e.gaxis.value;
+            // Moving a stick for calibration must never change the selected row or device.
+            if (m.tab == RadioTab) {
+                stick[a] = std::abs(v) < 10500 ? 0 : v < 0 ? -1 : 1;
+                return;
+            }
             if (std::abs(v) < 10500)
                 stick[a] = 0;
             // Fast reversals can jump across the centre between two samples.
@@ -404,13 +463,26 @@ struct Window : Controls {
                                             : (v < 0 ? SDLK_LEFT : SDLK_RIGHT));
             break;
         }
-        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
             if (!controller || e.gbutton.which != SDL_GetGamepadID(controller))
+                return;
+            // A learned flight switch (including Start or a D-pad button)
+            // must not double as a launcher shortcut during setup.
+            const auto button = SDL_GamepadButton(e.gbutton.button);
+            if (onRadioTab ? m.radio.consumes(controller, button)
+                           : savedSwitches && rc::reservesButton(controller, button, *savedSwitches))
                 return;
             pad(e.gbutton.button);
             break;
+        }
+        case SDL_EVENT_TEXT_INPUT:
+            if (e.text.text)
+                searchText(e.text.text);
+            break;
         case SDL_EVENT_KEY_DOWN:
-            if (e.key.key == SDLK_F11 && !e.key.repeat)
+            if (m.chartOpen() && !m.typing && e.key.key == SDLK_F && (e.key.mod & SDL_KMOD_CTRL))
+                m.typing = m.chartList = true;
+            else if (e.key.key == SDLK_F11 && !e.key.repeat)
                 m.s.fullscreen = !m.s.fullscreen;
             // Same physical number row on French AZERTY and English QWERTY.
             else if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode <= SDL_SCANCODE_4)
@@ -421,6 +493,8 @@ struct Window : Controls {
         default:
             return;
         }
+        if (onRadioTab && m.tab != RadioTab)
+            syncSwitches();
         if (wasFullscreen != m.s.fullscreen) {
             if (!SDL_SetWindowFullscreen(window, m.s.fullscreen)) {
                 m.s.fullscreen = wasFullscreen;
@@ -445,6 +519,11 @@ struct Window : Controls {
                 paint();
             SDL_Event e{};
             int delay = dirty ? 0 : film.delay(SDL_GetTicks());
+            if (m.tab == RadioTab) {
+                const auto now = SDL_GetTicks();
+                const int next = nextRadioPoll > now ? int(nextRadioPoll - now) : 0;
+                delay = delay < 0 ? next : std::min(delay, next);
+            }
             if (m.playing && (delay < 0 || delay > 12))
                 delay = 12;
             if (delay < 0 ? SDL_WaitEvent(&e) : SDL_WaitEventTimeout(&e, delay)) {

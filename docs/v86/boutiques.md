@@ -1,0 +1,28 @@
+# Les boutiques sous les verrières
+
+En remontant de la rue Saint-Marc, viser les globes opalins des Panoramas. Le renard de Stern se trouve à gauche, face à Astair. Dans Jouffroy, les bois de cervidé de la galerie de cannes et les maisons de poupées précèdent l’escalier. En bas, longer les livres à droite jusqu’aux galeries d’art. Dans Verdeau, la devanture rouge de Farfouille annonce le dernier virage.
+
+Le [générateur](../../tools/paris_boulevards_boutiques.py) place chaque rangée du sud au nord, côté ouest puis est. Les titres suivent une sélection de commerces et de métiers. Un même marchand peut occuper plusieurs travées. Les portes des magasins restent fermées. Aux Panoramas, deux paires de grilles ferment les départs latéraux des galeries [Montmartre](https://www.openstreetmap.org/way/706396104) et [des Variétés](https://www.openstreetmap.org/way/706396105), respectivement à 25,30 m et 58,44 m de l’origine locale.
+
+| Galerie | Travées avec porte | Vitrines seules | Grilles | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Panoramas | 28 | 26 | 4 | 58 |
+| Jouffroy, côté boulevard | 18 | 20 | 0 | 38 |
+| Jouffroy, côté Grange-Batelière | 8 | 10 | 0 | 18 |
+| Verdeau | 11 | 19 | 0 | 30 |
+| **Ensemble** | **65** | **75** | **4** | **144** |
+
+## Du boulevard aux antiquaires
+
+- **Panoramas**. L’entrée du [restaurant Stern](https://alajmo.it/fr/pages/homepage-caffe-stern) au 47, [repère cartographique](https://www.openstreetmap.org/node/3209449513), a guidé le choix du bois sombre, des montants dorés et de la silhouette animale. La [vue d’Astair](https://www.astair.paris/) face au croisement montre les luminaires et les enseignes en saillie. Plus loin, le [Bar des Variétés](https://www.bardesvarietes.fr/kontaktadresse/) donne sur le passage au 12. Les albums de [Phila 2000](https://phila2000.com/) au 61 suivent le [nœud de la boutique](https://www.openstreetmap.org/node/11630107365). Les motifs géométriques représentent des timbres fictifs.
+- **Jouffroy**. La [boutique de Grévin](https://www.grevin-paris.com/en/node/94) s’appuie sur [son propre emplacement](https://www.openstreetmap.org/node/11630107366), distinct de la [sortie du musée](https://www.openstreetmap.org/node/2608252662) au coude. Les miniatures font écho à la [vitrine de Pain d’Épices](https://frenchglimpses.com/2021/12/06/the-most-beautiful-toy-store-in-paris-pain-epices/) publiée le 6 décembre 2021, boutique des [29 à 33](https://www.paindepices.fr/). Au 34, [la galerie Fayet](https://www.galerie-fayet.com/fr/content/14-notre-galerie) a succédé en 2015 aux frères Segas. Le [repère OSM](https://www.openstreetmap.org/node/2608252648) conserve l’ancien nom, tout comme le [bandeau rouge photographié par O’Bon Paris](https://www.obonparis.com/ko/magazine/galerie-fayet). L’ancienne enseigne surmonte les bois de cervidé et le nom de Fayet figure sur la vitre.
+- **Librairie du Passage**. Les [vues publiées le 30 août 2021](https://www.parisdemesamours.fr/le-passage-jouffroy/) et [la rangée de vitrines](https://www.carnetdescapades.com/france/paris/plus-beaux-passages-couverts-paris.html) motivent les six travées en bois, les plateaux inclinés et les reliures. La [librairie](https://www.librairiedupassage.com/mentions-l%C3%A9gales) donne le 48 et [OSM](https://www.openstreetmap.org/node/11630136076) le 54. L’ensemble part de l’escalier et se prolonge au-delà du nœud sans afficher de numéro.
+- **Verdeau**. Les [collections d’appareils photo, de cartes et de livres](https://parisjetaime.com/culture/passage-verdeau-p1578) alternent avec les encadrements et la mercerie. Les rayons sombres de [J. N. Santon](https://www.openstreetmap.org/node/2608252634) reprennent la [photographie des reliures et du lettrage](https://www.etsy.com/listing/168115590/paris-photography-books-for-sale-at-the). L’[adresse du 18](https://www.pappers.fr/entreprise/santon-joel-701032203) est corroborée par le registre des entreprises. La [librairie Farfouille](https://farfouille.fr/) donne le numéro 27 sur la [rive opposée](https://www.openstreetmap.org/node/1242504658). Le bandeau lie-de-vin reprend la teinte observée dans la série photographique « FRANCE-HERITAGE-PASSAGE-PARIS-FEATURE » diffusée par Getty Images.
+
+Sources consultées le 26 décembre 2026. Même extrait OpenStreetMap que [Montorgueil](../v84/README.md), © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les nœuds guident la rive et l’ordre des devantures avec ajustement aux largeurs de travées. Les longueurs des boutiques, les marchandises, les couleurs et la position des portes sont interprétées. Les dates indiquées concernent la publication des articles. Les dates de prise de vue sont inconnues. Chaque photo reste la propriété de ses auteurs. Le calque contient des modèles originaux et des lettres tracées avec l’alphabet du jeu.
+
+## Enveloppe de vol et coût du décor
+
+La menuiserie monte à 3,35 m au-dessus du sol local. Le vitrage transparent précède le fond opaque de 44,8 cm. Sous 2,66 m, les devantures laissent au minimum 1,477 m de chaque côté de l’axe des travées. Plus haut, les globes des Panoramas réduisent ponctuellement cette réserve latérale à 1,253 m. Ces distances géométriques s’entendent hors rayon du drone et concernent les boutiques seules.
+
+Les vitrines, les enseignes en drapeau, les globes, les grilles, les seuils et les grands montants restent présents aux trois distances. Sur les 89 313 triangles des boutiques, 15 680 sont permanents, 7 738 apparaissent à 132 m et 65 895 à 58 m. Les ornements fins, les inscriptions et la marchandise sont préparés hors ligne. Le contrôle CPU des quatre nefs en coordonnées de jeu sur 32 bits ne détecte ni triangle dégénéré ni face dupliquée à l’identique.

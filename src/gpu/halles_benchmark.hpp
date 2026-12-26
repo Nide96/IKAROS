@@ -1,7 +1,13 @@
 #pragma once
+#include "gpu/budget.hpp"
 #include "halles_course.hpp"
 #include "pompidou_course.hpp"
 #include "coeur_course.hpp"
+#include "canal_course.hpp"
+#include "galeries_course.hpp"
+#include "boulevards_course.hpp"
+#include "vivienne_course.hpp"
+#include "gares_course.hpp"
 #include "chatelet_course.hpp"
 #include "marais_course.hpp"
 #include "rivedroite_course.hpp"
@@ -18,8 +24,17 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
     auto &d = game.d;
     auto &draw = game.draw;
     auto &p = game.pilot;
-    if (!draw.medium || !draw.taa || draw.samples != SDL_GPU_SAMPLECOUNT_4 || !p.traffic || p.demo ||
-        !p.f.paris || p.f.departure != Course::site)
+    constexpr bool stations = std::is_same_v<Course, gares_course::Course>;
+    if (stations && (d.offscreen || tour))
+        throw std::runtime_error("Cinq gares • chronométrage plein écran requis");
+    constexpr bool extreme = stations || std::is_same_v<Course, canal_course::Course> ||
+                             std::is_same_v<Course, galeries_course::Course> ||
+                             std::is_same_v<Course, boulevards_course::Course> ||
+                             std::is_same_v<Course, vivienne_course::Course>;
+    constexpr auto quality = extreme ? Budget::Extreme110 : Budget::LegacyMedium;
+    if (!draw.medium || draw.budget.profile != quality || !draw.taa ||
+        draw.samples != SDL_GPU_SAMPLECOUNT_4 || !p.traffic || p.demo || !p.f.paris ||
+        p.currentSite() != Course::site)
         throw std::runtime_error("Configuration du vol incorrecte");
     if (tour && d.offscreen)
         throw std::runtime_error("La visite nécessite une fenêtre visible");
@@ -55,6 +70,8 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
     p.weather = p.lighting = 0;
     p.hud = false;
     p.selectCamera(1);
+    if constexpr (stations)
+        draw.tourTitle(course.titles[0], 1, 5, false);
     int warmup = 0;
     if (!active()) {
         // A Wayland compositor may move the fullscreen surface to another
@@ -78,9 +95,11 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
         if (!game.frame(true))
             throw std::runtime_error("Échec du préchauffage du quartier");
     requireGPU(SDL_WaitForGPUIdle(d.dev), "Préchauffage du quartier");
-    draw.budget = {};
+    // Clear the history without changing the route's scale or frame cap.
+    draw.budget = Budget::preset(quality);
     d.verify(true);
     int focused = 0;
+    std::array<unsigned, 5> trainFrames{};
     Uint64 begin = SDL_GetTicksNS(), previous = begin;
     for (int i = 0; i < Course::frames; ++i) {
         if (!active())
@@ -88,6 +107,25 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
                                           : "Le jeu a quitté le premier plan, mesure interrompue");
         if (tour && SDL_GetKeyboardFocus() == d.window)
             ++focused;
+        if constexpr (stations) {
+            // Each camera cut loads a different part of Paris. Keep all
+            // streaming and warmup frames out of the five timed intervals.
+            if (i && i % course.leg == 0) {
+                p.f = course.launch();
+                p.selectCamera(1);
+                draw.tourTitle(course.titles[course.index()], course.index() + 1, 5, false);
+                for (int j = 0; j < 72; ++j)
+                    if (!active() || !game.frame(true))
+                        throw std::runtime_error("Préchauffage de gare interrompu");
+                requireGPU(SDL_WaitForGPUIdle(d.dev), "Préchauffage de gare");
+                draw.budget = Budget::preset(quality);
+                const auto ready = SDL_GetTicksNS();
+                begin += ready - previous;
+                previous = ready;
+            }
+            if (i % course.leg == 120)
+                draw.tourTitle(nullptr, 0, 0, false);
+        }
         const auto *zone = course.zone();
         const auto start = SDL_GetTicksNS();
         auto u = course.advance(p.f);
@@ -100,8 +138,17 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
         if (!game.frame(true, {}, false, previous))
             throw std::runtime_error("Surface de mesure perdue");
         const auto now = SDL_GetTicksNS();
+        if constexpr (extreme) {
+            if (draw.budget.profile != quality || level != 2 || draw.renderPercent() != 110 ||
+                draw.reflectionPercent() != 110 || draw.activeShadowSide() != 3072 ||
+                draw.activeExtents() != std::array<unsigned, 4>{2112, 1320, 2112, 1320} ||
+                game.limiterNs || game.maxFps)
+                throw std::runtime_error(std::string(Course::name) + " • profil Extrême 110 % ou dimensions de rendu incorrects");
+        }
         const auto &cost = game.lastCosts;
         const auto &activity = draw.activity();
+        if constexpr (stations)
+            trainFrames[i / course.leg] += activity.trains > 0;
         rows.push_back({{p.f, u, zone},
                         double(now - previous) * 1.e-6,
                         double(moved - start) * 1.e-6,
@@ -150,7 +197,10 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
         << "\nMap = Paris / " << Course::name << "\nSite = " << (Course::site + 1)
         << "\nMode = Acro\nCamera = fpv\nMount = 8\nFOV = 78\nResolution = 1920 x 1200\nPresent = "
         << (d.offscreen ? "offscreen" : "immediate") << "\nFullscreen = " << (d.offscreen ? "no" : "yes")
-        << "\nProfile = medium\nFrame cap = 60\nMSAA = 4\nTemporal AA = on\nWeather = clear\nLighting = day"
+        << (extreme ? "\nProfile = extreme110\nFrame cap = 0\nInternal = 2112 x 1320"
+                    "\nReflection = 2112 x 1320\nShadow = 3072"
+                  : "\nProfile = medium\nFrame cap = 60")
+        << "\nMSAA = 4\nTemporal AA = on\nWeather = clear\nLighting = day"
            "\nDynamic city = on\nWarmup = 72\nTicks per frame = "
         << freestyle::ticks << "\nFrames = " << rows.size();
     if (tour)
@@ -158,6 +208,11 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
     else
         report << "\nTiming = host intervals including simulation and final GPU wait\nMean FPS = "
                << std::fixed << std::setprecision(6) << rows.size() * 1.e9 / double(end - begin) << '\n';
+    if constexpr (stations) {
+        report << "Station warmups = 5 x 72\n";
+        for (int k = 0; k < 5; ++k)
+            report << "Train frames " << course.zones[k] << " = " << trainFrames[k] << '\n';
+    }
     if (!report.flush())
         throw std::runtime_error("Rapport du quartier incomplet");
     std::cout << "Rapport • " << id << ".txt" << std::endl;

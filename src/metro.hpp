@@ -208,7 +208,7 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 97> districtFiles{
+    static constexpr std::array<const char *, 132> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
         "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
         "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
@@ -227,7 +227,14 @@ class Metro {
         "vincennes.ikh", "toits.ikh", "sommets.ikh", "montmartre.ikh", "ponts.ikh",
         "champs.ikh", "guichets.ikh", "navarre.ikh", "hallespie.ikh", "maraissud.ikh",
         "maraisrues.ikh", "maraisnord.ikh", "sens.ikh", "miron.ikh", "morland.ikh",
-        "village.ikh", "asnier.ikh", "passages.ikh", "megisserie.ikh", "charlemagne.ikh"};
+        "village.ikh", "asnier.ikh", "passages.ikh", "megisserie.ikh", "charlemagne.ikh", "forum.ikh",
+        "bassins.ikh", "canaldetail.ikh", "montorgueil.ikh", "galeries.ikh", "boulevards.ikh", "vivienne.ikh",
+        "brady.ikh", "courroyale.ikh", "saintefoy.ikh", "templecour.ikh",
+        "gares.ikh", "quais.ikh", "sentier.ikh", "marais.ikh",
+        "caire.ikh", "portlouvre.ikh", "parvis.ikh", "follereau.ikh",
+        "centrepieton.ikh", "berges.ikh", "sentierbis.ikh", "garesnouveau.ikh",
+        "vero.ikh", "prado.ikh", "saint.ikh", "vincentbis.ikh",
+        "louvrebis.ikh", "innocentsbis.ikh", "verdunbis.ikh", "neuf.ikh", "cinq.ikh", "sept.ikh", "ruesfin.ikh", "faisceaux.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -256,7 +263,25 @@ class Metro {
                                path.filename() == "sens.ikh" || path.filename() == "miron.ikh" ||
                                path.filename() == "morland.ikh" || path.filename() == "village.ikh" ||
                                path.filename() == "asnier.ikh" || path.filename() == "passages.ikh" ||
-                               path.filename() == "megisserie.ikh" || path.filename() == "charlemagne.ikh";
+                               path.filename() == "megisserie.ikh" || path.filename() == "charlemagne.ikh" ||
+                               path.filename() == "forum.ikh" || path.filename() == "bassins.ikh" ||
+                               path.filename() == "canaldetail.ikh" || path.filename() == "montorgueil.ikh" ||
+                               path.filename() == "galeries.ikh" || path.filename() == "boulevards.ikh" ||
+                               path.filename() == "vivienne.ikh" || path.filename() == "brady.ikh" ||
+                               path.filename() == "courroyale.ikh" || path.filename() == "saintefoy.ikh" ||
+                               path.filename() == "templecour.ikh" || path.filename() == "gares.ikh" ||
+                               path.filename() == "quais.ikh" || path.filename() == "sentier.ikh" ||
+                               path.filename() == "marais.ikh" || path.filename() == "caire.ikh" ||
+                               path.filename() == "portlouvre.ikh" || path.filename() == "parvis.ikh" ||
+                               path.filename() == "follereau.ikh" ||
+                               path.filename() == "centrepieton.ikh" || path.filename() == "berges.ikh" ||
+                               path.filename() == "sentierbis.ikh" || path.filename() == "garesnouveau.ikh" ||
+                               path.filename() == "vero.ikh" || path.filename() == "prado.ikh" ||
+                               path.filename() == "saint.ikh" || path.filename() == "vincentbis.ikh" ||
+                               path.filename() == "louvrebis.ikh" || path.filename() == "innocentsbis.ikh" ||
+                               path.filename() == "verdunbis.ikh" || path.filename() == "neuf.ikh" ||
+                               path.filename() == "cinq.ikh" || path.filename() == "sept.ikh" ||
+                               path.filename() == "ruesfin.ikh" || path.filename() == "faisceaux.ikh";
         unsigned remaining = skyline || roofs || scattered ? 0u : 220000u;
         unsigned previous = 0;
         for (unsigned r = 0; r < count; ++r) {
@@ -277,7 +302,28 @@ class Metro {
             // Ourscamp shares only these original accessory blocks with Miron.
             const bool asnier = kind == 258 && path.filename() == "asnier.ikh" &&
                                 (id == 7409 || id == 21218 || id == 24804 || id == 28389 || id == 31974);
-            const bool trim = kind == 258 && (roofs || path.filename() == "maraissud.ikh" || asnier);
+            // Both decoration levels of the Dussoubs café follow the moved terrace.
+            const bool cafe = path.filename() == "galeries.ikh" && (id == 53115 || id == 53242);
+            // Enamel backing and lettering of the same Rue Saint-Marc plaque.
+            const bool plaque = path.filename() == "boulevards.ikh" && (id == 52994 || id == 53124);
+            // The existing Palais-Royal arcade trim follows its rebuilt piers.
+            const bool arcade = path.filename() == "courroyale.ikh" &&
+                                ((id >= 49581 && id <= 49584) || (id >= 49590 && id <= 49593));
+            // The two transverse openings inside the Passage des Panoramas.
+            const bool panos = path.filename() == "sentier.ikh" && (id == 53387 || id == 53390);
+            // Parapets at the three Halles landings and iron feet under the Pont des Arts.
+            const bool parvis = path.filename() == "parvis.ikh" &&
+                                id < blocks.size() && blocks[id].overlayArea &&
+                                std::string_view(districtFiles[blocks[id].overlayArea - 1]) == "halles.ikh" &&
+                                (id == 49244 || id == 49245 || id == 49247 || id == 49248 ||
+                                 (id >= 49252 && id <= 49256));
+            const bool arts = path.filename() == "portlouvre.ikh" && id == 50131 && id < blocks.size() &&
+                              blocks[id].overlayArea && std::string_view(districtFiles[blocks[id].overlayArea - 1]) == "arts.ikh";
+            const bool perron = path.filename() == "vero.ikh" && (id == 53616 || id == 53626) &&
+                                id < blocks.size() && blocks[id].overlayArea &&
+                                std::string_view(districtFiles[blocks[id].overlayArea - 1]) == "courroyale.ikh";
+            const bool trim = kind == 258 &&
+                              (roofs || path.filename() == "maraissud.ikh" || asnier || cafe || plaque || arcade || panos || parvis || arts || perron);
             const bool shared = id < blocks.size() && blocks[id].overlayArea;
             if ((r && id <= previous) || id > blocks.size() || (recut || rebuild || trim) != shared ||
                 (roofs && !(rebuild || trim)) ||
@@ -302,11 +348,28 @@ class Metro {
             readField(b.bytes);
             readField(b.lo);
             readField(b.hi);
-            // Châtelet and the abutment of Pont au Change share one tile.
-            // Only a recut of that bridge tile may inherit its river bed.
-            const bool bridgeTile = recut && id == 2032 && path.filename() == "hallespie.ikh" &&
-                                    b.overlayArea && std::string_view(districtFiles[b.overlayArea - 1]) == "ponts.ikh" &&
-                                    b.lo == priorLo && b.hi == priorHi;
+            // River tiles may inherit the unchanged bed only from their known predecessor.
+            const std::string_view owner = b.overlayArea ? districtFiles[b.overlayArea - 1] : "";
+            const bool bridgeTile = recut && b.lo == priorLo && b.hi == priorHi &&
+                ((path.filename() == "ruesfin.ikh" &&
+                  ((id == 1895 && owner == "louvrebis.ikh") ||
+                   (id == 2419 && owner == "ponts.ikh") ||
+                   (owner == "cinq.ikh" && (id == 2289 || id == 2353 || id == 2421 ||
+                                           id == 2484 || id == 2551 || id == 2615)) ||
+                   ((id == 1959 || id == 2000) && owner == "sept.ikh"))) ||
+                 (id == 2032 && path.filename() == "hallespie.ikh" && owner == "ponts.ikh") ||
+                 (path.filename() == "louvrebis.ikh" &&
+                  ((id == 1963 && owner == "portlouvre.ikh") ||
+                   ((id == 1895 || id == 1896) && owner == "berges.ikh"))) ||
+                 (id == 2032 && path.filename() == "innocentsbis.ikh" && owner == "hallespie.ikh") ||
+                 (id == 1963 && path.filename() == "portlouvre.ikh" && owner == "quais.ikh") ||
+                 (path.filename() == "berges.ikh" &&
+                  (((id == 1698 || id == 1764 || id == 1896 || id == 1897) && owner == "quais.ikh") ||
+                   ((id == 1831 || id == 1895) && owner == "portlouvre.ikh"))) ||
+                 (path.filename() == "saint.ikh" && owner == "dauphine.ikh" && (id == 2093 || id == 2094)) ||
+                 (path.filename() == "quais.ikh" &&
+                  ((id == 1764 && owner == "ponts.ikh") ||
+                   ((id == 1896 || id == 1897) && owner == "guichets.ikh"))));
             if (recut && (b.lo.x != priorLo.x || b.lo.z != priorLo.z || b.hi.x != priorHi.x ||
                           b.hi.z != priorHi.z || (b.lo.y <= .01f && !bridgeTile)))
                 throw std::runtime_error("Paris • emprise de sol discontinue");
@@ -327,6 +390,8 @@ class Metro {
                 at += b.bytes;
                 continue;
             }
+            if (b.layer == 1 || b.layer == 2)
+                rail::expandStationBounds(b, districtFiles[area]);
             b.overlayArea = uint8_t(area + 1);
             b.contactSlot = 0;
             // The archive reader caps a tree prototype at 512 vertices.
@@ -448,6 +513,14 @@ class Metro {
   public:
     bool paris = false;
     const auto &rivoliGalleries() const { return galleries; }
+    static bool arcade(const District &block) {
+        if (!block.overlayArea)
+            return false;
+        const std::string_view owner = districtFiles[block.overlayArea - 1];
+        return owner == "galeries.ikh" || owner == "boulevards.ikh" || owner == "vivienne.ikh" ||
+               owner == "brady.ikh" || owner == "templecour.ikh" || owner == "caire.ikh" ||
+               owner == "vero.ikh" || owner == "prado.ikh";
+    }
     const auto &treeModels() const { return trees; }
     std::vector<District> blocks;
     std::vector<Car> cars;

@@ -1,5 +1,6 @@
 #pragma once
 #include "city_routes.hpp"
+#include "street_pads.hpp"
 #include "camera.hpp"
 #include "radio.hpp"
 #include "sound.hpp"
@@ -12,6 +13,11 @@ namespace ik::gpu {
 // A standalone Vulkan session. Camera placement, physics and contacts are
 // shared with OpenGL. The pilot itself never opens a graphics context or saves settings.
 struct Pilot {
+    // Named Vulkan shortcuts are independent of the saved launcher sites
+    // and their preview films. Flight::departure stays a valid menu index.
+    static constexpr auto &streetPads = street_pads::pads;
+    std::optional<unsigned> streetPad;
+    unsigned currentSite() const { return streetPad ? parisSites.size() + *streetPad : f.departure; }
     Flight f;
     TrialSession race;
     Radio radio;
@@ -110,7 +116,7 @@ struct Pilot {
         radio.adaptive = adaptive && radio.sony;
         race.ghost = s.trialGhost;
         if (s.activity == 3)
-            startTrial(s.trial, 0, true);
+            startTrial(s.trial, s.trialSector, true);
         else if (demo)
             aim(f.a, F2(0));
         else
@@ -133,7 +139,7 @@ struct Pilot {
         f.launchTrial(course, sector);
         environment();
         race.begin(f, manual && !offline);
-        if (radio.dev)
+        if (radio.active())
             radio.needCentre = true;
         camera = 1;
         downView = false;
@@ -241,20 +247,21 @@ struct Pilot {
                                                                        : e.key.key);
             }
             break;
+        case SDL_EVENT_JOYSTICK_ADDED:
+        case SDL_EVENT_JOYSTICK_REMOVED:
         case SDL_EVENT_GAMEPAD_ADDED:
-            if (offline)
-                break;
-            radio.scan();
-            radio.adaptive = adaptive && radio.sony;
-            break;
         case SDL_EVENT_GAMEPAD_REMOVED:
-            if (radio.dev && e.gdevice.which == SDL_GetGamepadID(radio.dev)) {
-                radio.close();
+        case SDL_EVENT_GAMEPAD_REMAPPED:
+            if (!offline && radio.deviceEvent(e, adaptive))
                 pause(true);
-            }
+            break;
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        case SDL_EVENT_JOYSTICK_BUTTON_UP:
+            if (!offline)
+                radio.switchButton(e.jbutton);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            if (radio.dev && e.gbutton.which == SDL_GetGamepadID(radio.dev))
+            if (radio.accepts(e.gbutton))
                 button(SDL_GamepadButton(e.gbutton.button));
             break;
         }
@@ -263,8 +270,17 @@ struct Pilot {
     void advance(double dt) {
         dt = clamp(dt, 0., .20);
         now += dt;
-        if (!offline && SDL_WasInit(SDL_INIT_GAMEPAD))
-            radio.update(dt, now);
+        if (!offline && SDL_WasInit(SDL_INIT_GAMEPAD)) {
+            if (radio.update(dt, now))
+                pause(true);
+            // Sample even during a pause so a held switch cannot fire on resume.
+            // The usual keys implement mode restrictions and sector restarts.
+            const auto action = radio.switches(!paused && !demo && !quit, f.grounded);
+            if (action == rc::Action::Reset)
+                key(SDLK_R);
+            else if (action == rc::Action::Mode)
+                key(SDLK_F);
+        }
         if (paused)
             return;
         if (demo) {
@@ -358,11 +374,15 @@ struct Pilot {
         aim(f.a, F2(0));
     }
     void resetView(bool automatic) {
+        streetPad.reset();
         paused = false;
         demo = automatic;
         rig.last = -10;
         downView = fromLauncher && preferredView == LaunchSettings::topDown;
         radio.keyboard = {};
+        radio.lockArm();
+        if (radio.mapped())
+            radio.needCentre = true;
         radio.head = F2(0);
         elapsed = fractionalTicks = 0.;
         crash = {};
@@ -391,6 +411,9 @@ struct Pilot {
             f.a.q = glm::angleAxis(atan2(-to.x, -to.z), up);
             f.resting = Site::Pad;
             f.select(GPS);
+        } else if (path == CityRoute::Paris && site >= parisSites.size()) {
+            streetPad = site - parisSites.size();
+            street_pads::launch(f, *streetPad);
         } else
             f.launchCity(path != CityRoute::Quay, site);
         environment();
@@ -400,9 +423,11 @@ struct Pilot {
             setupManual();
     }
     void pause(bool wanted) {
+        if (paused && !wanted)
+            radio.discardSwitches();
         paused = wanted;
         radio.keyboard = {};
-        if (radio.dev)
+        if (radio.active())
             radio.needCentre = true;
         if (wanted)
             sound.silence();
@@ -433,9 +458,9 @@ struct Pilot {
             const int sector = k == SDLK_R && !f.done ? f.rush.cleared() : 0;
             startTrial(f.rush.course, sector, race.userFlight());
         } else if (k == SDLK_R)
-            launch(f.departure, false);
+            launch(currentSite(), false);
         else if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
-            launch(f.departure, !demo);
+            launch(currentSite(), !demo);
         else if (k == SDLK_V && !paused && !f.crashed)
             selectCamera(downView ? camera : LaunchSettings::topDown);
         else if (k == SDLK_C && !paused && !f.crashed)
@@ -457,9 +482,10 @@ struct Pilot {
         else if (k == SDLK_L)
             lighting = lighting == 1 ? 2 : 1;
         else if (!demo && !paused && !f.crashed && !f.rush.active) {
-            if (k == SDLK_N && f.grounded && !f.started)
-                launch((f.departure + 1) % (alpine() ? alpineSites.size() : f.sites().size()), false);
-            else if (k == SDLK_B)
+            if (k == SDLK_N && f.grounded && !f.started) {
+                const auto count = alpine() ? alpineSites.size() : f.sites().size();
+                launch((currentSite() + 1) % (count + (streetPad ? streetPads.size() : 0)), false);
+            } else if (k == SDLK_B)
                 f.select(f.mode == SPORT ? GPS : SPORT);
             else if (k == SDLK_F)
                 f.select(Mode((f.mode + 1) % modeCount));

@@ -20,6 +20,13 @@ struct LaunchSettings {
     int parisSite = 0, perthSite = 0, lakeSite = 0, trial = 0;
     // Keep existing saved values. The menu presents scales in ascending order.
     enum VulkanQuality { Eco, Balanced, Standard, Extreme150, Extreme125, Extreme110 };
+    int trialSector = 0;
+    // The launcher stores signed ints. Reserve 30 bits per group of stable site IDs.
+    int parisStars = 0, parisStars2 = 0, perthStars = 0;
+    int &starGroup(int city, int index) { return city ? perthStars : index < 30 ? parisStars : parisStars2; }
+    bool starred(int city, int index) const {
+        return ((city ? perthStars : index < 30 ? parisStars : parisStars2) & (1 << (index % 30))) != 0;
+    }
     int trialGhost = ik::trial::Own;
     int vkQuality = Balanced, glQuality = 3, scale = 100, dynamicScale = 1, taa = 1, light = 1, weather = 0;
     int christmas = 1, fullscreen = 0, vsync = 1, hud = 1, fps = 0, wind = 1;
@@ -43,7 +50,7 @@ struct LaunchSettings {
         {&LaunchSettings::fpvPitchP, &LaunchSettings::fpvPitchI, &LaunchSettings::fpvPitchD},
         {&LaunchSettings::fpvYawP, &LaunchSettings::fpvYawI, &LaunchSettings::fpvYawD}};
     static constexpr const char *file = "local/launcher.cfg";
-    static constexpr int siteCounts[]{43, 6, 2};
+    static constexpr int siteCounts[]{int(parisSites.size()), 6, 2};
     static constexpr int topDown = 3; // Launcher index, not the OpenGL photo camera.
     struct Field {
         const char *key;
@@ -60,6 +67,10 @@ struct LaunchSettings {
                                     {"lakeSite", &LaunchSettings::lakeSite, 0, siteCounts[2] - 1},
                                     {"activity", &LaunchSettings::activity, 0, 9},
                                     {"trial", &LaunchSettings::trial, 0, int(cityTrials.size()) - 1},
+                                    {"parisStars", &LaunchSettings::parisStars, 0, (1 << 30) - 1},
+                                    {"parisStars2", &LaunchSettings::parisStars2, 0, (1 << 30) - 1},
+                                    {"perthStars", &LaunchSettings::perthStars, 0, (1 << 30) - 1},
+                                    {"trialSector", &LaunchSettings::trialSector, 0, 2},
                                     {"trialGhost", &LaunchSettings::trialGhost, ik::trial::Off, ik::trial::Imported},
                                     {"mode", &LaunchSettings::mode, 0, 4},
                                     {"camera", &LaunchSettings::camera, 0, topDown},
@@ -153,8 +164,12 @@ struct LaunchSettings {
             this->*f.member = std::clamp(this->*f.member, f.lo, f.hi);
         if (site >= siteCounts[map])
             site = 0;
-        if (map < 2 && cityTrials[trial].map != map)
+        if (map < 2 && cityTrials[trial].map != map) {
             trial = defaultTrial(map);
+            trialSector = 0;
+        }
+        if (activity != 3)
+            trialSector = 0;
         if (!supports(activity))
             activity = 0;
         if (!engine && renderer == gl)

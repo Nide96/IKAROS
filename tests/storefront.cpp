@@ -15,7 +15,7 @@ static void check(bool valid, const char *why) {
 static void stores(bool french) {
     const auto &map = perthMap(french);
     const auto all = sf::locations(french);
-    check(all.size() == (french ? 331u : 138u), "Shop inventory");
+    check(all.size() == (french ? 692u : 138u), "Shop inventory");
     check(std::is_sorted(all.begin(), all.end(),
                          [](const auto &a, const auto &b) { return a.wall.x < b.wall.x; }),
           "Shop spatial index");
@@ -69,7 +69,7 @@ static void stores(bool french) {
                   "Invalid shop winding");
         }
         check(sills == 2, "Incomplete shop kickboard");
-        for (float x : {-2.25f, -.72f, 0.f, .72f, 2.25f}) {
+        auto checkWidth = [&](float x) {
             V q = s.at(x, .18, .62);
             auto floor = map.below(q, .41);
             check(floor.supports() && std::abs(floor.point.y - s.wall.y) < .11, "Floating shop base");
@@ -81,7 +81,15 @@ static void stores(bool french) {
                 const auto hit = sf::contact(french, s.at(x, y, .095), V(.021));
                 check(hit.cause && std::abs(glm::length(hit.normal) - 1.) < .001, "Missing panel contact");
             }
-        }
+        };
+        for (float x : {-2.25f, -.72f, 0.f, .72f, 2.25f})
+            checkWidth(x);
+        // Inspect both edges at 2 cm intervals beside the new portals.
+        if (french && (glm::distance(s.wall, F(4349.989, 11.194, -1203.733)) < 2.f ||
+                       glm::distance(s.wall, F(3817.416, 9.546, -1469.211)) < 2.f ||
+                       glm::distance(s.wall, F(4634.395, 7.06, -793.452)) < 2.f))
+            for (int k = -114; k <= 114; ++k)
+                checkWidth(.02f * k);
         // A balcony may support the same base as a pavement. Its edge
         // must never be treated as a grade-level shop entrance.
         for (float z : {.39f, .92f, 1.4f, 1.94f, 2.45f, 3.17f, 3.62f}) {
@@ -103,7 +111,7 @@ static void stores(bool french) {
             check(seats == 1 && guests == 2, "Unserved terrace");
         }
     }
-    check(tables == (french ? 7u : 8u) && *std::min_element(types.begin(), types.end()),
+    check(tables == (french ? 11u : 8u) && *std::min_element(types.begin(), types.end()),
           "Incomplete shop range");
     std::cout << (french ? "Paris " : "Perth ") << all.size() << " shops " << tables << " tables "
               << (vertices.size() - 12) * sizeof(QuayVertex) << " static bytes\n";

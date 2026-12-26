@@ -3,18 +3,27 @@
 #include "model.hpp"
 #include "chart.hpp"
 #include "site_preview.hpp"
+#include "radio_view.hpp"
 
 namespace ik::menu {
 enum Target {
+    FilterSites,
+    ChartSector,
+    ChartFree,
+    Favorite,
+    SearchField,
+    ClearSearch,
     ChartCity,
     ChartPage,
     ChartTrial,
     ClipArea,
     OpenChart,
+    ToggleList,
     ChartArea,
     Marker,
     Zoom,
     RowBody,
+    ClearSwitch,
     Decrease,
     Increase,
     SetEngine,
@@ -58,6 +67,8 @@ struct View {
     const char *launchLabel() const {
         if (!m.canLaunch())
             return tr("Choisir un moteur", "Select renderer");
+        if (m.s.activity == 3 && m.s.trialSector)
+            return m.s.trialSector == 1 ? tr("Reprise 2", "Sector 2") : tr("Reprise 3", "Sector 3");
         if (m.s.activity == 1 || m.s.activity == 2)
             return tr("Lancer la démo", "Start demo");
         return m.s.activity ? tr("Démarrer", "Start") : tr("Décoller", "Fly now");
@@ -91,14 +102,14 @@ struct View {
     void header() {
         c.emblem(left + 22, top + 53);
         c.label("IKAROS", left + 62, top + 61, 24, text, Bold, 0, 4);
-        float x = left + 218;
+        float x = left + 194;
         for (int i = 0; i < TabCount; i++) {
             const char *name = tabName(i);
             float len = c.label(name, x, top + 59, 16, m.tab == i ? mint : muted, Bold);
-            bool over = button({x - 12, top + 22, len + 24, 69}, SetTab, i);
+            bool over = button({x - 10, top + 22, len + 20, 69}, SetTab, i);
             if (m.tab == i || over)
                 c.box({x, top + 89, len, 3}, m.tab == i ? mint : text);
-            x += len + 31;
+            x += len + 25;
         }
         c.rule(left, top + 92, right - left, .18);
         for (int i = 0; i < 2; i++) {
@@ -312,8 +323,10 @@ struct View {
         const float y = top + 250, w = right - x;
         c.box({x, y, w, 199}, ink, .91f, 9);
         c.label(track.name(), x + 17, y + 32, 21, text, Bold, 0, 0, w - 208);
-        c.label(std::to_string(int(std::lround(track.length()))) + " m   /   SPORT FPV", right - 16, y + 31,
-                15, mint, Mono, 1);
+        c.label(
+            std::to_string(int(std::lround(track.length(m.s.trialSector)))) +
+                (m.s.trialSector ? tr(" m   /   ENTRAÎNEMENT", " m   /   PRACTICE") : " m   /   SPORT FPV"),
+            right - 16, y + 31, 15, mint, Mono, 1);
         c.label(tr("Écart par rapport au départ", "Offset from start"), x + 17, y + 55, 14, muted);
         const bool imported = m.s.trialGhost == trial::Imported;
         const double time = imported ? m.importedTime : m.recordTime;
@@ -327,8 +340,12 @@ struct View {
         auto [low, high] =
             std::minmax_element(track.gates.begin(), track.gates.end(), [](V a, V b) { return a.y < b.y; });
         auto node = [&](V gate) {
-            double station = glm::dot(gate - track.gates.front(), track.forward) / track.length();
+            double station = track.station(gate) / track.length();
             double drop = (high->y - gate.y) / std::max(1., high->y - low->y);
+            if (track.bent()) {
+                // Leave room for both labels either side of the turn.
+                station = gate == track.gates[1] ? .33 : gate == track.gates[2] ? .67 : station;
+            }
             return F2(x + 54 + station * (w - 108), y + 80 + 45 * drop);
         };
         F2 prev = node(track.gates.front());
@@ -349,14 +366,25 @@ struct View {
             char level[32];
             std::snprintf(level, sizeof(level), "%+.2f m", delta.y);
             c.label(i ? level : tr("Départ", "Start"), p.x, y + 158, 15, tone, Mono, .5);
-            int side = int(std::lround(glm::dot(delta, track.right())));
-            std::string direction = side ? (side > 0 ? tr("Droite ", "Right ") : tr("Gauche ", "Left ")) +
-                                               std::to_string(std::abs(side)) + " m"
-                                         : tr("Dans l’axe", "On axis");
-            c.label(direction, p.x, y + 181, 14, text, Regular, .5);
+            const int cm = int(std::lround(100. * glm::dot(delta, track.right())));
+            const auto distance = cm % 100 ? std::to_string(std::abs(cm)) + " cm"
+                                           : std::to_string(std::abs(cm) / 100) + " m";
+            const std::string direction = cm ? (cm > 0 ? tr("Droite ", "Right ") : tr("Gauche ", "Left ")) + distance
+                                             : tr("Dans l’axe", "On axis");
+            c.label(track.bent() ? (i == 1 ? tr("Freinage", "Brake") : i == 2 ? tr("Gauche 90°", "Left 90°") : tr("Dans l’axe", "On axis")) : direction, p.x, y + 181, 14, text, Regular, .5);
         }
     }
-    void trialMedals(float base, float width) {
+    void trialMedals(float base, float span) {
+        if (m.s.trialSector) {
+            c.box({base, top + 467, span, 108}, ink, .91f, 9);
+            c.label(std::string(tr("Entraînement   /   Secteur ", "Practice   /   Sector ")) +
+                        std::to_string(m.s.trialSector + 1),
+                    base + 16, top + 508, 19, amber, Bold, 0, 0, span - 32);
+            c.label(tr("Sans record. Chrono complet au départ.", "Unranked. Start for a full timed run."),
+                    base + 16, top + 547, 16, text, Regular, 0, 0, span - 32);
+            return;
+        }
+        const float width = (span - 24) / 3;
         const auto &pace = cityTrials[m.s.trial].medals;
         const auto earned = pace.award(m.recordTime);
         const double seconds[] = {pace.bronze, pace.silver, pace.gold};
@@ -372,23 +400,58 @@ struct View {
             char limit[32];
             std::snprintf(limit, sizeof limit, "%.1f s", seconds[i]);
             c.label(limit, x + 15, top + 532, 25, text, Mono);
-            c.label(earned >= tier ? tr("Décrochée", "Earned") : tr("À battre", "Target"), x + 16,
-                    top + 559, 14, earned >= tier ? mint : muted);
+            c.label(earned >= tier ? tr("Décrochée", "Earned") : tr("À battre", "Target"), x + 16, top + 559,
+                    14, earned >= tier ? mint : muted);
         }
     }
-    void chartButton() {
-        Rect b{right - 235, top + 508, 235, 52};
-        bool hot = button(b, OpenChart);
-        c.box(b, hot ? mint : ink, .95, 9);
-        Color fg = hot ? ink : mint;
-        float x = b.x + 16, y = b.y + 16;
-        for (int i = 0; i < 4; i++)
-            c.line(x + 8 * i, y - 3 * (i % 2), x + 8 * i, y + 21 - 3 * (i % 2), 1.7, fg);
-        for (int i = 0; i < 3; i++)
-            for (int j : {0, 21})
-                c.line(x + 8 * i, y + j - 3 * (i % 2), x + 8 * i + 8, y + j - 3 * ((i + 1) % 2), 1.7, fg);
-        c.label(tr("Voir la carte", "View map"), x + 38, b.y + 33, 18, fg, Bold);
-        c.label(pad ? "L3" : "M", b.x + b.w - 18, b.y + 32, 15, hot ? ink : text, Mono, 1);
+    void chartThumbnail(Rect card) {
+        const int map = m.s.map, focus = m.s.departure();
+        const bool race = m.s.activity == 3;
+        const bool hot = button(card, OpenChart);
+        const auto pads = sites(map);
+        c.box({card.x - 2, card.y - 2, card.w + 4, card.h + 4}, mint, hot ? 1.f : .53f, 5);
+        if (race) {
+            // The profile and medals already fill this column. Fit the actual remaining gates.
+            const auto &course = cityTrials[m.s.trial];
+            V start = course.startPosition(m.s.trialSector);
+            V lo = start, hi = start;
+            for (int i = m.s.trialSector; i < 4; ++i) {
+                lo = glm::min(lo, course.gates[i]);
+                hi = glm::max(hi, course.gates[i]);
+            }
+            Chart detail(
+                card, (lo + hi) * .5,
+                std::max({1.8f, float(hi.x - lo.x) / (card.w - 48), float(hi.z - lo.z) / (card.h - 48)}));
+            detail.paint(c, map);
+            detail.route(c, course, m.s.trialSector);
+            beacon(c, detail.project(start), focus, true, true);
+        } else {
+            // Keep the selected takeoff in view without spreading labels over neighbouring sites.
+            Chart overview(card, pads[focus].probe, (map ? 12600.f : 9660.f) / card.w);
+            overview.constrain(map);
+            overview.paint(c, map);
+            for (int i = 0; i < int(pads.size()); ++i) {
+                const Rect p = overview.project(pads[i].probe);
+                if (i == focus || !overview.shown(p))
+                    continue;
+                c.box({p.x + 9, p.y + 9, 12, 12}, ink, 1, 6);
+                c.box({p.x + 11, p.y + 11, 8, 8}, trialAt(map, i) >= 0 ? amber : 0x80caff, 1, 4);
+            }
+            beacon(c, overview.project(pads[focus].probe), focus, true, true);
+        }
+        const float x = card.x + card.w - 29, y = card.y + 28;
+        const Color fg = hot ? ink : mint;
+        Rect expand = race ? Rect{x - 18, y - 18, 36, 36} : Rect{x - 138, y - 18, 156, 36};
+        c.box(expand, hot ? mint : ink, .97f, 7);
+        if (!race) {
+            c.label(tr("Agrandir", "Expand"), expand.x + 13, y + 6, 16, fg, Bold);
+            c.label(pad ? "L3" : "M", x - 33, y + 5, 14, hot ? ink : text, Mono, .5);
+        }
+        for (int d : {-1, 1}) {
+            c.line(x + d * 2, y - d * 2, x + d * 8, y - d * 8, 2, fg);
+            c.line(x + d, y - d * 8, x + d * 8, y - d * 8, 2, fg);
+            c.line(x + d * 8, y - d, x + d * 8, y - d * 8, 2, fg);
+        }
     }
     void siteVideo(int map, Rect panel) {
         const bool available = clipState != SitePreview::Missing;
@@ -407,62 +470,163 @@ struct View {
             clipState == SitePreview::Pending ? "3 s" : std::string(pad ? "R3  " : "P  ") + action;
         c.label(control, panel.x + panel.w, panel.y - 10, 13, hot ? mint : muted, Mono, 1);
     }
-    void launchChart() {
-        const int map = m.chartMap;
-        const auto pads = sites(map);
-        const int count = int(pads.size());
-        const float x = (c.w - 1120) / 2, y = top + 26;
-        Rect panel{x, y, 1120, 748}, area{x + 22, y + 83, 742, 600};
-        c.box({0, 0, c.w, c.h}, 0x030911, .83);
-        c.box(panel, 0x101f2e, 1, 14);
-        hits.clear();
-        button({0, 0, c.w, c.h}, Outside);
-        button(panel, Panel);
-        button(area, ChartArea);
-        const float lx = x + 783;
-        const int focus = m.popup;
-        const int rows = m.chartRows(), page = focus / rows, first = page * rows;
-        const int limit = std::min(first + rows, count);
-        const float rowH = std::min(58.f, (area.h - 235.f) / rows);
-        auto rowRect = [&](int i) { return Rect{lx, area.y + rowH * (i - first), 315, rowH}; };
-        for (int i = first; i < limit; i++) {
-            Rect item = rowRect(i);
-            button(item, Pick, i);
-        }
-        Chart chart(area, map, m.chartAnchor, m.zoom);
-        chart.paint(c, map);
-        for (int i = 0; i < count; i++) {
-            Rect pin = chart.pins[i];
-            if (chart.shown(pin))
-                button(pin, Marker, i);
-        }
-        c.label(tr("Carte des départs", "Launch map"), area.x, y + 52, 26, text, Bold, 0, -.5f, 235);
+    static int trialCount(int map) {
+        return int(std::count_if(cityTrials.begin(), cityTrials.end(),
+                                 [map](const CityTrial &trial) { return trial.map == map; }));
+    }
+    void chartToolbar(int map) {
+        c.box({0, 0, c.w, 72}, ink);
         for (int i = 0; i < 2; ++i) {
-            Rect tab{x + 286 + 104.f * i, y + 20, 99, 44};
+            Rect tab{18 + 86.f * i, 14, 80, 44};
             bool hot = button(tab, ChartCity, i);
             c.box(tab, i == map ? mint : text, i == map ? 1.f : hot ? .17f : .07f, 7);
             c.label(city(i), tab.x + tab.w / 2, tab.y + 28, 17, i == map ? ink : text, Bold, .5);
         }
-        c.label(pad ? (sony ? "L1 / R1" : "LB / RB") : tr("C  Ville", "C  City"), x + 534, y + 48, 14, muted,
-                Mono, .5);
-        c.label(std::to_string(count) + tr(" lieux", " sites"), lx + 12, y + 52, 20, text, Bold);
-        if (m.chartPages() > 1) {
-            for (int d : {-1, 1}) {
-                Rect nav{lx + 167 + d * 56, y + 19, 40, 42};
-                bool hot = button(nav, ChartPage, d);
-                c.box(nav, mint, hot ? .24f : .09f, 7);
-                for (int side : {-1, 1})
-                    c.line(nav.x + 20 - d * 3, nav.y + 21 + side * 6, nav.x + 20 + d * 3, nav.y + 21,
-                           2, mint);
-            }
-            c.label(std::to_string(page + 1) + " / " + std::to_string(m.chartPages()), lx + 187,
-                    y + 46, 15, text, Mono, .5);
+        const std::string labels[]{
+            std::string(tr("Vol libre", "Free flight")) + "   " + std::to_string(sites(map).size()),
+            std::string(tr("Défis", "Trials")) + "   " + std::to_string(trialCount(map)),
+            tr("Favoris", "Favorites")};
+        for (int i = 0; i < 3; i++) {
+            Rect b{210.f + 132 * i, 14, 125, 44};
+            bool hot = button(b, FilterSites, i);
+            const Color tint = i == 1 ? amber : i == 0 ? 0x80caff : mint;
+            bool selected = m.filter == i;
+            c.box(b, tint, selected ? 1.f : hot ? .23f : .09f, 7);
+            c.label(labels[i], b.x + b.w / 2, b.y + 28, 16, selected ? ink : tint, Bold, .5);
         }
-        Rect close{x + 1050, y + 18, 44, 44};
+        const float zx = (600 + c.w - 449) / 2 - 26;
+        c.label(std::to_string(Chart::magnification(map, m.zoom)) + "×", zx - 12, 42, 16, muted, Mono, 1);
+        for (int d : {-1, 1}) {
+            Rect z{zx + 50.f * (d + 1) / 2, 14, 44, 44};
+            bool over = button(z, Zoom, d);
+            bool enabled = d < 0 ? m.zoom > 0 : m.zoom < 3;
+            auto color = enabled ? mint : quiet;
+            c.box(z, color, over && enabled ? .22 : .08, 7);
+            c.line(z.x + 14, z.y + 22, z.x + 30, z.y + 22, 2, color);
+            if (d > 0)
+                c.line(z.x + 22, z.y + 14, z.x + 22, z.y + 30, 2, color);
+        }
+        Rect list{c.w - 449, 14, 106, 44};
+        bool over = button(list, ToggleList);
+        const auto tone = m.chartList ? mint : text;
+        c.box(list, tone, over ? .28f : m.chartList ? .16f : .07f, 7);
+        for (float y : {29, 36, 43}) {
+            c.box({list.x + 15, y - 1, 3, 3}, tone);
+            c.box({list.x + 22, y - 1, 13, 2}, tone);
+        }
+        c.label(tr("Liste", "List"), list.x + 46, 42, 16, tone, Bold);
+        Rect search{c.w - 333, 14, 261, 44};
+        const float sx = search.x;
+        bool hot = button(search, SearchField);
+        c.box(search, m.typing ? mint : text, m.typing ? .17f : hot ? .12f : .06f, 7);
+        c.box({sx + 14, 27, 14, 14}, muted, 1, 7);
+        c.box({sx + 16, 29, 10, 10}, ink, 1, 5);
+        c.line(sx + 26, 39, sx + 32, 45, 2, muted);
+        c.label(m.query.empty() && !m.typing ? tr("Lieu ou défi", "Site or trial")
+                                             : m.query + (m.typing ? "|" : ""),
+                sx + 43, 42, 16, m.typing || !m.query.empty() ? text : muted, Regular, 0, 0, 175);
+        if (!m.query.empty()) {
+            button({sx + 219, 14, 42, 44}, ClearSearch);
+            for (int sign : {-1, 1})
+                c.line(sx + 234, 36 + sign * 6, sx + 246, 36 - sign * 6, 2, muted);
+        } else if (!m.typing)
+            c.label("Ctrl F", sx + 250, 41, 13, quiet, Mono, 1);
+        Rect close{c.w - 62, 14, 44, 44};
         bool closing = button(close, Outside);
         c.box(close, text, closing ? .18 : .06, 8);
         for (int dir : {-1, 1})
             c.line(close.x + 15, close.y + 22 + dir * 7, close.x + 29, close.y + 22 - dir * 7, 2, text);
+    }
+    void chartResults(float lx, float bottom) {
+        const int map = m.chartMap, focus = m.popup, count = int(m.matches.size());
+        const auto pads = sites(map);
+        const bool timed = m.filter == Model::Timed;
+        const int rows = m.chartRows(), page = m.chartIndex() / rows, first = page * rows;
+        const int limit = std::min(first + rows, count);
+        const Rect preview{lx, bottom - 225, 315, 197};
+        const float firstY = 142, rowH = std::min(54.f, (preview.y - 32 - firstY) / rows);
+        const Rect panel{lx - 16, 84, 347, count ? bottom - 96 : 76};
+        button(panel, Panel);
+        c.box(panel, ink, .94, 12);
+        c.label(std::to_string(count) + (timed ? tr(" défis", " trials") : tr(" lieux", " sites")), lx + 3,
+                121, 19, text, Bold);
+        if (m.chartPages() > 1) {
+            for (int d : {-1, 1}) {
+                Rect nav{lx + 219 + d * 56, 93, 40, 42};
+                bool hot = button(nav, ChartPage, d);
+                c.box(nav, mint, hot ? .24f : .09f, 7);
+                for (int side : {-1, 1})
+                    c.line(nav.x + 20 - d * 3, nav.y + 21 + side * 6, nav.x + 20 + d * 3, nav.y + 21, 2,
+                           mint);
+            }
+            c.label(std::to_string(page + 1) + " / " + std::to_string(m.chartPages()), lx + 239, 120, 15,
+                    text, Mono, .5);
+        }
+        for (int at = first; at < limit; ++at) {
+            int i = m.matches[at], id = trialAt(map, i);
+            const bool highlighted = i == focus;
+            const Rect item{lx, firstY + rowH * (at - first), 315, rowH};
+            button(item, Pick, i);
+            float mid = item.y + rowH / 2;
+            if (highlighted)
+                c.box(item, timed ? amber : mint, .14f, 5);
+            else
+                c.rule(lx, mid + rowH / 2, 315);
+            Color tone = highlighted ? (timed ? amber : mint) : text;
+            c.label((i < 9 ? "0" : "") + std::to_string(i + 1), lx + 10, mid + 5, 15,
+                    id >= 0 ? amber : 0x80caff, Mono);
+            c.label(timed ? cityTrials[id].name() : siteText(pads[i].name), lx + 45, mid + 5, 16, tone,
+                    highlighted ? Bold : Regular, 0, 0, 211);
+            if (id >= 0) {
+                button({lx + 259, mid - 14, 28, 28}, ChartTrial, i);
+                c.box({lx + 266, mid - 7, 14, 14}, amber, 1, 7);
+                c.box({lx + 269, mid - 4, 8, 8}, ink, 1, 4);
+            }
+            if (m.s.starred(map, i))
+                c.label("*", lx + 299, mid + 9, 21, mint, Bold, .5);
+        }
+        if (!count)
+            return;
+        if (clipState == SitePreview::Missing) {
+            const auto &site = pads[focus];
+            Chart closeup(preview, site.probe, 1.7f);
+            closeup.paint(c, map);
+            beacon(c, closeup.project(site.probe), focus, true, false);
+            c.label(tr("VUE LOCALE", "LOCAL VIEW"), lx, preview.y - 10, 13, muted, Bold, 0, 1.1);
+        } else
+            siteVideo(map, preview);
+    }
+    void launchChart() {
+        const int map = m.chartMap, focus = m.popup;
+        const auto pads = sites(map);
+        const bool timed = m.filter == Model::Timed;
+        const int course = m.chartTrial();
+        const float lx = c.w - 345, x = 20;
+        const Rect area{0, 72, m.chartList ? lx - 24 : c.w, c.h - 144};
+        hits.clear();
+        button(area, ChartArea);
+        Chart chart(area, map, m.chartAnchor, m.zoom, &m);
+        chart.paint(c, map, {0, area.y, c.w, area.h});
+        if (timed && course >= 0)
+            chart.route(c, cityTrials[course], m.sector);
+        chartToolbar(map);
+        const Rect hints{66, area.y + 11, 408, 32};
+        auto overHints = [&](int i) {
+            const Rect pin = chart.pins[i];
+            return chart.shown(pin) && pin.y < hints.y + hints.h + 6 && pin.x < hints.x + hints.w + 6 &&
+                   pin.x + pin.w > hints.x - 6;
+        };
+        bool showHints = std::none_of(m.matches.begin(), m.matches.end(), overHints);
+        if (showHints) {
+            c.box(hints, ink, .87, 7);
+            c.label(pad ? (sony ? tr("L1 / R1   Ville     Triangle   Filtre     Create   Secteur",
+                                     "L1 / R1   City     Triangle   Filter     Create   Sector")
+                                : tr("LB / RB   Ville     Y   Filtre     View   Secteur",
+                                     "LB / RB   City     Y   Filter     View   Sector"))
+                        : tr("C   Ville     Tab   Filtre     S   Secteur     Molette   Zoom",
+                             "C   City     Tab   Filter     S   Sector     Wheel   Zoom"),
+                    270, area.y + 32, 14, muted, Regular, .5, 0, 388);
+        }
         // The game data is credited in full in assets/<city>/NOTICE.txt.
         const float creditWidth = map ? 320 : 130;
         const float corner = area.x + area.w - 10;
@@ -486,96 +650,88 @@ struct View {
             c.line(end, bottom - 23, end, bottom - 29, 2, text);
         c.label(distance == 1000 ? "1 km" : std::to_string(distance) + " m", nx + 4 + bar, bottom - 20, 14,
                 text, Mono);
-        for (int d : {-1, 1}) {
-            Rect z{x + 647 + 50.f * (d + 1) / 2, y + 20, 44, 44};
-            bool over = button(z, Zoom, d);
-            bool enabled = d < 0 ? m.zoom > 0 : m.zoom < 2;
-            auto color = enabled ? mint : quiet;
-            c.box(z, color, over && enabled ? .22 : .08, 7);
-            c.line(z.x + 14, z.y + 22, z.x + 30, z.y + 22, 2, color);
-            if (d > 0)
-                c.line(z.x + 22, z.y + 14, z.x + 22, z.y + 30, 2, color);
-        }
-        c.label(std::to_string(Chart::magnification(map, m.zoom)) + "×", x + 625, y + 48, 16, muted, Mono, 1);
-        for (int i = 0; i < count; i++) {
-            const bool highlighted = i == focus, current = i == m.chartSite();
+        if (m.chartList)
+            chartResults(lx, bottom);
+        for (int i : m.matches) {
             const auto pin = chart.pins[i];
-            if (chart.shown(pin) && !highlighted)
-                beacon(c, pin, i, false, current);
-            if (i < first || i >= limit)
+            if (!chart.shown(pin))
                 continue;
-            const auto item = rowRect(i);
-            float mid = item.y + rowH / 2;
-            if (highlighted)
-                c.box(item, mint, .14f, 5);
-            else
-                c.rule(lx, mid + rowH / 2, 315);
-            Color tone = highlighted ? mint : current ? amber : text;
-            c.label((i < 9 ? "0" : "") + std::to_string(i + 1), lx + 12, mid + 5, 15,
-                    highlighted ? mint : quiet, Mono);
-            c.label(siteText(pads[i].name), lx + 51, mid + 5, 16, tone, highlighted ? Bold : Regular, 0, 0,
-                    232);
-            if (trialAt(map, i) >= 0) {
-                // A gold ring marks a site that also offers a timed course.
-                const float hitH = std::min(rowH, 28.f);
-                button({lx + 259, mid - hitH / 2, 28, hitH}, ChartTrial, i);
-                c.box({lx + 266, mid - 7, 14, 14}, amber, 1, 7);
-                c.box({lx + 269, mid - 4, 8, 8}, ink, 1, 4);
-            }
-            if (current)
-                c.box({lx + 294, mid - 4, 8, 8}, amber, 1, 4);
+            button(pin, Marker, i);
+            if (i != focus)
+                beacon(c, pin, i, false, i == m.chartSite(), trialAt(map, i) >= 0);
+        }
+        const float foot = bottom + 42;
+        if (m.matches.empty()) {
+            c.label(m.filter == Model::Stars && m.query.empty() ? tr("Aucun favori", "No favorites")
+                                                                : tr("Aucun résultat", "No matches"),
+                    x, foot, 20, text, Bold);
+            c.label(tr("Change de filtre ou de recherche.", "Try another search or filter."), x + 215, foot,
+                    16, muted);
+            c.label(tr("Échap   Retour", "Esc   Back"), lx + 315, foot, 16, text, Regular, 1);
+            return;
         }
         const auto &site = pads[focus];
         auto pin = chart.pins[focus];
-        beacon(c, pin, focus, true, focus == m.chartSite());
-        // Keep the name off the pins. The city list remains reachable at any zoom.
-        const float fx = pin.x + 15, fy = pin.y + 15;
-        const float tagW =
-            std::clamp(35.f + float(std::string_view(siteText(site.name)).size()) * 9, 120.f, 235.f);
-        float tx = std::clamp(fx - tagW / 2, area.x + 5, area.x + area.w - tagW - 5);
-        for (Rect tag : {Rect{tx, fy - 62, tagW, 36}, Rect{tx, fy + 26, tagW, 36},
-                         Rect{fx - 26 - tagW, fy - 18, tagW, 36}, Rect{fx + 26, fy - 18, tagW, 36},
-                         Rect{tx, fy - 102, tagW, 36}, Rect{tx, fy + 66, tagW, 36}}) {
-            if (tag.x < area.x + 3 || tag.x + tag.w > area.x + area.w - 3 || tag.y < area.y + 3 ||
-                tag.y + tag.h > bottom - 3)
-                continue;
-            bool clear = true;
-            for (auto b : chart.pins) {
-                if (tag.x < b.x + 30 && tag.x + tag.w > b.x && tag.y < b.y + 30 && tag.y + tag.h > b.y)
-                    clear = false;
+        if (chart.shown(pin)) {
+            beacon(c, pin, focus, true, focus == m.chartSite(), timed);
+            const float fx = pin.x + 15, fy = pin.y + 15;
+            const auto label = siteText(site.name);
+            float w = std::clamp(25.f + float(std::string_view(label).size()) * 9, 120.f, 235.f);
+            float tx = std::clamp(fx - w / 2, area.x + 5, area.x + area.w - w - 5);
+            for (float ty : {fy - 62, fy + 26}) {
+                if (ty < area.y + 4 || ty + 35 > bottom - 40 ||
+                    (showHints && ty < hints.y + hints.h + 4 && tx < hints.x + hints.w + 4))
+                    continue;
+                bool clear = true;
+                for (int j : m.matches) {
+                    auto r = chart.pins[j];
+                    if (tx < r.x + 30 && tx + w > r.x && ty < r.y + 30 && ty + 35 > r.y)
+                        clear = false;
+                }
+                if (!clear)
+                    continue;
+                c.box({tx, ty, w, 35}, ink, .96, 7);
+                c.label(label, tx + w / 2, ty + 23, 15, timed ? amber : mint, Bold, .5, 0, w - 14);
+                break;
             }
-            if (!clear)
-                continue;
-            if (std::abs(tag.y + 18 - fy) > 65) {
-                float end = tag.y < fy ? tag.y + 36 : tag.y;
-                c.line(fx, fy + std::copysign(19.f, end - fy), fx, end, 1, mint);
-            }
-            c.box(tag, ink, .96, 7);
-            c.label(siteText(site.name), tag.x + tagW / 2, tag.y + 24, 15, mint, Bold, .5, 0, tagW - 14);
-            break;
         }
-        siteVideo(map, {lx, bottom - 197, 315, 197});
-        const float foot = bottom + 40;
-        c.label(siteText(site.name), area.x, foot, 19, mint, Bold, 0, 0, 256);
-        std::string keys = pad ? tr("Haut / Bas   Parcourir     Gauche / Droite   Zoom",
-                                    "Up / Down   Browse     Left / Right   Zoom")
-                               : tr("Haut / Bas   Parcourir     Gauche / Droite ou molette   Zoom",
-                                    "Up / Down   Browse     Left / Right or wheel   Zoom");
-        if (int course = m.chartTrial(); course >= 0) {
-            Rect b{x + 300, foot - 28, 430, 42};
-            bool hot = button(b, ChartTrial, focus);
-            c.box(b, amber, hot ? 1.f : .13f, 7);
-            std::string key = pad && sony ? tr("Carré", "Square") : "X";
-            c.label(key + tr("   Défi   /   ", "   Trial   /   ") + cityTrials[course].name(), b.x + 14, foot,
-                    16, hot ? ink : amber, Bold, 0, 0, b.w - 24);
-        } else
-            c.label(keys, x + 300, foot, 15, muted, Regular, 0, 0, 422);
-        c.label(std::string(confirmKey()) + tr("   Choisir", "   Select"), lx, foot, 16, mint, Bold);
-        c.label(pad ? (sony ? tr("Rond   Retour", "Circle   Back") : tr("B   Retour", "B   Back"))
-                    : tr("Échap   Retour", "Esc   Back"),
-                lx + 315, foot, 16, text, Regular, 1);
+        c.label(siteText(site.name), x, foot, 18, text, Bold, 0, 0, 248);
+        auto action = [&](Rect b, Target target, int i, const std::string &name, Color tone,
+                          bool chosen = false) {
+            bool hot = button(b, target, i);
+            c.box(b, tone, hot || chosen ? 1.f : .14f, 7);
+            c.label(name, b.x + b.w * .5, foot, 15, hot || chosen ? ink : tone, Bold, .5, 0, b.w - 12);
+        };
+        bool starred = m.s.starred(map, focus);
+        action({x + 267, foot - 28, 115, 42}, Favorite, focus,
+               std::string(pad ? "L3  " : "F  ") + (starred ? tr("Retirer", "Remove") : tr("Favori", "Save")),
+               mint, starred);
+        action({x + 391, foot - 28, 155, 42}, ChartFree, focus,
+               (timed ? std::string(pad && sony ? tr("Carré", "Square") : "X") : std::string(confirmKey())) +
+                   "  " + tr("Vol libre", "Free flight"),
+               0x80caff, !timed);
+        if (course >= 0) {
+            const std::string key = timed ? confirmKey() : pad && sony ? tr("Carré", "Square") : "X";
+            action({x + 555, foot - 28, std::min(320.f, lx - x - 567), 42}, ChartTrial, focus,
+                   key + "  " + cityTrials[course].name(), amber, timed);
+            const char *names[]{tr("Départ", "Start"), tr("Reprise 2", "Sector 2"),
+                                tr("Reprise 3", "Sector 3")};
+            for (int i = 0; i < 3; i++)
+                action({lx + i * 107, foot - 28, 101, 42}, ChartSector, i, names[i], amber,
+                       timed && m.sector == i);
+        } else {
+            c.label(tr("Orange   Défi disponible", "Orange   Trial available"), x + 564, foot, 15, amber,
+                    Regular);
+            c.label(pad ? (sony ? tr("Rond   Retour", "Circle   Back") : tr("B   Retour", "B   Back"))
+                        : tr("Échap   Retour", "Esc   Back"),
+                    lx + 315, foot, 16, text, Regular, 1);
+        }
     }
     void places() {
+        if (m.tab == RadioTab) {
+            const float x = left + width + 43;
+            return drawRadioPanel(c, m.radio, {x, top + 124, right - x, 572}, m.switchPage);
+        }
         const float base = left + width + 87, block = (right - base - 24) / 3;
         if (m.tab == FlightPlan)
             shortcuts(base);
@@ -596,18 +752,27 @@ struct View {
         }
         if (m.tab == Physics)
             physicsPanel(base);
-        if (m.tab == FlightPlan && m.s.activity == 3)
+        if (m.tab == FlightPlan && m.s.activity == 3) {
             trialProfile(base);
-        if (m.tab == FlightPlan && m.s.map < 2 && !m.s.activity)
-            chartButton();
-        if (m.tab == FlightPlan && m.s.activity == 3)
-            trialMedals(base, block);
-        else {
+            trialMedals(base, right - base - 194);
+            chartThumbnail({right - 182, top + 467, 182, 108});
+        } else if (m.tab == FlightPlan && m.s.map < 2 && !m.s.activity) {
+            chartThumbnail({base, top + 253, right - base, 252});
+            c.label(city(m.s.map), base - 2, top + 569, 49, text, Bold, 0, -1.2);
+            auto count = [&](float x, Color tint, size_t n, const char *label) {
+                c.box({x, top + 549, 10, 10}, tint, 1, 5);
+                c.label(std::to_string(n) + " " + label, x + 20, top + 560, 16, text, Bold);
+            };
+            count(right - 290, 0x80caff, sites(m.s.map).size(), tr("départs", "launch sites"));
+            count(right - 118, amber, trialCount(m.s.map), tr("défis", "trials"));
+        } else {
             const char *country[] = {"FRANCE", tr("AUSTRALIE", "AUSTRALIA"), tr("ALPES", "ALPS")};
             c.box({base + 2, top + 480, 7, 7}, amber, 1, 3.5);
             std::string meta = country[m.s.map];
             meta += "   /   " + std::to_string(sites(m.s.map).size()) + tr(" DÉPARTS", " LAUNCH SITES");
-            c.label(meta, base + 21, top + 489, 14, text, Mono, 0, 1.8);
+            if (m.s.map < 2)
+                meta += "   /   " + std::to_string(trialCount(m.s.map)) + tr(" DÉFIS", " TRIALS");
+            c.label(meta, base + 21, top + 489, 14, text, Mono, 0, 1.8, right - base - 25);
             c.label(city(m.s.map), base - 3, top + 562, 67, text, Bold, 0, -1.7);
         }
         for (int i = 0; i < 3; i++) {
@@ -638,8 +803,26 @@ struct View {
                 !r.enabled ? quiet
                 : selected ? mint
                            : text,
-                Regular, 0, 0, r.action == Edit ? 188 : width - 60);
-        if (r.action != Edit) {
+                Regular, 0, 0, r.choices.empty() ? width - 60 : 188);
+        if (const int which = switchIndex(r.action); which >= 0) {
+            const bool listening = m.radio.listening == which, bound = m.radio.bound(which);
+            const auto value = listening ? tr("En écoute…", "Listening…") : m.radio.bindingLabel(which);
+            c.label(value, left + width - 103, mid + 6, 16,
+                    listening    ? amber
+                    : !r.enabled ? quiet
+                    : bound      ? text
+                                 : muted,
+                    Bold, 1, 0, width - 307);
+            if (r.enabled && bound && !listening) {
+                Rect clear{left + width - 83, mid - 17, 83, 34};
+                const bool hot = button(clear, ClearSwitch, i);
+                c.box(clear, hot ? amber : text, hot ? .96f : .08f, 5);
+                c.label(tr("Effacer", "Clear"), clear.x + 41, mid + 5, 14, hot ? ink : muted, Bold, .5f);
+            } else if (r.enabled && !listening)
+                c.chevron(left + width - 16, mid, 1, mint);
+            return;
+        }
+        if (r.choices.empty()) {
             if (r.action == Listen) {
                 if (m.playing)
                     c.box({left + width - 24, mid - 6, 13, 13}, mint, 1, 2);
@@ -648,7 +831,7 @@ struct View {
                         c.box({left + width - 24 + float(j), mid - 7 + j * .55f, 1.15f, 14 - j * 1.1f},
                               r.enabled ? mint : quiet);
             } else
-                c.chevron(left + width - 16, mid, 1, mint);
+                c.chevron(left + width - 16, mid, 1, r.enabled ? mint : quiet);
             return;
         }
         const int chosen = r.selected(m.s);
@@ -715,8 +898,57 @@ struct View {
             return tr("Standard conserve la résolution native.", "Standard keeps native resolution.");
         }
     }
+    std::string radioHint() const {
+        const auto &r = m.radio;
+        if (m.switchPage) {
+            if (r.listening >= 0)
+                return tr("Échap annule l’affectation en cours.", "Esc cancels this assignment.");
+            return tr("Choisis une action, puis bascule l’interrupteur.",
+                      "Select an action, then flip the switch.");
+        }
+        if (r.step >= 0)
+            return std::string(confirmKey()) + (r.step
+                                                    ? tr("   Valider la cible orange, un axe à la fois.",
+                                                         "   Confirm the orange target, one axis at a time.")
+                                                    : tr("   Valider la position de repos des deux manches.",
+                                                         "   Confirm the resting position of both sticks."));
+        if (r.index >= 0 && !r.available())
+            return tr("Utilise les flèches du périphérique pour choisir Auto.",
+                      "Use the device arrows to select Auto.");
+        if (r.missing)
+            return tr("Les réglages restent enregistrés.", "Your saved settings are preserved.");
+        if (r.index < 0)
+            return tr("Sur une radio USB, active le mode joystick.",
+                      "For a USB radio, enable joystick mode.");
+        if (m.row >= 0) {
+            switch (m.rows[m.row].action) {
+            case RadioLayout:
+                return tr("Modes 1 à 4   ·   Vérifie les commandes à droite.",
+                          "Modes 1 to 4   ·   Check the assignments on the right.");
+            case RadioThrottle:
+                return tr("Choisis le repos en bas si les gaz sont sans ressort.",
+                          "Choose bottom rest if the throttle has no return spring.");
+            case RadioDead:
+                return tr("Augmente légèrement la zone morte en cas de dérive.",
+                          "If the sticks drift, increase the dead zone slightly.");
+            case RadioSwitches:
+                return tr("Affecte un bouton ou un axe libre à une commande.",
+                          "Assign a button or a free axis to a flight action.");
+            default:
+                break;
+            }
+        }
+        if (r.mapped && !m.hasSwitches())
+            return tr("Aucun bouton ou axe auxiliaire disponible.",
+                      "No buttons or auxiliary axes available.");
+        return r.mapped ? tr("Bouge les deux manches pour vérifier leur sens.",
+                             "Move both sticks to verify their direction.")
+                        : tr("Choisis ta disposition avant l’étalonnage.",
+                             "Choose your stick layout before calibration.");
+    }
     void options() {
-        c.label(heading(m.tab), left, top + 169, 38, text, Bold, 0, -.8);
+        c.label(m.switchPage ? tr("Interrupteurs", "Switches") : heading(m.tab), left, top + 169, 38, text,
+                Bold, 0, -.8);
         const float height = std::min(62.f, 350.f / m.rows.size());
         for (unsigned i = 0; i < m.rows.size(); i++)
             row(m.rows[i], int(i), top + 194 + height * i, height);
@@ -812,9 +1044,12 @@ struct View {
             if (!dualSense && m.row >= 0 && m.rows[m.row].field == &Settings::adaptive)
                 info = tr("Ce réglage s’applique quand une DualSense est connectée.",
                           "This setting takes effect when a DualSense is connected.");
-            else
+            else if (m.row >= 0 && m.rows[m.row].action == Calibration)
                 info = tr("Ajuste les sticks et le profil Acro dans l’outil OpenGL.",
                           "Tune sticks and Acro rates with the OpenGL tool.");
+            else
+                info = tr("Onglet Radio   ·   Manches et interrupteurs",
+                          "Radio tab   ·   Stick layouts and switches");
             break;
         case Physics:
             if (m.s.fpvProfile != Settings::Expert && m.s.fpvProfile != Settings::Original)
@@ -822,6 +1057,9 @@ struct View {
                            "Shown rates are defaults before your own adjustments."),
                         left + 2, top + 545, 15, muted, Regular, 0, 0, width);
             info = physicsTip();
+            break;
+        case RadioTab:
+            info = radioHint();
             break;
         case Tools:
             info = tr("Ces outils s’ouvrent avec OpenGL.", "These tools open in OpenGL.");
@@ -844,6 +1082,17 @@ struct View {
         else
             c.label(notice, left + 2, top + 582, 16, amber, Bold, 0, 0, width);
         Rect b{left, top + 623, width, 73};
+        if (m.editingRadio()) {
+            c.box(b, ink, .85f, 7);
+            c.label(m.radio.listening >= 0 ? tr("Affectation en cours", "Assigning switch")
+                    : m.radio.step >= 0    ? tr("Étalonnage en cours", "Calibration in progress")
+                                           : tr("Réglages en attente", "Pending changes"),
+                    left + 20, b.y + 31, 17, amber, Bold);
+            c.label(
+                tr("Quitter cet onglet annulera les changements.", "Leaving this tab discards your changes."),
+                left + 20, b.y + 55, 15, muted, Regular, 0, 0, width - 40);
+            return;
+        }
         bool over = button(b, Fly);
         c.box(b, over ? 0x9fffe9 : mint, m.row == -1 || over ? 1.f : .83f, 7);
         c.label(launchLabel(), left + 24, b.y + 45, 23, ink, Bold, 0, 0, 210);
@@ -868,8 +1117,17 @@ struct View {
         pair(pad ? tr("Croix directionnelle", "D-pad") : "↑ ↓ ← →", tr("Régler", "Adjust"));
         if (m.row < 0 || !m.rows[m.row].slider())
             pair(confirmKey(), tr("Valider", "Select"));
-        pair(launchKey(), launchLabel());
+        if (m.switchPage && m.radio.listening < 0)
+            pair(pad ? (sony ? tr("Carré", "Square") : "X") : tr("Suppr", "Del"), tr("Effacer", "Clear"));
+        else if (!m.editingRadio())
+            pair(launchKey(), launchLabel());
         pair(pad ? (sony ? "Triangle" : "Y") : "L", tr("Langue", "Language"));
+        if (m.editingRadio() && (!m.switchPage || m.radio.listening >= 0)) {
+            c.label(pad ? (sony ? tr("Rond   Annuler", "Circle   Cancel") : tr("B   Annuler", "B   Cancel"))
+                        : tr("Échap   Annuler", "Esc   Cancel"),
+                    right, top + 771, 14, muted, Regular, 1);
+            return;
+        }
         c.label(pad ? (m.tab == FlightPlan
                            ? (sony ? tr("Rond   Quitter", "Circle   Quit") : tr("B   Quitter", "B   Quit"))
                            : (sony ? tr("Rond   Retour", "Circle   Back") : tr("B   Retour", "B   Back")))

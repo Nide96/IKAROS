@@ -9,6 +9,12 @@
 
 Le code original d’IKAROS est publié sous [licence MIT](LICENSE). Les données géographiques, modèles et photographies conservent leurs licences propres. Les crédits s’appliquent aussi aux cartes visibles dans les captures et les vidéos du projet.
 
+## Paris · Des Halles aux faubourgs
+
+- Les [50 axes complémentaires](docs/v82/axes-canal.csv), les [contacts](docs/v82/contacts-canal.csv), les [bassins](tools/paris_bassins.py), les promenades du [9ᵉ](src/cadet_walks.hpp) et du [10ᵉ](src/canal_walks.hpp) s'appuient sur les données © [contributeurs d'OpenStreetMap](https://www.openstreetmap.org/copyright), sous ODbL 1.0. Le [pont Maria Pacôme](tools/paris_pacome.py) associe les contours OSM aux points de classe 17 du LiDAR HD IGN. Le [détail de la passerelle Arletty](tools/paris_canal_detail.py) reprend le modèle du canal des Récollets, ses points d'appui et les données de terrain IGN. [Méthode et limites](docs/v82/canal.md).
+- [Relevé des rues](docs/v82/axes.csv), [contacts sur les axes](docs/v82/contacts.csv), [carte du centre au nord](docs/v82/Paris-Centre-Nord.html) et [positions des devantures](src/storefront_data.inc) © [contributeurs d'OpenStreetMap](https://www.openstreetmap.org/copyright). Les bases adaptées sont diffusées sous [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Sources et méthode](docs/v82/controle.md).
+- Les [sept boutiques du Forum](tools/paris_forum.py), leurs enseignes fictives, les [articles en rayon](tools/paris_forum_detail.py) et les [parcours des clients](src/forum.hpp) sont des créations pour IKAROS. Les aménagements reprennent le sol et le repère du patio des Halles.
+
 ## Préparation des villes · 0.23
 
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), extraits distribués par [OpenStreetMap France](https://download.openstreetmap.fr/) et [BBBike](https://extract.bbbike.org/). Les bases adaptées du [mobilier](src/furniture_data.inc) et des [devantures](src/storefront_data.inc) sont disponibles sous [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Les noms d’arrêts et les repères géographiques figurent dans les fichiers. Les enseignes commerciales et les intérieurs sont des créations du jeu.
@@ -103,6 +109,25 @@ Les fiches des [Halles et de Châtelet](docs/v79/README.md), du [Marais](docs/v8
 Le [catalogue des 200 lieux](tools/paris-200.csv) combine les contrôles de la carte et une sélection géolocalisée issue d’un extrait Geofabrik du 23 décembre 2026, © [les contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les détails de la [place du Tertre](docs/v63/reperes.md) utilisent les vues déjà référencées. Les [volumes lointains](docs/v70/README.md) et le terrain utilisent les relevés IGN de la [série des toitures](docs/v63/toitures.md), sous Licence Ouverte 2.0.
 
 Les [sept silhouettes et les portails](docs/v73/sommets.md) de la phase 10 reprennent six dalles du même relevé LiDAR HD de l’IGN. Les [aménagements de la butte Montmartre](docs/v73/butte.md) utilisent également la dalle 0651_6866 et les emprises OpenStreetMap de l’extrait parisien. Les façades et sculptures sont des interprétations géométriques propres à IKAROS. Les photographies utilisées pour les proportions ne sont pas redistribuées. Les [51 aperçus du lanceur](docs/v73/README.md) sont des vues du simulateur. Les crédits de chaque carte s’appliquent à ses séquences.
+
+## Paris · De Saint-Eustache aux passages couverts
+
+[Véro-Dodat, Prado, Jacobins, Palais-Royal, Halles, Ménars et gares](docs/v93/README.md). Tracés, noms et emprises © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Altitudes, végétation et profils de couverture du [LiDAR HD IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Les fiches locales distinguent les mesures des interprétations et indiquent les photographies consultées. Ces photos ne sont pas redistribuées.
+[Quais du Louvre, Canopée, Innocents et 10ᵉ](docs/v94/README.md). Tracés et mobilier © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Relief et végétation du [LiDAR HD IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Éclairage et cheminements interprétés.
+
+[Halles, Tuileries, passages du Sentier et porches du 10ᵉ](docs/v92/README.md). La géométrie des quatre calques et la carte des interventions s’appuient sur les données © [les contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et le [LiDAR HD IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Les fiches de quartier détaillent les références visuelles, les altitudes mesurées et les parties interprétées. Les vues avant et après proviennent du jeu.
+
+[Passage du Caire, port du Louvre, Canopée et place Raoul-Follereau](docs/v91/README.md) utilisent les tracés et emprises © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et les altitudes du [LiDAR HD IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Les fiches de quartier indiquent les références photographiques et les parties interprétées, notamment les vitrines de confection et les reliefs d’Hathor. Aucune photographie de référence n’est incorporée à ces calques.
+
+[Tuileries, Panoramas, Marais et rues du 10ᵉ](docs/v90/README.md) utilisent les voies, emprises et repères commerciaux © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et les altitudes du [LiDAR HD IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Les photos de référence restent chez leurs auteurs. Les fiches décrivent les éléments restitués par interprétation.
+
+[Palais-Royal, Sainte-Foy, Vendôme, Brady et rue d’Alsace](docs/v89/README.md) utilisent les axes, emprises et commerces © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et les altitudes du [LiDAR HD IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Les fiches de quartier détaillent les photographies de référence, les calques et les interprétations. Aucune photographie de ces relevés n’est intégrée aux textures.
+
+Les [galeries Vivienne et Colbert](docs/v88/README.md) utilisent les cheminements et les points d’intérêt © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et le LiDAR HD IGN 0651_6864, Licence Ouverte 2.0. Les mosaïques, les verrières et l’évocation d’Eurydice sont des créations pour le simulateur. Les photographies de référence ne sont pas redistribuées.
+
+Les [passages des Panoramas, Jouffroy et Verdeau](docs/v86/README.md) utilisent les tracés et points de commerce © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et les retours du LiDAR HD IGN 0651_6864 sous Licence Ouverte 2.0. Les [boutiques](docs/v86/boutiques.md) et [verrières](docs/v86/verrieres.md) sont des modélisations originales. Les photos de référence ne sont pas redistribuées.
+
+Les [galeries et les seuils des Halles](docs/v85/README.md) utilisent les dalles LiDAR HD IGN 0651_6863 et 0652_6863 et les orthophotographies IGN sous Licence Ouverte 2.0. Axes, commerces et emprises © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les références photographiques et les choix d’interprétation sont documentés pour [les vitrines](docs/v85/boutiques.md), [le début de la rue Montmartre](docs/v85/montmartre.md), [Turbigo](docs/v85/turbigo.md) et [la porte du Louvre](docs/v85/bourse.md). Aucune de ces photos n’est embarquée.
 
 ## Paris à trois vitesses · Film 0.30.0
 

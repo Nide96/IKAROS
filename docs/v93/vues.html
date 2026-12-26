@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>IKAROS · Paris au ras des rues</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #091724;
+      color: white;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+      max-width: 1450px;
+      margin: auto;
+      padding: 20px;
+    }
+    header {
+      color: #44d7b7;
+      letter-spacing: 1.6px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    h1 {
+      font-size: clamp(22px, 3vw, 34px);
+      line-height: 1.15;
+      margin: 10px 0 16px;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    select,
+    button {
+      background: #182f42;
+      color: #fff;
+      border: 1px solid #456077;
+      border-radius: 7px;
+      padding: 8px 11px;
+      font: inherit;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .48; cursor: default; }
+    button:hover:enabled {
+      background: #265270;
+    }
+    #no {
+      color: #ffbd68;
+      margin-left: auto;
+    }
+    figure {
+      position: relative;
+      margin: 0 auto;
+      width: min(100%, 117vh);
+      aspect-ratio: 1.6;
+      background: #102131;
+      overflow: hidden;
+      border-radius: 9px;
+    }
+    img {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      inset: 0;
+    }
+    b {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 4px 11px;
+      border-radius: 6px;
+      color: white;
+      background: #091724df;
+      font-size: 14px;
+    }
+    #right {
+      left: auto;
+      right: 10px;
+      color: #67ebcf;
+    }
+    #divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: #fff;
+      width: 2px;
+      box-shadow: 0 0 4px #000;
+    }
+    figure input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: ew-resize;
+    }
+    figure:focus-within {
+      outline: 2px solid #ffbd68;
+    }
+    footer,
+    #tools {
+      color: #b4cad8;
+      margin: 14px auto 0;
+      width: min(100%, 117vh);
+      font-size: 14px;
+    }
+    #tools button {
+      margin: 0 4px 6px 0;
+      font-size: 14px;
+    }
+    footer {
+      padding-top: 10px;
+      border-top: 1px solid #1e3c54;
+    }
+    button[aria-pressed=true] {border-color:#53d8bd;color:#74ffe3}
+    section {margin:20px auto;width:min(100%,117vh);padding:16px;background:#102131;border-radius:10px}
+    svg {width:100%;height:auto}
+    #time {width:100%;accent-color:#44d7b7}
+    #metrics {color:#ffd695;font-variant-numeric:tabular-nums}
+    #route p {margin:4px 0;color:#b4cad8;font-size:14px}
+    [hidden] {display:none!important}
+  </style>
+  <header>IKAROS / PARIS AU RAS DES RUES · 26 DÉCEMBRE 2026</header>
+  <h1></h1>
+  <nav>
+    <button aria-label="Vue précédente" id="prev">←</button
+    ><button aria-label="Vue suivante" id="next">→</button
+    ><select id="areas" aria-label="Quartier"></select
+    ><select id="scenes" aria-label="Angle de vue"></select
+    ><button id="game">En jeu · 780M</button>
+    <button id="mesh">Comparer le bâti</button>
+    <span id="no"></span>
+  </nav>
+  <figure>
+    <img id="new" alt="Après les travaux" /><img
+      id="old"
+      alt="Avant les travaux"
+    /><b id="left">Avant</b><b id="right">En jeu</b>
+    <div id="divider"></div>
+    <input
+      aria-label="Part de la vue avant travaux"
+      id="handle"
+      type="range"
+      min="0"
+      max="100"
+    />
+  </figure>
+  <div id="tools">
+    <button id="before">Avant</button><button id="both">Comparer</button
+    ><button id="after">Après</button> Faire glisser la séparation pour
+    superposer les deux prises de vue.
+  </div>
+  <section id="route">
+    <strong id="trip"></strong>
+    <p>Vol Acro simulé à 480 Hz, trafic actif et vent coupé. Fais glisser le curseur pour suivre l’aller et le retour. Le nord est en haut.</p>
+    <svg viewBox="0 0 760 179" role="img" aria-label="Trajectoire au sol et profil d’altitude">
+      <g fill="#98b9ce" font-size="12">
+        <text x="15" y="16">TRAJECTOIRE</text>
+        <text x="298" y="16">ALTITUDE AU-DESSUS DU ZÉRO DE LA CARTE</text>
+      </g>
+      <g stroke="#274358" stroke-width="1">
+        <path d="M296 38H749 M296 92H749 M296 146H749"/>
+        <path d="M45 32V164 M100 32V164 M155 32V164 M210 32V164 M10 53H245 M10 98H245 M10 143H245"/>
+      </g>
+      <g fill="none" stroke="#52d9c0" stroke-linecap="round" stroke-linejoin="round">
+        <path id="plan" stroke-width="5"/><path id="profile" stroke-width="2.6"/>
+      </g>
+      <g fill="#b4cad8" font-size="12">
+        <text x="256" y="42">12 m</text><text x="256" y="96">10 m</text><text x="261" y="150">8 m</text>
+        <text x="296" y="170">Départ</text><text x="530" y="170" text-anchor="middle">Demi-tour</text>
+        <text x="749" y="170" text-anchor="end">Retour</text>
+      </g>
+      <g fill="#ffb452" stroke="#0a1823" stroke-width="2">
+        <circle id="bird" r="6"/><circle id="level" r="5"/>
+      </g>
+    </svg>
+    <input id="time" type="range" min="0" value="0" aria-label="Temps du vol">
+    <output id="metrics"></output>
+  </section>
+  <footer>
+    Les vues en jeu proviennent de la Radeon 780M, Vulkan Extrême 110 %, TAA, hors écran.
+    « Comparer le bâti » superpose deux rendus géométriques sur CPU au même emplacement, avant et après les travaux.
+    Les matériaux du jeu, le trafic et les ombres dynamiques sont absents de ces comparaisons.
+    Les captures Vulkan précèdent le dernier ajustement de l’inscription du Bouloi et de l’arbre rue Ménars.
+    Le mode de comparaison montre le porche définitif. Images réduites pour la consultation.
+  </footer>
+  <script>
+    const flights = IKAROS_FLIGHTS;
+    let selected=-1, points, profile, compare=false;
+    function move(){
+      const n=+$("time").value;
+      for(const [id,p] of [["bird",points[n]],["level",profile[n]]]){
+        $(id).setAttribute("cx",p[0]);$(id).setAttribute("cy",p[1]);
+      }
+      $("metrics").textContent=(n/10).toFixed(1).replace(".",",")+" s · "+
+        (Math.abs(n-(points.length-1)/2)<12?"Demi-tour":n<(points.length-1)/2?"Aller":"Retour")+
+        " · "+flights[selected][n][1].toFixed(2).replace(".",",")+" m";
+    }
+    function flight(id){
+      $("route").hidden=id<0;
+      if(id<0||id===selected)return;
+      selected=id;
+      const path=flights[id], n=path.length-1;
+      const xs=path.map(p=>p[0]), zs=path.map(p=>p[2]);
+      const cx=(Math.max(...xs)+Math.min(...xs))/2, cz=(Math.max(...zs)+Math.min(...zs))/2;
+      const scale=Math.min(208/(Math.max(...xs)-Math.min(...xs)),120/(Math.max(...zs)-Math.min(...zs)));
+      points=path.map(([x,y,z])=>[128+scale*(x-cx),98+scale*(z-cz)]);
+      profile=path.map(([x,y],i)=>[296+453*i/n,146-27*(y-8)]);
+      $("trip").textContent=id?"Prado · 253,24 m en 64 s":"Véro-Dodat · 177,30 m en 48 s";
+      for(const [key,shape] of [["plan",points],["profile",profile]])
+        $(key).setAttribute("d","M"+shape.map(([x,y])=>x.toFixed(2)+","+y.toFixed(2)).join("L"));
+      $("time").max=n;$("time").value=0;move();
+    }
+    const data = IKAROS_SCREENSHOTS,
+      $ = (id) => document.getElementById(id);
+    let index = 0,
+      mode = 50;
+    for (let t of new Set(data.map((r) => r[0])))
+      $("areas").add(new Option(t, t));
+    function split(amount) {
+      mode = +amount;
+      $("handle").value = mode;
+      $("old").style.clipPath = "inset(0 " + (100 - mode) + "% 0 0)";
+      $("divider").style.left = mode + "%";
+      $("left").hidden = !compare || mode < 14;
+      $("right").hidden = compare && mode > 86;
+    }
+    function select(i) {
+      index = (i + data.length) % data.length;
+      let [area, label, old, photo, game] = data[index];
+      if (!old) compare=false;
+      $("mesh").disabled=!old;
+      $("game").setAttribute("aria-pressed",!compare);
+      $("mesh").setAttribute("aria-pressed",compare);
+      $("right").textContent=compare?"Après · CPU":"En jeu · 780M";
+      $("left").textContent="Avant · CPU";
+      flight(area.startsWith("54")?0:area.startsWith("55")?1:-1);
+      document.querySelector("h1").textContent = label;
+      $("areas").value = area;
+      $("scenes").replaceChildren();
+      data.forEach((r, j) => {
+        if (r[0] === area) $("scenes").add(new Option(r[1], j));
+      });
+      $("scenes").value = index;
+      $("no").textContent = index + 1 + " / " + data.length;
+      $("new").src = compare?photo:game;
+      if (old) $("old").src = old;
+      for (let id of ["old", "divider", "handle", "tools"]) $(id).hidden = !compare;
+      split(mode);
+    }
+    $("areas").onchange = (e) =>
+      select(data.findIndex((r) => r[0] === e.target.value));
+    $("scenes").onchange = (e) => select(+e.target.value);
+    $("prev").onclick = () => select(index - 1);
+    $("next").onclick = () => select(index + 1);
+    $("handle").oninput = (e) => split(e.target.value);
+    $("before").onclick = () => split(100);
+    $("after").onclick = () => split(0);
+    $("both").onclick = () => split(50);
+    document.onkeydown = (e) => {
+      if (
+        e.target === document.body &&
+        ["ArrowLeft", "ArrowRight"].includes(e.key)
+      )
+        select(index + (e.key === "ArrowRight" ? 1 : -1));
+    };
+    $("game").onclick = () => {compare=false;select(index)};
+    $("mesh").onclick = () => {compare=true;mode=50;select(index)};
+    $("time").oninput=move;
+    select(0);
+  </script>
+</html>

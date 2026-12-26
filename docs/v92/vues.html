@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>IKAROS · Paris au ras des rues</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #091724;
+      color: white;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+      max-width: 1450px;
+      margin: auto;
+      padding: 20px;
+    }
+    header {
+      color: #44d7b7;
+      letter-spacing: 1.6px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    h1 {
+      font-size: clamp(22px, 3vw, 34px);
+      line-height: 1.15;
+      margin: 10px 0 16px;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    select,
+    button {
+      background: #182f42;
+      color: #fff;
+      border: 1px solid #456077;
+      border-radius: 7px;
+      padding: 8px 11px;
+      font: inherit;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #265270;
+    }
+    #no {
+      color: #ffbd68;
+      margin-left: auto;
+    }
+    figure {
+      position: relative;
+      margin: 0 auto;
+      width: min(100%, 117vh);
+      aspect-ratio: 1.6;
+      background: #102131;
+      overflow: hidden;
+      border-radius: 9px;
+    }
+    img {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      inset: 0;
+    }
+    b {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 4px 11px;
+      border-radius: 6px;
+      color: white;
+      background: #091724df;
+      font-size: 14px;
+    }
+    #right {
+      left: auto;
+      right: 10px;
+      color: #67ebcf;
+    }
+    #divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: #fff;
+      width: 2px;
+      box-shadow: 0 0 4px #000;
+    }
+    input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: ew-resize;
+    }
+    figure:focus-within {
+      outline: 2px solid #ffbd68;
+    }
+    footer,
+    #tools {
+      color: #b4cad8;
+      margin: 14px auto 0;
+      width: min(100%, 117vh);
+      font-size: 14px;
+    }
+    #tools button {
+      margin: 0 4px 6px 0;
+      font-size: 14px;
+    }
+    footer {
+      padding-top: 10px;
+      border-top: 1px solid #1e3c54;
+    }
+  </style>
+  <header>IKAROS / PARIS AU RAS DES RUES</header>
+  <h1></h1>
+  <nav>
+    <button aria-label="Vue précédente" id="prev">←</button
+    ><button aria-label="Vue suivante" id="next">→</button
+    ><select id="areas" aria-label="Quartier"></select
+    ><select id="scenes" aria-label="Angle de vue"></select
+    ><span id="no"></span>
+  </nav>
+  <figure>
+    <img id="new" alt="Après les travaux" /><img
+      id="old"
+      alt="Avant les travaux"
+    /><b id="left">Avant</b><b id="right">Après</b>
+    <div id="divider"></div>
+    <input
+      aria-label="Part de la vue avant travaux"
+      id="handle"
+      type="range"
+      min="0"
+      max="100"
+    />
+  </figure>
+  <div id="tools">
+    <button id="before">Avant</button><button id="both">Comparer</button
+    ><button id="after">Après</button> Faire glisser la séparation pour
+    superposer les deux prises de vue.
+  </div>
+  <footer>
+    Radeon 780M · Vulkan · Extrême 110 % · TAA · Captures hors écran. Dix
+    cadrages identiques avant et après, suivis de trente vues des autres
+    interventions. Le trafic et les ombres peuvent varier. Les images WebP sont
+    réduites pour la consultation.
+  </footer>
+  <script>
+    const data = IKAROS_SCREENSHOTS,
+      $ = (id) => document.getElementById(id);
+    let index = 0,
+      mode = 50;
+    for (let t of new Set(data.map((r) => r[0])))
+      $("areas").add(new Option(t, t));
+    function split(amount) {
+      mode = +amount;
+      $("handle").value = mode;
+      $("old").style.clipPath = "inset(0 " + (100 - mode) + "% 0 0)";
+      $("divider").style.left = mode + "%";
+      $("left").hidden = !data[index][2] || mode < 14;
+      $("right").hidden = data[index][2] && mode > 86;
+    }
+    function select(i) {
+      index = (i + data.length) % data.length;
+      let [area, label, old, photo] = data[index];
+      document.querySelector("h1").textContent = label;
+      $("areas").value = area;
+      $("scenes").replaceChildren();
+      data.forEach((r, j) => {
+        if (r[0] === area) $("scenes").add(new Option(r[1], j));
+      });
+      $("scenes").value = index;
+      $("no").textContent = index + 1 + " / " + data.length;
+      $("new").src = photo;
+      if (old) $("old").src = old;
+      for (let id of ["old", "divider", "handle", "tools"]) $(id).hidden = !old;
+      split(mode);
+    }
+    $("areas").onchange = (e) =>
+      select(data.findIndex((r) => r[0] === e.target.value));
+    $("scenes").onchange = (e) => select(+e.target.value);
+    $("prev").onclick = () => select(index - 1);
+    $("next").onclick = () => select(index + 1);
+    $("handle").oninput = (e) => split(e.target.value);
+    $("before").onclick = () => split(100);
+    $("after").onclick = () => split(0);
+    $("both").onclick = () => split(50);
+    document.onkeydown = (e) => {
+      if (
+        e.target === document.body &&
+        ["ArrowLeft", "ArrowRight"].includes(e.key)
+      )
+        select(index + (e.key === "ArrowRight" ? 1 : -1));
+    };
+    select(0);
+  </script>
+</html>

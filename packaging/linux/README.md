@@ -8,7 +8,7 @@ For a source checkout, run `./packaging/linux/raccourci.sh` once to add IKAROS t
 
 ## Local lighting
 
-The Vulkan package includes 15 precomputed light volumes beside the shaders. Paris loads 13 volumes covering Rivoli, Les Halles, the Marais and the [Right Bank passages](../../docs/v81/lumiere.md). Perth loads Elizabeth Quay and Val d’Or loads the east chalet. If a file is missing, damaged or out of date, the renderer uses the map’s general lighting in that area. Embree 4 is only needed to [regenerate the volumes](../../docs/v67/cuisson.md). Include the new files and their checksums in the package after changing the baked geometry.
+The Vulkan package includes 25 precomputed light volumes beside the shaders. Paris uses 23 volumes covering Rivoli, Les Halles, the Marais, the Louvre and the [covered passages](../../docs/v86/README.md). Perth loads Elizabeth Quay and Val d’Or loads the east chalet. If a file is missing, damaged or out of date, the renderer uses the map’s general lighting in that area. Embree 4 is only needed to [regenerate the volumes](../../docs/v67/cuisson.md). Include the new files and their checksums in the package after changing the baked geometry.
 
 ## Building
 
@@ -22,7 +22,7 @@ dist/*.AppImage --appimage-extract-and-run --deck --check-maps
 
 The AppImage bundles the launcher, map previews, game binaries, map data, fonts, notices and libraries. Debian builds enable SDL GPU and use `glslc` to compile the Vulkan shaders into `gpu/` beside `ikaros_gpu`. OpenGL-only builds can omit the Vulkan executable and shaders. Both renderers use the system graphics stack. The baseline is glibc 2.36 and GLIBCXX_3.4.30. The AppImage runtime needs FUSE for normal mounting. The extraction option also works on systems where mounting is unavailable.
 
-The build checks the distributed map data, drone mesh and launcher images against [SHA256SUMS](SHA256SUMS). Update this manifest when those assets change. Versioned checksums in the documentation describe earlier releases.
+The build checks the distributed map data, light volumes, drone mesh and launcher previews against [SHA256SUMS](SHA256SUMS). CI checks the installed copies in the AppDir against the same manifest. Update it when those assets change. Versioned checksums in the documentation describe earlier releases.
 
 On a host with Flatpak 1.16+ and Flathub, use the same tested game files to build a single-file bundle. The packaging tools need no SDK installation. Run these commands from the same checkout.
 

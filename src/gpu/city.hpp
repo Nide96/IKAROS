@@ -153,7 +153,7 @@ struct Part {
     unsigned block;
     Range vertices{};
     bool inRange[2]{};
-    bool castsShadow = true;
+    bool castsShadow = true, glazed = false;
     Range distant{};
 };
 
@@ -192,6 +192,12 @@ struct Page : Bounds {
             // blocks. Their backing quads would otherwise cast solid shadows.
             if (metro.paris && !section.empty())
                 part.castsShadow = section.front().id != 24 && section.front().id != 30;
+            // Only independent clear panes can move to the translucent pass.
+            // Mixed pages keep their opaque frames, sample masks and shadows.
+            part.glazed = !part.castsShadow && Metro::arcade(metro.blocks[part.block]) &&
+                          std::all_of(section.begin(), section.end(), [](const QuayVertex &v) {
+                              return v.id == 24 && v.params == 242;
+                          });
             cutouts |= !part.castsShadow;
             if (order && metro.paris && layer == 2 && part.castsShadow &&
                 order->append(part.block, section, data))
@@ -549,6 +555,11 @@ class City {
     F anchor{1e8f};
     std::vector<city::Page *> active, upcomingShadow;
     std::vector<std::pair<float, city::Page *>> queue;
+    struct Pane {
+        SDL_GPUBuffer *buffer, *indices;
+        city::Range range;
+    };
+    std::vector<Pane> panes;
     city::DrawOrder order; // Outlives both workers.
     std::array<city::Decoder, 2> decoders;
     std::vector<std::array<int8_t, 2>> lod;
@@ -770,11 +781,21 @@ class City {
             ++concurrent;
     }
     bool shadowReady(F eye) { return city::shadowPages(pages, eye, upcomingShadow); }
+    bool referencePanes = false; // A/B inspection only
+    bool hasPanes() const { return !panes.empty(); }
+    void drawPanes(SDL_GPURenderPass *pass) const {
+        city::Batch batch{pass};
+        for (auto &pane : panes)
+            batch.append(pane.buffer, pane.range, pane.indices);
+        batch.flush();
+    }
     enum class Draw { Opaque, Cutout, Occluders, Shadow, FutureShadow, Mirror };
     void draw(SDL_GPURenderPass *pass, const M &vp, F eye, Draw mode, float sweep = 0.f,
               const DistantWater &water = {}, const std::function<void(bool)> &mirrorPipeline = {}) {
         const bool mirror = mode == Draw::Mirror, depth = mode == Draw::Shadow || mode == Draw::FutureShadow;
         const bool mask = mode == Draw::Cutout, prepass = mode == Draw::Occluders;
+        if (mask)
+            panes.clear();
         city::View view(vp, eye, mirror, depth);
         city::Batch batch{pass};
         // Keep coplanar ties in archive order. Ground intersecting the
@@ -831,7 +852,12 @@ class City {
                         select(part.castsShadow && b.lo.y > .1f);
                     const bool distant = sweep > 0 && part.distant.count &&
                                          b.distance2(eye) > sq(3250.f - 2350.f * sweep);
-                    batch.append(page->buffer, distant ? part.distant : part.vertices, page->indices);
+                    // Reuse visibility and archive order. Never sort by eye distance:
+                    // a change of side at a ridge must not swap overlapping sheets.
+                    if (mask && part.glazed && !referencePanes)
+                        panes.push_back({page->buffer, page->indices, part.vertices});
+                    else
+                        batch.append(page->buffer, distant ? part.distant : part.vertices, page->indices);
                 }
             }
         }

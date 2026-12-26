@@ -177,15 +177,16 @@ struct Site {
     double crossingStart = 0., duration = 0.;
     unsigned id = 0;
     std::shared_ptr<const Footway> path{};
-    bool footOnly = false;
+    bool footOnly = false, closedA = false, closedB = false;
     bool pedestrian() const { return rule == Rule::Pelican || rule == Rule::Zebra; }
     bool lights() const { return rule == Rule::Junction || rule == Rule::Pelican; }
     bool paired() const { return b.route != ~0u; }
     void signs(auto visit) const {
         if (footOnly)
             return;
-        visit(a);
-        if (paired() && rule != Rule::GiveWay)
+        if (!closedA)
+            visit(a);
+        if (paired() && !closedB && rule != Rule::GiveWay)
             visit(b);
     }
     F point(float q) const {

@@ -728,7 +728,8 @@ int main() try {
     sweep(galette.at(0., 9., 89.), galette.at(0., -.13, 89.), true, "Radet post mill");
     sweep(galette.at(-39., -43., 97.), galette.at(-39., -53., 97.), true, "Blute-fin timber box");
     constexpr std::array reference{5., 9.15, 8.15, 6.39, 8.94, 26.98, 20.66, 29.32, 18.16, 24.22, 11.6,
-                                   95.92, 98.62};
+                                   95.92, 98.62, 9.82, 7.69, 7.95, 9.95, 10.34, 5.92, 9.91, 9.67, 7.72, 11.65, 8.28, 9.21,
+                                   7.16, 6.64, 7.36, 8.97};
     static_assert(reference.size() + 30 == parisSites.size());
     for (unsigned i = 30; i < parisSites.size(); ++i) {
         Flight fly;

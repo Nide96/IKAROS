@@ -78,7 +78,7 @@ static void mapping(const local::Volume &v) {
     LightField field;
     check(field.origin.w == 0 && field.select(v, v.center), "Local selection");
     const std::string_view name(v.name);
-    const bool close = name == "sens" || name == "village" || name == "eginhard";
+    const bool close = name == "sens" || name == "village" || name == "eginhard" || name == "louvre" || name == "vivienne";
     for (float cinema : {0.f, 1.f}) {
         field.quality = {cinema, cinema, 0.f, 0.f};
         check(field.select(v, v.center) && field.quality.x == cinema && field.quality.y == cinema,
@@ -110,12 +110,82 @@ static void mapping(const local::Volume &v) {
     F limit = v.center + F(0, v.halfSize().y + v.reach, 0);
     check(field.select(v, limit + F(0, .1f, 0)), "Missing margin for normal offset");
     check(!field.select(v, limit + F(0, 1, 0)) && field.origin.w == 0.f, "Late cutoff");
-    for (const auto &other : local::volumes)
-        if (&v != &other && v.map == other.map)
-            check(glm::distance(v.center, other.center) >
-                      glm::length(v.halfSize()) + glm::length(other.halfSize()) + v.reach + v.normalBias() +
-                          other.reach + other.normalBias(),
-                  "Two local volumes visible at once");
+    for (const auto &other : local::volumes) {
+        if (&v == &other || v.map != other.map)
+            continue;
+        // Project both oriented boxes on the centre line. A containing sphere
+        // overestimates the transverse reach of long, parallel naves (Brady,
+        // Prado). Preserve the full spherical fade and normal bias on each.
+        const F d = other.center - v.center;
+        const F axis = glm::normalize(d);
+        auto radius = [&](const local::Volume &box) {
+            F u{box.axis.x, 0.f, box.axis.y}, w{-box.axis.y, 0.f, box.axis.x};
+            F projection{glm::dot(axis, u), axis.y, glm::dot(axis, w)};
+            return glm::dot(glm::abs(projection), box.halfSize()) + box.reach + box.normalBias();
+        };
+        check(glm::length(d) > radius(v) + radius(other), "Two local volumes visible at once");
+    }
+}
+
+// A solid replacement roof can leave the flight corridor open while cutting off all daylight.
+// Check sky visibility in the upward lobe near the centre of each nave and under both porches.
+static void galleryLight(const local::Volume &volume, const std::vector<uint8_t> &data) {
+    auto sky = [&](float x, float z, float y = 9.55f) {
+        const F q = glm::round((volume.coordinates({x, y, z}) + volume.halfSize()) / volume.pitch);
+        check(glm::all(glm::greaterThanEqual(q, F(0))) && glm::all(glm::lessThan(q, volume.dimensions())),
+              "Gallery outside the local light field");
+        return int(data.at(volume.index(2, unsigned(q.x), unsigned(q.y), unsigned(q.z)) + 3));
+    };
+    if (std::string_view(volume.name) == "vero") {
+        check(sky(3692.02f, -635.52f, 12.41f) > sky(3681.49f, -641.27f, 12.41f) + 8,
+              "Vero-Dodat central skylight blocked");
+        return;
+    }
+    if (std::string_view(volume.name) == "prado") {
+        check(sky(4702.79f, -1434.19f, 11.6f) > sky(4686.53f, -1387.32f, 11.6f) + 8,
+              "Prado rotunda blocked");
+        return;
+    }
+    if (std::string_view(volume.name) == "caire") {
+        check(sky(4376.83f, -1214.47f, 12.7f) > sky(4335.76f, -1215.89f, 13.3f) + 8,
+              "Caire skylight or Place du Caire porch blocked");
+        return;
+    }
+    if (std::string_view(volume.name) == "brady") {
+        check(sky(4739.57f, -1585.57f) > sky(4703.32f, -1599.96f) + 8,
+              "Brady skylight or west porch blocked");
+        return;
+    }
+    if (std::string_view(volume.name) == "vivienne") {
+        // Compare both shops and the INHA drum to the neighbouring masonry.
+        check(sky(3664.10f, -1067.84f, 11.76f) > sky(3654.21f, -1039.52f, 11.76f) + 8,
+              "Vivienne barrel blocked");
+        check(sky(3655.53f, -1109.99f, 10.62f) > sky(3630.02f, -1118.85f, 10.58f) + 8,
+              "Vivienne west roof blocked");
+        check(sky(3671.17f, -1054.72f, 11.93f) > sky(3684.27f, -1049.78f, 12.22f) + 8,
+              "Banque roof blocked");
+        check(sky(3635.11f, -1070.89f, 11.36f) > sky(3627.14f, -1049.31f, 11.42f) + 8 &&
+                  sky(3641.30f, -1087.68f, 11.32f) > sky(3625.21f, -1096.07f, 10.98f) + 8,
+              "Colbert gallery or rotunda blocked");
+        return;
+    }
+    if (std::string_view(volume.name) == "boulevards") {
+        // At flight height in each nave, compare sky visibility to a
+        // point under the neighbouring masonry. Both bends stay covered.
+        check(sky(3809.90f, -1542.83f, 12.36f) > sky(3798.64f, -1483.28f, 11.95f) + 8,
+              "Panoramas skylight blocked");
+        check(sky(3841.59f, -1683.33f, 12.09f) > sky(3831.40f, -1645.58f, 12.32f) + 8,
+              "Jouffroy skylight blocked");
+        check(sky(3845.86f, -1740.33f, 9.92f) > sky(3851.06f, -1761.75f, 9.49f) + 8,
+              "Lower Jouffroy skylight blocked");
+        check(sky(3859.51f, -1815.68f, 8.60f) > sky(3855.52f, -1786.96f, 8.95f) + 8,
+              "Verdeau skylight blocked");
+        return;
+    }
+    check(sky(4342.76f, -855.96f) > std::max(sky(4316.84f, -863.53f), sky(4416.98f, -835.45f)) + 8,
+          "Grand-Cerf skylight blocked");
+    check(sky(4461.45f, -821.77f) > std::max(sky(4441.68f, -824.80f), sky(4476.15f, -818.66f)) + 8,
+          "Bourg-l'Abbe skylight blocked");
 }
 
 static void shader(const fs::path &path, unsigned samplers, unsigned buffers) {
@@ -150,11 +220,19 @@ int main(int argc, char **argv) {
         ("local-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".test"));
     for (const auto &v : local::volumes) {
         mapping(v);
-        if (argc > 2)
-            check(local::read(dir / (std::string(v.name) + ".ikz"), v).size() == v.bytes(), v.name);
+        if (argc > 2) {
+            const auto data = local::read(dir / (std::string(v.name) + ".ikz"), v);
+            check(data.size() == v.bytes(), v.name);
+            if (std::string_view(v.name) == "galeries" || std::string_view(v.name) == "boulevards" ||
+                std::string_view(v.name) == "vivienne" || std::string_view(v.name) == "brady" ||
+                std::string_view(v.name) == "caire" || std::string_view(v.name) == "vero" ||
+                std::string_view(v.name) == "prado")
+                galleryLight(v, data);
+        }
     }
     shader(dir / "city.frag.spv", 14, 1);
     shader(dir / "opaque.frag.spv", 14, 1);
+    shader(dir / "glazing.frag.spv", 14, 1);
     shader(dir / "reflected.frag.spv", 14, 1);
     shader(dir / "alpine.frag.spv", 6, 0);
     shader(dir / "actor.frag.spv", 5, 0);

@@ -455,6 +455,10 @@ void main() {
     // The refraction filter needs the projected height, even for an
     // opaque surface. Never put the main view's temporal depth here.
     coverage=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
+#elif defined(IK_GLAZING)
+    // Keep continuous Fresnel coverage on the entire pane. MSAA still
+    // covers actual geometric edges, including each iron glazing bar.
+    coverage=beaubourgGlass(tag,n,ray,dist);
 #elif defined(IK_OPAQUE)
     // Store logarithmic view depth in the resolved alpha channel only
     // during temporal filtering. Keep the water and vehicle codes reserved.

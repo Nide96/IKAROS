@@ -1,6 +1,7 @@
 #pragma once
 // Local metric frame centred at Lambert-93 (647900, 6862100), +Z south.
-// The original disk is joined to a rounded corridor along the Faubourg Saint-Antoine.
+// The original disk connects with two corridors, east to Nation and north
+// along the Canal Saint-Martin to the head of the Bassin de la Villette.
 namespace ik {
 constexpr V parisCenter(2048, 0, 0);
 constexpr double parisRadius = 4000.;
@@ -17,13 +18,23 @@ inline CityEdge parisBoundary(V p) {
     const double t = std::clamp(glm::dot(p - a, d) / glm::dot(d, d), 0., 1.);
     const V main = p - parisCenter, east = p - (a + t * d);
     const double radial = parisRadius - horiz(main), local = 485. - horiz(east);
-    return local > radial ? CityEdge{east, local} : CityEdge{main, radial};
+    CityEdge edge = local > radial ? CityEdge{east, local} : CityEdge{main, radial};
+    // Keep both towpaths, the approaches from République and the Louis-Blanc
+    // bridge in one continuous area. Even the east rim remains within x=6144.
+    const V canal = p - V(5500., 0., std::clamp(p.z, -2780., -1500.));
+    const double gap = 604. - horiz(canal);
+    return gap > edge.gap ? CityEdge{canal, gap} : edge;
 }
 constexpr V ienaBank(95.98, 0, -375.43), acrossIena(.703092, 0, .711099), upstream(.711099, 0, -.703092);
 constexpr V ienaPier = ienaBank + 62.32 * acrossIena;
 constexpr V seinePad = ienaPier - 52. * upstream + 1.20 * up;
 constexpr V eiffel(337.05, 7., -156.18);
-constexpr std::array<LaunchSite, 43> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
+// Zero-based, appended to preserve the numbered sites in existing profiles.
+namespace passage_site {
+inline constexpr int grandCerf = 44, bourg = 45, panoramas = 46, jouffroy = 47, verdeau = 48,
+                     vivienne = 49, colbert = 50, brady = 51, caire = 52, vero = 53, prado = 54;
+}
+constexpr std::array<LaunchSite, 59> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
                                                  {"TROCADÉRO", {-116, 390, -602}, eiffel},
                                                  {"TOUR EIFFEL", {337, 44, -156}, ienaPier},
                                                  {"BIR-HAKEIM", {-202, 12, 72}, eiffel},
@@ -65,7 +76,24 @@ constexpr std::array<LaunchSite, 43> parisSites{{{"PONT D’IÉNA", seinePad, ei
                                                  {"PLACE DE LA NATION", {7744.7, 390, 1026.26}, {7769.94, 30, 1003.74}},
                                                  {"PLACE DE LA BASTILLE", {5795.3, 390, 493.44}, {5808.974, 29, 456.467}},
                                                  {"PARVIS DU SACRÉ-CŒUR", {3930.28, 390, -3222.11}, {3040, 40, -110}},
-                                                 {"PLACE DU TERTRE", {3757.87, 390, -3267.57}, {3923, 143, -3298}}}};
+                                                 {"PLACE DU TERTRE", {3757.87, 390, -3267.57}, {3923, 143, -3298}},
+                                                 {"CANAL SAINT-MARTIN", {5454.35, 390, -1764.35}, {5440.6, 14., -1772.}},
+                                                 {"PASSAGE DU GRAND-CERF", {4306.37, 390, -866.935}, {4311.37, 9.6, -865.31}},
+                                                 {"PASSAGE DU BOURG-L’ABBÉ", {4486.55, 390, -814.445}, {4483.55, 9.9, -815.66}},
+                                                 {"PASSAGE DES PANORAMAS", {3796.36, 390, -1469.47}, {3797.01, 11.90, -1473.41}},
+                                                 {"PASSAGE JOUFFROY", {3827.78, 390, -1632.19}, {3828.79, 12.30, -1635.93}},
+                                                 {"PASSAGE VERDEAU", {3874.35, 390, -1854.56}, {3871.52, 7.85, -1852.49}},
+                                                 {"GALERIE VIVIENNE", {3643.12, 390, -1007.8}, {3644.31, 11.96, -1011.20}},
+                                                 {"GALERIE COLBERT", {3615.166, 390, -1016.848}, {3616.07, 11.72, -1019.29}},
+                                                 {"PASSAGE BRADY", {4694.859, 390, -1603.313}, {4697.74, 9.94, -1602.17}},
+                                                 {"PASSAGE DU CAIRE", {4326.90, 390, -1212.215}, {4330.22, 13.42, -1213.59}},
+                                                 {"GALERIE VÉRO-DODAT", {3655.69, 390, -655.37}, {3666.57, 10.02, -649.42}},
+                                                 {"PASSAGE DU PRADO", {4683.43, 390, -1378.44}, {4687.50, 11.02, -1390.15}},
+                                                 {"MONTORGUEIL", {4154.31, 390, -737.18}, {4160.52, 10, -766.53}},
+                                                 {"RUE MONTMARTRE", {4035.65, 390, -914.86}, {4030.93, 10, -944.62}},
+                                                 {"SAINT-EUSTACHE", {4145, 390, -681}, {4126, 10.3, -657}},
+                                                 {"PORTE DU LOUVRE", {3919, 390, -598}, {3917, 11., -582}},
+}};
 // One lap around the pier separating spans two and three. The wide turns
 // clear the masonry noses and give the pilot a view of the next opening.
 inline V seineLap(double t) {

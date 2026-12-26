@@ -1,4 +1,4 @@
-"""Verify a halles-v1, pompidou-v1, coeur-v1, cite-v1, rives-v1 or chatelet-v1 / monuments-v1 / marais-v1 / rivedroite-v1 trace against the headless Acro flight.
+"""Verify a halles-v1, pompidou-v1, coeur-v1, cite-v1, rives-v1 or chatelet-v1 / monuments-v1 / marais-v1 / rivedroite-v1 / canal-v1 / galeries-v1 / boulevards-v1 trace against the headless Acro flight.
 
 Use the report and sibling CSV from the same district run
 and the matching test's --trace output. No GPU is opened here.
@@ -57,6 +57,38 @@ MARAIS_ZONES = {
     "saint-paul": ("piste", "paul", "antoine"),
     "sully": ("sully", "porche", "cour", "orangerie"),
     "vosges": ("galerie", "vosges"),
+}
+VIVIENNE_COUNT = 166 * 60
+VIVIENNE_ZONES = {
+    "vivienne": ("vivienne", "vivienne-retour"),
+    "banque": ("banque",),
+    "librairie": ("marches", "marches-retour", "jousseaume"),
+    "colbert": ("colbert", "colbert-retour", "colbert-ouest"),
+    "rotonde": ("rotonde", "rotonde-retour"),
+    "rue": ("petits",),
+}
+BOULEVARDS_COUNT = 192 * 60
+BOULEVARDS_ZONES = {
+    "panoramas": ("panoramas", "panoramas-retour"),
+    "jouffroy": ("jouffroy", "jouffroy-retour", "jouffroy-nord", "jouffroy-nord-retour"),
+    "marches": ("marches", "marches-retour"),
+    "verdeau": ("verdeau", "verdeau-retour"),
+    "rues": ("boulevard", "boulevard-retour", "bateliere", "bateliere-retour"),
+    "extremites": ("saint-marc", "faubourg", "arrivee"),
+}
+GALERIES_COUNT = 96 * 60
+GALERIES_ZONES = {
+    "grand-cerf": ("cerf", "cerf-retour"),
+    "bourg-abbe": ("bourg", "bourg-retour"),
+    "saint-denis": ("denis", "denis-retour"),
+    "extremites": ("dussoubs", "palestro", "arrivee"),
+}
+CANAL_COUNT = 120 * 60
+CANAL_ZONES = {
+    "arletty": ("depart", "arletty"),
+    "recollets": ("ecluses", "recollets"),
+    "combat": ("valmy", "combat"),
+    "pacome": ("pacome", "louisblanc"),
 }
 CHATELET_COUNT = 120 * 60
 CHATELET_ZONES = {
@@ -164,10 +196,24 @@ def summary(rows):
     }
 
 
-def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False):
-    if sum((pompidou, coeur, cite, rives, monuments, chatelet, marais, rivedroite)) > 1:
+def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False, canal=False, galeries=False, boulevards=False, vivienne=False, gares=False):
+    if sum((pompidou, coeur, cite, rives, monuments, chatelet, marais, rivedroite, canal, galeries, boulevards, vivienne, gares)) > 1:
         raise ValueError("Choisir un seul parcours")
-    if rivedroite:
+    extreme = canal or galeries or boulevards or vivienne or gares
+    if gares:
+        if visite:
+            raise ValueError("Mesure des cinq gares uniquement")
+        code, name, count = "gares", "Cinq gares", 5400
+        zones = {k: (k,) for k in ("nord", "est", "saint-lazare", "montparnasse", "austerlitz")}
+    elif vivienne:
+        code, name, count, zones = "vivienne", "Vivienne et Colbert", VIVIENNE_COUNT, VIVIENNE_ZONES
+    elif boulevards:
+        code, name, count, zones = "boulevards", "Panoramas, Jouffroy et Verdeau", BOULEVARDS_COUNT, BOULEVARDS_ZONES
+    elif galeries:
+        code, name, count, zones = "galeries", "Grand-Cerf et Bourg-l’Abbé", GALERIES_COUNT, GALERIES_ZONES
+    elif canal:
+        code, name, count, zones = "canal", "Canal Saint-Martin", CANAL_COUNT, CANAL_ZONES
+    elif rivedroite:
         code, name, count, zones = "rivedroite", "Rive droite", RIVEDROITE_COUNT, RIVEDROITE_ZONES
     elif marais:
         code, name, count, zones = "marais", "Le Marais", MARAIS_COUNT, MARAIS_ZONES
@@ -212,11 +258,13 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
     if meta.get("Present") not in ("offscreen", "immediate"):
         raise ValueError("Mode de présentation inconnu")
     offscreen = meta["Present"] == "offscreen"
+    if (gares or galeries or boulevards or vivienne) and offscreen:
+        raise ValueError("Passages en plein écran uniquement")
     expected = {
         "API": "vulkan",
         "Video driver": "wayland",
         "Protocol": f"{code}-v1",
-        "Site": "11" if rivedroite else "24" if marais else "30" if (rives or monuments) else "23" if cite else "22" if pompidou else "21",
+        "Site": "1" if gares else "50" if vivienne else "47" if boulevards else "45" if galeries else "44" if canal else "11" if rivedroite else "24" if marais else "30" if (rives or monuments) else "23" if cite else "22" if pompidou else "21",
         "Map": "Paris / " + name,
         "Camera": "fpv",
         "Mode": "Acro",
@@ -235,8 +283,16 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         "Ticks per frame": "8",
         "Frames": str(count),
     }
+    if gares:
+        expected["Station warmups"] = "5 x 72"
+        for zone in zones:
+            if not 0 < int(meta.get("Train frames " + zone, 0)) <= 1080:
+                raise ValueError(f"Rames absentes ou décompte invalide • {zone}")
+    if extreme:
+        expected.update({"Profile": "extreme110", "Frame cap": "0", "Internal": "2112 x 1320",
+                         "Reflection": "2112 x 1320", "Shadow": "3072"})
     if visite:
-        if not (pompidou or coeur or cite or rives or monuments or chatelet or marais or rivedroite) or offscreen:
+        if not (pompidou or coeur or cite or rives or monuments or chatelet or marais or rivedroite or extreme) or offscreen:
             raise ValueError("Visite FPV en plein écran uniquement")
         expected.update(Protocol=f"{code}-visite-v1", Timing="none")
     for k, v in expected.items():
@@ -289,10 +345,12 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
                 raise ValueError(f"Mesure négative ou non finie • image {i}")
         if (
             abs(r["seconds"] - (i + 1) / 60) > 1.0e-6
-            or r["ms"] < 1000 / 60 - 0.05
-            or r["quality"] not in (0, 1, 2)
-            or (r["scale_pct"], r["reflection_pct"])
-            not in ((100, 100), (100, 90), (90, 90), (70, 70))
+            or r["ms"] <= 0
+            or (not extreme and r["ms"] < 1000 / 60 - 0.05)
+            or r["quality"] not in ((2,) if extreme else (0, 1, 2))
+            or (r["scale_pct"], r["reflection_pct"]) not in (
+                ((110, 110),) if extreme else ((100, 100), (100, 90), (90, 90), (70, 70))
+            )
             or (r["acquire_ms"] == 0) != offscreen
             or r["wait_ms"] <= 0
             or not 0 < r["physics_ms"] <= r["record_ms"] + 0.001
@@ -311,6 +369,8 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         k: summary([r for r in frames if r["move"] in parts])
         for k, parts in zones.items()
     }
+    if gares and any(g["frames"] != 1080 for g in groups.values()):
+        raise ValueError("Passage en gare incomplet")
     if sum(g["frames"] for g in groups.values()) != count:
         raise ValueError("Secteur inconnu")
     legs = {
@@ -328,6 +388,15 @@ if __name__ == "__main__":
     district = parser.add_mutually_exclusive_group()
     district.add_argument("--pompidou", action="store_true")
     district.add_argument("--visite-pompidou", action="store_true")
+    district.add_argument("--chrono-gares", action="store_true")
+    district.add_argument("--chrono-vivienne", action="store_true")
+    district.add_argument("--visite-vivienne", action="store_true")
+    district.add_argument("--chrono-boulevards", action="store_true")
+    district.add_argument("--visite-boulevards", action="store_true")
+    district.add_argument("--chrono-passages", action="store_true")
+    district.add_argument("--visite-passages", action="store_true")
+    district.add_argument("--canal", action="store_true")
+    district.add_argument("--visite-canal", action="store_true")
     district.add_argument("--rivedroite", action="store_true")
     district.add_argument("--visite-rivedroite", action="store_true")
     district.add_argument("--marais", action="store_true")
@@ -351,12 +420,17 @@ if __name__ == "__main__":
                 pompidou=args.pompidou or args.visite_pompidou,
                 coeur=args.coeur or args.visite_coeur,
                 cite=args.cite or args.visite_cite,
+                canal=args.canal or args.visite_canal,
+                gares=args.chrono_gares,
+                vivienne=args.chrono_vivienne or args.visite_vivienne,
+                boulevards=args.chrono_boulevards or args.visite_boulevards,
+                galeries=args.chrono_passages or args.visite_passages,
                 rivedroite=args.rivedroite or args.visite_rivedroite,
                 marais=args.marais or args.visite_marais,
                 chatelet=args.chatelet or args.visite_chatelet,
                 monuments=args.monuments or args.visite_monuments,
                 rives=args.rives or args.visite_rives,
-                visite=args.visite_rivedroite or args.visite_marais or args.visite_chatelet or args.visite_pompidou or args.visite_coeur or args.visite_cite or args.visite_rives or args.visite_monuments,
+                visite=args.visite_vivienne or args.visite_boulevards or args.visite_passages or args.visite_canal or args.visite_rivedroite or args.visite_marais or args.visite_chatelet or args.visite_pompidou or args.visite_coeur or args.visite_cite or args.visite_rives or args.visite_monuments,
             ),
             ensure_ascii=False,
             indent=2,

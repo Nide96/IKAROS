@@ -1,4 +1,5 @@
 // Local, CPU-only gate timing, medal calibration and ghost exchange.
+#include "trial_reference.hpp"
 #include "menu/control.hpp"
 #include "trial_log.hpp"
 #include <cstring>
@@ -30,6 +31,8 @@ Run lap(int id, double pitch, const Params &settings) {
             u = id == 0 ? Sticks{clamp(.24 * delta.y - .074 * f.a.v.y, -.32, .32), 0., 0., pitch}
                         : Sticks{clamp(.38 * delta.y - .077 * f.a.v.y, -.75, .75), 0.,
                                  clamp(.12 * lateral - .035 * drift, -.65, .65), pitch};
+            if (track.bent())
+                u = referenceTurn(f, pitch);
         }
         f.tick(u);
         run.log.push(f, u);
@@ -52,7 +55,7 @@ Run lap(int id, double pitch, const Params &settings) {
         if (i)
             t += r.split[i - 1];
         auto pose = ghost->at(t);
-        require(pose && std::abs(glm::dot(pose->p - track.gates[i], track.forward)) < 1.e-6 &&
+        require(pose && std::abs(glm::dot(pose->p - track.gates[i], track.normal(i))) < 1.e-6 &&
                     glm::length(pose->p - track.gates[i]) <= track.radius + 1.e-6,
                 "Ghost drifted off the gate");
     }
@@ -202,6 +205,6 @@ int main(int argc, char **argv) {
                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     fs::create_directories(root / "pilot-a");
     fs::create_directories(root / "pilot-b");
-    for (int id : {0, 3, 1, 2, 4})
+    for (int id = 0; id < int(cityTrials.size()); ++id)
         exercise(id, settings, root);
 }

@@ -472,12 +472,19 @@ def sites(folder, city, probe):
     return rows
 
 
+# Pierre-Lescot has two surveyed rows of stone stops in parvis.ikh.
+# The older generic posts would overlap or fill the gaps in the first row.
+LESCOT_STOPS = {f"n{i}" for i in range(5951333731, 5951333746)}
+
+
 def emit_city(out, folder, city, rows):
     groups = {}
     labels = []
     source = folder / (city + "-accepted.txt")
     for line in source.read_text().splitlines():
         key, model, x, y, z, ax, az = line.split()
+        if city == "paris" and key in LESCOT_STOPS:
+            continue
         cell = (math.floor(float(x) / 96), math.floor(float(z) / 96))
         groups.setdefault(cell, []).append(
             (key, int(model), *map(float, [x, y, z, ax, az]))

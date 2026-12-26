@@ -1,0 +1,4232 @@
+[
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4024.7901,
+   -1011.6498
+  ],
+  "normal": [
+   -0.22362776,
+   0.97467463
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 15314,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4032.841,
+   -1009.8026
+  ],
+  "normal": [
+   -0.22362776,
+   0.97467463
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 14193,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4038.2003,
+   -996.3902
+  ],
+  "normal": [
+   0.22547902,
+   -0.97424802
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 284,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4057.7482,
+   -991.8851
+  ],
+  "normal": [
+   0.2228248,
+   -0.97485851
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 97426,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": 11491088972,
+  "kind": "bistrot",
+  "at": [
+   4062.7503,
+   -1002.9681
+  ],
+  "normal": [
+   -0.22337681,
+   0.97473217
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 9801,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4068.1014,
+   -989.5187
+  ],
+  "normal": [
+   0.2228248,
+   -0.97485851
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 96001,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4079.5968,
+   -986.8566
+  ],
+  "normal": [
+   0.22573111,
+   -0.97418964
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 94261,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": 5344595946,
+  "kind": "fleurs",
+  "at": [
+   4084.1073,
+   -997.7866
+  ],
+  "normal": [
+   -0.22337321,
+   0.97473299
+  ],
+  "width": 3.92,
+  "depth": 1.38,
+  "seed": 6636,
+  "full": false
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": 3889444882,
+  "kind": "patisserie",
+  "at": [
+   4108.3383,
+   -980.2121
+  ],
+  "normal": [
+   0.23099033,
+   -0.97295605
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 90073,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4109.9017,
+   -992.1322
+  ],
+  "normal": [
+   -0.22706683,
+   0.97387918
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 2960,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4128.0647,
+   -975.7495
+  ],
+  "normal": [
+   0.20863923,
+   -0.97799267
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 87231,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": 2562735593,
+  "kind": "bistrot",
+  "at": [
+   4129.3145,
+   -987.6766
+  ],
+  "normal": [
+   -0.21858693,
+   0.97581748
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 86,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4145.3891,
+   -983.952
+  ],
+  "normal": [
+   -0.22874452,
+   0.97348649
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 97737,
+  "full": true
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": 5513341748,
+  "kind": "bistrot",
+  "at": [
+   4156.368,
+   -969.5668
+  ],
+  "normal": [
+   0.1825933,
+   -0.98318853
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 83046,
+  "full": false
+ },
+ {
+  "street": "Rue Bachaumont",
+  "way": 4263256,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4174.2414,
+   -965.9572
+  ],
+  "normal": [
+   0.18540621,
+   -0.98266196
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 81363,
+  "full": true
+ },
+ {
+  "street": "Rue Dussoubs",
+  "way": 4263264,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4292.3571,
+   -848.4224
+  ],
+  "normal": [
+   0.9570244,
+   0.2900074
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 96020,
+  "full": true
+ },
+ {
+  "street": "Rue Dussoubs",
+  "way": 4263264,
+  "node": 5957081485,
+  "kind": "bistrot",
+  "at": [
+   4303.0258,
+   -840.0419
+  ],
+  "normal": [
+   -0.95881735,
+   -0.28402339
+  ],
+  "width": 2.79,
+  "depth": 1.55,
+  "seed": 88099,
+  "full": true
+ },
+ {
+  "street": "Rue Dussoubs",
+  "way": 487418930,
+  "node": 14046341922,
+  "kind": "bistrot",
+  "at": [
+   4312.0795,
+   -867.6031
+  ],
+  "normal": [
+   -0.95561323,
+   -0.29462408
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 42906,
+  "full": true
+ },
+ {
+  "street": "Rue Dussoubs",
+  "way": 487418930,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4316.3895,
+   -881.6064
+  ],
+  "normal": [
+   -0.95590203,
+   -0.29368572
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 58317,
+  "full": true
+ },
+ {
+  "street": "Rue Dussoubs",
+  "way": 487418930,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4322.193,
+   -900.3269
+  ],
+  "normal": [
+   -0.95432989,
+   -0.29875485
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 78907,
+  "full": true
+ },
+ {
+  "street": "Rue Française",
+  "way": 189069174,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4227.1642,
+   -750.1471
+  ],
+  "normal": [
+   0.97752104,
+   0.21083787
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 91270,
+  "full": true
+ },
+ {
+  "street": "Rue Française",
+  "way": 189069174,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4235.0115,
+   -733.3623
+  ],
+  "normal": [
+   -0.97950403,
+   -0.20142458
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 74079,
+  "full": true
+ },
+ {
+  "street": "Rue Française",
+  "way": 189069174,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4240.4404,
+   -759.7627
+  ],
+  "normal": [
+   -0.97950403,
+   -0.20142458
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 2867,
+  "full": true
+ },
+ {
+  "street": "Rue Française",
+  "way": 4263268,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4248.8459,
+   -803.4249
+  ],
+  "normal": [
+   -0.97841593,
+   -0.20664527
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 57803,
+  "full": true
+ },
+ {
+  "street": "Rue Française",
+  "way": 4263268,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4251.4192,
+   -815.4008
+  ],
+  "normal": [
+   -0.97561486,
+   -0.21948952
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 70900,
+  "full": true
+ },
+ {
+  "street": "Rue Française",
+  "way": 4263268,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4254.1358,
+   -832.3661
+  ],
+  "normal": [
+   -0.9761831,
+   -0.2169483
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 89255,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 171908884,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4221.6273,
+   -943.3036
+  ],
+  "normal": [
+   -0.28363458,
+   0.95893244
+  ],
+  "width": 4.94,
+  "depth": 1.25,
+  "seed": 40169,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 171908884,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4256.7583,
+   -932.5197
+  ],
+  "normal": [
+   -0.29310186,
+   0.95608122
+  ],
+  "width": 4.94,
+  "depth": 1.04,
+  "seed": 32126,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 171908884,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4266.2054,
+   -921.3325
+  ],
+  "normal": [
+   0.25913854,
+   -0.96584016
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 21087,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 171908884,
+  "node": 11373056170,
+  "kind": "bistrot",
+  "at": [
+   4273.7103,
+   -929.4215
+  ],
+  "normal": [
+   -0.21540818,
+   0.9765241
+  ],
+  "width": 3.27,
+  "depth": 1.55,
+  "seed": 30505,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 171908884,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4278.0391,
+   -918.1422
+  ],
+  "normal": [
+   0.25241928,
+   -0.96761795
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 18846,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 171908884,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4299.4267,
+   -912.47
+  ],
+  "normal": [
+   0.26932006,
+   -0.96305073
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 14886,
+  "full": true
+ },
+ {
+  "street": "Rue Greneta",
+  "way": 172641376,
+  "node": null,
+  "kind": "bistrot",
+  "at": [
+   4337.0134,
+   -913.3579
+  ],
+  "normal": [
+   -0.21369688,
+   0.97690002
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 70072,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   3858.3976,
+   -1270.5521
+  ],
+  "normal": [
+   0.08450304,
+   0.99642322
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 32568,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   3873.0428,
+   -1271.7941
+  ],
+  "normal": [
+   0.08450304,
+   0.99642322
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 35317,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   3887.6678,
+   -1273.2447
+  ],
+  "normal": [
+   0.12531913,
+   0.99211648
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 38384,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   3895.8556,
+   -1264.0789
+  ],
+  "normal": [
+   -0.09385762,
+   -0.99558563
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 29359,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   3902.2624,
+   -1275.0883
+  ],
+  "normal": [
+   0.12531913,
+   0.99211648
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 41770,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   3910.4912,
+   -1265.4586
+  ],
+  "normal": [
+   -0.09385762,
+   -0.99558563
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 32321,
+  "full": true
+ },
+ {
+  "street": "Rue Léon Cladel",
+  "way": 23157650,
+  "node": null,
+  "kind": "bistrot",
+  "at": [
+   3925.1267,
+   -1266.8346
+  ],
+  "normal": [
+   -0.09354992,
+   -0.99561459
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 35282,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4027.0108,
+   -1068.5151
+  ],
+  "normal": [
+   -0.06161131,
+   0.99810022
+  ],
+  "width": 2.79,
+  "depth": 1.38,
+  "seed": 72848,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4063.281,
+   -1050.8328
+  ],
+  "normal": [
+   0.08789311,
+   -0.99612991
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 57536,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4083.1263,
+   -1049.0738
+  ],
+  "normal": [
+   0.08361851,
+   -0.99649784
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 57594,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4111.8806,
+   -1042.8151
+  ],
+  "normal": [
+   0.26269212,
+   -0.96487971
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 53836,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4133.1755,
+   -1037.0912
+  ],
+  "normal": [
+   0.25766188,
+   -0.96623515
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 49759,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4145.0079,
+   -1033.9359
+  ],
+  "normal": [
+   0.25766188,
+   -0.96623515
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 47625,
+  "full": true
+ },
+ {
+  "street": "Rue Léopold-Bellan",
+  "way": 4263255,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4156.85,
+   -1030.796
+  ],
+  "normal": [
+   0.2557197,
+   -0.96675097
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 45385,
+  "full": true
+ },
+ {
+  "street": "Rue Mandar",
+  "way": 4263257,
+  "node": 10220972425,
+  "kind": "patisserie",
+  "at": [
+   4044.0811,
+   -963.8742
+  ],
+  "normal": [
+   -0.18666296,
+   0.98242401
+  ],
+  "width": 3.27,
+  "depth": 1.19,
+  "seed": 69671,
+  "full": true
+ },
+ {
+  "street": "Rue Mandar",
+  "way": 4263257,
+  "node": 5326558721,
+  "kind": "bistrot",
+  "at": [
+   4063.8555,
+   -952.592
+  ],
+  "normal": [
+   0.18734628,
+   -0.98229393
+  ],
+  "width": 3.92,
+  "depth": 1.41,
+  "seed": 59280,
+  "full": false
+ },
+ {
+  "street": "Rue Mandar",
+  "way": 4263257,
+  "node": 13049856677,
+  "kind": "bistrot",
+  "at": [
+   4090.766,
+   -947.1513
+  ],
+  "normal": [
+   0.18900198,
+   -0.98197671
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 56470,
+  "full": true
+ },
+ {
+  "street": "Rue Mandar",
+  "way": 4263257,
+  "node": 5955384451,
+  "kind": "bistrot",
+  "at": [
+   4122.0614,
+   -941.1328
+  ],
+  "normal": [
+   0.18855553,
+   -0.98206253
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 53180,
+  "full": true
+ },
+ {
+  "street": "Rue Mandar",
+  "way": 4263257,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4146.1226,
+   -936.5152
+  ],
+  "normal": [
+   0.18807227,
+   -0.98215519
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 50664,
+  "full": true
+ },
+ {
+  "street": "Rue Marie Stuart",
+  "way": 4263266,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4221.5828,
+   -885.7885
+  ],
+  "normal": [
+   -0.15072104,
+   0.98857633
+  ],
+  "width": 4.23,
+  "depth": 1.38,
+  "seed": 35993,
+  "full": true
+ },
+ {
+  "street": "Rue Marie Stuart",
+  "way": 4263266,
+  "node": 11504040075,
+  "kind": "bistrot",
+  "at": [
+   4257.137,
+   -877.6809
+  ],
+  "normal": [
+   -0.09950372,
+   0.99503719
+  ],
+  "width": 2.79,
+  "depth": 1.34,
+  "seed": 30881,
+  "full": true
+ },
+ {
+  "street": "Rue Marie Stuart",
+  "way": 4263266,
+  "node": 5957689545,
+  "kind": "bistrot",
+  "at": [
+   4281.4038,
+   -874.2904
+  ],
+  "normal": [
+   -0.12824685,
+   0.99174228
+  ],
+  "width": 4.94,
+  "depth": 1.36,
+  "seed": 29670,
+  "full": true
+ },
+ {
+  "street": "Rue Marie Stuart",
+  "way": 4263266,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4293.557,
+   -872.7505
+  ],
+  "normal": [
+   -0.12000822,
+   0.9927729
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 29280,
+  "full": true
+ },
+ {
+  "street": "Rue Mauconseil",
+  "way": 4263244,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4216.7349,
+   -770.73
+  ],
+  "normal": [
+   -0.13819587,
+   0.99040492
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 33902,
+  "full": true
+ },
+ {
+  "street": "Rue Mauconseil",
+  "way": 4263244,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4219.8924,
+   -760.3467
+  ],
+  "normal": [
+   0.13964423,
+   -0.99020174
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 23090,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 362033163,
+  "node": 11553214741,
+  "kind": "bistrot",
+  "at": [
+   3881.412,
+   -1502.397
+  ],
+  "normal": [
+   0.94254747,
+   0.33407225
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 36692,
+  "full": false
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": 13098151265,
+  "kind": "bistrot",
+  "at": [
+   3886.2328,
+   -1406.6026
+  ],
+  "normal": [
+   0.96717892,
+   -0.25409633
+  ],
+  "width": 2.79,
+  "depth": 1.35,
+  "seed": 42183,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 362033163,
+  "node": 2965964974,
+  "kind": "bistrot",
+  "at": [
+   3888.7539,
+   -1524.3052
+  ],
+  "normal": [
+   0.94461403,
+   0.32818339
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 61441,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   3891.371,
+   -1389.7358
+  ],
+  "normal": [
+   0.94952851,
+   -0.31368075
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 24614,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": 5704939622,
+  "kind": "bistrot",
+  "at": [
+   3894.2002,
+   -1444.9327
+  ],
+  "normal": [
+   -0.99508607,
+   0.09901366
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 83961,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 362033163,
+  "node": 1465462982,
+  "kind": "bistrot",
+  "at": [
+   3895.1459,
+   -1478.7511
+  ],
+  "normal": [
+   -0.97726363,
+   -0.21202781
+  ],
+  "width": 4.71,
+  "depth": 1.35,
+  "seed": 13288,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   3896.9223,
+   -1372.9256
+  ],
+  "normal": [
+   0.94957564,
+   -0.31353804
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 7193,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 362033163,
+  "node": 1837771021,
+  "kind": "bistrot",
+  "at": [
+   3897.0444,
+   -1559.9453
+  ],
+  "normal": [
+   0.97845365,
+   0.20646662
+  ],
+  "width": 3.75,
+  "depth": 1.35,
+  "seed": 359,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   3901.6981,
+   -1358.347
+  ],
+  "normal": [
+   0.95159785,
+   -0.30734595
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 92051,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": 11337819350,
+  "kind": "bistrot",
+  "at": [
+   3906.5085,
+   -1344.548
+  ],
+  "normal": [
+   0.94606015,
+   -0.32399104
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 78046,
+  "full": false
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   3914.7289,
+   -1319.1184
+  ],
+  "normal": [
+   0.9486833,
+   -0.31622777
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 51410,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": 3519423581,
+  "kind": "bistrot",
+  "at": [
+   3920.1801,
+   -1355.4606
+  ],
+  "normal": [
+   -0.96065894,
+   0.27773081
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 90797,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   3933.2119,
+   -1256.0631
+  ],
+  "normal": [
+   0.96152395,
+   -0.27472113
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 85745,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 34681800,
+  "node": 2712897681,
+  "kind": "bistrot",
+  "at": [
+   3947.6923,
+   -1201.7498
+  ],
+  "normal": [
+   0.95920323,
+   -0.28271746
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 72960,
+  "full": false
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 34681800,
+  "node": 9076527570,
+  "kind": "bistrot",
+  "at": [
+   3951.0056,
+   -1189.2949
+  ],
+  "normal": [
+   0.96200989,
+   -0.2730146
+  ],
+  "width": 2.79,
+  "depth": 1.35,
+  "seed": 59946,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 197515292,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   3954.0335,
+   -1237.9303
+  ],
+  "normal": [
+   -0.96265293,
+   0.27073849
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 68460,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 34681800,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   3967.8404,
+   -1192.4803
+  ],
+  "normal": [
+   -0.96438061,
+   0.26451851
+  ],
+  "width": 3.75,
+  "depth": 1.35,
+  "seed": 65054,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 34681800,
+  "node": 3700828908,
+  "kind": "bistrot",
+  "at": [
+   3973.2979,
+   -1173.212
+  ],
+  "normal": [
+   -0.96152078,
+   0.2747322
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 45055,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 34681800,
+  "node": 3700828911,
+  "kind": "bistrot",
+  "at": [
+   3978.7227,
+   -1152.8712
+  ],
+  "normal": [
+   -0.9629628,
+   0.26963429
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 23695,
+  "full": false
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 34681800,
+  "node": 3700828912,
+  "kind": "bistrot",
+  "at": [
+   3980.8318,
+   -1145.3745
+  ],
+  "normal": [
+   -0.96237668,
+   0.27171883
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 16611,
+  "full": false
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 173278797,
+  "node": 2478201178,
+  "kind": "bistrot",
+  "at": [
+   3990.9283,
+   -1107.1854
+  ],
+  "normal": [
+   -0.9627835,
+   0.27027383
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 4928,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 173278797,
+  "node": 6049767635,
+  "kind": "boulangerie",
+  "at": [
+   3993.1938,
+   -1099.2353
+  ],
+  "normal": [
+   -0.96318576,
+   0.26883672
+  ],
+  "width": 4.71,
+  "depth": 1.38,
+  "seed": 96705,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4000.6058,
+   -1031.8506
+  ],
+  "normal": [
+   0.96858237,
+   -0.24869296
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 98290,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4010.2986,
+   -1048.0592
+  ],
+  "normal": [
+   -0.96631498,
+   0.25736233
+  ],
+  "width": 4.23,
+  "depth": 1.21,
+  "seed": 16590,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": 2478201181,
+  "kind": "bistrot",
+  "at": [
+   4013.3358,
+   -1036.6556
+  ],
+  "normal": [
+   -0.96631498,
+   0.25736233
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 4696,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4015.4617,
+   -1028.673
+  ],
+  "normal": [
+   -0.96646241,
+   0.2568081
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 96352,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": 8674961610,
+  "kind": "bistrot",
+  "at": [
+   4019.6387,
+   -957.4401
+  ],
+  "normal": [
+   0.9644057,
+   -0.26442701
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 20585,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4023.4717,
+   -942.576
+  ],
+  "normal": [
+   0.96411043,
+   -0.26550156
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 5026,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4035.8733,
+   -898.4059
+  ],
+  "normal": [
+   0.96278839,
+   -0.27025639
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 59082,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4038.1056,
+   -890.4532
+  ],
+  "normal": [
+   0.96278839,
+   -0.27025639
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 50745,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4040.1463,
+   -938.5016
+  ],
+  "normal": [
+   -0.96476544,
+   0.26311148
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 2413,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4041.2946,
+   -879.0923
+  ],
+  "normal": [
+   0.96278839,
+   -0.27025639
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 38866,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4042.6508,
+   -929.3945
+  ],
+  "normal": [
+   -0.9629628,
+   0.26963429
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 92823,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4045.5168,
+   -919.1588
+  ],
+  "normal": [
+   -0.9629628,
+   0.26963429
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 82195,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4047.6538,
+   -911.5271
+  ],
+  "normal": [
+   -0.9629628,
+   0.26963429
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 74277,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 18229684,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4055.5408,
+   -831.4842
+  ],
+  "normal": [
+   0.94462936,
+   -0.32813926
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 43791,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 24351471,
+  "node": 2478201210,
+  "kind": "bistrot",
+  "at": [
+   4058.0831,
+   -874.0097
+  ],
+  "normal": [
+   -0.96250604,
+   0.27126025
+  ],
+  "width": 3.27,
+  "depth": 1.55,
+  "seed": 35195,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 18229684,
+  "node": 2478201177,
+  "kind": "bistrot",
+  "at": [
+   4063.3624,
+   -809.217
+  ],
+  "normal": [
+   0.94315742,
+   -0.33234632
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 20819,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 18229684,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4072.4038,
+   -783.6274
+  ],
+  "normal": [
+   0.94419989,
+   -0.32937299
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 94334,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 18229684,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4078.7827,
+   -810.9821
+  ],
+  "normal": [
+   -0.94141725,
+   0.33724406
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 24180,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 1317151311,
+  "node": 3205848541,
+  "kind": "bistrot",
+  "at": [
+   4083.3875,
+   -753.7711
+  ],
+  "normal": [
+   0.93860191,
+   -0.3450021
+  ],
+  "width": 3.75,
+  "depth": 1.35,
+  "seed": 44156,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 18229684,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4088.2844,
+   -784.3033
+  ],
+  "normal": [
+   -0.94242605,
+   0.33441463
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 96671,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 159099439,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4091.9243,
+   -729.3457
+  ],
+  "normal": [
+   0.93969587,
+   -0.34201122
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 42366,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 159099439,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4097.9789,
+   -712.7101
+  ],
+  "normal": [
+   0.93969587,
+   -0.34201122
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 25209,
+  "full": true
+ },
+ {
+  "street": "Rue Montmartre",
+  "way": 159099439,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4114.6898,
+   -714.1286
+  ],
+  "normal": [
+   -0.91914683,
+   0.39391509
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 28378,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 681293895,
+  "kind": "bistrot",
+  "at": [
+   4141.4813,
+   -699.074
+  ],
+  "normal": [
+   0.97870774,
+   0.20525876
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 2024,
+  "full": false
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4144.9863,
+   -716.9285
+  ],
+  "normal": [
+   0.97741585,
+   0.21132502
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 20903,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 9573415817,
+  "kind": "bistrot",
+  "at": [
+   4148.5955,
+   -732.6797
+  ],
+  "normal": [
+   0.97915683,
+   0.20310563
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 38471,
+  "full": false
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 4866141202,
+  "kind": "patisserie",
+  "at": [
+   4151.0823,
+   -745.8137
+  ],
+  "normal": [
+   0.97293922,
+   0.23106119
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 52436,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 5955108325,
+  "kind": "patisserie",
+  "at": [
+   4151.3988,
+   -698.6857
+  ],
+  "normal": [
+   -0.97602018,
+   -0.21768004
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 1963,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4153.2651,
+   -755.0496
+  ],
+  "normal": [
+   0.9737534,
+   0.22760561
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 62498,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 5955016514,
+  "kind": "bistrot",
+  "at": [
+   4155.922,
+   -766.5461
+  ],
+  "normal": [
+   0.97472788,
+   0.22339554
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 75069,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 5955060116,
+  "kind": "bistrot",
+  "at": [
+   4155.9613,
+   -719.4306
+  ],
+  "normal": [
+   -0.97617927,
+   -0.21696551
+  ],
+  "width": 2.79,
+  "depth": 1.55,
+  "seed": 24676,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4158.0404,
+   -775.7456
+  ],
+  "normal": [
+   0.97438877,
+   0.22487001
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 85125,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4160.2463,
+   -784.972
+  ],
+  "normal": [
+   0.97176303,
+   0.23595892
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 95189,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4161.9696,
+   -796.6893
+  ],
+  "normal": [
+   0.9740863,
+   0.22617666
+  ],
+  "width": 4.71,
+  "depth": 1.38,
+  "seed": 7877,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 5954971614,
+  "kind": "bistrot",
+  "at": [
+   4165.763,
+   -770.4704
+  ],
+  "normal": [
+   -0.96370753,
+   -0.26696029
+  ],
+  "width": 3.92,
+  "depth": 1.54,
+  "seed": 80143,
+  "full": false
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 173318400,
+  "node": 681294130,
+  "kind": "bistrot",
+  "at": [
+   4170.912,
+   -786.0842
+  ],
+  "normal": [
+   -0.97297739,
+   -0.23090039
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 97433,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 5951850743,
+  "kind": "bistrot",
+  "at": [
+   4175.2618,
+   -858.9148
+  ],
+  "normal": [
+   0.97909603,
+   0.20339853
+  ],
+  "width": 3.75,
+  "depth": 1.55,
+  "seed": 12964,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 6049882127,
+  "kind": "boulangerie",
+  "at": [
+   4179.1524,
+   -868.9802
+  ],
+  "normal": [
+   0.98588583,
+   0.16741902
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 24053,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 6049882131,
+  "kind": "bistrot",
+  "at": [
+   4181.9148,
+   -885.2709
+  ],
+  "normal": [
+   0.98614668,
+   0.16587564
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 41770,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 1285482948,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4182.2914,
+   -829.3786
+  ],
+  "normal": [
+   -0.97357703,
+   -0.22835887
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 3192,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 1285482948,
+  "node": 283347802,
+  "kind": "bistrot",
+  "at": [
+   4184.1947,
+   -837.4159
+  ],
+  "normal": [
+   -0.97237868,
+   -0.23340887
+  ],
+  "width": 3.27,
+  "depth": 1.55,
+  "seed": 12049,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 1679367439,
+  "kind": "patisserie",
+  "at": [
+   4184.6874,
+   -899.7942
+  ],
+  "normal": [
+   0.98710144,
+   0.16009603
+  ],
+  "width": 3.92,
+  "depth": 1.38,
+  "seed": 58077,
+  "full": false
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 5951822641,
+  "kind": "bistrot",
+  "at": [
+   4187.6551,
+   -918.8983
+  ],
+  "normal": [
+   0.9857351,
+   0.16830423
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 78296,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4189.205,
+   -865.8575
+  ],
+  "normal": [
+   -0.97823691,
+   -0.20749109
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 21741,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 2164930201,
+  "kind": "boulangerie",
+  "at": [
+   4193.3466,
+   -958.55
+  ],
+  "normal": [
+   0.98995085,
+   0.14141186
+  ],
+  "width": 3.92,
+  "depth": 1.38,
+  "seed": 21421,
+  "full": false
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 2712897668,
+  "kind": "bistrot",
+  "at": [
+   4197.5825,
+   -898.0693
+  ],
+  "normal": [
+   -0.98760041,
+   -0.15698862
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 57033,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 171873401,
+  "node": 6295167351,
+  "kind": "primeur",
+  "at": [
+   4198.5469,
+   -991.1206
+  ],
+  "normal": [
+   0.98878668,
+   0.14933485
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 83015,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 6031986195,
+  "kind": "poisson",
+  "at": [
+   4199.0645,
+   -907.3923
+  ],
+  "normal": [
+   -0.98760041,
+   -0.15698862
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 67132,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 2164935920,
+  "kind": "bistrot",
+  "at": [
+   4201.444,
+   -933.483
+  ],
+  "normal": [
+   -0.98775233,
+   -0.15602992
+  ],
+  "width": 3.27,
+  "depth": 1.55,
+  "seed": 95297,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 171873401,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4201.5129,
+   -1010.9638
+  ],
+  "normal": [
+   0.98925324,
+   0.14621223
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 4495,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 6297818348,
+  "kind": "primeur",
+  "at": [
+   4202.0287,
+   -926.0395
+  ],
+  "normal": [
+   -0.98760041,
+   -0.15698862
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 87437,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 1699175892,
+  "kind": "patisserie",
+  "at": [
+   4204.3411,
+   -953.1869
+  ],
+  "normal": [
+   -0.98945756,
+   -0.1448231
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 16663,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 181676068,
+  "node": 6049882130,
+  "kind": "fromage",
+  "at": [
+   4205.8037,
+   -963.7095
+  ],
+  "normal": [
+   -0.98966067,
+   -0.14342858
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 28151,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 171873401,
+  "node": 5348979230,
+  "kind": "bistrot",
+  "at": [
+   4208.0304,
+   -979.1681
+  ],
+  "normal": [
+   -0.9907066,
+   -0.1360163
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 71124,
+  "full": true
+ },
+ {
+  "street": "Rue Montorgueil",
+  "way": 171873401,
+  "node": 5348979235,
+  "kind": "fromage",
+  "at": [
+   4210.7186,
+   -997.8568
+  ],
+  "normal": [
+   -0.99013552,
+   -0.14011303
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 91401,
+  "full": true
+ },
+ {
+  "street": "Rue Notre-Dame de Bonne Nouvelle",
+  "way": 19520997,
+  "node": 4593108776,
+  "kind": "bistrot",
+  "at": [
+   4393.4415,
+   -1392.8365
+  ],
+  "normal": [
+   0.99807662,
+   0.06199243
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 18648,
+  "full": true
+ },
+ {
+  "street": "Rue Notre-Dame de Bonne Nouvelle",
+  "way": 55180545,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4395.0135,
+   -1443.3122
+  ],
+  "normal": [
+   0.99831942,
+   0.05795117
+  ],
+  "width": 2.79,
+  "depth": 1.38,
+  "seed": 98656,
+  "full": true
+ },
+ {
+  "street": "Rue Notre-Dame de Bonne Nouvelle",
+  "way": 29991865,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4395.6001,
+   -1408.6652
+  ],
+  "normal": [
+   0.98871556,
+   0.14980502
+  ],
+  "width": 4.94,
+  "depth": 1.31,
+  "seed": 83689,
+  "full": true
+ },
+ {
+  "street": "Rue Notre-Dame-de-Recouvrance",
+  "way": 19520912,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4287.2836,
+   -1455.252
+  ],
+  "normal": [
+   0.99530775,
+   0.09675994
+  ],
+  "width": 4.94,
+  "depth": 1.34,
+  "seed": 71274,
+  "full": true
+ },
+ {
+  "street": "Rue Notre-Dame-des-Victoires",
+  "way": 4263230,
+  "node": 250861680,
+  "kind": "bistrot",
+  "at": [
+   3842.5099,
+   -1311.7989
+  ],
+  "normal": [
+   -0.95812602,
+   -0.28634687
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 25340,
+  "full": true
+ },
+ {
+  "street": "Rue Notre-Dame-des-Victoires",
+  "way": 1396028861,
+  "node": 5704947121,
+  "kind": "bistrot",
+  "at": [
+   3876.2955,
+   -1422.9941
+  ],
+  "normal": [
+   -0.9589304,
+   -0.28364147
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 20621,
+  "full": true
+ },
+ {
+  "street": "Rue Paul Lelong",
+  "way": 34230332,
+  "node": 2177749411,
+  "kind": "bistrot",
+  "at": [
+   3890.6772,
+   -1169.3626
+  ],
+  "normal": [
+   -0.11556313,
+   -0.99330014
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 88758,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 71122998,
+  "node": 2696636916,
+  "kind": "bistrot",
+  "at": [
+   4243.2684,
+   -1287.3243
+  ],
+  "normal": [
+   0.99654465,
+   0.08305876
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 8363,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 71122996,
+  "node": 4903781340,
+  "kind": "bistrot",
+  "at": [
+   4250.2864,
+   -1357.6168
+  ],
+  "normal": [
+   0.99612656,
+   0.08793104
+  ],
+  "width": 2.79,
+  "depth": 1.35,
+  "seed": 77144,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 71122996,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4251.4964,
+   -1371.7265
+  ],
+  "normal": [
+   0.99644856,
+   0.08420378
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 92352,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 71122996,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4252.7882,
+   -1387.0136
+  ],
+  "normal": [
+   0.99644856,
+   0.08420378
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 8849,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 71122998,
+  "node": 8462426253,
+  "kind": "primeur",
+  "at": [
+   4258.0324,
+   -1306.093
+  ],
+  "normal": [
+   -0.99654576,
+   -0.08304548
+  ],
+  "width": 4.94,
+  "depth": 1.07,
+  "seed": 29849,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 71122996,
+  "node": 10766357530,
+  "kind": "patisserie",
+  "at": [
+   4262.691,
+   -1362.6428
+  ],
+  "normal": [
+   -0.99681425,
+   -0.07975812
+  ],
+  "width": 4.94,
+  "depth": 1.09,
+  "seed": 83735,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 4574481,
+  "node": 5807342757,
+  "kind": "bistrot",
+  "at": [
+   4269.1847,
+   -1443.8761
+  ],
+  "normal": [
+   -0.99667524,
+   -0.0814768
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 53680,
+  "full": false
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 4574481,
+  "node": 13052076278,
+  "kind": "bistrot",
+  "at": [
+   4270.3563,
+   -1454.7711
+  ],
+  "normal": [
+   -0.99667524,
+   -0.0814768
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 65108,
+  "full": true
+ },
+ {
+  "street": "Rue Poissonnière",
+  "way": 4574481,
+  "node": 11133401510,
+  "kind": "bistrot",
+  "at": [
+   4272.4087,
+   -1477.0972
+  ],
+  "normal": [
+   -0.99641564,
+   -0.08459234
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 89174,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Fiacre",
+  "way": 4574513,
+  "node": 13611933758,
+  "kind": "bistrot",
+  "at": [
+   4111.5191,
+   -1487.6471
+  ],
+  "normal": [
+   -0.93186853,
+   -0.36279614
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 98725,
+  "full": false
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 1351944497,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   3793.4631,
+   -1463.9465
+  ],
+  "normal": [
+   0.1620078,
+   -0.98678948
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 14979,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 4574500,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   3803.3133,
+   -1471.5392
+  ],
+  "normal": [
+   -0.16287538,
+   0.98664665
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 4226,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 4574500,
+  "node": 8983913417,
+  "kind": "bistrot",
+  "at": [
+   3818.1601,
+   -1468.8046
+  ],
+  "normal": [
+   -0.16287538,
+   0.98664665
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 3109,
+  "full": false
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 4574500,
+  "node": 3661739175,
+  "kind": "bistrot",
+  "at": [
+   3832.4827,
+   -1466.724
+  ],
+  "normal": [
+   -0.16287538,
+   0.98664665
+  ],
+  "width": 4.71,
+  "depth": 1.55,
+  "seed": 2007,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 4574500,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   3849.4327,
+   -1463.9825
+  ],
+  "normal": [
+   -0.16439899,
+   0.98639392
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 706,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 4574500,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   3857.6176,
+   -1446.2436
+  ],
+  "normal": [
+   -0.04575221,
+   -0.99895282
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 82588,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Marc",
+  "way": 4574500,
+  "node": 620845423,
+  "kind": "bistrot",
+  "at": [
+   3862.3079,
+   -1463.2887
+  ],
+  "normal": [
+   0.02419012,
+   0.99970738
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 1244,
+  "full": true
+ },
+ {
+  "street": "Rue Saint-Sauveur",
+  "way": 54967586,
+  "node": 5955586981,
+  "kind": "bistrot",
+  "at": [
+   4301.7754,
+   -986.3584
+  ],
+  "normal": [
+   0.29409531,
+   -0.9557761
+  ],
+  "width": 2.79,
+  "depth": 1.55,
+  "seed": 46580,
+  "full": true
+ },
+ {
+  "street": "Rue Thorel",
+  "way": 19520971,
+  "node": 5066073726,
+  "kind": "fleurs",
+  "at": [
+   4346.8195,
+   -1457.1574
+  ],
+  "normal": [
+   0.99670421,
+   0.08112166
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 89943,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 172641377,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4099.0193,
+   -854.4467
+  ],
+  "normal": [
+   -0.03790326,
+   0.99928141
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 86823,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 172641377,
+  "node": 5202658662,
+  "kind": "bistrot",
+  "at": [
+   4113.7092,
+   -853.8911
+  ],
+  "normal": [
+   -0.03771154,
+   0.99928867
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 87650,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 172641377,
+  "node": 4688877090,
+  "kind": "fromage",
+  "at": [
+   4135.7503,
+   -853.2628
+  ],
+  "normal": [
+   -0.03633814,
+   0.99933955
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 89213,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 172641377,
+  "node": 9573441317,
+  "kind": "patisserie",
+  "at": [
+   4155.3371,
+   -852.5342
+  ],
+  "normal": [
+   -0.03801684,
+   0.9992771
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 90422,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 172641377,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4164.6921,
+   -837.311
+  ],
+  "normal": [
+   0.0332229,
+   -0.99944797
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 75094,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 173326986,
+  "node": 5383986552,
+  "kind": "bistrot",
+  "at": [
+   4220.5216,
+   -841.7631
+  ],
+  "normal": [
+   0.0725401,
+   -0.9973655
+  ],
+  "width": 4.94,
+  "depth": 1.48,
+  "seed": 21675,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 181676069,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4255.063,
+   -846.0859
+  ],
+  "normal": [
+   -0.10826724,
+   0.99412183
+  ],
+  "width": 4.94,
+  "depth": 1.23,
+  "seed": 10712,
+  "full": true
+ },
+ {
+  "street": "Rue Tiquetonne",
+  "way": 181676069,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4292.4898,
+   -829.9844
+  ],
+  "normal": [
+   0.14011224,
+   -0.99013563
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 97230,
+  "full": true
+ },
+ {
+  "street": "Rue Vivienne",
+  "way": 34230336,
+  "node": 687892841,
+  "kind": "bistrot",
+  "at": [
+   3790.8306,
+   -1595.1507
+  ],
+  "normal": [
+   0.9388011,
+   0.34445971
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 48649,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4006.344,
+   -1097.3877
+  ],
+  "normal": [
+   0.42837538,
+   0.90360087
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 70388,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": 6068367535,
+  "kind": "patisserie",
+  "at": [
+   4016.9758,
+   -1091.6856
+  ],
+  "normal": [
+   -0.4095906,
+   -0.91226945
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 65352,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4017.3995,
+   -1102.6706
+  ],
+  "normal": [
+   0.43190263,
+   0.90192024
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 77164,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4034.7,
+   -1111.9188
+  ],
+  "normal": [
+   0.41803358,
+   0.90843158
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 88845,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4048.5837,
+   -1116.9073
+  ],
+  "normal": [
+   0.40014588,
+   0.91645146
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 95584,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4052.7639,
+   -1107.7547
+  ],
+  "normal": [
+   -0.40744449,
+   -0.91322997
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 86158,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": 11534075087,
+  "kind": "bistrot",
+  "at": [
+   4070.9515,
+   -1126.9039
+  ],
+  "normal": [
+   0.41317546,
+   0.91065144
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 8518,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4075.0833,
+   -1117.857
+  ],
+  "normal": [
+   -0.40166438,
+   -0.91578694
+  ],
+  "width": 3.75,
+  "depth": 1.38,
+  "seed": 99197,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4084.3704,
+   -1132.9084
+  ],
+  "normal": [
+   0.4065995,
+   0.9136065
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 16280,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": 6068367526,
+  "kind": "bistrot",
+  "at": [
+   4090.686,
+   -1124.9801
+  ],
+  "normal": [
+   -0.41717443,
+   -0.90882644
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 8351,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4097.7756,
+   -1138.9392
+  ],
+  "normal": [
+   0.41666214,
+   0.90906142
+  ],
+  "width": 4.71,
+  "depth": 1.38,
+  "seed": 24040,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": 6068367525,
+  "kind": "bistrot",
+  "at": [
+   4111.3543,
+   -1132.8004
+  ],
+  "normal": [
+   -0.41346917,
+   -0.91051812
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 18871,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   4112.7038,
+   -1147.5361
+  ],
+  "normal": [
+   0.41520936,
+   0.90972588
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 34735,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 41662632,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4126.9698,
+   -1139.8914
+  ],
+  "normal": [
+   -0.41346917,
+   -0.91051812
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 27922,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 1278238869,
+  "node": 3700807433,
+  "kind": "fleurs",
+  "at": [
+   4182.44,
+   -1166.8624
+  ],
+  "normal": [
+   -0.3983814,
+   -0.91721986
+  ],
+  "width": 3.27,
+  "depth": 1.35,
+  "seed": 34247,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 1278238869,
+  "node": 12905309380,
+  "kind": "bistrot",
+  "at": [
+   4213.2053,
+   -1182.0471
+  ],
+  "normal": [
+   -0.41098736,
+   -0.91164104
+  ],
+  "width": 4.71,
+  "depth": 1.35,
+  "seed": 53588,
+  "full": true
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 174769081,
+  "node": 5640671121,
+  "kind": "bistrot",
+  "at": [
+   4253.2862,
+   -1200.6417
+  ],
+  "normal": [
+   -0.40084817,
+   -0.9161445
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 75281,
+  "full": false
+ },
+ {
+  "street": "Rue d'Aboukir",
+  "way": 174769081,
+  "node": 13354967312,
+  "kind": "bistrot",
+  "at": [
+   4318.8733,
+   -1239.4917
+  ],
+  "normal": [
+   0.40310316,
+   0.91515455
+  ],
+  "width": 4.71,
+  "depth": 1.26,
+  "seed": 23794,
+  "full": true
+ },
+ {
+  "street": "Rue d'Argout",
+  "way": 4263234,
+  "node": 6001075061,
+  "kind": "bistrot",
+  "at": [
+   3958.918,
+   -981.7011
+  ],
+  "normal": [
+   -0.60311896,
+   -0.79765125
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 98177,
+  "full": true
+ },
+ {
+  "street": "Rue d'Argout",
+  "way": 4263234,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   3966.3423,
+   -996.6181
+  ],
+  "normal": [
+   0.5800685,
+   0.8145677
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 14860,
+  "full": true
+ },
+ {
+  "street": "Rue d'Argout",
+  "way": 4263234,
+  "node": 5381388488,
+  "kind": "bistrot",
+  "at": [
+   3980.3764,
+   -1006.4741
+  ],
+  "normal": [
+   0.59267939,
+   0.80543848
+  ],
+  "width": 4.94,
+  "depth": 1.32,
+  "seed": 26749,
+  "full": true
+ },
+ {
+  "street": "Rue d'Uzès",
+  "way": 4574478,
+  "node": 689486848,
+  "kind": "bistrot",
+  "at": [
+   3911.5871,
+   -1515.1445
+  ],
+  "normal": [
+   0.27777813,
+   -0.96064526
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 83146,
+  "full": true
+ },
+ {
+  "street": "Rue de Cléry",
+  "way": 34682269,
+  "node": 11964657315,
+  "kind": "fleurs",
+  "at": [
+   4120.1929,
+   -1188.0858
+  ],
+  "normal": [
+   -0.41404275,
+   -0.91025744
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 50329,
+  "full": true
+ },
+ {
+  "street": "Rue de Cléry",
+  "way": 34682269,
+  "node": 6912695772,
+  "kind": "bistrot",
+  "at": [
+   4134.8427,
+   -1208.7355
+  ],
+  "normal": [
+   0.42080201,
+   0.9071525
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 73943,
+  "full": true
+ },
+ {
+  "street": "Rue de Cléry",
+  "way": 34682269,
+  "node": 4958466384,
+  "kind": "bistrot",
+  "at": [
+   4159.9442,
+   -1220.0991
+  ],
+  "normal": [
+   0.42394565,
+   0.90568763
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 88478,
+  "full": false
+ },
+ {
+  "street": "Rue de Cléry",
+  "way": 34682269,
+  "node": 7656125237,
+  "kind": "bistrot",
+  "at": [
+   4219.7669,
+   -1236.5223
+  ],
+  "normal": [
+   -0.43322805,
+   -0.90128434
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 11606,
+  "full": false
+ },
+ {
+  "street": "Rue de Cléry",
+  "way": 29712414,
+  "node": 4208689220,
+  "kind": "bistrot",
+  "at": [
+   4257.597,
+   -1253.5741
+  ],
+  "normal": [
+   -0.32455583,
+   -0.94586654
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 14350,
+  "full": true
+ },
+ {
+  "street": "Rue de Cléry",
+  "way": 29712414,
+  "node": 13084231658,
+  "kind": "patisserie",
+  "at": [
+   4313.3715,
+   -1273.5768
+  ],
+  "normal": [
+   -0.41036236,
+   -0.91192255
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 41328,
+  "full": true
+ },
+ {
+  "street": "Rue de Damiette",
+  "way": 29972791,
+  "node": 11736705200,
+  "kind": "bistrot",
+  "at": [
+   4288.3172,
+   -1210.7466
+  ],
+  "normal": [
+   0.91631548,
+   -0.40045717
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 50002,
+  "full": true
+ },
+ {
+  "street": "Rue de Damiette",
+  "way": 29972791,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4303.7503,
+   -1192.9015
+  ],
+  "normal": [
+   -0.93136625,
+   0.36408367
+  ],
+  "width": 4.94,
+  "depth": 1.33,
+  "seed": 32500,
+  "full": true
+ },
+ {
+  "street": "Rue de Damiette",
+  "way": 29972791,
+  "node": null,
+  "kind": "poisson",
+  "at": [
+   4305.1782,
+   -1164.4271
+  ],
+  "normal": [
+   0.9421866,
+   -0.33508865
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 2147,
+  "full": true
+ },
+ {
+  "street": "Rue de Mulhouse",
+  "way": 29712415,
+  "node": 6256507599,
+  "kind": "bistrot",
+  "at": [
+   4183.3108,
+   -1288.236
+  ],
+  "normal": [
+   0.86822917,
+   -0.4961634
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 47622,
+  "full": true
+ },
+ {
+  "street": "Rue de Mulhouse",
+  "way": 29712415,
+  "node": 12839755066,
+  "kind": "bistrot",
+  "at": [
+   4199.0704,
+   -1260.555
+  ],
+  "normal": [
+   0.86978445,
+   -0.49343187
+  ],
+  "width": 4.71,
+  "depth": 1.35,
+  "seed": 19559,
+  "full": true
+ },
+ {
+  "street": "Rue de Turbigo",
+  "way": 173318401,
+  "node": 3205859761,
+  "kind": "bistrot",
+  "at": [
+   4209.815,
+   -710.3969
+  ],
+  "normal": [
+   0.31768608,
+   0.94819595
+  ],
+  "width": 3.75,
+  "depth": 1.35,
+  "seed": 23895,
+  "full": true
+ },
+ {
+  "street": "Rue de Turbigo",
+  "way": 173318401,
+  "node": 5899890085,
+  "kind": "boulangerie",
+  "at": [
+   4253.7939,
+   -726.0815
+  ],
+  "normal": [
+   0.31388254,
+   0.94946182
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 45401,
+  "full": false
+ },
+ {
+  "street": "Rue de la Jussienne",
+  "way": 4263235,
+  "node": null,
+  "kind": "patisserie",
+  "at": [
+   3993.5605,
+   -905.9066
+  ],
+  "normal": [
+   -0.5968169,
+   -0.80237746
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 24107,
+  "full": true
+ },
+ {
+  "street": "Rue des Forges",
+  "way": 29974709,
+  "node": null,
+  "kind": "fromage",
+  "at": [
+   4316.9857,
+   -1155.8134
+  ],
+  "normal": [
+   0.14535722,
+   -0.98937924
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 43100,
+  "full": true
+ },
+ {
+  "street": "Rue des Forges",
+  "way": 29974709,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4334.6397,
+   -1181.9044
+  ],
+  "normal": [
+   0.99897784,
+   -0.04520267
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 72792,
+  "full": true
+ },
+ {
+  "street": "Rue des Forges",
+  "way": 29974709,
+  "node": 12836846408,
+  "kind": "boulangerie",
+  "at": [
+   4339.1219,
+   -1193.7213
+  ],
+  "normal": [
+   -0.90529766,
+   0.42477776
+  ],
+  "width": 4.94,
+  "depth": 1.13,
+  "seed": 85867,
+  "full": true
+ },
+ {
+  "street": "Rue des Forges",
+  "way": 29974709,
+  "node": null,
+  "kind": "bistrot",
+  "at": [
+   4345.0769,
+   -1176.0696
+  ],
+  "normal": [
+   -0.99944984,
+   0.03316639
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 67523,
+  "full": true
+ },
+ {
+  "street": "Rue des Jeûneurs",
+  "way": 24697917,
+  "node": 5217890921,
+  "kind": "bistrot",
+  "at": [
+   3952.6396,
+   -1408.4336
+  ],
+  "normal": [
+   -0.31472537,
+   0.94918278
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 17993,
+  "full": true
+ },
+ {
+  "street": "Rue des Jeûneurs",
+  "way": 24697917,
+  "node": 10971402245,
+  "kind": "bistrot",
+  "at": [
+   4028.3157,
+   -1384.8263
+  ],
+  "normal": [
+   -0.38487113,
+   0.92297032
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 309,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 7023792888,
+  "kind": "bistrot",
+  "at": [
+   4204.4343,
+   -1038.846
+  ],
+  "normal": [
+   0.99091242,
+   0.13450862
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 63759,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 4675633289,
+  "kind": "bistrot",
+  "at": [
+   4205.7863,
+   -1050.7745
+  ],
+  "normal": [
+   0.99241351,
+   0.12294478
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 76490,
+  "full": false
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 4163150889,
+  "kind": "fromage",
+  "at": [
+   4206.588,
+   -1059.9786
+  ],
+  "normal": [
+   0.99549222,
+   0.09484323
+  ],
+  "width": 3.75,
+  "depth": 1.38,
+  "seed": 86551,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 6292803771,
+  "kind": "patisserie",
+  "at": [
+   4207.6605,
+   -1070.5477
+  ],
+  "normal": [
+   0.99388373,
+   0.11043153
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 98001,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": null,
+  "kind": "fleurs",
+  "at": [
+   4208.9694,
+   -1083.4642
+  ],
+  "normal": [
+   0.99450143,
+   0.10472303
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 11931,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 3461586502,
+  "kind": "bistrot",
+  "at": [
+   4210.4346,
+   -1097.5508
+  ],
+  "normal": [
+   0.99476086,
+   0.10222929
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 27165,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": null,
+  "kind": "primeur",
+  "at": [
+   4211.2666,
+   -1105.7703
+  ],
+  "normal": [
+   0.99503291,
+   0.09954648
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 36022,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 3461586504,
+  "kind": "boulangerie",
+  "at": [
+   4215.795,
+   -1037.4488
+  ],
+  "normal": [
+   -0.99589321,
+   -0.09053575
+  ],
+  "width": 3.75,
+  "depth": 1.38,
+  "seed": 63397,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 4574495,
+  "node": 10203724131,
+  "kind": "bistrot",
+  "at": [
+   4216.47,
+   -1160.8111
+  ],
+  "normal": [
+   0.99341033,
+   0.11461201
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 95250,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 6208585061,
+  "kind": "patisserie",
+  "at": [
+   4218.0665,
+   -1056.1886
+  ],
+  "normal": [
+   -0.99306257,
+   -0.11758713
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 83633,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 4678675289,
+  "kind": "bistrot",
+  "at": [
+   4219.999,
+   -1073.2328
+  ],
+  "normal": [
+   -0.99136944,
+   -0.13109778
+  ],
+  "width": 3.92,
+  "depth": 1.55,
+  "seed": 2690,
+  "full": false
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 1154975206,
+  "node": 6208585060,
+  "kind": "patisserie",
+  "at": [
+   4221.2767,
+   -1080.7593
+  ],
+  "normal": [
+   -0.99136944,
+   -0.13109778
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 10273,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 4574503,
+  "node": 10089952632,
+  "kind": "bistrot",
+  "at": [
+   4232.3233,
+   -1226.1353
+  ],
+  "normal": [
+   0.95293116,
+   0.30318674
+  ],
+  "width": 4.94,
+  "depth": 1.55,
+  "seed": 95271,
+  "full": true
+ },
+ {
+  "street": "Rue des Petits Carreaux",
+  "way": 4574503,
+  "node": null,
+  "kind": "boulangerie",
+  "at": [
+   4241.8963,
+   -1226.4395
+  ],
+  "normal": [
+   -0.94601678,
+   -0.32411765
+  ],
+  "width": 4.94,
+  "depth": 1.38,
+  "seed": 96549,
+  "full": true
+ },
+ {
+  "street": "Rue du Caire",
+  "way": 55046141,
+  "node": 12848716969,
+  "kind": "patisserie",
+  "at": [
+   4357.4273,
+   -1200.8773
+  ],
+  "normal": [
+   -0.35841856,
+   0.933561
+  ],
+  "width": 4.94,
+  "depth": 1.23,
+  "seed": 93144,
+  "full": true
+ },
+ {
+  "street": "Rue du Croissant",
+  "way": 23157690,
+  "node": 2244610106,
+  "kind": "bistrot",
+  "at": [
+   3935.2302,
+   -1324.0392
+  ],
+  "normal": [
+   0.36565327,
+   -0.93075114
+  ],
+  "width": 4.94,
+  "depth": 1.34,
+  "seed": 40331,
+  "full": true
+ },
+ {
+  "street": "Rue du Croissant",
+  "way": 217588511,
+  "node": 6955463831,
+  "kind": "bistrot",
+  "at": [
+   3974.7801,
+   -1308.4813
+  ],
+  "normal": [
+   0.36966156,
+   -0.92916647
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 60637,
+  "full": true
+ },
+ {
+  "street": "Rue du Croissant",
+  "way": 217588511,
+  "node": 689456582,
+  "kind": "bistrot",
+  "at": [
+   3997.581,
+   -1299.5181
+  ],
+  "normal": [
+   0.36472361,
+   -0.93111583
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 53394,
+  "full": true
+ },
+ {
+  "street": "Rue du Croissant",
+  "way": 1423115835,
+  "node": 9063588472,
+  "kind": "bistrot",
+  "at": [
+   4045.4809,
+   -1280.5523
+  ],
+  "normal": [
+   0.37139626,
+   -0.92847446
+  ],
+  "width": 3.75,
+  "depth": 1.35,
+  "seed": 67591,
+  "full": true
+ },
+ {
+  "street": "Rue Étienne Marcel",
+  "way": 879265867,
+  "node": 9620705611,
+  "kind": "bistrot",
+  "at": [
+   4016.2057,
+   -856.8012
+  ],
+  "normal": [
+   0.3499781,
+   -0.93675788
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 36488,
+  "full": true
+ },
+ {
+  "street": "Rue Étienne Marcel",
+  "way": 71122991,
+  "node": 12848716966,
+  "kind": "bistrot",
+  "at": [
+   4073.716,
+   -856.2461
+  ],
+  "normal": [
+   -0.33097525,
+   0.94363943
+  ],
+  "width": 2.79,
+  "depth": 1.35,
+  "seed": 5149,
+  "full": true
+ },
+ {
+  "street": "Rue Étienne Marcel",
+  "way": 71122991,
+  "node": 5951878971,
+  "kind": "bistrot",
+  "at": [
+   4142.2461,
+   -809.5154
+  ],
+  "normal": [
+   0.35291904,
+   -0.93565386
+  ],
+  "width": 3.92,
+  "depth": 1.35,
+  "seed": 61615,
+  "full": false
+ },
+ {
+  "street": "Rue Étienne Marcel",
+  "way": 71122991,
+  "node": 11522830591,
+  "kind": "bistrot",
+  "at": [
+   4218.0248,
+   -780.8953
+  ],
+  "normal": [
+   0.35112344,
+   -0.93632918
+  ],
+  "width": 4.94,
+  "depth": 1.35,
+  "seed": 38905,
+  "full": true
+ }
+]

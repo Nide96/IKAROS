@@ -13,6 +13,10 @@ namespace ik::gpu {
 struct HudLayout {
     // Like the display language, this is fixed for the lifetime of the game.
     static inline bool fromLauncher = false;
+    const char *streetName = nullptr;
+    const char *radioNotice = nullptr;
+    const char *armStatus = nullptr;
+    bool mappedRadio = false, radioOnly = false;
     using Color = glm::vec4;
     struct Point {
         F2 position, uv;
@@ -122,6 +126,8 @@ struct HudLayout {
     }
     void help(bool pad, bool xbox, bool dynamic, const char *music) {
         float height = 500.f + (dynamic ? 28.f : 0.f) + (fromLauncher ? 38.f : 0.f);
+        if (armStatus)
+            height += 28;
         float mid = extent.x * .5f, left = mid - 252, y = (extent.y - height) * .5f;
         box(0, 0, extent.x, extent.y, {.01, .036, .06, .52});
         box(left, y, 504, height, {.018, .063, .095, .97});
@@ -132,6 +138,10 @@ struct HudLayout {
                            : tr("P  /  OPTIONS    Reprendre", "P  /  OPTIONS    Resume"),
               left + 480, y + 42, 13, mint, 0, 1);
         y += 62;
+        if (armStatus) {
+            label(armStatus, left + 24, y + 9, 14, pale, 1);
+            y += 28;
+        }
         if (fromLauncher) {
             box(left + 24, y, 456, 54, {.04f, .18f, .20f, 1});
             box(left + 24, y, 3, 54, mint);
@@ -147,7 +157,8 @@ struct HudLayout {
             label(keys, left + 480, y, 13, pale, 0, 1);
         };
         row(tr("Monter et descendre", "Climb / descend"),
-            tr("Espace / Ctrl   ou   Stick G", "Space / Ctrl   or   Left stick"));
+            mappedRadio ? tr("Espace / Ctrl   ou   Gaz", "Space / Ctrl   or   Throttle")
+                        : tr("Espace / Ctrl   ou   Stick G", "Space / Ctrl   or   Left stick"));
         row(tr("Mode de vol", "Flight mode"), tr("F   ou   Droite", "F   or   D-pad right"));
         row(tr("Sport / GPS en vol", "Sport / GPS in flight"),
             xbox ? tr("B   ou   LB + Haut", "B   or   LB + Up")
@@ -283,7 +294,9 @@ struct HudLayout {
                 box(24 + i * stride, 110, stride - 2, 3, i < f.passed ? mint : i == f.passed ? orange : pale);
         }
         box(x - 132, 24, 264, 52);
-        if (!demo) {
+        if (!demo && streetName)
+            label(streetName, x, 46, 13, white, 1, .5f);
+        else if (!demo) {
             const auto &site = f.perth ? f.sites()[f.departure] : alpineSites[f.departure];
             std::snprintf(value, sizeof value, "%02u  /  %s", f.departure + 1, siteText(site.name));
             label(value, x, 46, 13, white, 1, .5f);
@@ -404,8 +417,8 @@ struct HudLayout {
         } else {
             box(x - 211, h - 84, 422, 60);
             const V shift = track.gates[clock.next] - f.a.p;
-            const double lateral = glm::dot(shift, track.right());
-            const double gap = std::max(0., glm::dot(shift, track.forward));
+            const double lateral = glm::dot(shift, track.right(clock.next));
+            const double gap = std::max(0., glm::dot(shift, track.normal(clock.next)));
             std::snprintf(value, sizeof value, tr("Porte  %.1f m", "Gate  %.1f m"), gap);
             label(value, x - 196, h - 61, 14, orange, 1);
             if (std::abs(shift.y) <= .25 * track.radius)
@@ -460,7 +473,7 @@ struct HudLayout {
               right, top + 32, 13, tone, 0, 1);
         if (paused) {
             label(tr("Défi en pause", "Trial paused"), left, top + 77, 29, white, 2);
-            label(track.hint(), left, top + 106, 15, pale, 1);
+            label(armStatus ? armStatus : track.hint(), left, top + 106, 15, pale, 1);
             auto row = [&](int pos, const char *action, const char *key) {
                 const float y = top + 154 + pos * 35;
                 box(left, y - 25, 532, 1, {.26, .34, .37, 1});
@@ -590,6 +603,12 @@ struct HudLayout {
         }
         char value[96];
         const bool timed = f.rush.active && race;
+        if (radioNotice && !paused && !demo && !f.crashed && !f.done) {
+            box(x - 222, h - 149, 444, 33);
+            label(radioNotice, x, h - 127, 14, orange, 1, .5f);
+        }
+        if (radioOnly)
+            return;
         if (timed)
             trialStatus(f, *race);
         else
@@ -643,7 +662,12 @@ struct HudLayout {
         if (f.crashed || f.done || f.grounded || demo || f.flying < 5.) {
             float width = tipWidth(pad);
             box(x - width * .5f, h - 60, width, 36);
-            label(flightTip(f, demo, pad, xbox), x, h - 38, 13, f.crashed ? orange : white, 1, .5f);
+            const char *tip = armStatus && f.grounded && !f.crashed && !f.done ? armStatus
+                              : mappedRadio && f.grounded && !demo && !f.crashed && !f.done
+                                  ? tr("Gaz   Décoller     N   Site     P   Commandes",
+                                       "Throttle   Take off     N   Site     P   Controls")
+                                  : flightTip(f, demo, pad, xbox);
+            label(tip, x, h - 38, 13, f.crashed ? orange : white, 1, .5f);
         }
         if (f.crashed || f.done) {
             const bool explain = f.crashed && !f.inWater() && !f.cause.empty();
@@ -672,6 +696,11 @@ struct HudLayout {
 };
 
 struct Hud : private HudLayout {
+    using HudLayout::armStatus;
+    using HudLayout::mappedRadio;
+    using HudLayout::radioNotice;
+    using HudLayout::radioOnly;
+    using HudLayout::streetName;
     using HudLayout::tour;
     SDL_GPUDevice *device = nullptr;
     SDL_GPUTexture *atlas = nullptr;

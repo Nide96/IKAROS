@@ -1,4 +1,5 @@
 // CPU only. Compare the Vulkan input loop to the common gate judge, then
+#include "trial_reference.hpp"
 // drive it through an SDL virtual controller in an isolated player directory.
 #include "gpu/pilot.hpp"
 #include <iostream>
@@ -19,6 +20,8 @@ void key(Pilot &p, SDL_Keycode code) {
 }
 Sticks command(const Flight &f, double pitch) {
     const auto &track = f.rush.route();
+    if (track.bent())
+        return referenceTurn(f, pitch);
     V delta = track.gates[f.rush.next] - f.a.p;
     if (f.rush.inGallery())
         return {clamp(.24 * delta.y - .074 * f.a.v.y, -.32, .32), 0., 0., pitch};

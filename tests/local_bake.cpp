@@ -1,5 +1,5 @@
 // CPU only. Exercise the Embree integrator independently of any graphics device.
-#include "../tools/local_light_bake.hpp"
+#include "../tools/arcade_light.hpp"
 #include "gpu/lighting.hpp"
 #include "water_motion.hpp"
 #include <string_view>
@@ -29,6 +29,29 @@ static void sampling() {
         if (n.y == 0.f)
             check(std::abs(mean.y - 4.f / float(3 * pi)) < .025f, "Clipped cosine-weighted sky sampling");
     }
+}
+
+static void arcadeLights() {
+    const local::Volume v{"test", 1, {0, 0, 0}, {.6f, .8f}, F(.4f), 5, 5, 5};
+    bake::Scene open({});
+    const F a(-8, 1, -8), b(-8, 1, 8), c(8, 1, 8), d(8, 1, -8);
+    bake::Scene shelter({{a, b, c, F(0)}, {a, c, d, F(0)}});
+    bake::ArcadeLights fixture, roof;
+    fixture.add({-.3, 2, -.3}, {.3, 2, -.3}, {0, 2, .6}, F(1, .8, .5), false);
+    roof.add({-3, 3, -3}, {3, 3, -3}, {0, 3, 6}, F(1), true);
+    auto run = [&](const auto &sources, const auto &scene, unsigned workers) {
+        std::vector<uint8_t> data(v.bytes());
+        sources.apply(scene, v, data, workers);
+        return data;
+    };
+    auto warm = run(fixture, open, 1), sky = run(roof, open, 1);
+    auto k = v.index(2, 2, 2, 2);
+    check(warm[k] > warm[k + 1] && warm[k + 1] > warm[k + 2] && !warm[k + 3],
+          "Fitting tint or sky visibility");
+    check(sky[k] > 0 && sky[k + 2] >= sky[k] && !sky[k + 3], "Glazed roof diffuse light");
+    check(run(fixture, open, 8) == warm && run(roof, open, 8) == sky, "Arcade lighting varies with workers");
+    check(!run(fixture, shelter, 2)[k] && !run(roof, shelter, 2)[k], "Arcade light crossed an opaque slab");
+    check(open.clear({}, F(0, 2, 0)) && shelter.clear({}, F(0, .5, 0)), "Finite shadow rays");
 }
 
 static void planes() {
@@ -192,6 +215,15 @@ static void landmarks(const std::filesystem::path &dir) {
         } else if (name == "megisserie") {
             contrast({4059.146f, 9.27f, -78.737f}, {4057.981f, 9.27f, -75.918f}, .27f,
                      "Quai de la Mégisserie awning");
+        } else if (name == "forum") {
+            // The Canopée already cuts out most sky. The new ceilings further
+            // shade each checkout compared with the aisle on the same axis.
+            const F u(.94215286f, 0, .33518351f), side(-u.z, 0, u.x);
+            for (int i = 0; i < 7; ++i) {
+                F p = F(4146.f, 2.2f, -545.5f) + (-12.7f + (i + .5f) * 37.4f / 7) * side;
+                auto till = at(p + 65.2f * u, 2), aisle = at(p + 53.f * u, 2);
+                check(till.a < .025f && aisle.a > till.a + .003f, "Forum checkout sky visibility");
+            }
         } else if (name == "quay") {
             check(at({61, 4.7f, -84}, 2).a < .1f && at({61, 6.2f, -84}, 2).a > .75f,
                   "Bridge deck and underpass mixed");
@@ -208,6 +240,7 @@ static void landmarks(const std::filesystem::path &dir) {
 int main(int argc, char **argv) {
     sampling();
     planes();
+    arcadeLights();
     if (argc > 1)
         landmarks(argv[1]);
 }

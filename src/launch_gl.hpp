@@ -62,7 +62,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
         g.reset(s.map != 2, true, -1, s.map != 2, s.map == 0);
         break;
     case 3:
-        g.startTrial(cityTrials.at(s.trial).map == s.map ? s.trial : defaultTrial(s.map));
+        g.startTrial(cityTrials.at(s.trial).map == s.map ? s.trial : defaultTrial(s.map), s.trialSector);
         break;
     case 4:
         g.reset();

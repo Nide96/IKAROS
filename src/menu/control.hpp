@@ -79,6 +79,7 @@ struct Controls {
         m.displayedCourse = -1;
         m.s.activity = 3;
         m.s.trial = id;
+        m.s.trialSector = 0;
         m.s.trialGhost = trial::Imported;
         m.rebuild();
         for (int i = 0; i < int(m.rows.size()); ++i)
@@ -88,6 +89,11 @@ struct Controls {
                     "Ghost imported. Personal best preserved.");
     }
     void fly() {
+        if (m.editingRadio()) {
+            notice = tr("Enregistre ou annule tes réglages avant de décoller.",
+                        "Save or discard your radio settings before takeoff.");
+            return;
+        }
         if (m.canLaunch()) {
             result = Launch;
             return;
@@ -102,10 +108,11 @@ struct Controls {
             preview.stop();
     }
     void openChart() {
-        if (m.tab != FlightPlan || m.s.activity || m.s.map >= 2 || m.popup >= 0)
+        if (m.tab != FlightPlan || (m.s.activity && m.s.activity != 3) || m.s.map >= 2 || m.popup >= 0)
             return;
         for (int i = 0; i < int(m.rows.size()); ++i)
-            if (m.rows[i].field == &Settings::site && m.rows[i].enabled) {
+            if (m.rows[i].field == (m.s.activity == 3 ? &Settings::trial : &Settings::site) &&
+                m.rows[i].enabled) {
                 m.row = i;
                 select();
                 return;
@@ -121,6 +128,8 @@ struct Controls {
         auto &r = m.rows[m.row];
         if (!r.enabled)
             return;
+        if (m.tab == RadioTab)
+            return m.radioAction(r.action);
         if (r.action == PrepareAcro)
             return m.preset(2);
         if (r.action == ResetExpert) {
@@ -166,13 +175,44 @@ struct Controls {
         m.s.language = n;
         m.rebuild();
     }
+    void searchText(std::string_view input) {
+        if (!m.chartOpen() || !m.typing || m.query.size() + input.size() > 56)
+            return;
+        m.query += input;
+        m.refreshSites();
+    }
     void key(SDL_Keycode k, bool shift = false, bool repeat = false) {
+        if (m.chartOpen() && m.typing) {
+            if (k == SDLK_BACKSPACE) {
+                if (!m.query.empty()) {
+                    auto i = m.query.size() - 1;
+                    while (i && (m.query[i] & 0xc0) == 0x80)
+                        --i;
+                    m.query.resize(i);
+                    m.refreshSites();
+                }
+                return;
+            }
+            if (k == SDLK_ESCAPE) {
+                m.query.clear();
+                m.refreshSites();
+                m.typing = false;
+                return;
+            }
+            if (k != SDLK_RETURN && k != SDLK_KP_ENTER && k != SDLK_UP && k != SDLK_DOWN && k != SDLK_TAB)
+                return;
+            m.typing = false;
+        }
         if (repeat && k != SDLK_LEFT && k != SDLK_RIGHT && k != SDLK_UP && k != SDLK_DOWN)
             return;
         notice.clear();
         switch (k) {
         case SDLK_ESCAPE:
-            if (m.popup >= 0)
+            if (m.switchPage && m.radio.listening < 0)
+                m.radioAction(RadioBack);
+            else if (m.editingRadio())
+                m.radioAction(RadioCancel);
+            else if (m.popup >= 0)
                 m.popup = -1;
             else if (m.confirmReset)
                 m.rebuild();
@@ -180,6 +220,10 @@ struct Controls {
                 m.switchTab(FlightPlan);
             else
                 result = Leave;
+            break;
+        case SDLK_DELETE:
+        case SDLK_BACKSPACE:
+            m.clearBinding();
             break;
         case SDLK_PAGEUP:
         case SDLK_PAGEDOWN:
@@ -190,14 +234,30 @@ struct Controls {
                 m.browseCity(1 - m.chartMap);
             break;
         case SDLK_M:
-            openChart();
+            if (m.chartOpen())
+                m.popup = -1;
+            else
+                openChart();
             break;
         case SDLK_P:
             if (m.previewSite().valid())
                 ++clipAction;
             break;
+        case SDLK_SLASH:
+            if (m.chartOpen())
+                m.typing = m.chartList = true;
+            break;
+        case SDLK_F:
+            if (m.chartOpen())
+                m.toggleStar();
+            break;
+        case SDLK_S:
+            m.selectSector((m.sector + 1) % 3);
+            break;
         case SDLK_TAB:
-            if (m.popup < 0)
+            if (m.chartOpen())
+                m.setFilter((m.filter + (shift ? 2 : 1)) % 3);
+            else if (m.popup < 0)
                 m.switchTab(m.tab + (shift ? -1 : 1));
             break;
         case SDLK_UP:
@@ -229,9 +289,12 @@ struct Controls {
             m.preset(int(k - SDLK_1));
             break;
         case SDLK_X:
-            if (m.chartOpen())
-                m.selectChartTrial();
-            else if (m.tab == FlightPlan)
+            if (m.chartOpen()) {
+                if (m.filter == Model::Timed)
+                    m.selectSite(m.popup, false);
+                else
+                    m.selectChartTrial();
+            } else if (m.tab == FlightPlan)
                 m.preset((m.presetIndex() + 1) % int(std::size(presets)));
             break;
         case SDLK_L:
@@ -241,6 +304,15 @@ struct Controls {
         syncAudio();
     }
     void pad(Uint8 button) {
+        if (m.chartOpen()) {
+            m.typing = false;
+            if (button == SDL_GAMEPAD_BUTTON_NORTH)
+                return key(SDLK_TAB);
+            if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK)
+                return key(SDLK_F);
+            if (button == SDL_GAMEPAD_BUTTON_BACK)
+                return key(SDLK_S);
+        }
         switch (button) {
         case SDL_GAMEPAD_BUTTON_LEFT_STICK:
             return key(SDLK_M);
@@ -261,7 +333,7 @@ struct Controls {
         case SDL_GAMEPAD_BUTTON_NORTH:
             return key(SDLK_L);
         case SDL_GAMEPAD_BUTTON_WEST:
-            return key(SDLK_X);
+            return key(m.switchPage ? SDLK_DELETE : SDLK_X);
         case SDL_GAMEPAD_BUTTON_SOUTH:
             return key(SDLK_RETURN);
         case SDL_GAMEPAD_BUTTON_EAST:
@@ -288,16 +360,36 @@ struct Controls {
         drag = -1;
         if (m.confirmReset && (h.kind != RowBody || h.index != m.row))
             m.rebuild();
+        m.typing = false;
         switch (h.kind) {
+        case ToggleList:
+            m.chartList = !m.chartList;
+            break;
+        case SearchField:
+            m.typing = m.chartList = true;
+            break;
+        case ClearSearch:
+            m.query.clear();
+            m.refreshSites();
+            break;
+        case FilterSites:
+            m.setFilter(h.index);
+            break;
+        case Favorite:
+            m.toggleStar();
+            break;
+        case ChartSector:
+            m.selectSector(h.index);
+            break;
+        case ChartFree:
+            m.selectSite(h.index, false);
+            break;
         case ClipArea:
             if (m.previewSite().valid())
                 ++clipAction;
             break;
         case ChartTrial:
-            if (m.chartOpen()) {
-                m.popup = h.index;
-                m.selectChartTrial();
-            }
+            m.selectSite(h.index, true);
             break;
         case ChartPage:
             m.pageBy(h.index);
@@ -315,11 +407,15 @@ struct Controls {
         case ChartArea:
             break;
         case Marker:
-            m.choose(h.index);
+            m.pickSite(h.index);
             break;
         case RowBody:
             m.row = h.index;
             select();
+            break;
+        case ClearSwitch:
+            m.row = h.index;
+            m.clearBinding();
             break;
         case Decrease:
         case Increase:
@@ -357,7 +453,10 @@ struct Controls {
             fly();
             break;
         case Pick:
-            m.choose(h.index);
+            if (m.chartOpen())
+                m.pickSite(h.index);
+            else
+                m.choose(h.index);
             break;
         case Outside:
             m.popup = -1;

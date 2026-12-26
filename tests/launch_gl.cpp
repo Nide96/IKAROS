@@ -222,6 +222,16 @@ static void settings() {
     launchOpenGL(g, s);
     check(g.f.rush.active && g.f.mode == SPORT && g.camera == 1 && g.hud, "Rivoli rules");
     for (int id = 0; id < int(cityTrials.size()); ++id) {
+        for (int sector : {1, 2}) {
+            LaunchSettings practice = s;
+            practice.map = cityTrials[id].map;
+            practice.trial = id;
+            practice.trialSector = sector;
+            Session training;
+            launchOpenGL(training, practice);
+            check(training.f.rush.first == sector && training.f.a.p == cityTrials[id].startPosition(sector) &&
+                  training.log.assisted, "Practice sector position or record eligibility");
+        }
         LaunchSettings plan = s;
         plan.engine = LaunchSettings::vulkan;
         plan.map = cityTrials[id].map;

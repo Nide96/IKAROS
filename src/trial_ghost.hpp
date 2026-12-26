@@ -46,7 +46,7 @@ struct Ghost {
             const V offset = a.p - track.gates.front();
             if (!(a.t >= 0. && a.t <= 1200.) || !(std::abs(glm::length(a.q) - 1.) < .001) ||
                 !(glm::length(offset) <= track.length() + 180.) || !(a.p.y >= 0. && a.p.y < 240.) ||
-                std::abs(glm::dot(offset, track.right())) > track.halfWidth ||
+                track.outside(a.p) ||
                 glm::dot(offset, track.forward) < -3.8)
                 return false;
             a.q = glm::normalize(a.q);

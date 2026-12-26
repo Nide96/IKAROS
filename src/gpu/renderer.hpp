@@ -47,7 +47,7 @@ class Renderer {
     static constexpr auto sampled = SDL_GPU_TEXTUREUSAGE_SAMPLER;
     static constexpr auto target = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     static constexpr auto ztarget = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
-    SDL_GPUGraphicsPipeline *urban = nullptr, *solar = nullptr, *sky = nullptr, *river = nullptr;
+    SDL_GPUGraphicsPipeline *urban = nullptr, *glazing = nullptr, *solar = nullptr, *sky = nullptr, *river = nullptr;
     SDL_GPUGraphicsPipeline *mirrorCity = nullptr, *mirrorMask = nullptr, *lakeDepth = nullptr;
     SDL_GPUGraphicsPipeline *mirrorOpaque = nullptr;
     SDL_GPUGraphicsPipeline *opaque{}, *occluder{}, *foliage{}, *treeDepth{};
@@ -244,12 +244,13 @@ class Renderer {
         return true;
     }
 
-    enum class Pass { Opaque, Cutout, Mirror, DepthMask, Occluders, Sky, Water, Depth, Canopy, CanopyDepth };
+    enum class Pass { Opaque, Cutout, Glazing, Mirror, DepthMask, Occluders, Sky, Water, Depth, Canopy, CanopyDepth };
     SDL_GPUGraphicsPipeline *pipeline(Pass mode, const char *vert, const char *frag, int samplers,
                                       bool instanced = false) {
         const bool onlyDepth = mode == Pass::Depth || mode == Pass::CanopyDepth;
         const bool positionOnly = mode == Pass::Depth || mode == Pass::Occluders;
-        const bool cityMaterial = mode == Pass::Opaque || mode == Pass::Cutout || mode == Pass::Mirror;
+        const bool cityMaterial = mode == Pass::Opaque || mode == Pass::Cutout ||
+                                  mode == Pass::Glazing || mode == Pass::Mirror;
         SDL_GPUGraphicsPipelineCreateInfo ci{};
         SDL_GPUColorTargetDescription attachment{};
         attachment.format = color;
@@ -262,7 +263,19 @@ class Renderer {
         ci.target_info.has_depth_stencil_target = true;
         ci.depth_stencil_state.enable_depth_test = true;
         ci.target_info.depth_stencil_format = depth;
-        ci.depth_stencil_state.enable_depth_write = mode != Pass::Sky;
+        ci.depth_stencil_state.enable_depth_write = mode != Pass::Sky && mode != Pass::Glazing;
+        if (mode == Pass::Glazing) {
+            // Blend in the existing colour target. Alpha is the logarithmic
+            // depth of the background for TAA, including the sky sentinel.
+            auto &blend = attachment.blend_state;
+            blend.enable_blend = true;
+            blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+            blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
+            blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+            blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        }
         ci.depth_stencil_state.compare_op =
             onlyDepth ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL : SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
         ci.rasterizer_state.enable_depth_clip = true;
@@ -533,6 +546,10 @@ class Renderer {
         if (p.f.rush.active)
             trialMarkers.draw(cmd, pass, s, p.f.rush, reflection ? std::nullopt : p.ghostPose(),
                               float(p.f.c.arm));
+        if (!reflection && glazing && city->hasPanes()) {
+            bindCity(glazing);
+            city->drawPanes(pass);
+        }
         // Translucent chimney smoke needs the complete sky and lake behind it.
         if (alpine)
             actors.draw(cmd, pass, s, reflection, field, maps);
@@ -550,6 +567,7 @@ class Renderer {
     bool adaptiveDetail = true, radial = false;
     int mirrorRows = 0;
     SDL_GPUTexture *temporalImage() { return targetsFor(sceneScale).history.latest(); }
+    void referencePanes(bool legacy) { city->referencePanes = legacy; }
     void referenceReflection(bool enable) { radial = enable; }
     surfaces::Audit surfaceAudit() const { return alpine ? lake->audit : city->audit; }
     bool compressedFacades() const { return bc7; }
@@ -612,7 +630,7 @@ class Renderer {
         dropTargets(turn);
         dropTargets(extreme);
         for (auto *pipe :
-             {urban, mirrorCity, mirrorOpaque, mirrorMask, lakeDepth, solar, river, sky, opaque, occluder,
+             {urban, glazing, mirrorCity, mirrorOpaque, mirrorMask, lakeDepth, solar, river, sky, opaque, occluder,
               foliage, treeDepth})
             if (pipe)
                 SDL_ReleaseGPUGraphicsPipeline(dev, pipe);
@@ -731,6 +749,7 @@ class Renderer {
             lakeDepth = pipeline(Pass::DepthMask, "river.vert", "depth.frag", 0);
         } else {
             if (paris) {
+                glazing = pipeline(Pass::Glazing, "city.vert", "glazing.frag", citySamplers);
                 urban = pipeline(Pass::Cutout, "city.vert", "city.frag", citySamplers);
                 mirrorOpaque = pipeline(Pass::Mirror, "city.vert", "reflected.frag", citySamplers);
             }
@@ -943,7 +962,22 @@ class Renderer {
                     ++tiles.reused;
                 },
                 velocity, upcoming, f.flying);
-        bool showHud = hud.tour || (!benchmark && (p.hud || p.paused || f.crashed || f.rush.active));
+        // Even with the instruments hidden a locked takeoff needs an explanation.
+        hud.radioOnly = !p.hud && !p.paused && !p.demo && !f.rush.active && !f.crashed && f.grounded &&
+                        p.radio.armLocked();
+        const bool showHud =
+            hud.tour || (!benchmark && (p.hud || p.paused || f.crashed || f.rush.active || hud.radioOnly));
+        hud.streetName = p.streetPad ? p.streetPads[*p.streetPad].name : nullptr;
+        hud.radioNotice = p.radio.notice();
+        hud.armStatus = nullptr;
+        if (!p.demo && p.radio.armRequired())
+            hud.armStatus = p.radio.armLocked() ? tr("Drone désarmé", "Drone disarmed")
+                            : p.paused || hud.radioNotice
+                                ? tr("Drone armé", "Drone armed")
+                                : tr("Drone armé     Gaz   Décoller", "Drone armed     Throttle   Take off");
+        else if (!p.demo && p.radio.missing() && p.paused)
+            hud.armStatus = hud.radioNotice;
+        hud.mappedRadio = p.radio.mapped();
         if (showHud)
             hud.prepare(copy, f, w, h, p.lighting, p.weather, p.demo, p.paused, fpsVisible, fps, p.rivoli(),
                         bool(p.radio.dev), p.radio.xbox, taa, p.traffic ? detail : -1, budget.cost,

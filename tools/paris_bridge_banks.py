@@ -42,6 +42,7 @@ LIGHTS = {
 }
 ORIGINAL = "7f4c8e5a8c61e1d0c61950a0dfb319cb84b31b7dedd3c9a32eb6b730481690b3"
 REVISED = "68e6a0798ba49acc7ac4d8de6b6918a4d70f193a4260714c0cb5e4b75f9a018a"
+ARLETTY = "1085d8e072dedf6a503543a865f6feb172c4c476b7d19ed7fa7d99c5d2fd6335"
 
 
 def ordered(points):
@@ -61,7 +62,7 @@ def light_inventory(source):
     ):
         raise ValueError("Mismatched Paris lamp and winter inventories")
     signature = hashlib.sha256(raw).hexdigest()
-    if signature == REVISED:
+    if signature in (REVISED, ARLETTY):
         return raw, fixtures
     if signature != ORIGINAL:
         raise ValueError("Unrecognised Paris lighting inventory")

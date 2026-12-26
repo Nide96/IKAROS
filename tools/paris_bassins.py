@@ -1,604 +1,317 @@
-"""Two park basins with different plans, aprons, furniture and water features."""
+"""Cut the open pounds of the Canal Saint-Martin into the streamed terrain.
 
-import itertools
-from math import atan2, cos, pi, sin, tau
+OSM footprints, © OpenStreetMap contributors, ODbL 1.0, see assets/paris/NOTICE.txt.
+The protected central reach was already rebuilt from BD TOPO in canal.ikh.
+All additions are offline. Each chamber illustrates a single static lock state.
+"""
+
+import argparse
+import hashlib
+import json
+import math
+import re
+from itertools import pairwise
+from pathlib import Path
 
 import numpy as np
-from paris_fontaines import POOL, chair, jet, rim
-from paris_halles_mesh import (
-    CLOSE,
-    FAR,
-    IRON,
-    LIME,
-    MID,
-    SHADE,
-    STONE,
-    TRIM,
-    WOOD,
-    circle,
-    sides,
-)
-from paris_industrial import lathe, loft, pipe
-from paris_royal import arcades
-from paris_statues import bulb, frame, head, robed
-from paris_stravinsky import water_plane
+import paris_pacome
+import shapely as sh
+from paris_canal import BANK, BASIN, Pound
+from paris_canal_axes import PBF, Roads
+from paris_halles import ROOT, Overlay, nearby
+from paris_halles_mesh import STONE, WARM, Mesh
+from paris_mandela import edgekey
+from paris_rives import Square
 
-CAP = (21, (190, 182, 163))
-BRASS = (44, (148, 124, 78))
-CHAIR = (43, (77, 112, 86))
-SAGE = (43, (96, 131, 100))
-HULL = (0, (87, 46, 24))
-COTTON = (0, (240, 227, 188))
-SAILS = [
-    (0, c)
-    for c in [
-        (195, 54, 33),
-        (244, 184, 39),
-        (22, 98, 153),
-        (83, 137, 104),
-        (52, 56, 64),
-        (226, 107, 51),
-    ]
-]
-BLOSSOM = [
-    (0, c) for c in [(231, 84, 55), (224, 167, 80), (255, 237, 199), (169, 102, 188)]
-]
-BOX = (31, (80, 111, 59), 23)
-LEAVES = (31, (107, 135, 68), 23)
+# Approximate free surfaces in metres above the game datum, from the two
+# banks of the shipped height field. Retain the old reach levels upstream
+# (12.72) and downstream (6.97). The last two values in each tuple are the
+# next lock gate and the downstream chamber level, if present.
+SURFACES = {
+    250822723: (20.07, (5954.6, -2914.2), 18.42),  # Jaurès
+    250822722: (18.42,),
+    13862341: (18.42,),  # Louis Blanc
+    250823004: (18.42,),  # Combat
+    13862344: (14.02, (5601.7, -2304.7), 12.72),  # Écluse des Morts
+    250847215: (12.72,),
+    76910101: (12.72,),  # Récollets, northern reach
+    13862349: (6.97,),  # Marais, southern reach
+    76910085: (4.39,),  # Temple
+    76910065: (1.96,),
+    76910110: (1.96,),
+}
 
 
-def sailing(g, x, z, water, angle, colour, scale):
-    # A toy gaff-rigged boat, not a full-size yacht. The sheer and the
-    # heel change from one model to the next without changing the waterline.
-    f = frame(angle, (x, z, water), (scale,) * 3)
-    heel = 0.074 * sin(x * 17)
-
-    def p(i, j, h):
-        return f(i, j + h * heel, h - j * heel)
-
-    bow = [
-        (-0.476, -0.114),
-        (-0.143, -0.138),
-        (0.188, -0.102),
-        (0.563, 0),
-        (0.188, 0.102),
-        (-0.143, 0.138),
-        (-0.476, 0.114),
-    ]
-    loops = [
-        [p(i * r, j * r, y + (0.016 if i > 0.18 else 0)) for i, j in bow]
-        for r, y in [(0.781, -0.061), (0.974, 0.018), (1, 0.076), (1.003, 0.109)]
-    ]
-    loft(g, loops[:3], HULL, FAR)
-    loft(g, loops[2:], colour, FAR)
-    for a, b in sides(loops[-1]):
-        g.tri(p(0, 0, 0.117), a, b, WOOD, MID)
-    for low, high, r in [
-        ((0, 0, 0.082), (0, 0, 1.255), 0.014),
-        ((0.034, 0, 0.207), (-0.559, 0.064, 0.238), 0.012),
-        ((0, 0, 0.868), (-0.296, 0.057, 1.162), 0.009),
-    ]:
-        pipe(g, [p(*low), p(*high)], r, WOOD, FAR, 5)
-    # Curved cotton, a contrasting jib and a small pennant.
-    for sign, mat in [(-1, colour), (1, COTTON)]:
-
-        def sail(t, s, sign=sign):
-            width = (0.526 - 0.245 * s) if sign < 0 else 0.471 * (1 - 0.974 * s)
-            height = (
-                (0.229 + 0.66 * s + t * s * 0.257) if sign < 0 else 0.164 + 0.887 * s
-            )
-            return p(
-                sign * (0.016 + t * width),
-                0.147 * t * (1 - t) * sin(0.43 + 2 * s) + 0.06 * t,
-                height,
-            )
-
-        for t in (0, 0.25, 0.5, 0.75):
-            for s in (0, 0.333, 0.666):
-                g.quad(
-                    sail(t, s),
-                    sail(t + 0.25, s),
-                    sail(t + 0.25, s + 0.333),
-                    sail(t, s + 0.333),
-                    mat,
-                    FAR,
-                )
-        pipe(g, [p(sign * 0.48, 0, 0.096), p(0, 0, 1.113)], 0.0045, IRON, TRIM, 4)
-    g.tri(p(0, 0, 1.242), p(-0.197, 0.046, 1.216), p(0, 0, 1.158), SAILS[0], CLOSE)
+# Only this mapped subsurface polygon is opened. Its deck is a separate
+# structure, unlike the other bridges which still use the original ground.
+PACOME_WATER = 250823005
+PACOME_DECK = {
+    1016396881,
+    1016396879,
+    626979052,
+    1016396878,
+    1191260076,
+    1191260081,
+    1191260082,
+    1191260085,
+}
 
 
-def promenade(g, p, royal):
-    # Place groups on the path side of the coping rather than on the
-    # nominal circle that encloses an octagon. Keep two clear axes.
-    rng = np.random.default_rng(1804)
-    shore = p.basin.buffer(1.666, join_style="mitre").exterior
-    for j in range(13 if royal else 28):
-        t = (j + 0.21 + rng.uniform(-0.19, 0.25)) / (13 if royal else 28)
-        a = shore.interpolate(t, normalized=True)
-        if abs(a.x) < 2.66 or abs(a.y) < 2.87:
-            continue
-        yaw = atan2(a.x, -a.y)
-        for i in range(1 + (j % 4 != 1)):
-            x = a.x + 0.946 * i * cos(yaw)
-            z = a.y + 0.946 * i * sin(yaw)
-            chair(
-                g,
-                x,
-                z,
-                p.height(x, z) + 0.005,
-                yaw + rng.uniform(-0.42, 0.42),
-                rng.uniform(0.013, 0.142),
-                SAGE if j % 3 else CHAIR,
-            )
+class Survey(Roads):
+    def __init__(self):
+        super().__init__()
+        self.ids = []
+        self.protected = []
+        self.pacome = []
+        self.underpass = None
+        self.deck = None
+
+    def way(self, way):
+        count = len(self.water)
+        super().way(way)
+        self.ids.extend([way.id] * (len(self.water) - count))
+        tags = way.tags
+        if way.id == PACOME_WATER:
+            if (
+                tags.get("water") != "canal"
+                or tags.get("tunnel") != "yes"
+                or tags.get("layer") != "-1"
+            ):
+                raise ValueError("Unexpected Pacôme underpass")
+            self.underpass = sh.Polygon([self.xy(n.location) for n in way.nodes])
+            return
+        bridge = tags.get("man_made") == "bridge"
+        deck = tags.get("bridge", "no") != "no"
+        walk = tags.get("area") == "yes" and "highway" in tags
+        if not (bridge or deck or walk):
+            return
+        if len(way.nodes) < 2 or not all(n.location.valid() for n in way.nodes):
+            return
+        a = way.nodes[0].location
+        if not (2.34 < a.lon < 2.40 and 48.856 < a.lat < 48.901):
+            return
+        line = sh.LineString([self.xy(n.location) for n in way.nodes])
+        if way.id == paris_pacome.DECK:
+            self.deck = sh.Polygon(line.coords)
+        protected = self.pacome if way.id in PACOME_DECK else self.protected
+        if line.is_ring and (bridge or walk):
+            protected.append(sh.Polygon(line.coords).buffer(0.25))
+        elif deck:
+            protected.append(line.buffer(1.05))
 
 
-def bloom(g, f, u, v, h, angle, colour):
-    # Separate cupped petals around a small disc. Keep these out of the
-    # distant mesh so individual flowers cannot turn into flickering points.
-    hub = f(u, v, h - 0.017)
-    for t in np.arange(5) * tau / 5 + angle:
-        x, z = cos(t), sin(t)
-        r = 0.087 + 0.012 * sin(t * 4)
-        tip = f(u + x * r, v + z * r, h + 0.022 + 0.025 * cos(t))
-        p = f(u + x * 0.043 - z * 0.041, v + z * 0.043 + x * 0.041, h + 0.036)
-        q = f(u + x * 0.043 + z * 0.041, v + z * 0.043 - x * 0.041, h + 0.027)
-        g.tri(hub, p, tip, colour, TRIM)
-        g.tri(hub, tip, q, colour, TRIM)
-    g.tri(
-        f(u - 0.026, v - 0.009, h + 0.01),
-        f(u, v + 0.032, h + 0.017),
-        f(u + 0.026, v - 0.018, h + 0.01),
-        (0, (244, 181, 70)),
-        TRIM,
-    )
-    g.tri(
-        f(u - 0.014, v, h - 0.154),
-        f(u, v, h),
-        f(u + 0.013, v + 0.011, h - 0.146),
-        LEAVES,
-        TRIM,
-    )
-
-
-def borders(g, p):
-    rng = np.random.default_rng(1898)
-    for j, bed in enumerate(p.beds):
-        # A clipped box border inside each curved or straight edge and
-        # clusters of three-coloured planting, aligned with the real beds.
-        line = bed.buffer(-0.63, join_style="mitre").exterior
-        for a, b in itertools.pairwise(line.coords):
-            fa = (*a, p.height(*a) + 0.137)
-            fb = (*b, p.height(*b) + 0.137)
-            g.beam(fa, fb, 0.576, BOX, FAR, 0.283, True)
-        count = round(line.length / 0.999)
-        row = bed.buffer(-1.32, join_style="mitre").exterior
-        for i in range(count):
-            if i % 16 in (0, 1):
-                continue
-            u, v = row.interpolate(i / count, normalized=True).coords[0]
-            y = p.height(u, v)
-            h = rng.uniform(0.244, 0.407)
-            f = frame(i * 1.908, (u, v, y))
-            bulb(g, f, (0, 0, h * 0.41), (0.422, 0.333, h * 0.484), LEAVES, CLOSE, 6, 3)
-            for k in (-1, 0, 1):
-                a = k * 0.155
-                b = rng.uniform(-0.094, 0.143)
-                t = h + rng.uniform(0.002, 0.064)
-                colour = BLOSSOM[(i // 9 + j + (k == 0)) % 4]
-                bloom(g, f, a, b, t, i + 2.17 * k, colour)
-        # Classical urns on the axes of the two lateral parterres.
-        x, z = bed.centroid.coords[0]
-        if j < 2 and p.key == "royal":
-            continue
-        y = p.height(x, z)
-        g.box(x - 0.666, z - 0.666, x + 0.666, z + 0.666, y - 0.372, y + 0.539, SHADE)
-        g.box(x - 0.61, z - 0.61, x + 0.61, z + 0.61, y + 0.448, y + 1.079, STONE)
-        lathe(
-            g,
-            x,
-            z,
-            [
-                (y + 1.063, 0.59),
-                (y + 1.196, 0.571),
-                (y + 1.323, 0.259),
-                (y + 1.598, 0.239),
-                (y + 1.731, 0.529),
-                (y + 1.952, 0.679),
-                (y + 2.106, 0.596),
-                (y + 2.17, 0.746),
-            ],
-            LIME,
-            FAR,
-            14,
-            True,
-        )
-
-
-def vasque(g, s):
-    """Enfants supportant une vasque. The 11 upper returns place the bowl.
-    Figure poses, drapery and overflow are a separate photographic study.
-    """
-    x, z, r, top = s["cup"]
-    water = s["water"]
-    marble = (0, (228, 218, 191))
-    drape = (0, (211, 198, 168))
-    g.box(
-        x - 0.793,
-        z - 0.771,
-        x + 0.793,
-        z + 0.771,
-        water - 0.44,
-        water + 0.194,
-        (21, (123, 107, 81)),
-    )
-    lathe(
-        g,
-        x,
-        z,
-        [
-            (water + 0.186, 0.515),
-            (water + 0.29, 0.459),
-            (water + 0.348, 0.368),
-            (water + 0.438, 0.182),
-            (top - 0.43, 0.146),
-            (top - 0.39, 0.311),
-        ],
-        STONE,
-        FAR,
-        16,
-        True,
-    )
-    h = water + 0.331
-    for i in range(3):
-        p = frame(0.18 + i * tau / 3, (x, z, h))
-
-        # The figures stand back to back with both hands against the lower lip.
-        def tube(pts, rad, material=marble, reach=MID, p=p):
-            pipe(g, [p(*a) for a in pts], rad, material, reach, 7)
-
-        for side in (-1, 1):
-            t = side * (1 if i % 2 else -1)
-            tube(
-                [
-                    (0.089 * side, 0.233, 0.498),
-                    (0.122 * side, 0.267 + 0.046 * t, 0.275),
-                    (0.089 * side, 0.246 + 0.071 * t, 0.049),
-                ],
-                [0.098, 0.076, 0.049],
-            )
-            bulb(
-                g,
-                p,
-                (0.091 * side, 0.276 + 0.073 * t, 0.043),
-                (0.049, 0.096, 0.043),
-                marble,
-            )
-            tube(
-                [
-                    (0.122 * side, 0.231, 0.898),
-                    (0.242 * side, 0.222, 0.998),
-                    (0.247 * side, 0.164, 1.165),
-                    (0.202 * side, 0.162, top - h - 0.441),
-                ],
-                [0.081, 0.067, 0.061, 0.041],
-            )
-            bulb(
-                g,
-                p,
-                (0.204 * side, 0.174, top - h - 0.43),
-                (0.057, 0.061, 0.068),
-                marble,
-            )
-        tube(
-            [
-                (0, 0.237, 0.379),
-                (0.017, 0.244, 0.559),
-                (0.011, 0.231, 0.744),
-                (0, 0.224, 0.893),
-                (0.019, 0.235, 0.981),
-            ],
-            [0.187, 0.171, 0.124, 0.171, 0.096],
-            drape,
-            FAR,
-        )
-        for off in (0.046, 0.126, 0.184):
-            tube(
-                [
-                    (-0.15, 0.269, 0.408 + off),
-                    (-0.082, 0.384, 0.434 + off),
-                    (0.061, 0.384, 0.548 + off),
-                    (0.134, 0.284, 0.571 + off),
-                ],
-                0.022,
-                marble,
-                TRIM,
-            )
-        head(g, p, 0.016, 0.259, 1.121, 0.139, marble, drape, MID)
-    lathe(
-        g,
-        x,
-        z,
-        [
-            (top - 0.502, 0.324),
-            (top - 0.454, 0.479),
-            (top - 0.386, 0.484),
-            (top - 0.355, 0.436),
-            (top - 0.153, 0.556),
-            (top - 0.112, r),
-            (top - 0.027, r + 0.015),
-            (top, r - 0.02),
-            (top - 0.026, r - 0.077),
-            (top - 0.194, r - 0.179),
-            (top - 0.211, 0.037),
-        ],
-        marble,
-        FAR,
-        24,
-    )
-    lathe(g, x, z, [(top - 0.215, 0.071), (top + 0.017, 0.035)], BRASS, MID, 8, True)
-    for a, b in sides(circle((0, 0), r - 0.074, 24)):
-        g.tri(
-            (x, z, top - 0.041),
-            (x + a[0], z + a[1], top - 0.041),
-            (x + b[0], z + b[1], top - 0.041),
-            POOL,
-            MID,
-            ((0, 0), a, b),
-        )
-    # A fifth ripple centre directly under the plinth also keeps the four
-    # equidistant outflows from sharing a degenerate Voronoi vertex.
-    ends = [(x, z)]
-    for u, v in circle((0, 0), 1, 4, 0.372):
-        lip = (x + u * r, z + v * r, top - 0.073)
-        bulb(g, frame(), lip, (0.081, 0.081, 0.072), marble, CLOSE)
-        ends.append(
-            jet(
-                g, lip, (x + u * 1.126, z + v * 1.126, water - 0.022), 0.527, 0.017, FAR
-            )
-        )
-    lathe(
-        g,
-        x,
-        z,
-        [
-            (top + 0.011, 0.019),
-            (top + 0.88, 0.014),
-            (top + 1.106, 0.037),
-            (top + 1.286, 0.078),
-        ],
-        (30, (212, 224, 224), 2),
-        FAR,
-        9,
-    )
-    return ends
-
-
-def palm(g, p, x, z, phi):
-    # Square wooden orange-tree boxes. Palms stand on the broad diagonal
-    # paths clear of the chairs, the walking loops and the waterline.
-    soil = p.height(x, z)
-    pots = (43, (79, 115, 91))
-    stem = (0, (133, 98, 63))
-    g.box(
-        x - 0.747,
-        z - 0.747,
-        x + 0.747,
-        z + 0.747,
-        soil - 0.07,
-        soil + 1.167,
-        pots,
-        cap=(0, (79, 60, 46)),
-    )
-    for y in (0.22, 0.688, 1.123):
-        g.box(
-            x - 0.79,
-            z - 0.79,
-            x + 0.79,
-            z + 0.79,
-            soil + y - 0.042,
-            soil + y + 0.015,
-            CHAIR,
-            MID,
-        )
-    for a in (-1, 1):
-        for b in (-1, 1):
-            u, v = x + 0.696 * a, z + 0.696 * b
-            g.box(
-                u - 0.107,
-                v - 0.107,
-                u + 0.107,
-                v + 0.107,
-                soil - 0.09,
-                soil + 1.244,
-                CHAIR,
-            )
-            bulb(g, frame(), (u, v, soil + 1.281), (0.089, 0.089, 0.129), CHAIR, CLOSE)
-    crown = soil + 5.46 + 0.47 * sin(phi)
-    levels = np.linspace(soil + 1.112, crown, 24)
-    lathe(
-        g,
-        x,
-        z,
-        [
-            (y, 0.206 + 0.057 * sin(j * 0.27) + 0.031 * (j % 2))
-            for j, y in enumerate(levels)
-        ],
-        stem,
-        FAR,
-        9,
-    )
-    # A folded rachis and individual blades at close range. At distance
-    # a low-poly centre keeps the silhouette and preserves the gaps.
-    for j in range(22):
-        layer = j % 3
-        f = frame(phi + j * 2.39996, (x, z, crown))
-        extent = 2.92 - 0.653 * layer + 0.211 * sin(j * 9)
-        rise = 2.92 + 1.33 * layer
-        drop = 4.106 - 0.162 * layer
-        blade = (0, [(66, 98, 54), (82, 126, 69), (105, 143, 69)][layer])
-
-        def at(t, off=0, f=f, j=j, extent=extent, rise=rise, drop=drop):
-            return f(
-                extent * t + 0.067,
-                off + 0.216 * t * t * sin(j),
-                rise * t - drop * t * t - 0.406 * abs(off),
-            )
-
-        for a, b in itertools.pairwise(np.linspace(0, 1, 7)):
-            for sign in (-1, 1):
-                g.quad(
-                    at(a),
-                    at(a, sign * (0.063 + 0.096 * sin(pi * a))),
-                    at(b, sign * (0.063 + 0.096 * sin(pi * b))),
-                    at(b),
-                    blade,
-                    FAR,
-                )
-        for t in np.linspace(0.113, 0.941, 14):
-            width = 0.106 + 0.344 * sin(t * pi)
-            for sign in (-1, 1):
-                g.tri(at(t), at(t + 0.083), at(t + 0.067, sign * width), blade, CLOSE)
-
-
-def sprays(g, p, inner):
-    s = p.s
-    water = s["water"]
-    if p.key == "luxembourg":
-        water_plane(g, inner, water, np.round(vasque(g, s), 5), POOL)
+def levels(shape, level, gate=None, lower=None):
+    if gate is None:
+        yield shape, level
         return
-    dx, dz, r = *s["circle"][:2], 1.337
-    lathe(
-        g,
-        dx,
-        dz,
-        [(water - 0.156, r), (water + 0.059, r * 0.92), (water + 0.135, r * 0.618)],
-        CAP,
-        FAR,
-        20,
-        True,
+    # The two paired lock flights run in the same NE/SW direction.
+    x, z = gate
+    cross = sh.LineString([(x - 24, z - 14), (x + 24, z + 14)])
+    a, b = sorted(
+        sh.get_parts(shape.difference(cross.buffer(0.24))), key=lambda g: g.centroid.y
     )
-    lathe(
-        g, dx, dz, [(water + 0.128, 0.174), (water + 0.274, 0.13)], BRASS, MID, 10, True
+    yield a, level
+    yield b, lower
+
+
+def pieces(survey):
+    controls = json.loads(Path(__file__).with_name("paris_reperes.json").read_text())
+    existing = Pound(controls["canal"]).cutout.buffer(0.35)
+    if (
+        not SURFACES.keys() <= set(survey.ids)
+        or survey.underpass is None
+        or survey.deck is None
+        or not survey.pacome
+    ):
+        raise ValueError("Incomplete canal survey")
+    # Keep both abutments dry. The two metre margin between the excavation
+    # and each pier is measured in the skew frame of the real crossing.
+    aperture = sh.Polygon(
+        np.array(sh.box(-6.5, -13.0, 6.5, 13.0).exterior.coords) @ paris_pacome.FRAME
+        + paris_pacome.CENTER
     )
+    tunnel = survey.underpass.intersection(aperture)
+    deck = sh.union_all(survey.pacome).difference(aperture)
+    spans = sh.union_all([existing, deck, *survey.protected])
+    polygons = {
+        way: sh.Polygon(ring)
+        for way, ring in zip(survey.ids, survey.water, strict=True)
+        if way in SURFACES
+    }
+    # Join the three original OSM rings *before* clipping the oblique
+    # opening. Otherwise a rounded intersection on a common edge can
+    # leave a hairline slit which widens to a ledge when we inset the bed.
+    reach = sh.union_all(
+        [polygons[13862341], survey.underpass, polygons.pop(250823004)]
+    )
+    polygons[13862341] = sh.difference(
+        reach, survey.underpass.difference(aperture), grid_size=0.0001
+    )
+    if (
+        polygons[13862341].geom_type != "Polygon"
+        or tunnel.intersection(spans).area > 1e-6
+    ):
+        raise ValueError("Incomplete Louis Blanc to Combat connection")
+    for way, shape in polygons.items():
+        for group, y in levels(shape, *SURFACES[way]):
+            # Ground outside the canal stays intact, including every
+            # crossing which does not have a dedicated deck mesh.
+            clipped = group.buffer(-0.15, join_style="mitre").difference(spans)
+            for part in sh.get_parts(clipped):
+                if part.area < 15:
+                    continue
+                outline = part.simplify(0.02).buffer(-0.025, join_style="mitre")
+                if not group.covers(outline) or outline.intersects(spans):
+                    raise ValueError("Bank protection failed")
+                bed = Bed(way, outline, y)
+                if way == 13862341:
+                    corridor = sh.Polygon(
+                        np.array(sh.box(-5.4, -15.0, 5.4, 15.0).exterior.coords)
+                        @ paris_pacome.FRAME
+                        + paris_pacome.CENTER
+                    )
+                    if not bed.inside.covers(corridor):
+                        raise ValueError("Discontinuous water under Pont Maria Pacôme")
+                yield bed
 
-    def origin(q):
-        return lambda u, v: (dx + q * u, dz + q * v)
 
-    ends = [(dx, dz)]
-    for j, (u, v) in enumerate(circle((0, 0), 1, 12)):
-        start = (*origin(0.581)(u, v), water + 0.15)
-        lathe(
-            g,
-            *start[:2],
-            [(water + 0.127, 0.072), (water + 0.214, 0.052)],
-            IRON,
-            MID,
-            6,
-            True,
+class Bed(Square):
+    ground_ids = (5, 20)
+    local = staticmethod(np.asarray)
+    world = staticmethod(np.asarray)
+
+    def __init__(self, way, cutout, level):
+        self.way, self.cutout, self.level = way, cutout, level
+        self.rim = {}
+        self.inside = cutout.buffer(-0.48, join_style="mitre")
+        if (
+            self.inside.geom_type != "Polygon"
+            or self.inside.is_empty
+            or self.inside.interiors
+        ):
+            raise ValueError(f"Unusable pound {way}")
+
+    def floors(self, g):
+        # Slice the hidden slopes BEFORE emitting float32 vertices. On a
+        # millimetre-wide edge, clipping an already rounded 3D triangle to
+        # the grid can give the same rim point two different elevations.
+        bed = self.level - 1.30
+
+        def height(x, z):
+            v = self.rim.get(edgekey((x, z)))
+            return v[2] if v else bed
+
+        outline = sorted(
+            self.rim.values(),
+            key=lambda p: self.cutout.exterior.project(sh.Point(p[:2])),
         )
-        flight = origin(2.344 if j % 2 else 4.216)(u, v)
-        ends.append(
-            jet(
-                g,
-                start,
-                (*flight, water - 0.033),
-                (2.741 if j % 2 else 1.497),
-                0.054,
-                FAR,
-            )
+        bank = sh.Polygon([v[:2] for v in outline])
+        if not bank.is_valid or abs(bank.area - self.cutout.area) > 0.005:
+            raise ValueError(f"Incomplete rim for way {self.way}")
+        slope = bank.difference(self.inside)
+        self.bank = bank
+        x0, z0, x1, z1 = [math.floor(v / 128) for v in bank.bounds]
+        for x in range(x0, x1 + 1):
+            for z in range(z0, z1 + 1):
+                tile = sh.box(128 * x, 128 * z, 128 * (x + 1), 128 * (z + 1))
+                g.slab(slope.intersection(tile), height, BANK)
+                g.slab(self.inside.intersection(tile), bed, BANK)
+
+    def model(self, g):
+        # The coping belongs wholly to the cut. Follow the actual old terrain
+        # along each bank, including the drop beside the lock chambers.
+        boundary = self.cutout.exterior
+        ring = sorted(
+            (boundary.project(sh.Point(x, z)), y) for x, z, y in self.rim.values()
         )
-    for i in (-1, 1):
-        for j in (-1, 1):
-            ends.append(
-                jet(
-                    g,
-                    (dx + 0.137 * i, dz + 0.137 * j, water + 0.091),
-                    (dx + 0.821 * i, dz + 0.823 * j, water - 0.012),
-                    3.861,
-                    0.042,
-                )
+        dist, y = zip(*ring)
+        shape = sh.orient_polygons(self.inside.segmentize(2.5))
+        edge = list(shape.exterior.coords)
+        if min(y) < self.level + 0.22:
+            raise ValueError(f"Overtopped bank at {self.way}")
+
+        # One continuous band, including all the vertices on the actual
+        # footprint of the 128 m terrain cuts. Raised 3 cm for the coping.
+        def crest(x, z):
+            v = self.rim.get(edgekey((x, z)))
+            if v:
+                return v[2] + 0.03
+            station = boundary.project(sh.Point(x, z))
+            return np.interp(station, dist, y, period=boundary.length) + 0.06
+
+        g.slab(self.bank.difference(shape), crest, STONE)
+        outer = list(sh.orient_polygons(self.bank, exterior_cw=True).exterior.coords)
+        for a, b in pairwise(outer):
+            h, k = crest(*a), crest(*b)
+            g.quad((*a, h - 0.033), (*b, k - 0.033), (*b, k), (*a, h), WARM)
+        bottom = self.level - 1.30
+        for a, b in pairwise(edge):
+            h, k = crest(*a), crest(*b)
+            g.wall(a, b, bottom, self.level + 0.125, (21, (87, 101, 83)))
+            g.quad(
+                (*a, self.level + 0.125),
+                (*b, self.level + 0.125),
+                (*b, k - 0.13),
+                (*a, h - 0.13),
+                WARM,
             )
-    # plume() is centred at the origin. Translate its few rings before
-    # converting to world coordinates, retaining its original motion UVs.
-    h = water + 0.254
-    high = 5.263
-    radius = 0.116
-    lathe(
-        g,
-        dx,
-        dz,
-        [
-            (h, radius),
-            (h + 0.48 * high, 0.76 * radius),
-            (h + 0.76 * high, 1.34 * radius),
-            (h + high, 2.7 * radius),
-        ],
-        (30, (212, 224, 224), 2),
-        FAR,
-        11,
+            g.quad((*a, h - 0.13), (*b, k - 0.13), (*b, k), (*a, h), STONE)
+        g.slab(shape, self.level, BASIN)
+        print(
+            f"  way {self.way} water {shape.area:.1f} m² @ {self.level:.2f} m, banks {min(y):.2f}..{max(y):.2f}"
+        )
+
+
+def build(root, pbf, output):
+    with pbf.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != PBF:
+            raise ValueError("Different OSM snapshot")
+    survey = Survey()
+    survey.apply_file(str(pbf), locations=True)
+    beds = list(pieces(survey))
+    header = (Path(__file__).resolve().parents[1] / "src/metro.hpp").read_text()
+    order = re.findall(
+        r'"([a-z]+\.ikh)"', header.split("districtFiles{")[1].split("};")[0]
     )
-    water_plane(g, inner, water, np.round(ends, 5), POOL)
+    patch = Overlay(root, after=order[: order.index("forum.ikh") + 1])
+    beds[0].pack(root, patch, *beds[1:])
+    area = sh.union_all([bed.cutout for bed in beds])
+    removed = 0
+    for i, layer, detail, size, _, mesh in nearby(
+        root, area.bounds, include_relief=False
+    ):
+        if layer != 3:
+            continue
+        unwanted = sh.contains_xy(area, mesh[:, 0], mesh[:, 2])
+        if unwanted.any():
+            removed += int(unwanted.sum())
+            patch.replace(i, len(mesh), size, layer, detail, mesh[~unwanted])
+    builder = Mesh(np.asarray)
+    for bed in beds:
+        bed.model(builder)
+    ((layer, detail, faces),) = builder.emit()
+    bridge = paris_pacome.bridge(survey.deck)
+    # Keep the twelve streamed blocks. Give the bridge its own block for
+    # each detail level, separate from the long banks and water.
+    for indices in np.array_split(
+        np.argsort(faces["p"][:, :, 2].mean(axis=1), kind="stable"), 12 - len(bridge)
+    ):
+        patch.replace(patch.next, 0, 0, layer, detail, faces[indices])
+        patch.next += 1
+    for kind, reach, mesh in bridge:
+        patch.replace(patch.next, 0, 0, kind, reach, mesh)
+        patch.next += 1
+    print(f"  Pont Maria Pacôme, {sum(len(mesh) for _, _, mesh in bridge)} triangles")
+    print(
+        f"  {sum(b.inside.area for b in beds):.1f} m² of water, {removed} trunks in water removed, {len(faces)} triangles"
+    )
+    patch.save(output)
 
 
-def garden(g, p):
-    s = p.s
-    royal = p.key == "royal"
-    water = s["water"]
-    width = 0.767 if royal else 0.906
-    lip = s["coping"] if royal else water + 0.492
-    shape = p.basin.buffer(0.51, join_style="mitre")
-    inner = rim(g, shape, width, water - 0.426, lip, CAP, 0.107)
-    # Coping joints count from a common seam. Only the upper arris has a
-    # fine score, not a second nearly coplanar ring.
-    outside = shape.buffer(-0.135, join_style="mitre").exterior
-    inside = inner.exterior
-    for i in range(round(inside.length / 1.398)):
-        a = outside.interpolate(i * 1.398 / inside.length, normalized=True).coords[0]
-        b = inside.interpolate(i * 1.398 / inside.length, normalized=True).coords[0]
-        g.beam((*a, lip + 0.007), (*b, lip + 0.007), 0.026, SHADE, CLOSE, 0.011)
-    sprays(g, p, inner)
-    promenade(g, p, royal)
-    borders(g, p)
-    if royal:
-        arcades(g)
-    else:
-        boats = [
-            (-16, 18, 0.38, 0, 1.09),
-            (4.1, 23.5, -0.35, 2, 1.083),
-            (12, 17, -2.36, 1, 0.97),
-            (-11.6, 4.6, 0.59, 4, 1.11),
-            (16.4, -5.7, 1.08, 0, 1.044),
-            (10.2, -19.2, 0.23, 3, 0.97),
-            (-6.5, -17.5, 2.81, 5, 1.087),
-            (-18.5, -7, -0.491, 1, 1.12),
-            (2, -9.6, -2.483, 2, 0.927),
-        ]
-        for x, z, a, c, scale in boats:
-            sailing(g, x, z, water, a, SAILS[c], scale)
-        for i in (-1, 1):
-            for j in (-1, 1):
-                palm(g, p, i * 26.981, j * 28.929, 0.891 * i + 1.127 * j)
-                x, z = i * 22.87, j * 40.93
-                y = p.height(x, z)
-                g.box(
-                    x - 0.624,
-                    z - 0.621,
-                    x + 0.624,
-                    z + 0.621,
-                    y - 0.08,
-                    y + 0.293,
-                    SHADE,
-                )
-                g.box(
-                    x - 0.529,
-                    z - 0.528,
-                    x + 0.529,
-                    z + 0.528,
-                    y + 0.237,
-                    y + 1.15,
-                    STONE,
-                )
-                g.box(
-                    x - 0.59, z - 0.587, x + 0.59, z + 0.587, y + 1.128, y + 1.318, LIME
-                )
-                robed(g, (x, z, y + 1.305), 1.857, atan2(x, -z), lean=i * j, reach=MID)
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("pbf", type=Path)
+    cli.add_argument("--source", type=Path, default=ROOT)
+    cli.add_argument("--out", type=Path, default=ROOT / "bassins.ikh")
+    opt = cli.parse_args()
+    build(opt.source, opt.pbf, opt.out)

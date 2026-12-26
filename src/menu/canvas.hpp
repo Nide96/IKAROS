@@ -63,13 +63,20 @@ struct Artwork {
     FT_Library ft = nullptr;
     FT_Face faces[4]{};
     Photo photo[3];
-    // Load only the first time a city map is opened. A missing chart must
+    // Load on first use, including the thumbnail. A missing chart must
     // not prevent using the named list in a partial installation.
     std::array<Photo, 2> charts;
     std::array<bool, 2> attempted{};
     const Photo &chart(int map) {
         if (!attempted.at(map)) {
             charts.at(map).read(map ? "assets/perth/launch.jpg" : "assets/paris/launch.jpg");
+            // Lift road and water contrast once, before downsampling into either map size.
+            auto &rgb = charts[map].rgb;
+            constexpr int background[]{24, 42, 59};
+            for (size_t i = 0; i < rgb.size(); ++i) {
+                const int v = rgb[i];
+                rgb[i] = uint8_t(std::clamp(v + (v - background[i % 3]) / 2, 0, 255));
+            }
             attempted.at(map) = true;
         }
         return charts.at(map);

@@ -61,8 +61,8 @@ struct TrialGeometry {
     }
     static M hoop(const CityTrial &track, int gate, F eye) {
         const float radius = float(track.radius);
-        return M(glm::vec4(F(track.right()) * radius, 0), glm::vec4(U * radius, 0),
-                 glm::vec4(-F(track.forward) * radius, 0), glm::vec4(F(track.gates[gate] - V(eye)), 1));
+        return M(glm::vec4(F(track.right(gate)) * radius, 0), glm::vec4(U * radius, 0),
+                 glm::vec4(-F(track.normal(gate)) * radius, 0), glm::vec4(F(track.gates[gate] - V(eye)), 1));
     }
     static M phantom(const trial::Frame &pose, float arm, F eye) {
         M matrix = glm::scale(glm::mat4_cast(glm::quat(pose.q)), F(arm));

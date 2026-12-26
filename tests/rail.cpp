@@ -141,6 +141,56 @@ size_t rendering() {
     return bytes;
 }
 
+// Sparse side probes missed the pillars inside two parked Austerlitz
+// trains. Sweep the body too, including the space between the bogies.
+void bodyClearance(const Perth &map, const rail::Service &s) {
+    if (s.stock == rail::Stock::Metro)
+        return;
+    const double length = s.parked() ? s.length() : s.strip;
+    const V lateral = glm::cross(up, s.direction);
+    for (double offset : {-1.08, -.54, 0., .54, 1.08}) {
+        const V delta = offset * lateral + 2. * up;
+        for (double d = 0.; d < length; d += 10.)
+            require(!map.intersects(s.point(d) + delta, s.point(min(d + 10., length)) + delta, V(.32, 1.4, .32)),
+                    "Structure dans le volume d’une rame");
+    }
+}
+
+void platforms(const Perth &map) {
+    constexpr int counts[]{9, 13, 12, 10, 3};
+    for (const auto &yard : rail::yards::all)
+        for (int i = 0; i < counts[int(yard.site)]; ++i)
+            for (int side : {-1, 1}) {
+                const auto s = yard.line(i, side, rail::Stock::Express, 1, 0.);
+                const V toPlatform = double(side) * glm::cross(up, s.direction);
+                require(s.edge > 1.55 && s.edge < 1.72, "Distance train-quai excessive ou insuffisante");
+                for (double d = .5; d < s.strip; d += 2.) {
+                    const V p = s.point(d) + s.edge * toPlatform + .7 * up;
+                    const auto floor = map.below(p + .06 * toPlatform, .2);
+                    require(floor.supports() && abs(floor.point.y - s.origin.y - rail::platformHeight(s)) < .01,
+                            "Bord de quai manquant");
+                    require(!map.below(p - .06 * toPlatform, .2), "Quai trop proche du train");
+                }
+            }
+}
+
+// A clear track alone would also pass if the viaduct supports disappeared.
+void austerlitzSupports(const Perth &map) {
+    const auto &yard = rail::yards::auster;
+    for (int i = 0; i < 3; ++i) {
+        const auto left = yard.line(i, -1, rail::Stock::Express, 1, 0.);
+        const auto right = yard.line(i, 1, rail::Stock::Express, 1, 0.);
+        const V axis = glm::cross(left.direction, up);
+        for (double d : {71.66, 81.25}) {
+            const V center = (left.point(d) + right.point(d)) * .5;
+            for (double h : {1., 4., 7.}) {
+                const V p = center + h * up;
+                require(map.intersects(p - axis, p + axis, V(.06)), "Appui manquant sous le métro à Austerlitz");
+            }
+        }
+    }
+}
+
 size_t clearance(const Perth &map, const rail::Service &s) {
     const auto q = rail::profile(s.stock);
     const bool bend = s.site == rail::Site::Bastille;
@@ -196,10 +246,20 @@ size_t clearance(const Perth &map, const rail::Service &s) {
 
 int main() {
     const auto &map = perthMap(true);
+    platforms(map);
+    austerlitzSupports(map);
     size_t probes = 0, active = 0, metro = 0;
     for (const auto &s : rail::fleet()) {
+        if (!s.parked() && s.stock != rail::Stock::Metro) {
+            require(s.travel() >= s.junction(), "La rame ne libère jamais le quai");
+            const auto out = s.motion(s.dwell + s.run * .5 - s.phase);
+            const auto in = s.motion(s.period() - s.run * .5 - s.phase);
+            require(out.speed > 0. && in.speed < 0. && abs(out.start - in.start) < 1.e-7,
+                    "Trajets aller et retour désaccordés");
+        }
         schedule(s);
         contacts(s);
+        bodyClearance(map, s);
         probes += clearance(map, s);
         active += !s.parked();
         metro += s.stock == rail::Stock::Metro;

@@ -326,6 +326,7 @@ struct Session {
     // mode last so that its position hold uses the new takeoff point.
     void chooseDeparture(unsigned site, Mode mode) {
         clock.stop();
+        radio.lockArm();
         if (f.perth)
             f.launchCity(f.paris, site);
         else {
@@ -470,6 +471,9 @@ struct Session {
         if (course >= 0)
             camera = course == 7 ? 1 : 0;
         radio.keyboard = {};
+        radio.lockArm();
+        if (radio.mapped())
+            radio.needCentre = true;
         f.c = demo ? Params{} : tuning;
         flightRig = demo ? 0 : rig;
         f.reset();
@@ -628,7 +632,7 @@ struct Session {
             if (!sign)
                 p.inverted[i] = false;
         } else {
-            int inherited = radio.dev ? int(std::lround(radio.cal.expo * 100)) : 0;
+            int inherited = radio.active() ? int(std::lround(radio.cal.expo * 100)) : 0;
             int current = active.expo[i] < 0 ? inherited : active.expo[i];
             p.expo[i] = sign ? std::clamp(int(std::lround(current / 5.)) * 5 + sign * 5, 0, 90) : -1;
         }
@@ -643,6 +647,11 @@ struct Session {
     void apply(int sign) {
         if (acroTab)
             return adjustAcro(sign);
+        if (radio.mapped() && ((setting >= 4 && setting < 7) || setting == 8)) {
+            radio.feedback = tr("Axes dans le lanceur, courbes dans Pilotage Acro",
+                                "Axes in launcher, curves in Acro controls");
+            return;
+        }
         auto &c = radio.cal;
         switch (setting) {
         case 0:
@@ -695,6 +704,15 @@ struct Session {
             c.save(radio.path);
     }
     bool manual = false, pressLatched = false, benchTaken = false;
+    void radioDisconnected() {
+        u = {};
+        radio.keyboard = {};
+        if (page == Page::Photo && photoFrom == Page::Fly)
+            photoFrom = Page::Pause;
+        if (!testing && page == Page::Fly)
+            page = Page::Pause;
+        flash(radio.mapped() ? tr("Signal radio indisponible", "Radio signal lost") : "Manette déconnectée");
+    }
     void statusInput(const char *origin) const {
         std::string status = testing   ? "BENCHMARK"
                              : autoFly ? "DÉMONSTRATION"
@@ -702,10 +720,10 @@ struct Session {
                                        : "VOL";
         auto line =
             fmt("%s | %s | %s %s | neutre %s | t %.2f s", status.c_str(), radio.labels(origin).c_str(),
-                radio.sony   ? "DualSense"
-                : radio.xbox ? "Xbox"
-                : radio.dev  ? "SDL"
-                             : "clavier",
+                radio.sony       ? "DualSense"
+                : radio.xbox     ? "Xbox"
+                : radio.active() ? "SDL"
+                                 : "clavier",
                 radio.link.c_str(), radio.needCentre ? "en attente" : "validé", f.flying);
         std::cout << "IKAROS  " << line << std::endl;
         std::ofstream out("local/commandes.txt", std::ios::app);
@@ -719,18 +737,29 @@ struct Session {
         benchBlur = false;
         autoFly = false;
         manual = true;
+        radio.discardSwitches();
         radio.keyboard = {};
         u = {};
         log.assisted = true;
         statusInput(from);
-        flash(radio.dev && radio.needCentre
-                  ? (radio.xbox ? "Relâche sticks et gâchettes" : "Relâche les deux sticks")
-                  : "Pilotage manuel activé");
+        if (const char *notice = radio.notice())
+            flash(notice);
+        else
+            flash(radio.dev && radio.needCentre
+                      ? (radio.xbox ? "Relâche sticks et gâchettes" : "Relâche les deux sticks")
+                      : "Pilotage manuel activé");
     }
     void checkButton(bool down) {
         if (down && !pressLatched && page == Page::Fly && autoFly)
             takeControl("Croix, état SDL");
         pressLatched = down;
+    }
+    void resumeFlight() {
+        // A complete switch tap and resume may share one SDL event batch.
+        radio.discardSwitches();
+        if (radio.mapped())
+            radio.needCentre = true;
+        page = Page::Fly;
     }
     void select() {
         if (page == Page::Fly && autoFly) {
@@ -769,7 +798,7 @@ struct Session {
         } else if (page == Page::School)
             reset(false, false, subject);
         else if (page == Page::Pause)
-            page = Page::Fly;
+            resumeFlight();
         else if (page == Page::Config)
             apply(1);
         else if (page == Page::Result && f.rush.active)
@@ -806,8 +835,9 @@ struct Session {
             delay += timer - photoOpened;
         if (page == Page::Fly) {
             lastGate += timer - photoOpened;
+            radio.discardSwitches();
             radio.keyboard = {};
-            if (radio.dev)
+            if (radio.active())
                 radio.needCentre = true;
             pressLatched = radio.button(SDL_GAMEPAD_BUTTON_SOUTH);
         }
@@ -873,7 +903,7 @@ struct Session {
             page = Page::Pause;
             break;
         case Page::Pause:
-            page = Page::Fly;
+            resumeFlight();
             break;
         case Page::Title:
             run = false;
@@ -1107,9 +1137,9 @@ struct Session {
                 setting = (setting + 9 + dy) % 9;
             if (k == SDLK_RIGHT || k == SDLK_LEFT)
                 apply(k == SDLK_RIGHT ? 1 : -1);
-            if (k == SDLK_K && radio.dev) {
+            if (k == SDLK_K && radio.active()) {
                 setting = 8;
-                radio.confirm();
+                apply(1);
             }
             if (k == SDLK_V && radio.rumble) {
                 radio.feedback = SDL_RumbleGamepad(radio.dev, 11500, 17500, 400)
@@ -1426,17 +1456,27 @@ struct Session {
         timer += dt;
         if (live) {
             bool blocked = radio.needCentre;
-            radio.update(dt, timer);
+            if (radio.update(dt, timer))
+                radioDisconnected();
+            // Consume edges on inactive pages as well. Restart remains available
+            // after a crash, but no switch can dismiss pause, playback or a menu.
+            const bool flying = page == Page::Fly;
+            const bool enabled = !testing && !autoFly && (flying || inSequence(page) || page == Page::Result);
+            const auto action = radio.switches(enabled, f.grounded);
+            if (action == rc::Action::Reset)
+                key(SDLK_R);
+            else if (action == rc::Action::Mode && flying)
+                key(SDLK_F);
             checkButton(radio.button(SDL_GAMEPAD_BUTTON_SOUTH));
             if (page == Page::Photo) {
                 const bool *keys = SDL_GetKeyboardState(nullptr);
-                auto axes = radio.dev && !radio.needCentre ? radio.cal.process(radio.raw) : Sticks{};
+                auto axes = radio.active() && !radio.needCentre ? radio.cal.process(radio.raw) : Sticks{};
                 r.cam.photo.orbit(
                     float(dt * 1.52 * (axes.roll + keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT])),
                     float(dt * 1.12 * (axes.pitch + keys[SDL_SCANCODE_UP] - keys[SDL_SCANCODE_DOWN])),
-                    float(dt * 1.85 * axes.gas));
+                    float(dt * 1.85 * (radio.lowThrottle() ? axes.yaw : axes.gas)));
             }
-            if (manual && page == Page::Fly && blocked && !radio.needCentre && radio.dev) {
+            if (manual && page == Page::Fly && blocked && !radio.needCentre && radio.active()) {
                 statusInput("sticks au neutre");
                 flash("Sticks actifs");
             }
@@ -1638,6 +1678,11 @@ struct Session {
         } else if (flying && (hud || page == Page::Replay)) {
             display(a);
             overlays(a);
+        } else if (page == Page::Fly && !autoFly && !testing && a.grounded && radio.armLocked()) {
+            if (const char *notice = radio.notice()) {
+                ui.box(ui.w * .5 - 222, ui.h - 104, 444, 33, glass);
+                ui.label(notice, ui.w * .5, ui.h - 82, 14, gold, 1, 0, .5);
+            }
         }
         if (flying && hud && school.id >= 0 && !school.course() && page == Page::Fly)
             trainingHud(a);

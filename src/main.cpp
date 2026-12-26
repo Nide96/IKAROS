@@ -368,26 +368,21 @@ void event(Session &g, Window &win, const SDL_Event &e, bool quiet) {
         else
             g.key(e.key.key);
         break;
+    case SDL_EVENT_JOYSTICK_ADDED:
+    case SDL_EVENT_JOYSTICK_REMOVED:
     case SDL_EVENT_GAMEPAD_ADDED:
-        if (!quiet) {
-            const bool connected = g.radio.dev && SDL_GamepadConnected(g.radio.dev);
-            g.radio.scan();
-            if (!connected)
-                g.radio.adaptive = g.adaptiveRequested && g.radio.sony;
-        }
-        break;
     case SDL_EVENT_GAMEPAD_REMOVED:
-        if (g.radio.dev && SDL_GetGamepadID(g.radio.dev) == e.gdevice.which) {
-            g.radio.close();
-            if (g.page == Page::Photo && g.photoFrom == Page::Fly)
-                g.photoFrom = Page::Pause;
-            if (!g.testing && g.page == Page::Fly)
-                g.page = Page::Pause;
-            g.flash("Manette déconnectée");
-        }
+    case SDL_EVENT_GAMEPAD_REMAPPED:
+        if (!quiet && g.radio.deviceEvent(e, g.adaptiveRequested))
+            g.radioDisconnected();
+        break;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_UP:
+        if (!quiet)
+            g.radio.switchButton(e.jbutton);
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        if (g.radio.dev && e.gbutton.which == SDL_GetGamepadID(g.radio.dev))
+        if (g.radio.accepts(e.gbutton))
             g.padKey(SDL_GamepadButton(e.gbutton.button));
         break;
     case SDL_EVENT_MOUSE_WHEEL:
@@ -503,7 +498,7 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.31.0"
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.40.0"
       << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
@@ -600,7 +595,7 @@ DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.31.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.40.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)

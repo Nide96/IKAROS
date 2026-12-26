@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IKAROS · Des Halles au Grand Rex</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f2e9;color:#102c32;font:16px/1.45 system-ui,sans-serif}
+main{width:min(1360px,96%);margin:24px auto}header,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:20px;justify-content:space-between}h1,h2,p{margin:0}h1{font:500 clamp(30px,4vw,54px)/1.16 Georgia,serif;letter-spacing:-.03em}
+h2{font:500 27px/1.2 Georgia,serif;margin:8px 0}.kicker{color:#247166;font-size:12px;letter-spacing:.14em;font-weight:800;text-transform:uppercase;margin-bottom:8px}
+.grid{display:grid;grid-template-columns: minmax(355px,42%) 1fr;gap:24px}aside{min-width:0}section,figure{margin:0 0 16px}
+select,button{padding:10px 14px;border:1px solid #b2b9ae;border-radius:8px;font:inherit;color:inherit;background:#fcfaf5;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:#00847b}button[aria-pressed=true]{color:white;background:#154c50;border-color:#154c50}
+.map{position:relative;background:#112c35;border-radius:18px;overflow:hidden;padding:0 6px}
+.map svg{width:100%;height:min(84vh,935px);display:block}.map text{fill:white;font:600 16px system-ui;paint-order:stroke;stroke:#112c35;stroke-width:6px;stroke-linejoin:round;pointer-events:none}
+#streets polyline, #dots circle{cursor:pointer}#streets polyline:hover{stroke:#eee4c6}#dots circle:hover{stroke:white;stroke-width:3}
+.box{padding:19px;border:1px solid #d5d3c7;background:#fffdf8;border-radius:16px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);margin:17px 0;gap:8px}
+#stats strong{font:500 clamp(24px,3vw,34px)/1.1 Georgia,serif;display:block;font-variant-numeric:tabular-nums}small,#stats span,footer{font-size:13px;color:#516367}
+label{cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-size:14px}input{width:15px;height:15px;accent-color:#10594d;margin:0}
+label b{width:11px;height:11px;border-radius:50%;background:var(--ink)}#status{margin-top:12px;min-height:1.6em;font-size:14px}
+img{display:block;width:100%;height:auto;border-radius:13px;background:#102c32;aspect-ratio:1.6;object-fit:contain;cursor:zoom-in}
+#comparison{margin:8px 0 16px}#comparison input{display:block;width:100%;margin:7px 0 0}.compare{position:relative;overflow:hidden;border-radius:13px}#old{position:absolute;inset:0;pointer-events:none;border-radius:0}#bar{position:absolute;top:0;bottom:0;background:#fff;width:2px;pointer-events:none}[hidden]{display:none!important}
+nav{gap:6px;margin-top:12px}nav button{font-size:14px;padding:7px 10px}figcaption{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px}
+code{font:14px/1.6 monospace;overflow-wrap:anywhere;display:block;color:#154c50;margin:6px 0 12px}
+a{color:inherit}footer{margin-top:15px}dialog{border:none;background:none;max-width:96vw;padding:0}dialog::backdrop{background:#031419ec}dialog img{max-height:90vh;width:auto;max-width:96vw;cursor:zoom-out}
+@media(max-width:820px){main{margin:14px auto}.grid{grid-template-columns:100%;gap:12px}.map svg{height:60vh}.box{padding:14px}#stats span{font-size:11px}header{margin-bottom:12px}}
+</style></head>
+<body><main>
+<header><div><div class="kicker">IKAROS · Paris 01 / 02 · vol libre</div><h1>Des Halles au Grand Rex</h1></div>
+<select id="choose" aria-label="Centrer sur une voie"><option value="">Toutes les voies</option></select></header>
+<div class="grid"><div class="map"><svg viewBox="3720 -1665 766 1100" role="img" aria-label="Plan des rues et aménagements entre les Halles et le Grand Rex">
+<defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M0 100V0H100" fill="none" stroke="#1c424b" stroke-width="1"/></pattern></defs>
+<rect x="3000" y="-2400" width="2300" height="2500" fill="url(#grid)"/>
+<g id="streets" fill="none" stroke-linecap="round" stroke-linejoin="round"></g>
+<g id="routes" stroke-linecap="round" pointer-events="none"></g><g id="dots"></g><g id="labels"></g><g id="mark" pointer-events="none"></g>
+</svg></div>
+<aside>
+<section class="box"><div class="kicker">Calque local · 26 décembre 2026</div>
+<h2 id="focus">Montorgueil et Sentier</h2>
+<div id="stats" aria-live="polite"></div>
+<div class="row">
+<label><input id="showWalk" type="checkbox" checked><b style="--ink:#20bfaa"></b>Piétons</label>
+<label><input id="showShop" type="checkbox" checked><b style="--ink:#f4ae4e"></b>Commerces</label>
+<label><input id="showSign" type="checkbox"><b style="--ink:#80acff"></b>Plaques</label>
+<label><input id="showHit" type="checkbox"><b style="--ink:#ff6374"></b>Contacts antérieurs</label>
+</div><p id="status" aria-live="polite"></p>
+</section>
+<figure id="photos" hidden><div class="compare"><img id="picture" alt="" tabindex="0" role="button" aria-label="Agrandir la capture"><img id="old" alt="Avant les travaux" hidden><span id="bar" hidden></span></div>
+<div id="comparison" hidden><div class="row" style="justify-content:space-between"><small>Avant · 25 décembre</small><small>Après · 26 décembre</small></div>
+<input id="split" type="range" min="0" max="100" value="50" aria-label="Comparer les deux versions de la rue"></div>
+<figcaption><strong id="caption"></strong><small>Radeon 780M · Vulkan · Extrême 110 %</small></figcaption><div id="location" style="margin-bottom:12px"></div>
+<div class="kicker">Façades culturelles</div>
+<nav id="places" aria-label="Librairies, théâtres et cinéma"></nav>
+<div class="kicker" style="margin-top:16px">Les rues et les comparaisons</div>
+<nav id="picker" aria-label="Vues en jeu"></nav></figure>
+<section class="box"><div class="kicker">Deux départs en vol libre</div><strong>Marché, Petits Carreaux et Sentier</strong>
+<code>./jouer.sh --vulkan --extreme-110 --montorgueil</code><strong>Rue Montmartre vers les boulevards</strong>
+<code>./jouer.sh --vulkan --extreme-110 --rue-montmartre</code>
+<small>La couronne verte repère la sortie du marché. Au-delà de Réaumur, suis les Petits Carreaux puis la rue Poissonnière pour rejoindre le cinéma.</small></section>
+</aside></div>
+<footer>Plan local en mètres · Nord en haut · Les quatre cercles roses signalent les façades culturelles du quartier. Les marques rouges indiquent où le gabarit du drone rencontre le décor fixe à 1,80 m ou 3 m, dans au moins un des six essais. Les commerces incluent des interprétations. <a href="https://www.openstreetmap.org/copyright">© contributeurs OpenStreetMap</a> · ODbL 1.0 · IGN LiDAR HD · Licence Ouverte 2.0</footer>
+</main><dialog id="large"><img id="big" alt="Vue agrandie"></dialog>
+<script>
+const data=/*DATA*/null, by=id=>document.getElementById(id);
+const {roads,walks,shops,plates,contacts,photos}=data;
+const directions={
+ "Petite Égypte":"35 rue des Petits Carreaux · Après le portique, traverser Réaumur et longer le trottoir de gauche.",
+ "Ici Librairie":"Boulevard Poissonnière · Depuis le Grand Rex, remonter le boulevard vers l’ouest sur le même trottoir.",
+ "Théâtre des Variétés":"7 boulevard Montmartre · Poursuivre vers l’ouest après la rue Montmartre. La façade se trouve au sud du boulevard.",
+ "Max Linder et Nouveautés":"Boulevard Poissonnière · Les deux marquises se trouvent côte à côte, en face du débouché de la rue du Sentier, vers l’ouest.",
+ "Delamain":"Hors du plan · Depuis le départ 28, viser le sud-ouest et rejoindre la rue Saint-Honoré, à hauteur de la place Colette.",
+ "Shakespeare and Company":"Hors du plan · Depuis le départ 12, passer la Seine vers le sud-ouest et rejoindre le 37 rue de la Bûcherie."
+};
+const palette={bistrot:"Bistrot",patisserie:"Pâtisserie",boulangerie:"Boulangerie",fromage:"Fromagerie",primeur:"Primeur",poisson:"Poissonnerie",fleurs:"Fleuriste"};
+function svg(layer,tag,attrs,title=""){
+ const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(title){const tip=document.createElementNS(el.namespaceURI,"title");tip.textContent=title;el.append(tip)}
+ by(layer).append(el);return el
+}
+const select=by("choose"), names=Array.from(new Set(roads.map(r=>r[1]))).sort((a,b)=>a.localeCompare(b,"fr"));
+for(const name of names)select.add(new Option(name,name));
+let slide=0;
+function choose(name){select.value=name;draw()}
+function draw(){
+ const name=select.value, current=n=>!name||n===name, filtered=rows=>rows.filter(r=>current(r[0]));
+ for(const id of ["streets","routes","dots","labels","mark"])by(id).replaceChildren();
+ const selected=roads.filter(r=>current(r[1])).flatMap(r=>r[3]),xs=selected.map(p=>p[0]),zs=selected.map(p=>p[1]);
+ const x=Math.min(...xs),z=Math.min(...zs),w=Math.max(...xs)-x,h=Math.max(...zs)-z;
+ const size=Math.max(216,w+84,(h+84)*.7);
+ document.querySelector("svg").setAttribute("viewBox",name?[x+w/2-size/2,z+h/2-size/.7/2,size,size/.7].join(" "):"3720 -1665 766 1100");
+ const scale=name?Math.min(1,size/550):1;
+ for(const [,n,kind,pts] of roads){
+   const on=current(n), width=["primary","secondary"].includes(kind)?14:9;
+   const el=svg("streets","polyline",{points:pts.join(" "),stroke:on?(name?"#93b7c8":"#43616e"):"#263f49","stroke-width":width},n);
+   el.onclick=()=>choose(n===name?"":n)
+ }
+ const ws=filtered(walks),ss=filtered(shops),ps=filtered(plates),cs=contacts.filter(r=>current(r[1]));
+ if(by("showWalk").checked)for(const [,x1,y1,x2,y2] of ws)svg("routes","line",{x1,y1,x2,y2,stroke:"#26ceaf","stroke-width":3.6*scale});
+ function dot(n,cx,cy,fill,tip,r=4.2){
+  const el=svg("dots","circle",{cx,cy,r:r*scale,fill,stroke:"#112c35","stroke-width":.9*scale},tip);
+  el.onclick=()=>{choose(n);by("status").textContent=tip}
+ }
+ if(by("showShop").checked)for(const [n,x,z,k,node] of ss)dot(n,x,z,"#f8bc57",palette[k]+" · "+n+(node?" · repère OSM "+node:" · création locale"));
+ if(by("showSign").checked)for(const [n,x,z] of ps)dot(n,x,z,"#83baff","Plaque · "+n);
+ if(by("showHit").checked)for(const [way,n,[x,z,u,v],,mask] of cs)dot(n,(x+u)/2,(z+v)/2,"#ff6374",n+" · masque "+mask+" · voie "+way,5);
+ if(!name){
+  for(const [x,y,t] of [[3780,-1634,"↑ N"],[4286,-1525,"Grand Rex"],[4246,-1129,"Sentier"],[3980,-1017,"Bachaumont"],[4224,-840,"Montorgueil"],[3845,-872,"Rue Montmartre"],[4052,-593,"Les Halles"],[4128,-1377,"Rue du Sentier"],[3770,-626,"100 m"]])svg("labels","text",{x,y}).textContent=t;
+  svg("labels","path",{d:"M3770 -621v6h100v-6",stroke:"white",fill:"none","stroke-width":2});
+ }
+ for(const [cx,cy,t,n] of [[4154.31,-737.18,"Départ du marché","Rue Montorgueil"],[4035.65,-914.86,"Départ rue Montmartre","Rue Montmartre"]])
+  if(current(n))dot(n,cx,cy,"white",t,8);
+ by("focus").textContent=name||"Montorgueil et Sentier";
+ by("stats").replaceChildren();
+ for(const [total,what] of [[ws.reduce((a,r)=>a+r[5],0),"piétons"],[ws.length,"circuits"],[ss.length,"commerces"],[ps.length,"plaques"]]){
+   const item=document.createElement("span"), num=document.createElement("strong");num.textContent=total;item.append(num,what);by("stats").append(item)
+ }
+ by("status").textContent=by("showHit").checked?cs.length+" tronçons avec contact antérieur. Aucun nouveau contact mesuré.":name?"Sélectionne un point pour le détail ou la rue pour revenir au plan.":"Sélectionne une des "+names.length+" voies. Les deux points blancs indiquent les départs.";
+ if(!name||name==="Boulevard Montmartre"||name==="Boulevard Poissonnière"||name==="Rue des Petits Carreaux"){
+  for(const [,n,t,cx,cy] of data.culture.slice(0,4)){
+   if(!current(n))continue;
+   const node=svg("labels","circle",{cx,cy,r:8,fill:"#f689bd",stroke:"#fff","stroke-width":1.8,style:"cursor:pointer"},t);
+   node.onclick=()=>{const id=photos.findIndex(r=>r[1]===t);if(id>=0)photo(id)};
+  }
+ }
+ if(photos.length){
+  const [street,title,cx,cy]=photos[slide];
+  if(current(street))svg("mark","circle",{cx,cy,r:14*scale,fill:"none",stroke:"#fff","stroke-width":2*scale});
+ }
+}
+function compare(){
+ const pos=by("split").value;
+ by("old").style.clipPath="inset(0 "+(100-pos)+"% 0 0)";
+ by("bar").style.left=pos+"%";
+}
+by("split").oninput=compare;
+function photo(i){
+ slide=i;const [street,title,,,image,before]=photos[i];
+ for (const id of ["comparison","old","bar"])by(id).hidden=!before;
+ if (before){by("old").src=before;by("split").value=50;compare()}
+ by("picture").src=image;by("picture").alt=title;by("caption").textContent=title;
+ by("location").textContent=directions[title]||street;
+ for(const area of ["picker","places"])Array.from(by(area).children).forEach(el=>el.setAttribute("aria-pressed",el.index===i));
+ if(select.value&&street!==select.value)select.value="";
+ draw()
+}
+if(photos.length){
+ by("photos").hidden=false;
+ photos.forEach((p,i)=>{const b=document.createElement("button");b.textContent=(p.length===6?"↔ ":"")+p[1];b.index=i;b.onclick=()=>photo(i);by(directions[p[1]]?"places":"picker").append(b)});
+ by("picture").onclick=()=>{by("big").src=by("picture").src;by("large").showModal()};
+ by("picture").onkeydown=e=>{if(e.key==="Enter")by("picture").click()};
+ by("large").onclick=()=>by("large").close();photo(0)
+}else draw();
+select.onchange=()=>{
+ const id=photos.findIndex(r=>r[0]===select.value);
+ if(id>=0)photo(id);else draw()
+};
+for(const el of document.querySelectorAll("input"))el.onchange=draw;
+</script></body></html>

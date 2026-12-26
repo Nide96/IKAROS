@@ -298,8 +298,8 @@ struct Flight {
         started = unlimited = true;
         grounded = false;
         resting = Site::None;
-        a.p = track.gates[rush.first] - 3. * track.forward;
-        a.q = glm::angleAxis(atan2(-track.forward.x, -track.forward.z), up);
+        a.p = track.startPosition(rush.first);
+        a.q = glm::angleAxis(atan2(-track.normal(rush.first).x, -track.normal(rush.first).z), up);
         select(SPORT);
         a.rpm = c.maxRPM * sqrt(c.totalMass() * gravity / (4. * c.maxN));
         rpm.fill(a.rpm);
@@ -1016,8 +1016,8 @@ struct Flight {
         if (!rush.active || rush.complete())
             return false;
         const auto &track = rush.route();
-        const double remaining = glm::dot(track.gates[rush.next] - a.p, track.forward);
-        const double speed = glm::dot(a.v, track.forward);
+        const double remaining = glm::dot(track.gates[rush.next] - a.p, track.normal(rush.next));
+        const double speed = glm::dot(a.v, track.normal(rush.next));
         return (rush.last >= 0. && flying - rush.last <= step) ||
                (speed > 0. && remaining > 0. && remaining <= (speed + .10) * step);
     }

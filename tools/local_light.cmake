@@ -16,7 +16,7 @@ endfunction()
 
 set(city_geometry src/perth.hpp src/metro.hpp src/storefront.hpp src/storefront_data.inc
                   src/storefront_render.hpp)
-ikaros_light_revision(paris ${paris_geometry} ${city_geometry} src/rivoli_gallery.hpp)
+ikaros_light_revision(paris tools/arcade_light.hpp ${paris_geometry} ${city_geometry} src/rivoli_gallery.hpp)
 ikaros_light_revision(perth ${perth_geometry} ${city_geometry})
 ikaros_light_revision(alpine src/world.hpp src/shore.hpp src/mesh.hpp src/alpine.hpp)
 add_library(ikaros_light_inputs INTERFACE)
@@ -26,7 +26,7 @@ target_link_libraries(ikaros_gpu PRIVATE ikaros_light_inputs)
 
 set(light_files "")
 set(light_samples "${shader_dir}")
-foreach(zone IN ITEMS rivoli halles bretagne thorigny sevigne rosiers sully sens beauvais village eginhard morland megisserie quay chalet)
+foreach(zone IN ITEMS rivoli halles bretagne thorigny sevigne rosiers sully sens beauvais village eginhard morland megisserie forum galeries louvre boulevards vivienne brady vendomecour caire vero prado quay chalet)
     set(input "${CMAKE_CURRENT_SOURCE_DIR}/assets/light/${zone}.ikz")
     if(EXISTS "${input}")
         set(output "${shader_dir}/${zone}.ikz")

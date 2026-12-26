@@ -4,12 +4,43 @@
 #include "city_routes.hpp"
 #include "flight_music.hpp"
 #include "site_clip.hpp"
+#include "radio_setup.hpp"
 
 namespace ik::menu {
 using Settings = LaunchSettings;
 using Member = int Settings::*;
-enum Tab { FlightPlan, Image, World, Audio, Input, Physics, Tools, TabCount };
-enum Action { Edit, Listen, PrepareAcro, ResetExpert, School, Workshop, Logs, Calibration, Classic };
+enum Tab { FlightPlan, Image, World, Audio, Input, Physics, RadioTab, Tools, TabCount };
+enum Action {
+    Edit,
+    Listen,
+    PrepareAcro,
+    ResetExpert,
+    School,
+    Workshop,
+    Logs,
+    Calibration,
+    Classic,
+    RadioDevice,
+    RadioLayout,
+    RadioThrottle,
+    RadioDead,
+    RadioLearn,
+    RadioSwitches,
+    RadioArm,
+    RadioMode,
+    RadioReset,
+    RadioBack,
+    RadioSave,
+    RadioCancel
+};
+inline int switchIndex(Action action) {
+    return action >= RadioArm && action <= RadioReset ? action - RadioArm : -1;
+}
+inline const char *switchName(int i) {
+    const char *names[]{tr("Armer / désarmer", "Arm / disarm"), tr("Mode suivant", "Next flight mode"),
+                        tr("Réinitialiser le vol", "Reset flight")};
+    return names[i];
+}
 struct Choice {
     int value;
     std::string label;
@@ -42,6 +73,7 @@ inline const char *tabName(int tab) {
                           "Audio",
                           tr("Commandes", "Controls"),
                           tr("Physique FPV", "FPV physics"),
+                          "Radio",
                           tr("Outils", "Tools")};
     return tabs[tab];
 }
@@ -52,6 +84,7 @@ inline const char *heading(int tab) {
                            tr("Son et musique", "Sound & music"),
                            tr("Commandes", "Controls"),
                            tabName(Physics),
+                           tr("Radiocommande", "Radio controller"),
                            tr("Espace pilote", "Pilot tools")};
     return names[tab];
 }
@@ -112,11 +145,44 @@ inline const char *fpvCurveName(int curve) {
                         tr("TII · Circuit", "TII · Circuit")};
     return names[curve];
 }
+// Normalize the Latin letters used by the Paris and Perth catalogues.
+inline std::string searchKey(std::string_view text) {
+    std::string result;
+    for (size_t i = 0; i < text.size(); ++i) {
+        unsigned char c = text[i];
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+            result += char(c);
+        else if (c == 0xc3 && i + 1 < text.size()) {
+            unsigned char code = static_cast<unsigned char>(text[++i]) | 32;
+            if (code <= 0xa5)
+                result += 'a';
+            else if (code == 0xa7)
+                result += 'c';
+            else if (code <= 0xab)
+                result += 'e';
+            else if (code <= 0xaf)
+                result += 'i';
+            else if (code >= 0xb2 && code <= 0xb6)
+                result += 'o';
+            else if (code >= 0xb9 && code <= 0xbc)
+                result += 'u';
+        } else if (c == 0xc5 && i + 1 < text.size() && (text[i + 1] & 0xfe) == 0x92) {
+            result += "oe";
+            ++i;
+        }
+    }
+    return result;
+}
+
 struct Model {
     Settings s;
     bool available;
     int tab = FlightPlan, row = -1, popup = -1;
     std::vector<Row> rows;
+    RadioSetup radio;
+    bool switchPage = false;
     int displayedCourse = -1;
     double recordTime = 0., importedTime = 0.;
     void readTimes() {
@@ -130,58 +196,136 @@ struct Model {
         importedTime = trial::read(trial::name(s.trial, false), other, s.trial) ? other.seconds() : 0.;
     }
     // Explore either city without changing the saved plan until a pin is chosen.
-    int zoom = 0, chartAnchor = 0, chartMap = 0;
-    int chartSite() const { return chartMap == s.map ? s.site : chartMap ? s.perthSite : s.parisSite; }
-    // Balance the pages so the final one never collapses to a single item.
-    int chartPages() const {
-        // Keep 40 logical pixels per click target above the 16:10 preview.
-        constexpr int perPage = 9;
-        return (int(sites(chartMap).size()) + perPage - 1) / perPage;
+    enum MapFilter { AllSites, Timed, Stars };
+    int zoom = 0, chartAnchor = 0, chartMap = 0, filter = AllSites, sector = 0;
+    float panX = 0, panY = 0;
+    std::string query;
+    bool typing = false, pinned = false, chartList = true;
+    std::vector<int> matches;
+    int chartSite() const { return chartMap == s.map ? s.departure() : chartMap ? s.perthSite : s.parisSite; }
+    bool chartOpen() const {
+        return popup >= 0 && tab == FlightPlan && s.map < 2 && row >= 0 && row < int(rows.size()) &&
+               ((!s.activity && rows[row].field == &Settings::site) ||
+                (s.activity == 3 && rows[row].field == &Settings::trial));
     }
-    int chartRows() const {
-        return (int(sites(chartMap).size()) + chartPages() - 1) / chartPages();
+    bool hasMatch() const { return chartOpen() && !matches.empty(); }
+    int chartTrial() const { return hasMatch() ? trialAt(chartMap, popup) : -1; }
+    clip::Key previewSite() const {
+        if (hasMatch() && chartList)
+            return {chartMap, popup};
+        if (s.map == 2 && popup >= 0 && tab == FlightPlan && !s.activity && row >= 0 &&
+            row < int(rows.size()) && rows[row].field == &Settings::site && popup < int(sites(2).size()))
+            return {2, popup};
+        return {};
     }
-    void pageBy(int direction) {
-        if (!chartOpen() || chartPages() < 2)
+    void focusSite(int i, bool center = true) {
+        if (i != popup)
+            sector = 0;
+        popup = i;
+        if (center) {
+            chartAnchor = i;
+            panX = panY = 0;
+        }
+    }
+    void refreshSites() {
+        pinned = false;
+        matches.clear();
+        const auto key = searchKey(query);
+        const auto list = sites(chartMap);
+        for (int i = 0; i < int(list.size()); ++i) {
+            int id = trialAt(chartMap, i);
+            if ((filter == Timed && id < 0) || (filter == Stars && !s.starred(chartMap, i)))
+                continue;
+            std::string label = list[i].name;
+            if (label == "MONTORGUEIL")
+                label = "Rue Montorgueil";
+            label += siteText(list[i].name);
+            if (id >= 0)
+                label += std::string(cityTrials[id].fr) + cityTrials[id].en;
+            if (key.empty() || searchKey(label).find(key) != std::string::npos ||
+                std::to_string(i + 1) == key)
+                matches.push_back(i);
+        }
+        if (!matches.empty())
+            focusSite(std::find(matches.begin(), matches.end(), popup) == matches.end() ? matches.front()
+                                                                                        : popup);
+    }
+    void setFilter(int value) {
+        filter = value;
+        typing = false;
+        sector = 0;
+        refreshSites();
+    }
+    void selectSector(int first) {
+        if (chartTrial() < 0)
             return;
-        const int rowsPerPage = chartRows();
-        const int page = (popup / rowsPerPage + direction + chartPages()) % chartPages();
-        chartAnchor = popup = std::min(int(sites(chartMap).size()) - 1,
-                                       page * rowsPerPage + popup % rowsPerPage);
+        if (filter != Timed)
+            setFilter(Timed);
+        sector = first;
+        pinned = true;
+        focusSite(popup);
+    }
+    void toggleStar() {
+        if (hasMatch()) {
+            s.starGroup(chartMap, popup) ^= 1 << (popup % 30);
+            if (filter == Stars)
+                refreshSites();
+        }
+    }
+    int chartIndex() const { return int(std::find(matches.begin(), matches.end(), popup) - matches.begin()); }
+    int chartPages() const { return std::max(1, (int(matches.size()) + 6) / 7); }
+    int chartRows() const { return std::max(1, (int(matches.size()) + chartPages() - 1) / chartPages()); }
+    void pageBy(int direction) {
+        if (!hasMatch() || chartPages() < 2)
+            return;
+        const int rowsPerPage = chartRows(), at = chartIndex();
+        const int page = (at / rowsPerPage + direction + chartPages()) % chartPages();
+        focusSite(matches[std::min(int(matches.size()) - 1, page * rowsPerPage + at % rowsPerPage)]);
     }
     void browseCity(int map) {
         chartMap = map;
-        chartAnchor = popup = chartSite();
         zoom = 0;
+        query.clear();
+        focusSite(chartSite());
+        setFilter(s.activity == 3 ? Timed : AllSites);
+        if (s.activity == 3 && map == s.map)
+            sector = s.trialSector;
     }
-    bool chartOpen() const {
-        return popup >= 0 && tab == FlightPlan && s.map < 2 && !s.activity && row >= 0 &&
-               rows[row].field == &Settings::site;
+    // A first click holds the selection while the pointer crosses other
+    // sites on its way to the action bar. A second click confirms it.
+    void pickSite(int id) {
+        if (pinned && popup == id)
+            return choose(id);
+        focusSite(id);
+        pinned = true;
     }
-    clip::Key previewSite() const {
-        if (popup < 0 || tab != FlightPlan || s.activity || row < 0 || row >= int(rows.size()) ||
-            rows[row].field != &Settings::site)
-            return {};
-        int map = s.map == 2 ? 2 : chartMap;
-        return popup < int(sites(map).size()) ? clip::Key{map, popup} : clip::Key{};
-    }
-    int chartTrial() const { return chartOpen() ? trialAt(chartMap, popup) : -1; }
-    void selectChartTrial() {
-        int course = chartTrial();
-        if (course < 0)
+    void selectSite(int id, bool race) {
+        if (!hasMatch() || std::find(matches.begin(), matches.end(), id) == matches.end())
             return;
-        // Switching activities must not replace the saved free-flight launch site.
+        const int course = trialAt(chartMap, id);
+        if (race && course < 0)
+            return;
+        // Only commit the previewed city on confirmation. Timed runs leave
+        // the player's previous free-flight site and camera intact.
+        const int first = id == popup ? sector : 0;
+        typing = false;
         chooseMap(chartMap);
-        s.activity = 3;
-        s.trial = course;
+        s.activity = race ? 3 : 0;
+        if (race) {
+            s.trial = course;
+            s.trialSector = first;
+        } else {
+            s.site = id;
+        }
         rebuild();
         for (int i = 0; i < int(rows.size()); ++i)
-            if (rows[i].field == &Settings::trial)
+            if (rows[i].field == (race ? &Settings::trial : &Settings::site))
                 row = i;
     }
+    void selectChartTrial() { selectSite(popup, true); }
     void zoomBy(int d) {
-        chartAnchor = popup;
-        zoom = std::clamp(zoom + d, 0, 2);
+        focusSite(popup);
+        zoom = std::clamp(zoom + d, 0, 3);
     }
     bool playing = false;
     bool confirmReset = false;
@@ -219,6 +363,118 @@ struct Model {
     }
     void command(const char *label, Action action, bool enabled = true) {
         rows.push_back({label, nullptr, {}, enabled, action});
+    }
+    bool editingRadio() const {
+        // A missing, invalid or ambiguous saved device cannot be restored by Escape.
+        // Keep the keyboard usable and let the pilot select Auto explicitly.
+        return tab == RadioTab && radio.editing();
+    }
+    bool hasSwitches() const {
+        return radio.available() && radio.mapped &&
+               (radio.list[radio.index].axes > 4 || radio.list[radio.index].buttons > 0);
+    }
+    void clearBinding() {
+        if (!switchPage || radio.listening >= 0 || row < 0)
+            return;
+        const int i = switchIndex(rows[row].action);
+        if (i >= 0 && radio.bound(i)) {
+            radio.clearSwitch(i);
+            rebuild();
+        }
+    }
+    void radioOptions() {
+        const bool learning = radio.step >= 0;
+        const bool selected = radio.index >= 0 && radio.available();
+        if (switchPage) {
+            if (hasSwitches()) {
+                const bool capture = radio.listening >= 0;
+                for (int i = 0; i < 3; ++i)
+                    command(switchName(i), Action(RadioArm + i), !capture || i == radio.listening);
+                command(tr("Enregistrer", "Save"), RadioSave, !capture && !radio.active);
+                command(capture ? tr("Annuler l’affectation", "Cancel assignment")
+                                : tr("Annuler les changements", "Discard changes"),
+                        RadioCancel, editingRadio());
+                command(tr("Retour aux manches", "Back to sticks"), RadioBack, !capture);
+                return;
+            }
+            // If the device disappears, show the normal device selector.
+            switchPage = false;
+            row = 0;
+        }
+        auto setting = [&](const char *name, Action action, std::string value) {
+            const bool enabled = !learning && (action == RadioDevice || selected);
+            if (action != RadioDevice && !selected)
+                value = "—";
+            rows.push_back({name, nullptr, {{0, std::move(value)}}, enabled, action});
+        };
+        setting(tr("Périphérique", "Device"), RadioDevice,
+                radio.missing ? tr("Déconnecté", "Disconnected")
+                : radio.index < 0
+                    ? tr("Auto · Manettes", "Auto · Gamepads")
+                    : std::to_string(radio.index + 1) + " / " + std::to_string(radio.list.size()));
+        setting(tr("Disposition", "Stick layout"), RadioLayout, "Mode " + std::to_string(radio.layout));
+        setting(tr("Manche des gaz", "Throttle stick"), RadioThrottle,
+                radio.lowThrottle ? tr("Repos en bas", "Rest at bottom")
+                                  : tr("Retour au centre", "Self-centering"));
+        setting(tr("Zone morte", "Dead zone"), RadioDead, std::to_string(radio.dead) + " %");
+        command(learning ? tr("Valider la position", "Confirm position")
+                         : tr("Étalonner les manches", "Calibrate sticks"),
+                RadioLearn, selected);
+        command(tr("Interrupteurs", "Switches"), RadioSwitches, !learning && hasSwitches());
+        command(tr("Enregistrer", "Save"), RadioSave,
+                !learning && !radio.active && !radio.missing &&
+                    (radio.index < 0 || (selected && radio.mapped)));
+        command(learning ? tr("Annuler l’étalonnage", "Cancel calibration")
+                         : tr("Annuler les changements", "Discard changes"),
+                RadioCancel, editingRadio());
+    }
+    void radioAction(Action action, int direction = 0) {
+        const int d = direction ? direction : 1;
+        switch (action) {
+        case RadioDevice:
+            radio.cycle(d);
+            break;
+        case RadioLayout:
+            radio.changeLayout(d);
+            break;
+        case RadioThrottle:
+            radio.toggleThrottle();
+            break;
+        case RadioDead:
+            radio.changeDead(d);
+            break;
+        case RadioLearn:
+            radio.advance();
+            break;
+        case RadioSwitches:
+            switchPage = true;
+            row = 0;
+            break;
+        case RadioArm:
+        case RadioMode:
+        case RadioReset:
+            if (radio.listening < 0)
+                radio.listen(switchIndex(action));
+            else
+                radio.cancel();
+            break;
+        case RadioBack:
+            switchPage = false;
+            break;
+        case RadioSave:
+            radio.save();
+            break;
+        case RadioCancel:
+            radio.cancel();
+            break;
+        default:
+            return;
+        }
+        rebuild();
+        if ((action == RadioLearn && radio.step < 0 && radio.mapped) || action == RadioBack)
+            for (int i = 0; i < int(rows.size()); ++i)
+                if (rows[i].action == (action == RadioBack ? RadioSwitches : RadioSave) && rows[i].enabled)
+                    row = i;
     }
     Model(Settings config, bool vk) : s(config), available(vk) {
         if (std::ifstream cfg("flight.cfg"); cfg)
@@ -371,7 +627,7 @@ struct Model {
             engines.choices.push_back({Settings::gl, "OpenGL"});
             rows.push_back(std::move(engines));
             qualityOptions();
-            options(tr("Carte", "Map"), &Settings::map, {city(0), city(1), city(2)});
+            options(tr("Décor", "Scenery"), &Settings::map, {city(0), city(1), city(2)});
             Row types{tr("Activité", "Activity"), &Settings::activity, {}, true, Edit};
             for (int i = 0; i <= 4; i++) {
                 const int target = engineFor(i);
@@ -385,7 +641,7 @@ struct Model {
             rows.push_back(std::move(types));
             if (race) {
                 readTimes();
-                Row courses{tr("Parcours", "Course"), &Settings::trial, {}, true, Edit};
+                Row courses{tr("Carte de vol", "Flight map"), &Settings::trial, {}, true, Edit};
                 for (int i = 0; i < int(cityTrials.size()); ++i)
                     if (cityTrials[i].map == s.map)
                         courses.choices.push_back({i, cityTrials[i].name()});
@@ -394,7 +650,7 @@ struct Model {
                         {tr("Désactivé", "Off"), tr("Record personnel", "Personal best"),
                          tr("Importé", "Imported")});
             } else {
-                Row pads{tr("Départ", "Launch site"), &Settings::site, {}, !fixed, Edit};
+                Row pads{!fixed && s.map < 2 ? tr("Carte de vol", "Flight map") : tr("Départ", "Launch site"), &Settings::site, {}, !fixed, Edit};
                 auto list = sites(s.map);
                 for (unsigned i = 0; i < list.size(); ++i) {
                     if (fixed && i != unsigned(s.departure()))
@@ -494,6 +750,9 @@ struct Model {
         case Physics:
             physicsOptions();
             break;
+        case RadioTab:
+            radioOptions();
+            break;
         case Tools:
             command(activity(5), School);
             command(activity(6), Workshop);
@@ -503,10 +762,19 @@ struct Model {
             break;
         }
         if (row >= int(rows.size()) || (row >= 0 && !rows[row].enabled))
-            row = -1;
+            row = tab == RadioTab ? 0 : -1;
     }
     void switchTab(int n) {
-        tab = (n + TabCount) % TabCount;
+        const int next = (n + TabCount) % TabCount;
+        if (tab == RadioTab) {
+            if (next == tab)
+                return;
+            radio.leave();
+            switchPage = false;
+        }
+        tab = next;
+        if (tab == RadioTab)
+            radio.tick();
         popup = -1;
         row = -1;
         rebuild();
@@ -515,10 +783,14 @@ struct Model {
         if (confirmReset)
             rebuild();
         if (popup >= 0) {
-            int count = chartOpen() ? int(sites(chartMap).size()) : int(rows[row].choices.size());
+            if (chartOpen()) {
+                const int n = int(matches.size());
+                if (n)
+                    focusSite(matches[(chartIndex() + direction + n) % n]);
+                return;
+            }
+            int count = int(rows[row].choices.size());
             popup = (popup + direction + count) % count;
-            if (chartOpen())
-                chartAnchor = popup;
             return;
         }
         do {
@@ -527,7 +799,7 @@ struct Model {
                 row = -1;
             if (row < -1)
                 row = int(rows.size()) - 1;
-        } while (row >= 0 && !rows[row].enabled);
+        } while (row < 0 ? editingRadio() : !rows[row].enabled);
     }
     void chooseMap(int n) {
         // Changing scenery may also cancel a Sport time trial and switch playlists.
@@ -552,11 +824,8 @@ struct Model {
         }
     }
     void choose(int i) {
-        if (chartOpen() && chartMap != s.map) {
-            if (i < 0 || i >= int(sites(chartMap).size()))
-                return;
-            chooseMap(chartMap);
-        }
+        if (chartOpen())
+            return selectSite(i, filter == Timed);
         if (row < 0 || row >= int(rows.size()))
             return;
         const auto &r = rows[row];
@@ -568,6 +837,8 @@ struct Model {
             return chooseMap(n);
         if (r.field == &Settings::track)
             playing = false;
+        if (r.field == &Settings::trial)
+            s.trialSector = 0;
         s.*r.field = n;
         rebuild();
     }
@@ -580,6 +851,9 @@ struct Model {
             return;
         }
         auto &r = rows[row];
+        // Arrows and the wheel adjust settings, never validate a step or write a profile.
+        if (tab == RadioTab && r.enabled && !r.choices.empty())
+            return radioAction(r.action, d);
         if (!r.field || !r.enabled)
             return;
         int count = int(r.choices.size()), i = r.selected(s) + d;

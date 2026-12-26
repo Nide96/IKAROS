@@ -1,0 +1,15 @@
+lieu,verre,residu_moyen,plus_de_8_pct,gradient_horizontal
+verre-vivienne,mask,1.29321,1.83117,3.32095
+verre-vivienne,blend,0.45167,0.33886,2.41067
+verre-colbert,mask,2.66333,10.06897,5.14349
+verre-colbert,blend,0.6436,0.91302,3.1513
+verre-cerf,mask,0.84896,0.27822,1.60715
+verre-cerf,blend,0.29797,0.26403,0.99804
+verre-vero,mask,0.97794,1.06173,2.24497
+verre-vero,blend,0.43969,0.19305,1.75058
+verre-prado,mask,0.98232,1.75529,3.16815
+verre-prado,blend,0.62548,1.03282,2.84583
+verre-caire,mask,1.08218,0.89918,2.34997
+verre-caire,blend,0.42995,0.22518,1.73103
+verre-bourg,mask,1.21901,1.72435,2.3571
+verre-bourg,blend,0.59727,0.63211,1.72604

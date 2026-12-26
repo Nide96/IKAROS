@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.31.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.40.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -59,6 +59,14 @@ target_link_libraries(ikaros_tour PRIVATE glm::glm PkgConfig::FlightDeps PkgConf
 add_executable(input_test tests/input.cpp)
 target_link_libraries(input_test PRIVATE glm::glm PkgConfig::FlightDeps)
 add_test(NAME input_audio COMMAND input_test)
+foreach(test IN ITEMS rc_profile rc_layout rc_flight rc_switches)
+    add_executable(${test}_test tests/${test}.cpp)
+    target_link_libraries(${test}_test PRIVATE glm::glm PkgConfig::FlightDeps)
+    add_test(NAME ${test} COMMAND ${test}_test)
+    set_tests_properties(${test} PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 20)
+endforeach()
+target_link_libraries(rc_flight_test PRIVATE PkgConfig::LocalAPI Threads::Threads)
+target_link_libraries(rc_switches_test PRIVATE PkgConfig::LocalAPI Threads::Threads)
 add_executable(soundtrack_test tests/soundtrack.cpp)
 target_link_libraries(soundtrack_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
 add_test(NAME soundtrack COMMAND soundtrack_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
@@ -169,7 +177,7 @@ add_test(NAME phase6 COMMAND phase6_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 add_executable(crowd_test tests/crowd.cpp)
 target_link_libraries(crowd_test PRIVATE glm::glm Threads::Threads)
 add_test(NAME crowd COMMAND crowd_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-foreach(check IN ITEMS people mobility rail ponts champs guichets chatelet navarre hallespie halles_social marais maraisnord maraissud maraisrues marais_vie
+foreach(check IN ITEMS people mobility rail gares ponts champs guichets chatelet navarre hallespie halles_social forum forum_surface brady royal89 foy89 temple89 gares90 quais90 sentier90 marais90 caire port91 canopee91 raoul91 halles92 berges92 sentier92 gares92 vero93 prado93 jacobins93 halles93 vincent93 inspection93 louvre94 forum94 innocents94 verdun94 neuf96 cinq98 sept99 rues100 vivienne boulevards boulevards_gabarit galeries galeries_gabarit bourse_sol turbigo montmartre_sud canal canal_walks canal_footbridge cadet_walks montorgueil montorgueil_walks marais maraisnord maraissud maraisrues marais_vie
         sens miron morland village asnier passages rive_sites rivedroite voyageurs deuche city_walks furniture storefront sumo_queue
                        terrace_paths street_intentions gestures street_views corridors)
     add_executable(${check}_test tests/${check}.cpp)
@@ -210,7 +218,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
     ikaros_gpu_materials("${shader_dir}/airlight.glsl" "airlight.hpp:airlightGLSL")
     ikaros_gpu_materials("${shader_dir}/vegetation.glsl" "vegetation.hpp:plantGLSL")
     set(spirv_files "")
-    foreach(name IN ITEMS city.vert city.frag opaque.frag reflected.frag
+    foreach(name IN ITEMS city.vert city.frag opaque.frag glazing.frag reflected.frag
                           depth.vert depth.frag reflection_mask.vert sky.vert sky.frag
                           river.vert river.frag actor.vert actor_depth.vert actor.frag drops.vert drops.frag hud.vert hud.frag
                           airframe.vert airframe.frag trial_draw.vert trial_draw.frag
@@ -224,18 +232,18 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         if(name STREQUAL "river.frag")
             set(extra_sources "${shader_dir}/water.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/water_pixel.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|reflected)[.]frag$")
-            # Only these three variants include the generated city materials.
+        if(name MATCHES "^(city|opaque|glazing|reflected)[.]frag$")
+            # Only these variants include the generated city materials.
             set(extra_sources "${shader_dir}/generated.glsl"
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/lamps.glsl"
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/rivoli.glsl"
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/window_light.glsl"
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/district_pbr.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|reflected|actor|alpine)[.]frag$")
+        if(name MATCHES "^(city|opaque|glazing|reflected|actor|alpine)[.]frag$")
             list(APPEND extra_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/lighting.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|reflected|actor|alpine|deciduous|spruce|sky)[.]frag$")
+        if(name MATCHES "^(city|opaque|glazing|reflected|actor|alpine|deciduous|spruce|sky)[.]frag$")
             list(APPEND extra_sources "${shader_dir}/airlight.glsl")
         endif()
         if(name MATCHES "^(deciduous|spruce|city|opaque)[.]frag$")
@@ -259,6 +267,9 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         elseif(name STREQUAL "actor_depth.vert")
             set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/actor.vert")
             set(defines -DIK_ACTOR_DEPTH=1)
+        elseif(name STREQUAL "glazing.frag")
+            set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/city.frag")
+            set(defines -DIK_OPAQUE=1 -DIK_GLAZING=1)
         elseif(name STREQUAL "opaque.frag")
             set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/city.frag")
             set(defines -DIK_OPAQUE=1)
@@ -320,7 +331,15 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                        assets/paris/guichets.ikh assets/paris/navarre.ikh assets/paris/hallespie.ikh
                        assets/paris/maraissud.ikh assets/paris/maraisrues.ikh assets/paris/maraisnord.ikh
                        assets/paris/sens.ikh assets/paris/miron.ikh assets/paris/morland.ikh assets/paris/village.ikh
-                       assets/paris/asnier.ikh assets/paris/passages.ikh assets/paris/megisserie.ikh assets/paris/charlemagne.ikh)
+                       assets/paris/asnier.ikh assets/paris/passages.ikh assets/paris/megisserie.ikh assets/paris/charlemagne.ikh
+                       assets/paris/forum.ikh assets/paris/bassins.ikh assets/paris/canaldetail.ikh
+                       assets/paris/montorgueil.ikh assets/paris/galeries.ikh assets/paris/boulevards.ikh assets/paris/vivienne.ikh
+                       assets/paris/brady.ikh assets/paris/courroyale.ikh assets/paris/saintefoy.ikh assets/paris/templecour.ikh
+                       assets/paris/gares.ikh assets/paris/quais.ikh assets/paris/sentier.ikh assets/paris/marais.ikh
+                       assets/paris/caire.ikh assets/paris/portlouvre.ikh assets/paris/parvis.ikh assets/paris/follereau.ikh
+                       assets/paris/centrepieton.ikh assets/paris/berges.ikh assets/paris/sentierbis.ikh assets/paris/garesnouveau.ikh
+                       assets/paris/vero.ikh assets/paris/prado.ikh assets/paris/saint.ikh assets/paris/vincentbis.ikh
+                       assets/paris/louvrebis.ikh assets/paris/innocentsbis.ikh assets/paris/verdunbis.ikh assets/paris/neuf.ikh assets/paris/cinq.ikh assets/paris/sept.ikh assets/paris/ruesfin.ikh assets/paris/faisceaux.ikh)
     set(perth_geometry assets/perth/quay.ikp assets/perth/metro.iks assets/perth/bridge.ikv
                        src/perth_bridge.hpp)
     set(indirect_files "")
@@ -430,7 +449,7 @@ if(IKAROS_GLSLC)
         set_tests_properties(gl_city_${variant} PROPERTIES FIXTURES_REQUIRED gl_city_sources)
     endforeach()
 endif()
-foreach(test IN ITEMS launch_menu menu_window site_preview)
+foreach(test IN ITEMS launch_menu menu_window site_preview rc_menu)
     add_executable(${test}_test tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE glm::glm PkgConfig::FlightDeps)
     add_test(NAME ${test} COMMAND ${test}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

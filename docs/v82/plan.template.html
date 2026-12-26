@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Des Halles à République · Plan des rues d’IKAROS</title>
+<style>
+:root{color-scheme:light;--text:#142f3e;--muted:#516572;--rule:#d3d9d4;--paper:#f5f4ed;--signal:#bf272b}
+*{box-sizing:border-box}
+body{margin:0;background:#fdfcf8;color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1260px,94%);margin:0 auto}
+header,footer,.row,.legend,.zoom,.notice,.place{display:flex;align-items:center}
+header,footer,.row{justify-content:space-between;gap:12px}
+header{padding:24px 0 21px;align-items:flex-end}
+h1,h2,p,dl,dd{margin:0}
+h1{font:normal clamp(31px,3.8vw,52px)/1.07 Georgia,serif;letter-spacing:-.043em}
+.eyebrow,label,.cap{font:700 11px/1.4 system-ui,sans-serif;letter-spacing:.13em;text-transform:uppercase}
+.eyebrow{display:flex;gap:10px;align-items:center;color:#3b625e;margin-bottom:8px}
+.eyebrow b{color:#fff;background:#173847;padding:3px 8px;letter-spacing:.2em}
+.stats{text-align:right;font-size:13px;color:var(--muted)}
+.stats strong{display:block;font:normal 30px Georgia,serif;color:var(--text)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,29%,373px);border:1px solid #bac8c5;background:white}
+.mapbox{display:grid;grid-template-rows:1fr auto;min-width:0;background:var(--paper)}
+.map{position:relative;isolation:isolate;overflow:hidden;min-height:0}
+#map{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.dragging,#map.dragging path{cursor:grabbing!important}
+#map path{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#fond{stroke:#c9ccc4;stroke-width:1.15}
+#casings{stroke:#fffdf6;stroke-width:6.4}
+#hits path{stroke:transparent;stroke-width:14;cursor:pointer;pointer-events:stroke}
+#ways path,.selected{stroke-width:3.4;cursor:pointer;pointer-events:stroke}
+#ways path:hover{stroke-width:5.7}
+#active,#points,#new,#walks,#water{pointer-events:none}
+#map #water path{fill:#9fd7e6;stroke:#77b7cd;stroke-width:.7}
+#map #water path#submerged{fill:none;stroke:#14638a;stroke-width:3;stroke-dasharray:6 3}
+#map #walks path{stroke:#007353;stroke-width:3;stroke-dasharray:6 3}
+#map #walks path:first-child{stroke:white;stroke-width:5;stroke-dasharray:none}
+#new circle{stroke:#fff;fill:#113d48;stroke-width:.7;vector-effect:non-scaling-stroke}
+.legend label.new i{background:#113d48}
+#points circle.part,.legend label.part i{fill:#ce7014;background:#ce7014}
+#active path:first-child{stroke:#132b3b;stroke-width:8.5}
+#active path:nth-child(2){stroke:white;stroke-width:6.4}
+#active path:last-child{stroke:var(--chosen);stroke-width:4}
+#points circle,.hotspot{stroke:#fff;fill:var(--signal);stroke-width:1.7;vector-effect:non-scaling-stroke}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.place{position:absolute;white-space:nowrap;gap:5px;font:600 12px/1.12 system-ui,sans-serif;text-shadow:0 0 2px #fff,0 0 4px #fff,1px 1px 0 #fff,-1px -1px 0 #fff;color:#294654}
+.place i{width:7px;height:7px;border-radius:50%;border:1.5px solid white;box-shadow:0 0 0 1px #234050;background:#234050}
+.place.major{font:bold 17px/1 Georgia,serif;color:#102e41}
+.place.left{flex-direction:row-reverse}
+.north,.zoom,.scale,#tip{position:absolute;background:rgba(255,255,252,.96);border:1px solid #c1ccc8;color:var(--text);border-radius:4px;box-shadow:0 2px 6px #19344a0c}
+.north{top:14px;left:14px;width:34px;text-align:center;padding:5px 0 6px;font-size:11px;font-weight:bold;pointer-events:none}
+.north svg{display:block;margin:auto}
+.zoom{top:14px;right:14px;flex-direction:column;overflow:hidden}
+button,select{font:inherit;color:inherit;background:white;cursor:pointer;border:none}
+button:focus-visible,select:focus-visible,#map:focus-visible{outline:3px solid #13799c;outline-offset:-3px}
+button:disabled{opacity:.42;cursor:default}
+button:hover:not(:disabled){background:#e8f0ef}
+.zoom button{width:38px;height:38px;display:grid;place-items:center;font-size:24px;line-height:1}
+.zoom button+button{border-top:1px solid var(--rule)}
+.scale{bottom:13px;left:14px;padding:5px 10px 8px;font-size:11px;text-align:center;pointer-events:none}
+#ruler{height:6px;border:solid currentColor;border-width:0 1.5px 2px;position:relative;margin-top:1px}
+#ruler:before{content:"";position:absolute;bottom:0;left:50%;height:4px;border-left:1.5px solid}
+#tip{pointer-events:none;padding:6px 10px;font-size:13px;font-weight:600;max-width:90%;z-index:3}
+.legend{gap:15px;flex-wrap:wrap;background:#fbfbf6;border-top:1px solid var(--rule);padding:11px 16px;font-size:12px;color:#425965}
+.legend span,.legend label{display:flex;align-items:center;gap:6px}
+.legend label{cursor:pointer;letter-spacing:0;font:inherit;text-transform:none}
+.legend span:before,.legend label i{content:"";width:21px;height:2px;background:#a5aea9;display:inline-block}
+.legend .sel:before{height:6px;background:white;border:2px solid currentColor;border-radius:6px}
+.legend label i{width:9px;height:9px;background:var(--signal);border-radius:50%}
+.legend #walkKey i{background:none;border-top:3px dashed #007353;width:20px;height:0;border-radius:0}
+.legend [hidden]{display:none}
+#pad{background:#193b4a;color:white;padding:7px 12px}
+input{accent-color:var(--text);height:15px;width:15px;margin:0}
+aside{padding:20px 21px;border-left:1px solid var(--rule)}
+h2{font:normal 24px/1.2 Georgia,serif;letter-spacing:-.02em}
+.small{font-size:12px;color:var(--muted);line-height:1.45}
+.link{padding:5px 7px;font-size:12px;border:1px solid var(--rule);border-radius:4px;font-weight:600}
+.link[aria-pressed=true]{color:white;background:#193b4a}
+#lots{display:grid;gap:3px;margin:12px 0 15px}
+.lot{padding:8px 7px;display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;font-size:13px;font-weight:600;text-align:left;border:1px solid transparent;border-radius:4px}
+.lot i{height:24px;width:24px;color:white;background:var(--lot);display:grid;place-items:center;font:700 12px system-ui;border-radius:50%}
+.lot span:last-child{font-weight:500;font-size:12px;color:#526772}
+.lot[aria-pressed=true]{background:color-mix(in srgb,var(--lot) 7%,white);border-color:var(--lot)}
+hr{border:none;border-top:1px solid var(--rule);margin:0 0 16px}
+select{appearance:auto;width:100%;padding:10px 8px;border:1px solid #aebfbe;border-radius:4px;margin:7px 0 9px;font-weight:600;font-size:15px}
+#sector{font-size:12px;font-weight:600;color:var(--chosen)}
+dl{margin:10px 0 13px}
+dl>div{display:flex;align-items:baseline;gap:8px;justify-content:space-between;padding:6px 0;border-bottom:1px solid #ebede9}
+dt{color:#455c68;font-size:13px}
+dd{font-weight:650;font-size:15px}
+.notice{color:var(--signal);font-weight:600;font-size:13px;gap:8px;margin-bottom:11px}
+.notice[hidden]{display:none}
+.notice button{padding:5px 9px;font-size:12px;color:var(--signal);border:1px solid #e7babb;border-radius:4px}
+#prev{margin-left:auto}
+.note{padding:14px 0 12px;display:grid;grid-template-columns:1fr 1fr;gap:26px;font-size:13px;color:var(--muted)}
+.note b{font-weight:650;color:var(--text)}
+footer{border-top:1px solid var(--rule);padding:11px 0 20px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+@media(min-width:930px){.map:before{content:"";display:block;width:100%;aspect-ratio:2080/1700;min-height:535px}}
+@media(max-width:1020px){aside{padding:14px}.lot{padding:6px 5px}}
+@media(max-width:929px){
+main{width:min(97%,760px)}.grid{grid-template-columns:1fr}
+.map{aspect-ratio:2080/1700}.mapbox{border-bottom:1px solid var(--rule)}
+aside{border-left:0;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+hr{display:none}.stats strong{font-size:24px}.place{font-size:11px}
+}
+@media(max-width:650px){
+main{width:100%}header{padding:14px 12px 12px;display:block}
+.stats{margin-top:8px;text-align:left;font-size:12px}.stats strong{font:600 12px system-ui;display:inline;margin-right:8px}
+.eyebrow{font-size:10px;letter-spacing:.09em}.map{aspect-ratio:1/1;min-height:300px}
+aside,.note{grid-template-columns:1fr;gap:12px}.note,footer{margin:0 13px}
+#lots{margin:8px 0 0;gap:1px}.lot{padding:4px 5px}
+.north{top:8px;left:8px}.zoom{top:8px;right:8px}.legend{gap:9px 14px;padding:9px;font-size:11px}
+.place.major{font-size:14px}.scale{bottom:7px;left:8px}
+}
+@media print{
+@page{size:A4 landscape;margin:9mm}
+main{width:100%}header{padding-top:0}.grid{grid-template-columns:1fr 32%}
+aside{display:block;padding:12px}.map{aspect-ratio:2080/1700}.mapbox{display:flex;flex-direction:column;justify-content:center}
+.zoom,.link,#tip,.notice button,.legend input{display:none!important}
+*{print-color-adjust:exact}footer{padding-bottom:0}body{font-size:12px}.note{font-size:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<div class="eyebrow"><b>IKAROS</b> Paris · Vers les 9ᵉ et 10ᵉ arrondissements</div>
+<h1>Des Halles à République</h1>
+</div>
+<p class="stats"><strong id="total"></strong><span id="counts"></span></p>
+</header>
+<div class="grid">
+<section class="mapbox" aria-label="Carte interactive">
+<div class="map" id="frame">
+<svg id="map" xmlns="http://www.w3.org/2000/svg" viewBox="3500 -2200 2080 1700" role="group" aria-label="Plan des axes étudiés, nord en haut. Utiliser les flèches pour déplacer la carte, plus ou moins pour zoomer et Origine pour revenir au plan complet." tabindex="0">
+<g id="water"></g><g id="fond"></g><g id="casings"></g><g id="hits"></g><g id="ways"></g><g id="active"></g><g id="walks"></g><g id="new"></g><g id="points"></g>
+</svg>
+<div id="labels" aria-hidden="true"></div>
+<div class="north" aria-hidden="true">N<svg width="20" height="27" viewBox="0 0 20 27"><path d="M10 1L19 25L10 19L1 25Z" fill="#163746"/><path d="M10 5V18L17 23Z" fill="#faf7ea"/></svg></div>
+<div class="zoom">
+<button id="plus" title="Agrandir" aria-label="Agrandir">+</button>
+<button id="minus" title="Réduire" aria-label="Réduire">−</button>
+<button id="home" title="Recentrer le plan complet" aria-label="Recentrer le plan complet"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.7" fill="none"><path d="M1 7V1H7M11 1H17V7M17 11V17H11M7 17H1V11"/><circle cx="9" cy="9" r="2.6"/></svg></button>
+</div>
+<div class="scale"><div id="distance"></div><div id="ruler"></div></div>
+<div id="tip" hidden></div>
+</div>
+<div class="legend">
+<span>Voirie de référence</span><span class="sel">Axe sélectionné</span>
+<label class="new"><input id="retail" type="checkbox" checked><i></i><b id="added"></b> nouvelles vitrines</label>
+<label id="walkKey" hidden><input id="walkToggle" type="checkbox" checked><i></i><b id="walkCount"></b> piétons</label>
+<button id="pad" class="link" hidden>Départ 44 · Arletty</button>
+<button id="pacome" class="link" hidden>Sous le pont Maria Pacôme</button>
+<label><input id="show" type="checkbox" checked><i></i>Contacts 6/6</label>
+<label class="part"><input id="partial" type="checkbox"><i></i>Contacts 1 à 5/6</label>
+</div>
+</section>
+<aside>
+<section>
+<div class="row"><h2>Cinq secteurs</h2><button class="link" id="all" aria-pressed="true">Tous</button></div>
+<div id="lots"></div>
+</section>
+<section>
+<hr>
+<label for="road">Axe à examiner</label>
+<select id="road"></select>
+<div class="row">
+<span id="sector"></span>
+<button class="link" id="focusRoad">Cadrer la voie</button>
+</div>
+<div aria-live="polite">
+<dl>
+<div><dt>Longueur cumulée</dt><dd id="length"></dd></div>
+<div><dt>Tronçons testés</dt><dd id="tested"></dd></div>
+<div><dt>Tronçons avec 6 contacts sur 6</dt><dd id="flagged"></dd></div>
+<div><dt>Tronçons avec 1 à 5 contacts</dt><dd id="partialCount"></dd></div>
+<div><dt>Vitrines à 20 m ou moins</dt><dd id="shops"></dd></div>
+<div><dt>Dont nouvelles vitrines</dt><dd id="delta"></dd></div>
+<div><dt>Mobilier à 20 m ou moins</dt><dd id="objects"></dd></div>
+</dl>
+<div class="notice" hidden id="notice"><span id="alertNumber">À inspecter</span><button id="prev" title="Point précédent" aria-label="Point précédent">‹</button><button id="next">Voir le point</button></div>
+<p id="canalHint" hidden>Le pointillé bleu suit 48 m de vol sous le pont et à ses abords. La simulation vérifie le passage dans les deux sens, de 35 cm à 4,58 m au-dessus de l’eau.</p>
+</div>
+<p class="small">Choisis une rue sur le plan ou dans la liste. Fais glisser la carte pour la déplacer et utilise la molette ou les boutons pour zoomer.</p>
+</section>
+</aside>
+</div>
+<div class="note">
+<p><b>Comment lire les points rouges ?</b> Chaque tronçon de 5 m au plus est testé sur CPU à 1,80 m et 3 m de hauteur, dans l’axe et à 70 cm de chaque côté. Six contacts avec le décor statique justifient une inspection. Ils ne prouvent pas la présence d’un mur.</p>
+<p><b>Que recense le plan ?</b> Les décomptes de vitrines et de mobilier concernent uniquement les couches spécialisées dans un rayon de 20 m autour de l’axe. Une même vitrine peut être proche de deux rues. Les sept boutiques du patio sont comptées séparément.</p>
+</div>
+<footer>
+<span>© contributeurs OpenStreetMap · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">ODbL 1.0</a></span>
+<span>IKAROS · Carte de Paris · Distances en mètres</span>
+</footer>
+</main>
+<script>const data=__PARIS__;</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const lots=[null,['Montmartre–Sentier','#995027'],['Montorgueil–Grand-Cerf','#007461'],['Réaumur–République','#185baa'],['Grands Boulevards–9ᵉ','#815098'],['Portes–10ᵉ','#846605']];
+if(data.secteurs)data.secteurs.forEach((s,i)=>lots[i+1][0]=s);
+const axes=data.axes, fmt=n=>n.toLocaleString('fr-FR'), km=n=>(n/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km';
+const sum=(list,field)=>list.reduce((v,s)=>v+s[field],0);
+const svg=(kind,props,parent)=>{
+  const el=document.createElementNS('http://www.w3.org/2000/svg',kind);
+  for(const [k,v] of Object.entries(props))el.setAttribute(k,v);
+  parent.append(el);return el;
+};
+const path=lines=>lines.filter(l=>l.length).map(l=>'M'+l.join('L')).join('');
+const weaker=[];
+const map=$('map'),frame=$('frame'), vb=data.cadre||[3500,-2200,2080,1700], geom=[], circles=[], buttons=[];
+let lot=0, selected=-1, cursor=-1, view=[...vb],drag=null,raf=0;
+$('total').textContent=km(sum(axes,'m'))+' de tracés cumulés';
+$('counts').textContent=fmt(axes.length)+' axes · '+fmt(sum(axes,'n'))+' tronçons testés';
+if(data.eau)svg('path',{d:path(data.eau)},$('water'));
+if(data.passage){
+  svg('path',{id:'submerged',d:path([data.passage])},$('water'));
+  $('pacome').hidden=false;
+  $('pacome').onclick=()=>{
+    filter(4);pick(axes.findIndex(s=>s.nom==='Pont Maria Pacôme'));
+    setView(5716.7,-2503.52,108);
+  };
+}
+svg('path',{d:path(data.fond)},$('fond'));
+axes.forEach((s,i)=>{
+  const d=path(s.lignes),color=lots[s.lot][1],props={d,'data-id':i};
+  const casing=svg('path',{d},$('casings'));
+  const hit=svg('path',props,$('hits'));
+  const stroke=svg('path',{...props,stroke:color},$('ways'));
+  const marks=svg('g',{},$('points'));
+  for(const [x,z] of s.partiels){
+    const dot=svg('circle',{cx:x,cy:z,class:'part'},marks);dot.style.display='none';weaker.push(dot);
+  }
+  for(const [x,z] of s.alertes)circles.push(svg('circle',{cx:x,cy:z},marks));
+  geom.push({d,casing,hit,stroke,marks});
+});
+const additions=data.ajouts.map(([lot,x,z])=>[lot,svg('circle',{cx:x,cy:z},$('new'))]);
+$('added').textContent=fmt(additions.length);
+$('retail').onchange=e=>$('new').style.display=e.target.checked?'':'none';
+const walks=(data.promenades||[]).map(([lot,n,line])=>{
+  const g=svg('g',{},$('walks'));
+  svg('path',{d:path([line])},g);svg('path',{d:path([line])},g);
+  return {lot,n,g};
+});
+if(walks.length){
+  $('walkKey').hidden=$('pad').hidden=false;
+  $('walkToggle').onchange=e=>$('walks').style.display=e.target.checked?'':'none';
+  $('pad').onclick=()=>{
+    filter(4);pick(axes.findIndex(s=>s.nom==='Passerelle Arletty'));
+    setView(5440.6,-1772,220);
+  };
+}
+const refs=(data.reperes||[
+  [4202,-528,'Les Halles',1,0],[5432,-1141,'République',1,1],
+  [5107,-2172,'↑ Gare de l’Est',1,1],[4085.5,-1179.5,'Sentier',1,1],
+  [4245,-1489,'Grand Rex',0,1],[4617,-1402,'Porte Saint-Denis',0,0],
+  [4803,-1039,'Arts et Métiers',0,1],[5032,-1958,'Saint-Laurent',0,1],
+  [3786,-1336,'Palais Brongniart',0,1],[3819.54,-1602.43,'Passage des Panoramas',0,0],
+  [4834,-1328,'Porte Saint-Martin',0,0],[5190,-779,'Square du Temple',0,1],
+  [4008,-704,'Saint-Eustache',0,1],[3614,-2149,'Notre-Dame-de-Lorette',0,0],
+  [5487,-1680,'Canal Saint-Martin',0,1],[4214.87,-1800.42,'Saint-Eugène',0,0]
+]).map(([x,z,label,major,left])=>{
+  const el=document.createElement('span');
+  el.className='place'+(major?' major':'')+(left?' left':'');
+  if(label[0]!=='↑')el.append(document.createElement('i'));
+  el.append(label);$('labels').append(el);
+  return {x,z,el,left};
+});
+function scale(){return Math.min(frame.clientWidth/view[2],frame.clientHeight/view[3]);}
+function draw(){
+  raf=0;map.setAttribute('viewBox',view.join(' '));
+  const k=scale(),w=frame.clientWidth,h=frame.clientHeight;
+  const limits=[[0,0,55,80],[w-64,0,w,144],[0,h-59,155,h]];
+  for(const {x,z,el,left} of refs){
+    const px=w/2+(x-view[0]-view[2]/2)*k,py=h/2+(z-view[1]-view[3]/2)*k;
+    const a=el.offsetWidth,b=el.offsetHeight;
+    const l=left?px-a+3:px-3,t=Math.max(4,Math.min(h-b-4,py-b/2));
+    const show=l>3&&l+a<w-3&&py>=0&&py<=h&&!limits.some(([x0,y0,x1,y1])=>l<x1+8&&l+a>x0-8&&t<y1+5&&t+b>y0-5);
+    el.style.visibility=show?'visible':'hidden';
+    if(show){el.style.left=l+'px';el.style.top=t+'px';limits.push([l,t,l+a,t+b]);}
+  }
+  for(const [,dot] of additions)dot.setAttribute('r',Math.min(3.6,1.9+k*.27)/k);
+  for(const dot of weaker)dot.setAttribute('r',3.3/k);
+  for(const dot of circles)dot.setAttribute('r',Math.min(5,3.7+k*.28)/k);
+  const metres=[1,2,5,10,20,25,50,100,200,250,500,1000].filter(n=>n*k<103).pop()||1;
+  $('ruler').style.width=metres*k+'px';$('distance').textContent=metres+' m';
+  $('plus').disabled=view[2]<=80.01;$('minus').disabled=view[2]>=vb[2]-.01;
+}
+function setView(x,z,width){
+  const w=Math.min(vb[2],Math.max(80,width)),h=w*vb[3]/vb[2];
+  view=[x-w/2,z-h/2,w,h];
+  if(!raf)raf=requestAnimationFrame(draw);
+}
+function home(){setView(vb[0]+vb[2]/2,vb[1]+vb[3]/2,vb[2]);}
+function fit(rows){
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+  for(const a of rows)for(const l of a.lignes)for(const [x,z] of l){
+    x0=Math.min(x,x0);x1=Math.max(x,x1);z0=Math.min(z,z0);z1=Math.max(z,z1);
+  }
+  if(!isFinite(x0))return home();
+  setView((x0+x1)/2,(z0+z1)/2,Math.max(145,1.24*(x1-x0),1.24*(z1-z0)*vb[2]/vb[3]));
+}
+function zoom(by,dx=0,dz=0){
+  const w=Math.min(vb[2],Math.max(80,view[2]/by)),a=(1-w/view[2])/scale();
+  setView(view[0]+view[2]/2+dx*a,view[1]+view[3]/2+dz*a,w);
+}
+function pick(i,center=false){
+  if(i<0||!axes[i])return;
+  selected=i;cursor=-1;
+  const s=axes[i],d=geom[i].d;
+  $('canalHint').hidden=s.nom!=='Pont Maria Pacôme';
+  document.documentElement.style.setProperty('--chosen',lots[s.lot][1]);
+  $('active').replaceChildren();for(let j=0;j<3;j++)svg('path',{d},$('active'));
+  $('road').value=String(i);
+  $('sector').textContent=lots[s.lot][0];
+  $('length').textContent=fmt(Math.round(s.m))+' m';
+  $('tested').textContent=fmt(s.n);$('flagged').textContent=fmt(s.forts);
+  $('partialCount').textContent=fmt(s.partiels.length);
+  $('shops').textContent=fmt(s.vitrines);$('delta').textContent=fmt(s.nouvelles);$('objects').textContent=fmt(s.mobilier);
+  $('notice').hidden=!s.alertes.length;$('prev').hidden=s.alertes.length<2;
+  $('alertNumber').textContent='À inspecter';$('next').textContent=s.alertes.length>1?'Suivant ›':'Voir le point';
+  if(center)fit([s]);
+}
+function filter(id){
+  lot=id;
+  if(walks.length){
+    let total=0;
+    for(const w of walks){
+      const on=!lot||lot===w.lot;w.g.style.display=on?'':'none';if(on)total+=w.n;
+    }
+    $('walkCount').textContent=fmt(total);
+  }
+  for(const [zone,dot] of additions)dot.style.display=lot&&zone!==lot?'none':'';
+  $('all').setAttribute('aria-pressed',String(!lot));
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(lot===j+1)));
+  const ids=[];
+  axes.forEach((a,i)=>{
+    const on=!lot||a.lot===lot;
+    if(on)ids.push(i);
+    for(const node of [geom[i].hit,geom[i].stroke,geom[i].marks,geom[i].casing])node.style.display=on?'':'none';
+  });
+  ids.sort((a,b)=>axes[a].nom.localeCompare(axes[b].nom,'fr'));
+  $('road').replaceChildren(...ids.map(i=>new Option(axes[i].nom,String(i))));
+  const entry=ids.find(i=>axes[i].nom===(data.choix||['Rue Montorgueil','Rue Montmartre','Rue Montorgueil','Rue Réaumur','Passage Jouffroy','Passage Brady'])[lot])??ids.reduce((i,j)=>i<0||axes[j].m>axes[i].m?j:i,-1);
+  pick(ids.includes(selected)?selected:entry);
+  if(lot)fit(ids.map(i=>axes[i]));else home();
+}
+for(let j=1;j<=5;j++){
+  const rows=axes.filter(a=>a.lot===j),b=document.createElement('button');
+  b.className='lot';b.style.setProperty('--lot',lots[j][1]);b.disabled=!rows.length;
+  for(const item of [j,lots[j][0],km(sum(rows,'m'))]){
+    const el=document.createElement(item===j?'i':'span');el.textContent=item;b.append(el);
+  }
+  b.onclick=()=>filter(lot===j?0:j);buttons.push(b);$('lots').append(b);
+}
+function jump(step){
+  const spots=axes[selected].alertes,n=spots.length;
+  if(!n)return;
+  cursor=(cursor<0?(step<0?n-1:0):(cursor+step+n)%n);
+  const [x,z]=spots[cursor];
+  $('show').checked=true;for(const dot of circles)dot.style.display='';
+  $('alertNumber').textContent='Point '+(cursor+1)+' sur '+n;
+  setView(x,z,96);
+}
+$('next').onclick=()=>jump(1);$('prev').onclick=()=>jump(-1);
+$('focusRoad').onclick=()=>fit([axes[selected]]);
+$('show').onchange=e=>{for(const dot of circles)dot.style.display=e.target.checked?'':'none';};
+$('partial').onchange=e=>{for(const dot of weaker)dot.style.display=e.target.checked?'':'none';};
+$('road').onchange=e=>pick(Number(e.target.value),true);
+$('all').onclick=()=>filter(0);$('home').onclick=home;
+$('plus').onclick=()=>zoom(1.6);$('minus').onclick=()=>zoom(1/1.6);
+map.addEventListener('wheel',e=>{
+  e.preventDefault();const box=frame.getBoundingClientRect();
+  zoom(Math.exp(Math.min(.55,Math.max(-.55,-e.deltaY*.0025))),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
+},{passive:false});
+map.addEventListener('keydown',e=>{
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(d)setView(view[0]+view[2]*(.5+.12*d[0]),view[1]+view[3]*(.5+.12*d[1]),view[2]);
+  else if(['+','='].includes(e.key))zoom(1.6);
+  else if(e.key==='-')zoom(1/1.6);
+  else if(e.key==='Home')home();
+  else return;
+  e.preventDefault();
+});
+map.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  $('tip').hidden=true;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,view:[...view],axis:e.target.dataset.id,moved:false};
+  map.setPointerCapture(e.pointerId);
+};
+map.onpointermove=e=>{
+  if(drag){
+    if(drag.id!==e.pointerId)return;
+    const x=e.clientX-drag.x,z=e.clientY-drag.y;
+    if(Math.hypot(x,z)<4&&!drag.moved)return;
+    drag.moved=true;map.classList.add('dragging');
+    const [l,t,w,h]=drag.view;setView(l+w/2-x/scale(),t+h/2-z/scale(),w);return;
+  }
+  const i=e.target.dataset.id,tip=$('tip');
+  tip.hidden=i===undefined||e.pointerType==='touch';
+  if(!tip.hidden){
+    tip.textContent=axes[i].nom;
+    const box=frame.getBoundingClientRect();
+    tip.style.left=Math.max(6,Math.min(e.clientX-box.left+12,box.width-tip.offsetWidth-6))+'px';
+    tip.style.top=Math.max(6,e.clientY-box.top-tip.offsetHeight-10)+'px';
+  }
+};
+map.onpointerup=e=>{
+  if(drag?.id===e.pointerId&&!drag.moved&&drag.axis!==undefined)pick(Number(drag.axis));
+  if(drag?.id===e.pointerId){drag=null;map.classList.remove('dragging');}
+};
+map.onpointercancel=map.onlostpointercapture=()=>{drag=null;map.classList.remove('dragging');};
+map.onpointerleave=()=>$('tip').hidden=true;
+filter(0);
+new ResizeObserver(draw).observe(frame);
+</script>
+</body>
+</html>

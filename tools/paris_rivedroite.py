@@ -27,7 +27,7 @@ def build(root, readings, output):
         r'"([a-z]+\.ikh)"', header.split("districtFiles{")[1].split("};")[0]
     )
     previous = order[: order.index("megisserie.ikh")]
-    if previous[-1] != "passages.ikh" or order[-2:] != [
+    if previous[-1] != "passages.ikh" or order[len(previous) : len(previous) + 2] != [
         "megisserie.ikh",
         "charlemagne.ikh",
     ]:

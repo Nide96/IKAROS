@@ -69,13 +69,14 @@ jobs:
           packaging/linux/build.sh
           test -x build/linux/AppDir/usr/lib/ikaros/ikaros_gpu
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/city.vert.spv
+          test -s build/linux/AppDir/usr/lib/ikaros/gpu/glazing.frag.spv
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/reflection_mask.vert.spv
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/paris.i7c
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/paris.iko
           test -s build/linux/AppDir/usr/lib/ikaros/gpu/rivoli.ikm
-          for zone in rivoli halles bretagne thorigny sevigne rosiers sully sens beauvais village eginhard morland megisserie quay chalet; do
-            test -s "build/linux/AppDir/usr/lib/ikaros/gpu/$zone.ikz"
-          done
+          # Check the staged copies as well as the source files. Lighting lives beside the shaders.
+          sed -e 's@  @  share/ikaros/@' -e 's@  share/ikaros/assets/light/@  lib/ikaros/gpu/@' \
+            packaging/linux/SHA256SUMS | (cd build/linux/AppDir/usr && sha256sum --strict --quiet --check)
       - name: Test the AppImage without FUSE
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/test game"
@@ -292,10 +293,10 @@ jobs:
             echo "$tag already exists. No files replaced." >&2
             exit 1
           fi
-          if [[ $CHANNEL == stable && $VERSION == 0.31.0 ]]; then
-            gallery="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/media/paris-031/README.md"
-            en="Explore central Paris from Les Halles and Châtelet through the Marais to Morland. Both side streets at Place des Vosges are open again. [In-game screenshots]($gallery)"
-            fr="Des Halles à Morland en passant par Châtelet et le Marais, découvrez les cours, les passages et les deux rues rouvertes de la place des Vosges. [Captures du jeu]($gallery)"
+          if [[ $CHANNEL == stable && $VERSION == 0.40.0 ]]; then
+            gallery="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/media/paris-040"
+            en="**Under the glass roofs of Paris** · Fly through Panoramas, Jouffroy and Verdeau from launch site 47. Paris now has 59 launch sites and 14 time trials, including 11 new runs through covered passages. Open the map with M to find a flight or a trial. Follow trains at five stations or explore the shops at Les Halles. [In-game screenshots]($gallery/README.en.md)"
+            fr="**Sous les verrières de Paris** · Depuis le départ 47, enchaîne les Panoramas, Jouffroy et Verdeau. Paris compte 59 départs et 14 défis, dont 11 nouveaux chronos sous les verrières. Ouvre la carte avec M, suis un train dans une des cinq gares ou explore les boutiques du Forum des Halles. [Captures du jeu]($gallery/README.md)"
           fi
           # Creating a ref is atomic. If another run creates the tag first, stop here.
           gh api --method POST "repos/$GH_REPO/git/refs" --silent \

@@ -45,19 +45,20 @@ inline void Session::title() {
         d.label(fmt("%02d", i + 1), x + 18, a + 2, 12, sel ? dark : gold, 2, .4);
         d.label(labels[titleOrder[i]], x + 58, a + 4, 17.4, sel ? dark : white, sel ? 1 : 0, .35);
     }
-    d.circle({x + 5, d.h - 44}, 4.2, radio.dev ? aqua : gold);
-    d.label(radio.deckPad  ? "Steam Deck"
-            : radio.xbox   ? std::string("Xbox  /  ") + glText(radio.link.c_str())
-            : radio.sony   ? std::string("DualSense  /  ") + glText(radio.link.c_str())
-            : radio.dev    ? "Manette  /  SDL3"
-            : azertyKeys() ? "Clavier  /  AZERTY"
-                           : "Clavier  /  QWERTY",
+    d.circle({x + 5, d.h - 44}, 4.2, radio.active() ? aqua : gold);
+    d.label(radio.deckPad    ? "Steam Deck"
+            : radio.xbox     ? std::string("Xbox  /  ") + glText(radio.link.c_str())
+            : radio.sony     ? std::string("DualSense  /  ") + glText(radio.link.c_str())
+            : radio.dev      ? "Manette  /  SDL3"
+            : radio.mapped() ? fmt("Radio  /  Mode %d", radio.layout())
+            : azertyKeys()   ? "Clavier  /  AZERTY"
+                             : "Clavier  /  QWERTY",
             x + 21, d.h - 39, 14, white, 0, .4);
     d.key(radio.xbox ? "Affichage" : "F1", "Guide de pilotage", x + 215, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.31.0" : "LINUX  /  0.31.0", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.40.0" : "LINUX  /  0.40.0", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -93,7 +94,9 @@ inline void Session::acroConfig() {
     d.key(radio.dev ? (radio.xbox ? "RB" : "R1") : "TAB", "Commandes et image", x + 757, y - 232);
     d.box(x, y - 204, 960, 1, fade(white, .3));
     const char *names[] = {"Roulis", "Tangage", "Lacet"};
-    auto curve = [&](int i) { return p.expo[i] >= 0 ? p.expo[i] * .01 : radio.dev ? radio.cal.expo : 0.; };
+    auto curve = [&](int i) {
+        return p.expo[i] >= 0 ? p.expo[i] * .01 : radio.active() ? radio.cal.expo : 0.;
+    };
     for (int row = 0; row < 9; ++row) {
         std::string label, value;
         if (row == 0) {
@@ -131,11 +134,12 @@ inline void Session::acroConfig() {
         d.label(label, x + 5, ty, 16, pick ? dark : white);
         d.label(value, x + 471, ty, 15, pick ? dark : dim, 1, 0, 1);
     }
-    d.label(radio.deckPad ? "STEAM DECK"
-            : radio.xbox  ? "XBOX"
-            : radio.sony  ? "DUALSENSE"
-            : radio.dev   ? "MANETTE SDL3"
-                          : "CLAVIER",
+    d.label(radio.deckPad    ? "STEAM DECK"
+            : radio.xbox     ? "XBOX"
+            : radio.sony     ? "DUALSENSE"
+            : radio.dev      ? "MANETTE SDL3"
+            : radio.mapped() ? "RADIO SDL3"
+                             : "CLAVIER",
             right, y - 161, 13, gold, 2, 2);
     d.label(acroStatus.empty() ? "Profil local" : acroStatus, x + 960, y - 161, 12, aqua, 0, 0, 1);
     const bool cameraView = acroRow < 2, gas = acroRow == 8;
@@ -177,7 +181,7 @@ inline void Session::acroConfig() {
                             : hover + (1 - hover) * (.46 * u + .54 * sq(u));
                 v = 2 * v - 1;
             } else {
-                if (radio.dev) {
+                if (radio.active()) {
                     int slot = axis == 0 ? 2 : axis == 1 ? 3 : 0;
                     double zero = radio.cal.center[slot],
                            limit = u < 0 ? radio.cal.lo[slot] : radio.cal.hi[slot];
@@ -250,7 +254,9 @@ inline void Session::config() {
                                          fmt("%.0f %%", 100 * c.gain),
                                          radio.sony ? (radio.adaptive ? "Essai actif" : "Désactivées")
                                                     : "Indisponibles",
-                                         radio.dev ? (radio.stage ? "Valider" : "Démarrer") : "Hors ligne"};
+                                         radio.mapped() ? tr("Dans le lanceur", "In launcher")
+                                         : radio.dev    ? (radio.stage ? "Valider" : "Démarrer")
+                                                        : "Hors ligne"};
     for (int i = 0; i < 9; i++) {
         float ty = y - 153 + 46 * i;
         bool pick = setting == i;
@@ -260,17 +266,22 @@ inline void Session::config() {
         d.label(values[i], x + 468, ty, 15, pick ? dark : dim, 1, 0, 1);
     }
     x += 544;
-    d.label(radio.xbox ? "MODE 2    /    EXPÉRIMENTAL" : "MODE 2", x, y - 157, 13, gold, 2, 2);
-    d.label(radio.deckPad ? "Steam Deck"
-            : radio.xbox   ? "Xbox"
-            : radio.sony ? "DualSense"
-            : radio.dev  ? "Manette SDL3"
-                         : "Aucune manette",
+    d.label(radio.mapped() ? fmt("MODE %d", radio.layout())
+            : radio.xbox   ? "MODE 2    /    EXPÉRIMENTAL"
+                           : "MODE 2",
+            x, y - 157, 13, gold, 2, 2);
+    d.label(radio.deckPad    ? "Steam Deck"
+            : radio.xbox     ? "Xbox"
+            : radio.sony     ? "DualSense"
+            : radio.dev      ? "Manette SDL3"
+            : radio.mapped() ? "Radio SDL3"
+                             : "Aucune manette",
             x, y - 115, 26, white, 1);
-    d.label(radio.dev ? std::string(glText(radio.link.c_str())) +
-                            (radio.power >= 0 ? fmt("   /   Batterie %d %%", radio.power) : "")
-                      : "Branche la manette ou active le Bluetooth.",
+    d.label(radio.active() ? std::string(glText(radio.link.c_str())) +
+                                 (radio.power >= 0 ? fmt("   /   Batterie %d %%", radio.power) : "")
+                           : "Branche la manette ou active le Bluetooth.",
             x, y - 85, 15, dim);
+    const auto sticks = radio.physical(radio.raw);
     for (int j = 0; j < 2; j++) {
         F2 p(x + 85 + 208 * j, y + 18);
         d.circle(p, 66, fade(white, .065));
@@ -278,10 +289,20 @@ inline void Session::config() {
         d.circle(p, 66 * c.dead, fade(gold, .6), 1);
         d.line(p - F2(65, 0), p + F2(65, 0), .8, fade(dim, .55));
         d.line(p - F2(0, 65), p + F2(0, 65), .8, fade(dim, .55));
-        d.circle(p + F2(radio.raw[2 * j], radio.raw[2 * j + 1]) * 62.f, 7, gold);
-        d.label(j ? "ROULIS  /  TANGAGE" : "GAZ  /  LACET", p.x, p.y + 95, 12, dim, 2, .2, .5);
+        d.circle(p + F2(sticks[2 * j], sticks[2 * j + 1]) * 62.f, 7, gold);
+        const char *names[] = {tr("LACET", "YAW"), tr("GAZ", "THROTTLE"), tr("ROULIS", "ROLL"),
+                               tr("TANGAGE", "PITCH")};
+        d.label(fmt("%s  /  %s", names[rc::slot(radio.layout(), 2 * j)],
+                    names[rc::slot(radio.layout(), 2 * j + 1)]),
+                p.x, p.y + 95, 12, dim, 2, .2, .5);
     }
-    if (radio.dev) {
+    if (radio.mapped()) {
+        d.label(tr("Profil du lanceur", "Launcher profile"), x, y + 158, 14, gold, 1);
+        d.label(radio.feedback.empty() ? tr("Calibrage et zone morte dans le lanceur",
+                                            "Calibration and dead zone in the launcher")
+                                       : radio.feedback,
+                x, y + 185, 14, white);
+    } else if (radio.dev) {
         d.label(radio.stage == 1   ? fmt("Neutre  %d / 24", min(24, radio.samples))
                 : radio.stage == 2 ? "Butées des sticks"
                                    : "Informations SDL",
@@ -303,7 +324,8 @@ inline void Session::config() {
     x -= 544;
     d.box(x, y + 249, 960, 1, fade(white, .25));
     d.key(radio.xbox ? "B" : "ESC", "Retour", x, y + 289);
-    d.key(radio.xbox ? "X" : "K", "Calibrer", x + 140, y + 289);
+    if (!radio.mapped())
+        d.key(radio.xbox ? "X" : "K", "Calibrer", x + 140, y + 289);
     d.label(radio.xbox ? "Croix directionnelle pour régler   /   A pour valider"
                        : "Flèches pour régler   /   Entrée pour valider",
             x + 960, y + 289, 14, dim, 0, .3, 1);
@@ -344,29 +366,39 @@ inline void Session::help() {
                 y - 167, 16, dim);
     }
     const bool azerty = azertyKeys();
-    const char *table[][3] = {
-        {"Monter / descendre", "Espace / Ctrl", "Stick gauche vertical"},
-        {"Tourner sur place", azerty ? "A / E" : "Q / E", "Stick gauche horizontal"},
-        {"Avancer / reculer", azerty ? "Z / S" : "W / S", "Stick droit vertical"},
-        {"Glisser à gauche / droite", azerty ? "Q / D" : "A / D", "Stick droit horizontal"},
-        {"Précision à l’approche", "Maj gauche", "L1"},
-        {"Poursuite / FPV / cinéma", "C", "Triangle"},
-        {f.rush.active ? "Revenir au vol libre" : "Sport / Retour GPS", f.rush.active ? "F4" : "B",
-         f.rush.active ? "L1 + Carré" : "L1 + flèche haut"},
-        {f.rush.active ? "Changer la lumière" : "GPS / Altitude / Angle / Acro / Sport",
-         f.rush.active ? "L" : "F", f.rush.active ? "L1 + flèche gauche" : "Flèche droite"},
-        {f.rush.active ? "Rejouer le secteur" : "Repartir du ponton", "R", "Carré"},
-        {"Terminer un vol libre", "X", "L3"},
-        {"Musique / Piste suivante", "Maj + M / Maj + N", "L1 + R3 / L1 + L3"},
-        {"Pause / reprise", "Échap", "Options"}};
+    const char *table[][3] = {{"Monter / descendre", "Espace / Ctrl",
+                               radio.throttleLeft() ? "Stick gauche vertical" : "Stick droit vertical"},
+                              {"Tourner sur place", azerty ? "A / E" : "Q / E",
+                               radio.yawLeft() ? "Stick gauche horizontal" : "Stick droit horizontal"},
+                              {"Avancer / reculer", azerty ? "Z / S" : "W / S",
+                               radio.throttleLeft() ? "Stick droit vertical" : "Stick gauche vertical"},
+                              {"Glisser à gauche / droite", azerty ? "Q / D" : "A / D",
+                               radio.yawLeft() ? "Stick droit horizontal" : "Stick gauche horizontal"},
+                              {"Précision à l’approche", "Maj gauche", "L1"},
+                              {"Poursuite / FPV / cinéma", "C", "Triangle"},
+                              {f.rush.active ? "Revenir au vol libre" : "Sport / Retour GPS",
+                               f.rush.active ? "F4" : "B", f.rush.active ? "L1 + Carré" : "L1 + flèche haut"},
+                              {f.rush.active ? "Changer la lumière" : "GPS / Altitude / Angle / Acro / Sport",
+                               f.rush.active ? "L" : "F",
+                               f.rush.active ? "L1 + flèche gauche" : "Flèche droite"},
+                              {f.rush.active ? "Rejouer le secteur" : "Repartir du ponton", "R", "Carré"},
+                              {"Terminer un vol libre", "X", "L3"},
+                              {"Musique / Piste suivante", "Maj + M / Maj + N", "L1 + R3 / L1 + L3"},
+                              {"Pause / reprise", "Échap", "Options"}};
     d.label("ACTION", x, y - 109, 13, gold, 2, 1.5);
     d.label(azerty ? "AZERTY" : "QWERTY", x + 399, y - 109, 13, gold, 2, 1.5);
-    d.label(radio.deckPad ? "STEAM DECK" : radio.xbox ? "XBOX" : "DUALSENSE", x + 663, y - 109, 13, gold, 2, 1.5);
+    d.label(radio.mapped()  ? fmt("RADIO    /    MODE %d", radio.layout())
+            : radio.deckPad ? "STEAM DECK"
+            : radio.xbox    ? "XBOX"
+                            : "DUALSENSE",
+            x + 663, y - 109, 13, gold, 2, 1.5);
     for (size_t i = 0; i < std::size(table); i++) {
         float yy = y - 72 + i * 29;
         d.box(x, yy - 23, 954, .75, fade(white, .16));
         for (int j = 0; j < 3; j++)
-            d.label(j == 2 ? glButtons(radio, table[i][j]) : table[i][j],
+            d.label(j == 2 && i >= 4 && radio.mapped() && !radio.dev ? "-"
+                    : j == 2                                         ? glButtons(radio, table[i][j])
+                                                                     : table[i][j],
                     x + (j == 0   ? 0
                          : j == 1 ? 399
                                   : 663),
@@ -413,7 +445,15 @@ inline void Session::photoPanel() {
         d.box(x - 422, h - 97, 844, 69, glass);
         d.box(x - 422, h - 97, 3, 69, gold);
         d.label(
-            radio.dev
+            radio.mapped()
+                ? (radio.lowThrottle()
+                       ? tr("Roulis et tangage   Orbite     Lacet   Zoom     Entrée   Enregistrer     O   "
+                            "Retour",
+                            "Roll and pitch   Orbit     Yaw   Zoom     Enter   Save     O   Back")
+                       : tr("Roulis et tangage   Orbite     Gaz   Zoom     Entrée   Enregistrer     O   "
+                            "Retour",
+                            "Roll and pitch   Orbit     Throttle   Zoom     Enter   Save     O   Back"))
+            : radio.dev
                 ? glButtons(radio,
                             "Stick droit   Orbite       Stick gauche   Zoom       Croix   Enregistrer       "
                             "Rond   Retour")
@@ -441,7 +481,7 @@ inline void Session::trialHud(const Flight &a) {
     float x = d.w / 2, y = d.h / 2;
     const auto &track = race.route();
     V target = track.gates[race.next];
-    double gap = glm::dot(target - a.a.p, track.forward);
+    double gap = glm::dot(target - a.a.p, track.normal(race.next));
     double height = target.y - a.a.p.y;
     // Project the same plane and radius used by the physics thread.
     // Draw only the next gate, fading just before the lens reaches it.
@@ -461,7 +501,7 @@ inline void Session::trialHud(const Flight &a) {
         for (int j = 0; j <= 64; ++j) {
             double angle = 2. * pi * j / 64.;
             F2 p;
-            bool visible = project(target + (cos(angle) * track.right() + sin(angle) * up) * track.radius, p);
+            bool visible = project(target + (cos(angle) * track.right(race.next) + sin(angle) * up) * track.radius, p);
             if (visible && last && j % 16 != 0) {
                 d.line(prev, p, 4.7f, fade(dark, .57f * alpha));
                 d.line(prev, p, 2.6f, fade(tone, .96f * alpha));
@@ -484,7 +524,7 @@ inline void Session::trialHud(const Flight &a) {
         bool done = race.split[i] > 0;
         d.box(x - 177 + i * 119, 89, 116, 3, done ? aqua : i == race.cleared() ? gold : fade(dim, .6));
     }
-    const double lateral = glm::dot(target - a.a.p, track.right());
+    const double lateral = glm::dot(target - a.a.p, track.right(race.next));
     if (!race.inGallery() && abs(lateral) > .5 * track.radius) {
         const bool right = lateral > 0.;
         const float tag = x + (right ? 114 : -114);
@@ -667,8 +707,11 @@ inline void Session::display(const Flight &a) {
             d.box(x - 234, h - 104, 3, 40, aqua);
             d.label(fmt("%s   /   POSÉ   %.2f m/s", siteText(siteName(a.resting)), a.landing), x - 218,
                     h - 79, 13, aqua, 2);
-            d.label(radio.dev ? "Stick gauche   Redécoller" : "Espace   Redécoller", x + 216, h - 79, 14,
-                    white, 1, 0, 1);
+            d.label(radio.armLocked() ? tr("Réarme le drone", "Rearm drone")
+                    : radio.mapped()  ? tr("Gaz   Redécoller", "Throttle   Take off again")
+                    : radio.dev       ? "Stick gauche   Redécoller"
+                                      : "Espace   Redécoller",
+                    x + 216, h - 79, 14, white, 1, 0, 1);
         } else if (showApproach) {
             const char *status = s.kind == Site::Obstacle      ? "OBSTACLE"
                                  : s.kind == Site::Pool        ? "EAU"
@@ -690,6 +733,11 @@ inline void Session::display(const Flight &a) {
             d.box(x - 240, h - 98, 480, 30, glass);
             const char *help =
                 autoFly ? (radio.dev ? "Croix   Prendre les commandes" : "Entrée   Prendre les commandes")
+                : a.grounded && radio.armLocked() ? tr("Drone désarmé    /    Entrée   Démo du pont",
+                                                       "Drone disarmed    /    Enter   Bridge demo")
+                : a.grounded && !a.started && radio.mapped()
+                    ? tr("Gaz   Décoller    /    Entrée   Démo du pont",
+                         "Throttle   Take off    /    Enter   Bridge demo")
                 : a.grounded && !a.started ? (radio.dev ? "Stick G   Décoller    /    Croix   Démo du pont"
                                                         : "Espace   Décoller    /    Entrée   Démo du pont")
                 : radio.dev                ? "Triangle   Caméra     /     L3   Bilan de vol"
@@ -751,11 +799,17 @@ inline void Session::display(const Flight &a) {
             tip = radio.xbox  ? "A ou Entrée pour piloter"
                   : radio.dev ? "Bouton × du bas ou Entrée pour piloter"
                               : "Entrée ou clic ici pour piloter";
+        else if (const char *notice = radio.notice())
+            tip = notice;
         else if (radio.dev && radio.needCentre)
             tip = radio.xbox ? "Relâche les sticks et les gâchettes"
                              : "Relâche les deux sticks pour les activer";
+        else if (a.grounded && radio.armRequired())
+            tip = tr("Drone armé   /   Monte les gaz", "Drone armed   /   Raise throttle");
         else if (a.grounded)
-            tip = radio.dev ? "Pousse le stick gauche pour décoller" : "Maintiens Espace pour décoller";
+            tip = radio.mapped() ? tr("Monte les gaz pour décoller", "Raise throttle to take off")
+                  : radio.dev    ? "Pousse le stick gauche pour décoller"
+                                 : "Maintiens Espace pour décoller";
         else if (timer - lastGate < 1.6)
             tip = fmt("Anneau %d franchi", a.passed);
         else if (land && horiz(offset) < 5 && horiz(a.a.v) > 1.65)
@@ -773,8 +827,10 @@ inline void Session::display(const Flight &a) {
         else if (abs(offset.x) > 1.3)
             tip = fmt("Décale-toi de %.1f m à %s", abs(offset.x), glText(offset.x > 0 ? "droite" : "gauche"));
         else
-            tip = radio.dev ? "Pousse le stick droit vers l’avant"
-                            : fmt("Avance avec %s ou la flèche du haut", azertyKeys() ? "Z" : "W");
+            tip = !radio.throttleLeft()
+                      ? tr("Pousse le stick gauche vers l’avant", "Push the left stick forward")
+                  : radio.active() ? "Pousse le stick droit vers l’avant"
+                                   : fmt("Avance avec %s ou la flèche du haut", azertyKeys() ? "Z" : "W");
         glTranslate(tip);
         float extent = clamp(4.3f * tip.size() + 24, 156.f, 310.f);
         d.box(x - extent, h - 105, 2 * extent, 36, glass);
@@ -909,7 +965,7 @@ inline void Session::result() {
         keys[1] = "DISTANCE CHRONO";
         values[0] = fmt("%.3f s", f.rush.elapsed(f.flying));
         const auto &track = f.rush.route();
-        const double progress = glm::dot(f.a.p - track.gates[f.rush.first], track.forward);
+        const double progress = track.station(f.a.p) - track.station(track.gates[f.rush.first]);
         values[1] = fmt("%.1f m", clamp(progress, 0., track.length(f.rush.first)));
         values[3] = fmt("%d / %d", f.rush.cleared() - f.rush.first, 3 - f.rush.first);
     }
@@ -1037,6 +1093,12 @@ inline void Session::result() {
     }
     if (!pause && saved)
         d.label("Télémétrie CSV et bilan JSON enregistrés dans runs/", x, y + 119, 13, aqua, 2);
+    if (pause && !autoFly && !testing && (radio.armRequired() || radio.missing())) {
+        const char *status = radio.missing()     ? radio.notice()
+                             : radio.armLocked() ? tr("Drone désarmé", "Drone disarmed")
+                                                 : tr("Drone armé", "Drone armed");
+        d.label(status, x, y + 158, 14, radio.armed ? aqua : gold, 1);
+    }
     d.key(pause ? (radio.xbox ? "A" : "ENTRÉE") : (radio.xbox ? "X" : "R"),
           pause                      ? "Reprendre"
           : f.rush.active && !f.done ? "Rejouer secteur"
@@ -1101,10 +1163,14 @@ inline void Session::schoolMenu() {
     };
     paragraph(m.goal, y - 57, white);
     d.label("CONSEIL", a, y + 36, 13, aqua, 2, 1);
-    const char *tip = radio.xbox && subject == 0 ? "Monte avec le stick gauche et descends avec LT."
-                      : radio.xbox && subject == 9
-                          ? "Maintiens LB, avance avec le stick droit et garde le cap."
-                          : m.tip;
+    const char *tip =
+        radio.mapped() && subject == 0
+            ? tr("Monte et descends avec les gaz.", "Climb and descend with the throttle.")
+        : radio.mapped() && subject == 9 ? tr("Maintiens Maj, avance doucement et garde le cap.",
+                                              "Hold Shift, move slowly forwards and stay on course.")
+        : radio.xbox && subject == 0     ? "Monte avec le stick gauche et descends avec LT."
+        : radio.xbox && subject == 9     ? "Maintiens LB, avance avec le stick droit et garde le cap."
+                                         : m.tip;
     paragraph(glButtons(radio, tip), y + 70, dim);
     d.label(school.best[subject] ? "Validé" : "À réaliser", a, y + 183, 16, school.best[subject] ? aqua : dim,
             1);
@@ -1130,7 +1196,10 @@ inline void Session::trainingHud(const Flight &a) {
             action += fmt("    /    %.1f m", horiz(to));
     }
     if (a.grounded)
-        action = radio.dev ? "Décolle avec le stick gauche" : "Décolle avec Espace";
+        action = radio.armLocked() ? tr("Drone désarmé", "Drone disarmed")
+                 : radio.mapped()  ? tr("Décolle avec les gaz", "Take off with the throttle")
+                 : radio.dev       ? "Décolle avec le stick gauche"
+                                   : "Décolle avec Espace";
     d.box(x - 231, d.h - 105, 462, 37, glass);
     d.label(action, x, d.h - 80, 16, white, 1, 0, .5);
     if (school.id == 2 || school.id == 8 || school.id == 9)

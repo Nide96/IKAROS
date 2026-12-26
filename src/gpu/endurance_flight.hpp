@@ -1,4 +1,5 @@
 #pragma once
+#include "trial_reference.hpp"
 #include "endurance.hpp"
 #include "gpu/pilot.hpp"
 
@@ -43,11 +44,31 @@ struct Runner {
 // entirely in memory. There is no import from or save to the player folder.
 inline Sticks raceSticks(const Flight &f, double pitch) {
     const auto &track = f.rush.route();
+    if (track.bent())
+        return referenceTurn(f, pitch);
     const V delta = track.gates[f.rush.next] - f.a.p;
     if (f.rush.inGallery())
         return {clamp(.24 * delta.y - .074 * f.a.v.y, -.32, .32), 0., 0., pitch};
     const double roll = .12 * glm::dot(delta, track.right()) - .035 * glm::dot(f.a.v, track.right());
     return {clamp(.38 * delta.y - .077 * f.a.v.y, -.75, .75), 0., clamp(roll, -.65, .65), pitch};
+}
+// Match the inspection runs to their city, independently of the order of the
+// time trials in saved profiles. Each challenge is inspected exactly once.
+inline std::span<const int> trialsFor(endurance::Site site) {
+    static constexpr int rivoli[]{0, 5, 6, 10, 11, 14}, seine[]{1}, north[]{2, 7, 8, 9, 12, 13, 15}, perth[]{3, 4};
+    switch (site) {
+    case endurance::RivoliStreet:
+        return rivoli;
+    case endurance::Iena:
+        return seine;
+    case endurance::Parvis:
+        return north;
+    case endurance::Quay:
+        return perth;
+    case endurance::Chalet:
+        return {};
+    }
+    throw std::invalid_argument("Unknown endurance route");
 }
 inline void race(Pilot &p, int id, const auto &capture) {
     Flight opponent;

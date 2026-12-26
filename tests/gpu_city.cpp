@@ -503,7 +503,7 @@ static void archive(bool paris) {
     city::Decoder decoder(map.metro);
     std::vector<unsigned char> used(map.metro.blocks.size());
     std::array<bool, 4> decoded{};
-    size_t simplified = 0, wet = 0, plinths = 0, sills = 0, rails = 0;
+    size_t glazed = 0, simplified = 0, wet = 0, plinths = 0, sills = 0, rails = 0;
     for (auto &page : pages) {
         check(!page.parts.empty(), "Empty page");
         for (auto &part : page.parts) {
@@ -518,7 +518,9 @@ static void archive(bool paris) {
         // Check the whole Paris ground layer. One sampled page can miss
         // the river or contain no cells eligible for simplification.
         const bool gallery = paris && page.layer == 1 && !page.detail && rivoli_gallery::candidate(page);
-        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail && !gallery)
+        const bool arcade = paris && page.layer == 1 && std::any_of(page.parts.begin(), page.parts.end(),
+            [&](const auto &part) { return Metro::arcade(map.metro.blocks.at(part.block)); });
+        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail && !gallery && !arcade)
             continue;
         decoder.submit(page);
         check(decoder.collect(true) == &page && !decoder.busy(), "Wrong prefetched district");
@@ -589,6 +591,12 @@ static void archive(bool paris) {
                 for (const auto &v : original)
                     check(part.castsShadow == (v.id != 24 && v.id != 30),
                           "Cutout mixed with opaque reflection or shadow geometry");
+            if (part.glazed) {
+                ++glazed;
+                check(arcade && !part.castsShadow && !original.empty(), "Glass pass outside covered arcades");
+                for (auto &v : original)
+                    check(v.id == 24 && v.params == 242, "Metalwork lost its depth behind an arcade pane");
+            }
             for (auto &v : original)
                 if (page.layer == 3 && !v.id)
                     v.params = 255;
@@ -631,6 +639,7 @@ static void archive(bool paris) {
         check(cursor == data.size(), "Truncated page");
         decoded[page.layer] = true;
     }
+    check(paris ? glazed >= 28 : !glazed, "Missing arcade panels or glazing leaked outside Paris");
     check(std::find(used.begin(), used.end(), 0) == used.end(), "Missing district");
     check(std::all_of(decoded.begin(), decoded.end(), [](bool ok) { return ok; }), "Missing layer");
     if (paris) {

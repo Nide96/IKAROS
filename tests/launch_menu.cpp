@@ -54,14 +54,17 @@ static void charts() {
                                     [&](auto &h) { return h.rect.contains(rect.x + 15, rect.y + 15); });
             check(top != v.hits.rend() && top->kind == Marker && top->index == n, "Marker clickable");
             c.click(*top, rect.x + 15);
+            check(m.chartOpen() && m.pinned && m.popup == n,"Map locks the departure for action selection");
+            v.draw();
+            c.click(find(ChartFree,n),0);
             check(c.result == Stay && m.popup < 0 && m.s.site == n && m.s.departure() == n,
                   "Map picks exact site without takeoff");
             c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
             check(m.chartOpen() && m.popup == n, "Controller shortcut");
             for (int j = 0; j < 3; j++)
                 c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
-            check(m.zoom == 2 && m.popup == n, "Limit zoom");
-            for (int level : {1, 2}) {
+            check(m.zoom == 3 && m.popup == n, "Limit zoom");
+            for (int level : {1, 2, 3}) {
                 Chart chart(area, city, n, level);
                 auto r = chart.pins[n];
                 check(chart.shown(r), "Focused site remains on the chart");
@@ -104,7 +107,51 @@ static void charts() {
                 v.draw();
             }
             c.click(find(Pick, n), 0);
+            c.key(SDLK_RETURN);
             check(m.s.site == n && m.popup < 0, "List and pin agree");
+        }
+        for (auto [w, h] : {std::pair{1024, 768}, {1920, 1200}, {960, 540}, {2560, 1080}}) {
+            Canvas screen(art, w, h);
+            View view(m, screen);
+            auto find = [&](Target kind) {
+                auto p = std::find_if(view.hits.begin(), view.hits.end(),
+                                      [&](auto &hit) { return hit.kind == kind; });
+                check(p != view.hits.end(), "Missing map control");
+                return *p;
+            };
+            view.draw();
+            const auto card = find(OpenChart);
+            check(card.rect.x >= view.left + view.width && card.rect.w > 500 && card.rect.h > 200 &&
+                      card.rect.y + card.rect.h < find(SetMap).rect.y,
+                  "Large flight map thumbnail on the right, above the scenery choices");
+            const auto saved = m.s.site;
+            c.click(card, card.rect.x + 5);
+            check(m.chartOpen() && m.popup == saved && c.result == Stay, "Thumbnail opens saved site");
+            for (bool list : {true, false}) {
+                view.draw();
+                const auto area = find(ChartArea).rect;
+                check(area.x == 0 && area.h >= screen.h * .8f &&
+                          (list ? area.w > screen.w * .68f : area.w == screen.w),
+                      "Map grows with the launcher window");
+                int shown = 0;
+                for (auto &pin : view.hits) {
+                    if (!list)
+                        check(pin.kind != Pick && pin.kind != ClipArea, "Hidden panel intercepts clicks");
+                    if (pin.kind != Marker)
+                        continue;
+                    ++shown;
+                    auto hit = std::find_if(view.hits.rbegin(), view.hits.rend(), [&](auto &other) {
+                        return other.rect.contains(pin.rect.x + 15, pin.rect.y + 15);
+                    });
+                    check(hit != view.hits.rend() && hit->kind == Marker && hit->index == pin.index,
+                          "Every overview pin is clickable");
+                }
+                check(shown == int(pads.size()) && m.previewSite().valid() == list,
+                      "All sites available, video active only with visible list");
+                c.click(find(ToggleList), 0);
+            }
+            c.key(SDLK_M);
+            check(!m.chartOpen() && m.s.site == saved && c.result == Stay, "M closes without launching");
         }
         m.preset(3);
         c.key(SDLK_M);
@@ -160,10 +207,18 @@ static void charts() {
                   m.s.trial == id && m.s.departure() == track.site && m.s.engine == Settings::vulkan &&
                   m.s.sportMusic(),
               "Select trial without takeoff");
-        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 3),
+        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 14),
               "Course list by city");
         View plan(m, canvas);
         plan.draw();
+        auto mini = std::find_if(plan.hits.begin(), plan.hits.end(),
+                                 [](const Hit &h) { return h.kind == OpenChart; });
+        check(mini != plan.hits.end() && mini->rect.x > plan.left + plan.width,
+              "Trial thumbnail beside the medals");
+        input.click(*mini, mini->rect.x + 5);
+        check(m.chartOpen() && m.filter == Model::Timed && m.chartTrial() == id && input.result == Stay,
+              "Trial thumbnail restores the selected course");
+        input.key(SDLK_ESCAPE);
         input.key(SDLK_RIGHT);
         check(m.s.trial != id && ik::cityTrials[m.s.trial].map == track.map, "Cycle local courses");
         input.key(SDLK_LEFT);
@@ -198,6 +253,61 @@ static void charts() {
     lake.m.chooseMap(2);
     lake.key(SDLK_M);
     check(lake.m.popup < 0, "Lake keeps pier menu");
+}
+
+static void unifiedMap() {
+    Controls c({}, true);
+    auto &m = c.m;
+    c.key(SDLK_M);
+    check(m.matches.size() == 59, "All Paris departures");
+    c.key(SDLK_SLASH);
+    c.searchText("rue Montorgueil");
+    check(m.matches.size() == 1 && m.popup == 55, "Street alias");
+    c.key(SDLK_RETURN);
+    check(m.s.site == 55 && !m.chartOpen(), "Street departure");
+    c.key(SDLK_M);
+    c.key(SDLK_F);
+    c.key(SDLK_TAB, true);
+    check(m.matches.size() == 1 && m.popup == 55 && m.s.starred(0, 55), "Favorite across filters");
+    c.key(SDLK_F);
+    check(!m.hasMatch(), "Favorite removal");
+    c.key(SDLK_RETURN);
+    check(m.chartOpen(), "No hidden selection on an empty page");
+    c.key(SDLK_TAB);
+    c.key(SDLK_SLASH);
+    c.searchText("sacre coeur");
+    check(m.matches.size() == 2, "Accents and ligatures");
+    c.key(SDLK_ESCAPE);
+    c.key(SDLK_TAB);
+    check(m.matches.size() == 14, "Paris races only");
+    c.key(SDLK_SLASH);
+    c.searchText("rivoli");
+    check(m.matches.size() == 1 && m.chartTrial() == 0, "Search a trial name");
+    c.key(SDLK_DOWN);
+    c.pad(SDL_GAMEPAD_BUTTON_BACK);
+    c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(m.s.activity == 3 && m.s.trial == 0 && m.s.trialSector == 1 && m.s.site == 55,
+          "Sector start does not move the free-flight pad");
+    c.key(SDLK_M);
+    check(m.filter == Model::Timed && m.popup == 16 && m.sector == 1, "Restore selected sector");
+    c.key(SDLK_S);
+    c.key(SDLK_RETURN);
+    check(m.s.trialSector == 2, "Third sector");
+    c.key(SDLK_RIGHT);
+    check(m.s.trialSector == 0, "Do not propagate training mode to another race");
+    c.key(SDLK_RETURN);
+    check(m.chartOpen(), "Course opens the same map");
+    c.key(SDLK_C);
+    check(m.matches.size() == 2, "Perth trials");
+    c.key(SDLK_TAB, true);
+    c.key(SDLK_RETURN);
+    check(!m.s.activity && m.s.map == 1 && m.s.parisSite == 55, "Trial to free flight across cities");
+    c.key(SDLK_M);
+    m.focusSite(0);
+    c.click({{}, ChartSector, 2}, 0);
+    check(m.filter == Model::Timed && m.sector == 2, "Sector choice switches to the trial action");
+    c.key(SDLK_RETURN);
+    check(m.s.activity==3 && m.s.trialSector==2, "Sector choice survives confirmation");
 }
 
 static void persistence() {
@@ -559,7 +669,8 @@ static void navigation() {
     c.key(SDLK_KP_ENTER);
     c.key(SDLK_RIGHT);
     check(m.chartOpen() && m.zoom == 1 && m.popup == 0, "Zoom keeps the departure in focus");
-    for (auto name : {"PLACE DU TERTRE", "PARVIS DU SACRÉ-CŒUR",
+    for (auto name : {"PORTE DU LOUVRE", "SAINT-EUSTACHE", "RUE MONTMARTRE", "MONTORGUEIL", "PASSAGE DU PRADO", "GALERIE VÉRO-DODAT", "PASSAGE DU CAIRE", "PASSAGE BRADY", "GALERIE COLBERT", "GALERIE VIVIENNE", "PASSAGE VERDEAU", "PASSAGE JOUFFROY", "PASSAGE DES PANORAMAS",
+                      "PASSAGE DU BOURG-L’ABBÉ", "PASSAGE DU GRAND-CERF", "CANAL SAINT-MARTIN", "PLACE DU TERTRE", "PARVIS DU SACRÉ-CŒUR",
                       "PLACE DE LA BASTILLE", "PLACE DE LA NATION", "ARÈNES DE LUTÈCE", "SAINT-ÉTIENNE-DU-MONT", "CHAPELLE DE LA SORBONNE", "VAL-DE-GRÂCE", "SAINT-GERMAIN-DES-PRÉS", "TOUR JEAN-SANS-PEUR", "SAINT-SULPICE", "SAINT-GERVAIS", "PALAIS D’ANTIN",
                       "JARDIN DU LUXEMBOURG", "PALAIS-ROYAL · BASSIN", "PALAIS-ROYAL · COLONNES",
                       "SAINT-GERMAIN-L’AUXERROIS", "FONTAINE SAINT-MICHEL", "BOURSE DE COMMERCE",
@@ -577,7 +688,9 @@ static void navigation() {
     c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
     check(m.zoom == 2 && m.popup == 19, "Zoom on Arc de Triomphe after wraparound");
     c.pad(SDL_GAMEPAD_BUTTON_NORTH);
-    c.key(SDLK_TAB);
+    check(m.filter == Model::Timed && m.popup == 19, "Access trials from gamepad");
+    c.key(SDLK_TAB, true);
+    c.key(SDLK_L);
     check(ik::english && m.popup == 19 && m.tab == FlightPlan, "Language change in popup");
     c.key(SDLK_SPACE);
     check(m.s.site == 19 && m.popup == -1 && c.result == Stay, "Space confirms popup only");
@@ -842,6 +955,7 @@ static void mouse() {
     for (int page = 0; page < m.chartPages() && m.popup / m.chartRows() != 18 / m.chartRows(); ++page)
         click(ChartPage, 1);
     click(Pick, 18);
+    click(ChartFree, 18);
     check(m.s.site == 18 && m.popup < 0, "Mouse selection");
     click(RowBody, field(m, &Settings::site));
     click(Outside);
@@ -933,6 +1047,7 @@ int main() try {
     automatic();
     navigation();
     charts();
+    unifiedMap();
     physics();
     optionLists();
     constraints();

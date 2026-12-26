@@ -295,6 +295,50 @@ struct PreviewPath {
             approach = 3.7;
             angle = 67.;
             break;
+        case 43:
+            // From the towpath towards the Arletty footbridge and locks.
+            height = 2.8;
+            lift = 5.2;
+            slide = -1.6;
+            approach = 2.9;
+            angle = 72.;
+            lighting = 0;
+            break;
+        case 55:
+        case 56:
+        case 57:
+        case 58:
+            height = 1.8;
+            lift = 3.2;
+            approach = 1.5;
+            slide = .12;
+            angle = 72.;
+            break;
+        case passage_site::grandCerf:
+        case passage_site::bourg:
+        case passage_site::panoramas:
+        case passage_site::jouffroy:
+        case passage_site::verdeau:
+        case passage_site::vivienne:
+        case passage_site::brady:
+        case passage_site::caire:
+        case passage_site::vero:
+        case passage_site::prado:
+        case passage_site::colbert:
+            // Approach from the street. Keep the whole portal in view, not the roof.
+            // Stay in front of the boulevard tree at Jouffroy.
+            retreat(k.site == passage_site::jouffroy ? 2.66 : 3.35);
+            // The Colbert pad moved one metre onto the pavement, away from cars.
+            if (k.site == passage_site::colbert)
+                retreat(1.);
+            height = 1.65;
+            lift = .63;
+            approach = 3.08;
+            slide = .17;
+            angle = 70.;
+            pan = 2.;
+            lighting = 0;
+            break;
         default:
             throw std::invalid_argument("Cadrage de départ manquant");
         }

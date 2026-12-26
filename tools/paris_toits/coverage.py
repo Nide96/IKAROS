@@ -16,6 +16,8 @@ def region(x, z):
     )
     if (x - 5650 - along * 1960) ** 2 + (z - 676 - along * 319) ** 2 <= 485**2:
         return "extension"
+    if (x - 5500) ** 2 + (z - max(-2780, min(-1500, z))) ** 2 <= 604**2:
+        return "canal"
     return "scenery"
 
 

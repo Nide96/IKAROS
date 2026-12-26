@@ -19,7 +19,7 @@ BOX = ROOT / "runs" / "codex-780m"
 PENDING = {"attente", "envoi", "transmise", "incertaine"}
 ACTIVE = PENDING | {"mesure"}
 TTL = 15 * 60
-DISTRICTS = ("coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite")
+DISTRICTS = ("coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite", "canal", "galeries", "boulevards", "vivienne", "gares")
 
 
 @contextlib.contextmanager
@@ -81,8 +81,8 @@ def sdl_source_id():
 
 
 VALIDATION = {
-    "vols": "Extrême 110 %, cinq vols de 120 s et cinq défis en plein écran",
-    "apercus": "Séquences de départ des trois cartes et 200 vues de contrôle de Paris, hors écran",
+    "vols": "Extrême 110 %, cinq vols de 120 s et seize défis en plein écran",
+    "apercus": "Séquences de départ des trois cartes et 200 lieux parisiens et 304 vues de détail dont 33 des défis, hors écran",
     "inspection": "Cinq films FPV et contrôles des défis hors écran, sans chronométrage",
 }
 
@@ -129,6 +129,14 @@ def pompidou_source_id():
     for name in ("tools/mesurer_pompidou.py", "tools/verifier_halles.py", "tools/mesurer_acro.py", "tests/pompidou.cpp", "flight.cfg"):
         digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
     return digest.hexdigest()
+
+
+def district_modes(code):
+    if code == "gares":
+        return ("chrono",)
+    if code in ("galeries", "boulevards", "vivienne"):
+        return ("visite", "chrono")
+    return ("rendu", "visite", "chrono") if code == "canal" else ("rendu", "visite")
 
 
 def district_source_id(code, mode):
@@ -184,6 +192,7 @@ def load(key=None):
             or any(job.get(k) for k in (*DISTRICTS, "medium", "offscreen", "acro", "freestyle",
                                          "record", "visite", "mondes", "pompidou", "profiles", "validation"))
         ))
+        or ("quartiers" in job and (job["quartiers"] is not True or job.get("validation") != "apercus"))
         or ("validation" in job) != ("validation_sources" in job)
         or ("validation" in job and (
             not isinstance(job["validation"], str) or job["validation"] not in VALIDATION
@@ -208,10 +217,11 @@ def load(key=None):
             or (
                 code in job
                 and (
-                    job[code] not in ("rendu", "visite")
+                    job[code] not in district_modes(code)
                     or job["passes"] != 1
                     or job.get("backend") != "sdlgpu"
-                    or not job.get("medium")
+                    or not job.get("taa")
+                    or job.get("medium", False) != (code not in ("canal", "galeries", "boulevards", "vivienne", "gares"))
                     or any(job.get(k) for k in (
                         "visite", "pompidou", "freestyle", "acro", "record", "offscreen", "mondes"
                     ))
@@ -291,6 +301,11 @@ def request(
     cite=None,
     rives=None,
     monuments=None,
+    canal=None,
+    galeries=None,
+    boulevards=None,
+    vivienne=None,
+    gares=None,
     chatelet=None,
     marais=None,
     rivedroite=None,
@@ -301,16 +316,20 @@ def request(
     extremes=False,
     extremes110=False,
     validation=None,
+    quartiers=False,
     startup=False,
 ):
     districts = {"coeur": coeur, "cite": cite, "rives": rives, "monuments": monuments, "chatelet": chatelet,
-                 "marais": marais, "rivedroite": rivedroite}
+                 "marais": marais, "rivedroite": rivedroite, "canal": canal, "galeries": galeries,
+                 "boulevards": boulevards, "vivienne": vivienne, "gares": gares}
     selected = [(k, v) for k, v in districts.items() if v is not None]
     if type(startup) is not bool or (startup and (
         not sdl_gpu or passes != 1 or selected or profiles or validation is not None
         or any((medium, mondes, acro, freestyle, pompidou, visite, record, offscreen))
     )):
         raise ValueError("--demarrage nécessite --sdl-gpu --passes 1, sans autre parcours.")
+    if type(quartiers) is not bool or (quartiers and validation != "apercus"):
+        raise ValueError("--quartiers nécessite --apercus.")
     if validation is not None and (
         not isinstance(validation, str) or validation not in VALIDATION or not sdl_gpu
         or passes != 1 or selected or profiles or any(
@@ -330,13 +349,16 @@ def request(
     if len(selected) > 1:
         raise ValueError("Choisir un seul parcours.")
     mode = selected[0][1] if selected else None
+    extreme = canal is not None or galeries is not None or boulevards is not None or vivienne is not None or gares is not None
     if mode is not None and (
-        mode not in ("rendu", "visite")
+        mode not in district_modes(selected[0][0])
         or not sdl_gpu
-        or not medium
+        or medium != (not extreme)
         or passes != 1
         or any((acro, mondes, offscreen, freestyle, record, visite, pompidou))
     ):
+        if extreme:
+            raise ValueError("Extrême 110 % nécessite --sdl-gpu --passes 1, sans --medium.")
         raise ValueError("Ce parcours nécessite --sdl-gpu --medium --passes 1 et un seul parcours.")
     if type(visite) is not bool or (visite and not pompidou):
         raise ValueError("Visite réservée au parcours de Beaubourg.")
@@ -360,7 +382,7 @@ def request(
         raise ValueError("--medium nécessite --sdl-gpu.")
     if type(taa) is not bool or (taa and not sdl_gpu):
         raise ValueError("--taa nécessite --sdl-gpu.")
-    taa = taa or medium or acro or profiles or startup or validation is not None
+    taa = taa or medium or acro or profiles or startup or validation is not None or extreme
     if type(passes) is not int or passes not in (1, 3):
         raise ValueError("Choisir 1 ou 3 passages par trajet.")
     with lock("etat"):
@@ -387,6 +409,7 @@ def request(
                 and last.get("mondes", False) == mondes
                 and last.get("acro_sources") == course
                 and last.get("profiles_sources") == comparison
+                and last.get("quartiers", False) == quartiers
                 and last.get("validation") == validation
                 and last.get("validation_sources") == check
                 and last.get("startup_sources") == startup_id
@@ -418,6 +441,8 @@ def request(
                 job.update(startup=True, startup_sources=startup_id)
             if validation:
                 job.update(validation=validation, validation_sources=check)
+                if quartiers:
+                    job.update(quartiers=True)
             if profiles:
                 job.update(profiles=True, profiles_sources=comparison)
                 if extremes:
@@ -639,7 +664,8 @@ def describe(job):
         + ("• SDL GPU / Vulkan " if job.get("backend") == "sdlgpu" else "")
         + ("• TAA actif " if job.get("taa") else "")
         + ("• Démarrages à froid puis à chaud, trois cartes hors écran, Extrême 110 % " if job.get("startup") else "")
-        + ("• " + VALIDATION[job["validation"]] + " " if job.get("validation") else "")
+        + ("• Aperçus de Paris, quartiers et rotations sous verrières, hors écran " if job.get("quartiers")
+           else "• " + VALIDATION[job["validation"]] + " " if job.get("validation") else "")
         + ("• Extrême 110 % et 125 % en plein écran sur les trois cartes " if job.get("extremes110")
            else "• Extrême 125 % et 150 % en plein écran sur les trois cartes " if job.get("extremes")
            else "• Comparatif des profils en plein écran sur les trois cartes "
@@ -657,6 +683,25 @@ def describe(job):
         + ("• Le Marais FPV 240 s • visite en plein écran sans chronométrage "
            if job.get("marais") == "visite" else "")
         + ("• Le Marais FPV 240 s • rendu hors écran " if job.get("marais") == "rendu" else "")
+        + ("• Cinq gares FPV 5 × 18 s • Extrême 110 % • mesure en plein écran "
+           if job.get("gares") == "chrono" else "")
+        + ("• Vivienne et Colbert FPV 166 s • Extrême 110 % • visite en plein écran sans chronométrage "
+           if job.get("vivienne") == "visite" else "")
+        + ("• Vivienne et Colbert FPV 166 s • Extrême 110 % • mesure en plein écran "
+           if job.get("vivienne") == "chrono" else "")
+        + ("• Panoramas, Jouffroy et Verdeau FPV 192 s • Extrême 110 % • visite en plein écran sans chronométrage "
+           if job.get("boulevards") == "visite" else "")
+        + ("• Panoramas, Jouffroy et Verdeau FPV 192 s • Extrême 110 % • mesure en plein écran "
+           if job.get("boulevards") == "chrono" else "")
+        + ("• Grand-Cerf et Bourg-l’Abbé FPV 96 s • Extrême 110 % • visite en plein écran sans chronométrage "
+           if job.get("galeries") == "visite" else "")
+        + ("• Grand-Cerf et Bourg-l’Abbé FPV 96 s • Extrême 110 % • mesure en plein écran "
+           if job.get("galeries") == "chrono" else "")
+        + ("• Canal Saint-Martin FPV 120 s • Extrême 110 % • visite en plein écran sans chronométrage "
+           if job.get("canal") == "visite" else "")
+        + ("• Canal Saint-Martin FPV 120 s • Extrême 110 % • mesure en plein écran "
+           if job.get("canal") == "chrono" else "")
+        + ("• Canal Saint-Martin FPV 120 s • Extrême 110 % • rendu hors écran " if job.get("canal") == "rendu" else "")
         + ("• Les Halles et Châtelet FPV 120 s • visite en plein écran sans chronométrage "
            if job.get("chatelet") == "visite" else "")
         + ("• Les Halles et Châtelet FPV 120 s • rendu hors écran " if job.get("chatelet") == "rendu" else "")
@@ -733,6 +778,8 @@ def main():
                         help="trois paires à froid puis à chaud, cache isolé par carte, hors écran")
     checks.add_argument("--vols-longs", action="store_const", const="vols", dest="validation",
                         help=VALIDATION["vols"].replace("%", "%%"))
+    ask.add_argument("--quartiers", action="store_true",
+                     help="avec --apercus, limiter aux quartiers parisiens et aux rotations sous verrière")
     checks.add_argument("--apercus", action="store_const", const="apercus", dest="validation",
                         help=VALIDATION["apercus"])
     checks.add_argument("--inspection-fpv", action="store_const", const="inspection", dest="validation",
@@ -770,6 +817,46 @@ def main():
     district.add_argument(
         "--rendu-marais", dest="marais", action="store_const", const="rendu",
         help="Marais hors écran, avec --sdl-gpu --medium --passes 1",
+    )
+    district.add_argument(
+        "--chrono-gares", dest="gares", action="store_const", const="chrono",
+        help="cinq gares en FPV, plein écran Extrême 110 %%, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--visite-vivienne", dest="vivienne", action="store_const", const="visite",
+        help="Vivienne et Colbert aller-retour, 166 s en plein écran, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--chrono-vivienne", dest="vivienne", action="store_const", const="chrono",
+        help="chronométrer Vivienne et Colbert en plein écran, Extrême 110 %%, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--visite-boulevards", dest="boulevards", action="store_const", const="visite",
+        help="Panoramas, Jouffroy et Verdeau aller-retour, 192 s en plein écran, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--chrono-boulevards", dest="boulevards", action="store_const", const="chrono",
+        help="chronométrer les trois passages des Grands Boulevards en plein écran, Extrême 110 %%, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--visite-passages", dest="galeries", action="store_const", const="visite",
+        help="Grand-Cerf et Bourg-l’Abbé aller-retour, 96 s en plein écran, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--chrono-passages", dest="galeries", action="store_const", const="chrono",
+        help="chronométrer les passages en plein écran, Extrême 110 %%, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--visite-canal", dest="canal", action="store_const", const="visite",
+        help="du quai de Jemmapes à Louis Blanc, Extrême 110 %%, 2 min à l’écran, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--chrono-canal", dest="canal", action="store_const", const="chrono",
+        help="chronométrer le canal Saint-Martin en plein écran, Extrême 110 %%, avec --sdl-gpu --passes 1",
+    )
+    district.add_argument(
+        "--rendu-canal", dest="canal", action="store_const", const="rendu",
+        help="canal Saint-Martin hors écran, Extrême 110 %%, avec --sdl-gpu --passes 1",
     )
     district.add_argument(
         "--visite-chatelet", dest="chatelet", action="store_const", const="visite",
@@ -879,6 +966,7 @@ def main():
                 acro=opt.acro,
                 profiles=opt.profils,
                 validation=opt.validation,
+                quartiers=opt.quartiers,
                 startup=opt.demarrage,
                 extremes=opt.extremes,
                 extremes110=opt.extremes110,
@@ -890,6 +978,11 @@ def main():
                 rives=opt.rives,
                 monuments=opt.monuments,
                 chatelet=opt.chatelet,
+                canal=opt.canal,
+                galeries=opt.galeries,
+                boulevards=opt.boulevards,
+                vivienne=opt.vivienne,
+                gares=opt.gares,
                 marais=opt.marais,
                 rivedroite=opt.rivedroite,
                 record=opt.enregistrer,

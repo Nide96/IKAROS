@@ -1,4 +1,5 @@
 #include "screens.hpp"
+#include "trial_reference.hpp"
 #include "launch_gl.hpp"
 using namespace ik;
 namespace {
@@ -54,6 +55,8 @@ void pilot(Session &g, int stop = 4) {
         double lateral = glm::dot(delta, track.right()), drift = glm::dot(g.f.a.v, track.right());
         g.u = {clamp(.38 * delta.y - .077 * g.f.a.v.y, -.75, .75), 0.,
                clamp(.12 * lateral - .035 * drift, -.65, .65), .74};
+        if (track.bent())
+            g.u = referenceTurn(g.f, .74);
         g.tick(1. / 60., false);
     }
 }
@@ -64,12 +67,13 @@ void cityCourses(Session &g) {
         const auto &map = perthMap(!track.map);
         for (int i = 0; i < 4; ++i) {
             V target = track.gates[i];
-            require(!map.intersects(target - 3. * track.forward, target, V(.25)), "Départ obstrué");
+            require(!map.intersects(target - 3. * track.normal(i), target, V(.25)), "Départ obstrué");
             if (i)
                 require(!map.intersects(track.gates[i - 1], target, V(.25)), "Secteur obstrué");
             for (int k = 0; k < 16; ++k) {
                 double angle = 2. * pi * k / 16.;
-                V edge = target + track.radius * (cos(angle) * up + sin(angle) * track.right());
+                V edge = target + track.radius * (cos(angle) * up + sin(angle) * track.right(i));
+                require(!track.outside(edge), "Anneau hors du couloir chronométré");
                 require(edge.y > .25 && !map.intersects(target, edge, V(.25)), "Anneau obstrué");
             }
         }

@@ -90,7 +90,10 @@ int main(int argc, char **argv) {
     const auto &map = perthMap(paris);
     const std::map<std::string, double> ceiling{{"halles", 17},   {"haussmann", 27}, {"est", 33},
                                                 {"bastille", 16}, {"quay", 6},       {"murray", 43},
-                                                {"riverside", 16}};
+                                                {"riverside", 16}, {"montmartre", 21}, {"montorgueil", 20},
+                                                {"republique", 21}, {"boulevards", 35}, {"portes", 32},
+                                                {"cadet", 59}, {"magenta", 40}, {"temple", 27},
+                                                {"canal", 31}, {"stalingrad", 39}};
     std::ifstream in(dir / (city + "-fronts.txt"));
     std::vector<Shop> shops;
     std::set<uint64_t> placed;

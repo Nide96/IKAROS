@@ -518,7 +518,7 @@ def verified_summary(job):
         else:
             import mesurer_profils
         return mesurer_profils.verify(ROOT, MODEL, job)
-    if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite")):
+    if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite", "canal", "galeries", "boulevards", "vivienne", "gares")):
         if __package__:
             from . import mesurer_pompidou
         else:
@@ -607,7 +607,7 @@ def measure(passes, job=None, *, sdl_gpu=False, taa=False, medium=False, mondes=
             else:
                 import mesurer_profils
             return mesurer_profils.run(ROOT, MODEL, job, build)
-        if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite")):
+        if any(job.get(k) for k in ("pompidou", "coeur", "cite", "rives", "monuments", "chatelet", "marais", "rivedroite", "canal", "galeries", "boulevards", "vivienne", "gares")):
             if __package__:
                 from . import mesurer_pompidou
             else:

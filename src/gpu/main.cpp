@@ -20,9 +20,16 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.31.0";
-constexpr auto usage = R"(IKAROS 0.31.0 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..43] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto version = "0.40.0";
+constexpr auto usage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..55] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+  --montorgueil            vol libre vers le Sentier
+  --rue-montmartre         vol libre vers les Grands Boulevards
+  --grand-cerf             vol libre depuis Dussoubs vers le passage du Grand-Cerf
+  --bourg-abbe             vol libre depuis Palestro vers le passage du Bourg-l’Abbé
+  --panoramas / --verdeau  passages couverts depuis Saint-Marc ou le Faubourg-Montmartre
+  --saint-eustache         escalier de Turbigo et départ de la rue Montmartre
+  --porte-louvre           jardin des Halles, face à la descente près de la Bourse
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
   --freestyle [--record]   vol FPV Paris → Perth, plein écran 780M, Échap pour quitter
@@ -46,6 +53,14 @@ constexpr auto usage = R"(IKAROS 0.31.0 • SDL GPU / Vulkan
   --benchmark-rivedroite   même vol chronométré, option --offscreen pour le rendu seul
   --visite-marais          de République à la place des Vosges en FPV, plein écran, 4 min
   --benchmark-marais       même vol chronométré, option --offscreen pour le rendu seul
+  --visite-vivienne      Vivienne et Colbert aller-retour, FPV Extrême 110 %, 166 s
+  --visite-boulevards      Panoramas, Jouffroy et Verdeau aller-retour, FPV Extrême 110 %, 192 s
+  --chrono-gares           cinq passages FPV de 18 s, plein écran Extrême 110 %
+  --chrono-vivienne / --chrono-boulevards   même vol chronométré en plein écran
+  --visite-passages        Grand-Cerf et Bourg-l’Abbé aller-retour en FPV, Extrême 110 %, 96 s
+  --chrono-passages        même vol chronométré en plein écran
+  --visite-canal           du quai de Jemmapes à Louis Blanc, FPV Extrême 110 %, 2 min
+  --benchmark-canal        même vol chronométré, option --offscreen pour le rendu seul
   --visite-chatelet        des Halles au pont au Change en FPV, plein écran, 2 min
   --benchmark-chatelet     même vol chronométré, option --offscreen pour le rendu seul
   --visite-monuments       grand tour de Paris, du Luxembourg à République, plein écran, 11 min 30
@@ -69,8 +84,15 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.31.0 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..43] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..55] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+  --montorgueil            free flight towards Sentier
+  --rue-montmartre         free flight towards the Grands Boulevards
+  --grand-cerf             free flight from Dussoubs towards Passage du Grand-Cerf
+  --bourg-abbe             free flight from Palestro towards Passage du Bourg-l’Abbé
+  --panoramas / --verdeau  arcades from Rue Saint-Marc or Rue du Faubourg-Montmartre
+  --saint-eustache         Turbigo steps and the start of Rue Montmartre
+  --porte-louvre           Halles garden, facing the steps near the Bourse
   --rivoli                 30 s demo loop, press Enter to fly from site 17
   --demo                   automatic tour, press Enter to fly manually
   --balanced               Balanced, uncapped adaptive resolution, clear skies, temporal AA
@@ -94,6 +116,14 @@ constexpr auto englishUsage = R"(IKAROS 0.31.0 • SDL GPU / Vulkan
   --benchmark-rivedroite   timed flight, add --offscreen for a render to texture
   --visite-marais          République to Place des Vosges, fullscreen FPV, 4 min
   --benchmark-marais       timed flight, add --offscreen for a render to texture
+  --visite-vivienne      Vivienne and Colbert FPV round trip, Extreme 110%, 166 s
+  --visite-boulevards      Panoramas, Jouffroy and Verdeau FPV round trip, Extreme 110%, 192 s
+  --chrono-gares           five 18 s station flybys, fullscreen Extreme 110%
+  --chrono-vivienne / --chrono-boulevards   same timed flight in fullscreen
+  --visite-passages        Grand-Cerf and Bourg-l’Abbé FPV round trip, Extreme 110%, 96 s
+  --chrono-passages        same timed flight in fullscreen
+  --visite-canal           Quai de Jemmapes to Louis Blanc, Extreme 110%, 2 min
+  --benchmark-canal        timed flight, add --offscreen for a render to texture
   --visite-chatelet        Les Halles to Pont au Change, fullscreen FPV, 2 min
   --benchmark-chatelet     timed flight, add --offscreen for a render to texture
   --visite-monuments       Paris grand tour from Luxembourg to République, fullscreen, 11 min 30
@@ -121,9 +151,10 @@ struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
     bool freestyle = false, record = false, districtBench = false, districtTour = false;
-    bool rivedroite = false, marais = false, chatelet = false, monuments = false, surveyTour = false, profiles = false;
+    bool gares = false, galeries = false, boulevards = false, vivienne = false;
+    bool canal = false, rivedroite = false, marais = false, chatelet = false, monuments = false, surveyTour = false, profiles = false;
     const ik::endurance::Route *longFlight = nullptr;
-    bool makePreviews = false;
+    bool makePreviews = false, districtsOnly = false;
     bool startupTest = false, warmCache = false;
     ik::gpu::profiles::Pair comparison = ik::gpu::profiles::balanced150;
     int cinemaScale = 0;
@@ -143,8 +174,9 @@ struct Options {
     Options(int argc, char **argv) {
         const std::string_view routeName = argc >= 2 ? argv[1] : "";
         if (argc == 2 && (routeName == "--apercus-paris" || routeName == "--apercus-perth" ||
-                          routeName == "--apercus-lac")) {
-            paris = routeName == "--apercus-paris";
+                          routeName == "--apercus-lac" || routeName == "--quartiers-paris")) {
+            districtsOnly = routeName == "--quartiers-paris";
+            paris = districtsOnly || routeName == "--apercus-paris";
             alpine = routeName == "--apercus-lac";
             makePreviews = bench = offscreen = medium = taa = true;
             cinemaScale = 110;
@@ -203,10 +235,15 @@ struct Options {
             return;
         }
         surveyTour = routeName == "--visite-63";
-        districtTour = surveyTour || routeName == "--visite-rivedroite" ||
+        districtTour = surveyTour || routeName == "--visite-vivienne" || routeName == "--visite-boulevards" || routeName == "--visite-passages" || routeName == "--visite-canal" || routeName == "--visite-rivedroite" ||
                        routeName == "--visite-marais" || routeName == "--visite-chatelet" || routeName == "--visite-pompidou" || routeName == "--visite-coeur" ||
                        routeName == "--visite-cite" || routeName == "--visite-rives" ||
                        routeName == "--visite-monuments";
+        gares = routeName == "--chrono-gares";
+        vivienne = routeName == "--visite-vivienne" || routeName == "--chrono-vivienne";
+        boulevards = routeName == "--visite-boulevards" || routeName == "--chrono-boulevards";
+        galeries = routeName == "--visite-passages" || routeName == "--chrono-passages";
+        canal = routeName == "--visite-canal" || routeName == "--benchmark-canal";
         rivedroite = routeName == "--visite-rivedroite" || routeName == "--benchmark-rivedroite";
         marais = routeName == "--visite-marais" || routeName == "--benchmark-marais";
         chatelet = routeName == "--visite-chatelet" || routeName == "--benchmark-chatelet";
@@ -215,13 +252,20 @@ struct Options {
         const bool coeur = routeName == "--benchmark-coeur" || routeName == "--visite-coeur";
         const bool cite = routeName == "--benchmark-cite" || routeName == "--visite-cite";
         const bool pompidou = routeName == "--benchmark-pompidou" || routeName == "--visite-pompidou";
-        if (surveyTour || rivedroite || marais || chatelet || pompidou || rives || cite || coeur || monuments ||
+        if (surveyTour || gares || vivienne || boulevards || galeries || canal || rivedroite || marais || chatelet || pompidou || rives || cite || coeur || monuments ||
             routeName == "--benchmark-halles") {
-            if (argc != 2 && (districtTour || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
+            if (argc != 2 && (districtTour || gares || vivienne || boulevards || galeries || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
                 throw std::invalid_argument(usage);
             districtBench = bench = medium = taa = true;
+            if (gares || canal || galeries || boulevards || vivienne)
+                cinemaScale = 110;
             offscreen = argc == 3;
             site = surveyTour  ? int(survey::Route::site)
+                   : gares ? int(gares_course::Course::site)
+                   : vivienne ? int(vivienne_course::Course::site)
+                   : boulevards ? int(boulevards_course::Course::site)
+                   : galeries   ? int(galeries_course::Course::site)
+                   : canal      ? int(canal_course::Course::site)
                    : rivedroite ? int(rivedroite_course::Course::site)
                    : marais    ? int(marais_course::Course::site)
                    : chatelet  ? int(chatelet_course::Course::site)
@@ -308,6 +352,14 @@ struct Options {
                 demo = true;
                 bench = a != "--rivoli";
                 site = rivoli ? 16 : 0;
+            } else if (a == "--montorgueil" || a == "--rue-montmartre") {
+                site = int(parisSites.size()) + (a == "--rue-montmartre");
+            } else if (a == "--grand-cerf" || a == "--bourg-abbe") {
+                site = int(parisSites.size()) + (a == "--grand-cerf" ? street_pads::dussoubs : street_pads::palestro);
+            } else if (a == "--panoramas" || a == "--verdeau") {
+                site = int(parisSites.size()) + (a == "--panoramas" ? street_pads::panoramas : street_pads::verdeau);
+            } else if (a == "--saint-eustache" || a == "--porte-louvre") {
+                site = int(parisSites.size()) + (a == "--saint-eustache" ? street_pads::turbigo : street_pads::louvre);
             } else if (a == "--perth" || a == "--paris" || a == "--lac" || a == "--alpine") {
                 alpine = a == "--lac" || a == "--alpine";
                 paris = a == "--paris";
@@ -560,8 +612,8 @@ struct Game {
             pilot.weather = 3;
         std::cout << "IKZ1 • " << draw.localZones() << " • " << draw.localBytes() << " B" << std::endl;
         // A missing or stale optional volume must never prevent manual play.
-        // Evidence for these two workloads must use the complete light set.
-        if (options.longFlight || options.makePreviews) {
+        // Evidence for these workloads must use the complete light set.
+        if (options.longFlight || options.makePreviews || options.gares || options.canal || options.galeries || options.boulevards || options.vivienne) {
             const unsigned map = options.alpine ? 3 : options.paris ? 1 : 2;
             size_t expected = 0;
             for (const auto &volume : ik::gpu::local::volumes)
@@ -1818,6 +1870,9 @@ int main(int argc, char **argv) try {
         if (loading)
             ik::startup::signal(ik::startup::Stage::Device);
         pipelineStats = {options.startupTest};
+        startup_test::StartupMemory startupMemory;
+        if (options.startupTest)
+            startupMemory.start();
         const auto start = startup_test::Clock::now();
         d.init(options.bench, options.medium, fullscreen, options.offscreen, loading);
         const auto deviceReady = startup_test::Clock::now();
@@ -1830,9 +1885,10 @@ int main(int argc, char **argv) try {
             auto perth = std::make_unique<Game>(d, next);
             flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
         } else if (options.makePreviews)
-            previews::capture(game, stamp());
+            previews::capture(game, stamp(), options.districtsOnly);
         else if (options.startupTest)
-            startup_test::measure(game, *options.longFlight, options.warmCache, start, deviceReady, stamp());
+            startup_test::measure(game, *options.longFlight, options.warmCache, start, deviceReady, stamp(),
+                                  startupMemory);
         else if (options.longFlight && options.offscreen)
             long_flight::review(game, *options.longFlight, stamp());
         else if (options.longFlight)
@@ -1841,6 +1897,16 @@ int main(int argc, char **argv) try {
             profiles::compare(game, stamp(), options.comparison);
         else if (options.surveyTour)
             flySurvey(game, stamp(), version);
+        else if (options.gares)
+            flyDistrict<ik::gares_course::Course>(game, stamp(), version, false);
+        else if (options.vivienne)
+            flyDistrict<ik::vivienne_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.boulevards)
+            flyDistrict<ik::boulevards_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.galeries)
+            flyDistrict<ik::galeries_course::Course>(game, stamp(), version, options.districtTour);
+        else if (options.canal)
+            flyDistrict<ik::canal_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.rivedroite)
             flyDistrict<ik::rivedroite_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.marais)

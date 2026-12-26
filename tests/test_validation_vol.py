@@ -19,6 +19,18 @@ class LongFlight(unittest.TestCase):
         isolate.start()
         self.addCleanup(isolate.stop)
 
+    def test_apercus_quartiers(self):
+        for kind in (None, "vols", "inspection"):
+            with self.assertRaises(ValueError):
+                bridge.request(1, sdl_gpu=True, validation=kind, quartiers=True)
+        job = bridge.request(1, sdl_gpu=True, validation="apercus", quartiers=True)
+        self.assertTrue(job["quartiers"])
+        self.assertEqual(job, bridge.load())
+        self.assertTrue(job["taa"])
+        self.assertEqual(reader.workload("apercus", True)[:2], ("quartiers", ("paris",)))
+        with self.assertRaises(ValueError):
+            bridge.request(1, sdl_gpu=True, validation="apercus")
+
     def test_strict_protocol(self):
         for kind in ("apercus", "vols", "inspection"):
             options = {"sdl_gpu": True, "validation": kind}
@@ -232,9 +244,9 @@ class LongFlight(unittest.TestCase):
         )
         paris = (
             "rivoli,halles,bretagne,thorigny,sevigne,rosiers,sully,"
-            "sens,beauvais,village,eginhard,morland,megisserie"
+            "sens,beauvais,village,eginhard,morland,megisserie,forum,galeries,louvre,boulevards,vivienne,brady,vendomecour,caire,vero,prado"
         )
-        self.assertEqual(reader.local_light("rivoli"), (paris, 23251224))
+        self.assertEqual(reader.local_light("rivoli"), (paris, 98838408))
         self.assertEqual(reader.local_light("perth"), ("quay", 7048296))
         self.assertEqual(reader.local_light("lac"), ("chalet", 7339320))
 

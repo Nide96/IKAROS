@@ -95,9 +95,7 @@ void inspect(Game &g, const endurance::Route &r, const std::string &out, const s
         if (!water)
             throw std::runtime_error("Relevé des reflets incomplet");
     }
-    if (r.site == Chalet)
-        return;
-    for (int id = int(r.site); id <= (r.site == Quay ? 4 : int(r.site)); ++id) {
+    for (int id : trialsFor(r.site)) {
         race(p, id, [&](int state) {
             photo(std::string(cityTrials[id].key) + "-" + std::to_string(state), state ? 12 : 54, true);
         });

@@ -103,10 +103,10 @@ class PompidouRelay(unittest.TestCase):
         self.check_district("cite", "coeur")
 
     def check_district(self, code, other):
-        opts = {"sdl_gpu": True, "medium": True, code: "rendu"}
+        opts = {"sdl_gpu": True, "medium": code != "canal", code: "rendu"}
         for opt in (
             {"sdl_gpu": False},
-            {"medium": False},
+            {"medium": code == "canal"},
             {code: 1},
             {code: "inconnu"},
             {"offscreen": True},
@@ -143,7 +143,7 @@ class PompidouRelay(unittest.TestCase):
             (code, "ecran"),
             ("visite", True),
             ("offscreen", True),
-            ("medium", False),
+            ("medium", code == "canal"),
             ("taa", False),
             ("backend", "opengl"),
             ("acro", True),
@@ -200,6 +200,74 @@ class PompidouRelay(unittest.TestCase):
     def test_marais_render_to_texture(self):
         self.check_trace(False, marais=True)
 
+    def test_galeries_profile_and_identity(self):
+        opts = {"sdl_gpu": True, "galeries": "chrono"}
+        for more in ({"medium": True}, {"sdl_gpu": False}, {"galeries": "rendu"},
+                     {"offscreen": True}, {"canal": "chrono"}, {"visite": True}):
+            with self.subTest(more=more), self.assertRaises(ValueError):
+                bridge.request(1, **(opts | more))
+        with self.assertRaises(ValueError):
+            bridge.request(3, **opts)
+        job = bridge.request(1, **opts)
+        self.assertEqual(bridge.load(job["id"])["galeries"], "chrono")
+        for extra in ({"medium": True}, {"galeries": "rendu"}, {"canal": "chrono"}, {"taa": False}):
+            with self.subTest(extra=extra):
+                bridge.save(job["id"] + ".json", job | extra)
+                with self.assertRaises(ValueError):
+                    bridge.load(job["id"])
+                with self.assertRaises(ValueError):
+                    reader.profile(job | extra)
+
+    def test_vivienne_fullscreen(self):
+        self.check_trace(True, vivienne=True)
+
+    def test_vivienne_timed_fullscreen(self):
+        self.check_trace(False, vivienne=True, timed_screen=True)
+
+    def test_vivienne_conflicts(self):
+        for other in ({"medium": True}, {"galeries": "chrono"}, {"offscreen": True}, {"visite": True}):
+            with self.assertRaises(ValueError):
+                bridge.request(1, sdl_gpu=True, vivienne="chrono", **other)
+        job = bridge.request(1, sdl_gpu=True, vivienne="chrono")
+        self.assertTrue(job["taa"])
+        for bad in ({"taa": False}, {"vivienne": "rendu"}, {"galeries": "visite"}):
+            with self.assertRaises(ValueError):
+                reader.profile(job | bad)
+
+    def test_boulevards_fullscreen(self):
+        self.check_trace(True, boulevards=True)
+
+    def test_boulevards_timed_fullscreen(self):
+        self.check_trace(False, boulevards=True, timed_screen=True)
+
+    def test_boulevards_conflicts(self):
+        for other in ({"medium": True}, {"galeries": "chrono"}, {"offscreen": True}, {"visite": True}):
+            with self.assertRaises(ValueError):
+                bridge.request(1, sdl_gpu=True, boulevards="chrono", **other)
+        job = bridge.request(1, sdl_gpu=True, boulevards="chrono")
+        self.assertTrue(job["taa"])
+        for bad in ({"taa": False}, {"boulevards": "rendu"}, {"galeries": "visite"}):
+            with self.assertRaises(ValueError):
+                reader.profile(job | bad)
+
+    def test_galeries_fullscreen(self):
+        self.check_trace(True, galeries=True)
+
+    def test_galeries_timed_fullscreen(self):
+        self.check_trace(False, galeries=True, timed_screen=True)
+
+    def test_canal_profile_and_identity(self):
+        self.check_district("canal", "chatelet")
+
+    def test_canal_fullscreen(self):
+        self.check_trace(True, canal=True)
+
+    def test_canal_timed_fullscreen(self):
+        self.check_trace(False, canal=True, timed_screen=True)
+
+    def test_canal_render_to_texture(self):
+        self.check_trace(False, canal=True)
+
     def test_chatelet_profile_and_identity(self):
         self.check_district("chatelet", "coeur")
 
@@ -209,19 +277,30 @@ class PompidouRelay(unittest.TestCase):
     def test_chatelet_render_to_texture(self):
         self.check_trace(False, chatelet=True)
 
-    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False):
-        code = "rivedroite" if rivedroite else "marais" if marais else "chatelet" if chatelet else "monuments" if monuments else "rives" if rives else "cite" if cite else "coeur" if coeur else "pompidou"
-        texture = (coeur or cite or rives or monuments or chatelet or marais or rivedroite) and not tour
+    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False, canal=False, galeries=False, boulevards=False, vivienne=False, timed_screen=False):
+        extreme = canal or galeries or boulevards or vivienne
+        code = "vivienne" if vivienne else "boulevards" if boulevards else "galeries" if galeries else "canal" if canal else "rivedroite" if rivedroite else "marais" if marais else "chatelet" if chatelet else "monuments" if monuments else "rives" if rives else "cite" if cite else "coeur" if coeur else "pompidou"
+        texture = (coeur or cite or rives or monuments or chatelet or marais or rivedroite or extreme) and not tour and not timed_screen
         zone_map = getattr(course, code.upper() + "_ZONES")
         legs = [leg for phases in zone_map.values() for leg in phases]
-        if coeur or cite or rives or monuments or chatelet or marais or rivedroite:
-            opts = {code: "visite" if tour else "rendu"}
-            job = bridge.request(1, sdl_gpu=True, medium=True, **opts)
+        if coeur or cite or rives or monuments or chatelet or marais or rivedroite or extreme:
+            opts = {code: "visite" if tour else "chrono" if timed_screen else "rendu"}
+            job = bridge.request(1, sdl_gpu=True, medium=not extreme, **opts)
             expected = (
-                [f"--visite-{code}"] if tour else [f"--benchmark-{code}", "--offscreen"]
+                [f"--visite-{code}"] if tour else [f"--benchmark-{code}"] + (["--offscreen"] if texture else [])
             )
-            self.assertEqual(reader.profile(job).seconds, 326 if rivedroite else 240 if marais else 120 if chatelet else 690 if monuments else 295 if rives else 255 if cite else 230)
+            if vivienne:
+                expected = ["--visite-vivienne" if tour else "--chrono-vivienne"]
+            if boulevards:
+                expected = ["--visite-boulevards" if tour else "--chrono-boulevards"]
+            if galeries:
+                expected = ["--visite-passages" if tour else "--chrono-passages"]
+            self.assertEqual(reader.profile(job).seconds, 166 if vivienne else 192 if boulevards else 96 if galeries else 326 if rivedroite else 240 if marais else 120 if chatelet or canal else 690 if monuments else 295 if rives else 255 if cite else 230)
             self.assertEqual(reader.profile(job).arguments, expected)
+            if timed_screen:
+                self.assertIn("mesure en plein écran", bridge.describe(job))
+                with self.assertRaises(ValueError):
+                    bridge.check_sources(job | {code: "rendu"})
         else:
             job = bridge.request(1, **self.args, visite=tour)
         job["debut_ns"] = time.time_ns() - 1_000_000_000
@@ -245,13 +324,21 @@ class PompidouRelay(unittest.TestCase):
             if rivedroite
             else "Paris / Le Marais"
             if marais
+            else "Paris / Vivienne et Colbert"
+            if vivienne
+            else "Paris / Panoramas, Jouffroy et Verdeau"
+            if boulevards
+            else "Paris / Grand-Cerf et Bourg-l’Abbé"
+            if galeries
+            else "Paris / Canal Saint-Martin"
+            if canal
             else "Paris / Les Halles et Châtelet"
             if chatelet
             else "Paris / Centre Pompidou",
             "Renderer": bench.MODEL,
             "Driver": "radv",
             "Video driver": "wayland",
-            "Site": 11 if rivedroite else 24 if marais else 30 if (rives or monuments) else 23 if cite else 21 if coeur or chatelet else 22,
+            "Site": 50 if vivienne else 47 if boulevards else 45 if galeries else 44 if canal else 11 if rivedroite else 24 if marais else 30 if (rives or monuments) else 23 if cite else 21 if coeur or chatelet else 22,
             "Mode": "Acro",
             "Camera": "fpv",
             "Mount": 8,
@@ -271,6 +358,10 @@ class PompidouRelay(unittest.TestCase):
             "Frames": len(legs),
             "Mean FPS": 60,
         }
+        if extreme:
+            info.update({"Frame cap": 0, "Profile": "extreme110", "Internal": "2112 x 1320",
+                         "Reflection": "2112 x 1320", "Shadow": 3072})
+            self.assertIn("110 %", bridge.describe(job))
         if tour:
             stem = stem.replace("ecran", "visite")
             del info["Mean FPS"]
@@ -296,8 +387,8 @@ class PompidouRelay(unittest.TestCase):
                         0 if texture else 0.2,
                         9,
                         2,
-                        100,
-                        100,
+                        110 if extreme else 100,
+                        110 if extreme else 100,
                         3,
                         1,
                     ]
@@ -306,6 +397,18 @@ class PompidouRelay(unittest.TestCase):
             data.write_bytes(reference.read_bytes())
         with patch.object(course, code.upper() + "_COUNT", len(legs)):
             text = reader.summary(self.root, bench.MODEL, job, stem)
+            if extreme and not tour:
+                self.assertIn("Extrême 110 %", text)
+                saved = data.read_bytes()
+                data.write_bytes(saved.replace(b",110,110,", b",110,100,", 1))
+                with self.assertRaisesRegex(ValueError, "Trame invalide"):
+                    reader.summary(self.root, bench.MODEL, job, stem)
+                data.write_bytes(saved)
+                meta = report.read_text()
+                report.write_text(meta.replace("2112 x 1320", "1920 x 1200", 1))
+                with self.assertRaisesRegex(ValueError, "Profil incompatible"):
+                    reader.summary(self.root, bench.MODEL, job, stem)
+                report.write_text(meta)
             if monuments and tour:
                 current = report.read_text()
                 report.write_text(current.replace(reader.sdl.VERSION, "0.22.0-dev"))
@@ -323,9 +426,13 @@ class PompidouRelay(unittest.TestCase):
                 course.verify(
                     report,
                     reference,
-                    pompidou=not (coeur or cite or rives or monuments or chatelet or marais or rivedroite),
+                    pompidou=not (coeur or cite or rives or monuments or chatelet or marais or rivedroite or extreme),
                     coeur=coeur,
                     chatelet=chatelet,
+                    canal=canal,
+                    galeries=galeries,
+                    boulevards=boulevards,
+                    vivienne=vivienne,
                     marais=marais,
                     rivedroite=rivedroite,
                     cite=cite,
@@ -351,6 +458,6 @@ class PompidouRelay(unittest.TestCase):
                         "ecran" if texture else "texture",
                     ),
                 )
-            reference.write_text(reference.read_text().replace(",depart,", ",errone,"))
+            reference.write_text(reference.read_text().replace(f",{legs[0]},", ",errone,", 1))
             with self.assertRaises(ValueError):
                 bench.verified_summary(job)

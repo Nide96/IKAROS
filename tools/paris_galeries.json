@@ -1,0 +1,90 @@
+{
+  "tile": "LHD_FXX_0652_6863_PTS_LAMB93_IGN69.copc.laz",
+  "sha256": "bf4979640dd36f2cfcab89d81955326dcb23e5dc87c67c3eb6845ad4a198b3e1",
+  "sections": [
+    {
+      "way": 23450070,
+      "axis": [
+        [
+          4311.13,
+          -865.38
+        ],
+        [
+          4325.11,
+          -860.84
+        ],
+        [
+          4423.9,
+          -833.54
+        ]
+      ],
+      "west": {
+        "count": 19,
+        "classification": 2,
+        "y": 7.68
+      },
+      "east": {
+        "count": 27,
+        "classification": 2,
+        "y": 7.01
+      },
+      "ridge": {
+        "count": 487,
+        "classification": 1,
+        "y": 19.17
+      },
+      "west_roof": {
+        "count": 44,
+        "classification": 6,
+        "y": 24.26
+      },
+      "east_roof": {
+        "count": 46,
+        "classification": 6,
+        "y": 27.98
+      }
+    },
+    {
+      "way": 1224620082,
+      "axis": [
+        [
+          4435.75,
+          -825.71
+        ],
+        [
+          4472.75,
+          -820.04
+        ],
+        [
+          4483.55,
+          -815.66
+        ]
+      ],
+      "west": {
+        "count": 29,
+        "classification": 2,
+        "y": 7.13
+      },
+      "east": {
+        "count": 36,
+        "classification": 2,
+        "y": 7.795
+      },
+      "ridge": {
+        "count": 244,
+        "classification": 6,
+        "y": 15.24
+      },
+      "west_roof": {
+        "count": 65,
+        "classification": 6,
+        "y": 27.84
+      },
+      "east_roof": {
+        "count": 79,
+        "classification": 6,
+        "y": 31.71
+      }
+    }
+  ]
+}

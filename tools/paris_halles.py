@@ -233,7 +233,18 @@ class Overlay:
                             raise ValueError("Incompatible preceding building")
                     elif kind == 258:
                         asnier = path.name == "asnier.ikh" and idx in (7409, 21218, 24804, 28389, 31974)
-                        if ((path.name not in ("toits.ikh", "maraissud.ikh") and not asnier)
+                        cafe = path.name == "galeries.ikh" and idx in (53115, 53242)
+                        plaque = path.name == "boulevards.ikh" and idx in (52994, 53124)
+                        arcade = path.name == "courroyale.ikh" and (49581 <= idx <= 49584 or 49590 <= idx <= 49593)
+                        panos = path.name == "sentier.ikh" and idx in (53387, 53390)
+                        parvis = (path.name == "parvis.ikh" and idx in self.accessories
+                                  and self.accessories[idx][0].name == "halles.ikh"
+                                  and (idx in (49244, 49245, 49247, 49248) or 49252 <= idx <= 49256))
+                        arts = (path.name == "portlouvre.ikh" and idx == 50131 and idx in self.accessories
+                                and self.accessories[idx][0].name == "arts.ikh")
+                        perron = (path.name == "vero.ikh" and idx in (53616, 53626) and idx in self.accessories
+                                  and self.accessories[idx][0].name == "courroyale.ikh")
+                        if ((path.name not in ("toits.ikh", "maraissud.ikh") and not (asnier or cafe or plaque or arcade or panos or parvis or arts or perron))
                             or idx not in self.accessories
                             or self.accessories[idx][2:4] != (old, size)
                             or self.accessories[idx][-1] != detail):

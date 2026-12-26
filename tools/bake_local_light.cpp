@@ -1,5 +1,5 @@
 // CPU build step. The game loads only the resulting optional IKZ1 files.
-#include "local_light_bake.hpp"
+#include "arcade_light.hpp"
 #include "alpine.hpp"
 #include "shore.hpp"
 #include "storefront_render.hpp"
@@ -12,6 +12,7 @@ namespace bake = local::bake;
 
 namespace {
 struct Region {
+    bake::ArcadeLights lights;
     F origin;
     Bounds bounds;
     std::vector<bake::Triangle> triangles;
@@ -33,11 +34,14 @@ struct Region {
     }
 
     void city(const Perth &map) {
-        auto collect = [&](std::span<const QuayVertex> data) {
+        auto collect = [&](std::span<const QuayVertex> data, bool arcade = false) {
             for (size_t j = 0; j + 2 < data.size(); j += 3) {
                 const auto *v = data.data() + j;
                 // No leaves, emission, transparent roofs, pool surfaces or spray.
                 unsigned mat = v->id & 63;
+                if (arcade && (mat == 14 || (mat == 24 && v->params == 242)))
+                    lights.add(v[0].p - origin, v[1].p - origin, v[2].p - origin,
+                               F(v->rgb[0], v->rgb[1], v->rgb[2]) / 255.f, mat == 24);
                 if (mat == 6 || mat == 7 || mat == 14 || mat == 24 || mat == 25 || mat == 29 || mat == 30)
                     continue;
                 F tint = F(v->rgb[0], v->rgb[1], v->rgb[2]) / 255.f;
@@ -53,7 +57,7 @@ struct Region {
         for (unsigned i = 0; i < map.metro.blocks.size(); ++i) {
             const auto &b = map.metro.blocks[i];
             if (b.layer <= 2 && bounds.overlaps(b))
-                collect(map.metro.load(i));
+                collect(map.metro.load(i), Metro::arcade(b));
         }
         std::vector<QuayVertex> vertices;
         storefront::Groups shops;
@@ -112,7 +116,9 @@ int main(int argc, char **argv) try {
             throw std::runtime_error("No static geometry in " + std::string(v.name));
         std::cout << v.name << " • " << area.triangles.size() << " triangles, " << v.nx * v.ny * v.nz
                   << " probes, " << workers << " workers" << std::endl;
-        auto data = bake::integrate(bake::Scene(area.triangles), v, workers);
+        bake::Scene scene(area.triangles);
+        auto data = bake::integrate(scene, v, workers);
+        area.lights.apply(scene, v, data, workers);
         auto file = dir / (std::string(v.name) + ".ikz");
         local::write(file, v, data);
         auto elapsed = std::chrono::duration<double>(clock::now() - start);

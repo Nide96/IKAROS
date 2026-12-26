@@ -18,14 +18,14 @@ else:
 
 # Lighting, weather, roll, flip, moving sample time and associated city races.
 ROUTES = {
-    "rivoli": (2, 2, 44, 91, 14, ("rivoli",)),
+    "rivoli": (2, 2, 44, 91, 14, ("rivoli", "grandcerf", "bourg", "vivienne", "colbert", "vero")),
     "seine": (1, 0, 60, 77, 5, ("iena",)),
-    "montmartre": (1, 0, 35, 82, 9, ("etoile",)),
+    "montmartre": (1, 0, 35, 82, 9, ("etoile", "panoramas", "jouffroy", "verdeau", "brady", "caire", "prado")),
     "perth": (2, 1, 32, 60, 7, ("quay", "swan")),
     "lac": (1, 0, 31, 86, 6, ()),
 }
 WATER = {"seine", "perth", "lac"}
-SITES = {"paris": 43, "perth": 6, "lac": 2}
+SITES = {"paris": 55, "perth": 6, "lac": 2}
 FIXED = {
     "API": "vulkan",
     "TAA": "1",
@@ -208,9 +208,9 @@ def local_light(route):
     )
     zones = (
         "rivoli,halles,bretagne,thorigny,sevigne,rosiers,sully,"
-        "sens,beauvais,village,eginhard,morland,megisserie"
+        "sens,beauvais,village,eginhard,morland,megisserie,forum,galeries,louvre,boulevards,vivienne,brady,vendomecour,caire,vero,prado"
     )
-    return zones, (401 * 25 * 33 + 65 * 21 * 57 + marais + passages) * 24
+    return zones, (401 * 25 * 33 + 65 * 21 * 57 + marais + passages + 59 * 17 * 109 + 353 * 25 * 29 + 49 * 17 * 31 + 701 * 33 * 39 + 175 * 23 * 137 + 245 * 23 * 31 + 153 * 27 * 35 + 319 * 21 * 97 + 191 * 21 * 25 + 111 * 21 * 101) * 24
 
 
 def visual_checks(root, start, route, stem, sums):
@@ -284,7 +284,10 @@ def analyse(root, model, start, route, stem, device=None):
     )
 
 
-def workload(kind):
+def workload(kind, quartiers=False):
+    if quartiers:
+        require(kind == "apercus", "les quartiers nécessitent les aperçus")
+        return "quartiers", ("paris",), quarter_previews, 2
     if kind == "vols":
         return "endurance", ROUTES, analyse, 4
     if kind == "apercus":
@@ -295,7 +298,7 @@ def workload(kind):
 
 
 def verify(root, model, job):
-    prefix, routes, read, _ = workload(job["validation"])
+    prefix, routes, read, _ = workload(job["validation"], job.get("quartiers", False))
     name = f"bilan-{prefix}-780m-{job['id']}.txt"
     path = root / "runs" / name
     start = job["debut_ns"]
@@ -343,7 +346,7 @@ def run(root, model, job, build):
         ),
         "demande de validation",
     )
-    prefix, routes, read, count = workload(job["validation"])
+    prefix, routes, read, count = workload(job["validation"], job.get("quartiers", False))
     if prefix == "inspection" and not all(
         shutil.which(x) for x in ("ffmpeg", "ffprobe")
     ):
@@ -419,9 +422,16 @@ def clip_frames(path, city, index):
     )
 
 
-def previews(root, model, start, route, stem, device=None):
+def quarter_previews(root, model, start, route, stem, device=None):
+    return previews(root, model, start, route, stem, device, quartiers=True)
+
+
+def previews(root, model, start, route, stem, device=None, *, quartiers=False):
+    prefix = "quartiers" if quartiers else "apercus"
+    sites = (53, 54) if quartiers else range(SITES.get(route, 0))
+    require(not quartiers or route == "paris", "quartiers de Paris")
     require(
-        route in SITES and re.fullmatch(rf"apercus-{route}-[0-9]{{13}}", stem),
+        route in SITES and re.fullmatch(rf"{prefix}-{route}-[0-9]{{13}}", stem),
         "nom des aperçus",
     )
     path = root / "runs" / (stem + ".txt")
@@ -440,7 +450,7 @@ def previews(root, model, start, route, stem, device=None):
             "Fullscreen": 0,
             "Frames": 60,
             "FPS": 20,
-            "Sites": SITES[route],
+            "Sites": len(sites),
             "Local light zones": zones,
             "Local light bytes": light_bytes,
         },
@@ -448,14 +458,237 @@ def previews(root, model, start, route, stem, device=None):
         device,
     )
     size = 0
-    for i in range(SITES[route]):
+    for i in sites:
         clip = folder / f"{route}-{i + 1:02}.ikclip"
         sums.append(fresh(clip, start))
         size += clip.stat().st_size
         require(sum(1 for _ in clip_frames(clip, route, i)) == 60, "durée de l’aperçu")
-    if route == "paris":
+    if quartiers:
+        views = (root / "src/gpu/quarter_views.txt").read_text().splitlines()
+        names = [row.split()[0] for row in views if row.strip()]
+        require(len(names) == len(set(names)) and any(name.startswith("verre-") for name in names),
+                "cadrages de contrôle")
+        for name in names:
+            require(re.fullmatch(r"[a-z0-9-]+", name), "identifiant de cadrage")
+            sums.append(fresh(folder / f"{name}.png", start))
+            if name.startswith("verre-"):
+                for method in ("mask", "blend"):
+                    series = [fresh(folder / f"{name}-{method}-{i}.png", start) for i in range(16)]
+                    require(len(set(series)) == 16, "rotation interrompue")
+                    sums.extend(series)
+    elif route == "paris":
         for name in ("panorama", "eiffel", "maine", "tertre", "terrasse", "sacre"):
             sums.append(fresh(folder / f"{name}.png", start))
+        # Two instants in the same store must show a change of pose. The
+        # remaining close-ups cover the other bays, upper walk and five lots.
+        extra = (
+            "forum-patio", "forum-livres", "forum-livres-suite", "forum-mode",
+            "forum-rayons", "forum-sud", "forum-pont", "nord-montmartre",
+            "nord-mandar", "nord-montorgueil", "nord-reaumur", "nord-faubourg",
+            "sentier-marche", "sentier-portique", "sentier-metro", "sentier-montmartre",
+            "sentier-bachaumont", "sentier-rex", "sentier-escargot", "sentier-stohrer",
+            "culture-egypte", "culture-ici", "culture-delamain", "culture-shakespeare",
+            "culture-varietes", "culture-boulevard",
+            "cerf-dussoubs", "cerf-nef", "cerf-pont", "cerf-labo",
+            "cerf-verriere", "cerf-saint-denis", "bourg-saint-denis", "bourg-nef",
+            "bourg-horloge", "bourg-verriere", "bourg-palestro", "louvre-parvis",
+            "louvre-terrasses", "louvre-bas", "turbigo-chevet", "turbigo-marches",
+            "montmartre-florida", "montmartre-debut", "montmartre-virage",
+            "panoramas-saint-marc", "panoramas-varietes", "panoramas-stern", "panoramas-nef",
+            "panoramas-verriere", "panoramas-montmartre", "jouffroy-montmartre", "jouffroy-nef",
+            "jouffroy-cannes", "jouffroy-chopin", "jouffroy-marches", "jouffroy-descente",
+            "jouffroy-livres", "jouffroy-nord", "jouffroy-verriere", "jouffroy-bateliere",
+            "verdeau-bateliere", "verdeau-nef", "verdeau-farfouille", "verdeau-verriere",
+            "verdeau-faubourg",
+            "vivienne-petits", "vivienne-nef", "vivienne-verriere", "vivienne-banque",
+            "vivienne-legrand", "vivienne-jonction", "vivienne-marches", "vivienne-jousseaume",
+            "vivienne-ouest", "vivienne-rue", "colbert-petits", "colbert-nef",
+            "colbert-rotonde", "colbert-coupole", "colbert-ciel", "colbert-ouest",
+            "colbert-rue",
+            "brady-portail",
+            "brady-velan",
+            "brady-nef",
+            "brady-haut",
+            "brady-verriere",
+            "brady-strasbourg",
+            "brady-est",
+            "brady-porche",
+            "alsace-est",
+            "alsace-haut",
+            "royal-valois",
+            "royal-jardin",
+            "royal-chartres",
+            "foy-lune",
+            "foy-porte",
+            "foy-escalier",
+            "vendome-republique",
+            "vendome-escalier",
+            "vendome-nef",
+            "vendome-courbe",
+            "quartier-terrasse",
+            "quartier-tremie",
+            "quartier-allee",
+            "quartier-port",
+            "quartier-tranchee",
+            "quartier-panomont",
+            "quartier-panovar",
+            "quartier-panocroix",
+            "quartier-panosaint",
+            "quartier-maure",
+            "quartier-ancre",
+            "quartier-veneur",
+            "quartier-biches",
+            "quartier-peps",
+            "quartier-poesie",
+            "quartier-haendel",
+            "quartier-haendel-haut",
+            "quartier-leon",
+            "quartier-fenelon",
+            "quartier-bossuet",
+            "quartier-goublier",
+            "quartier-industrie",
+            "quartier-dubail",
+            "quartier-magenta",
+            "quartier-avenue",
+            "seuil-montmartre", "seuil-ancre",
+            "caire-hathor",
+            "caire-entree",
+            "caire-bifurcation",
+            "caire-tissus",
+            "caire-foy",
+            "caire-retour",
+            "caire-verre",
+            "caire-toits",
+            "caire-denis",
+            "port-royal",
+            "port-royalback",
+            "port-arts",
+            "port-artsback",
+            "port-artstop",
+            "parvis-lescot2",
+            "parvis-rivenord",
+            "parvis-rivesud",
+            "parvis-riveest",
+            "parvis-hallebout",
+            "place-raoul",
+            "place-arcades",
+            "place-metal",
+            "place-marches",
+            "place-raoulhaut",
+            "place-rodhain", "place-stairswall",
+            "marcel-angle",
+            "marcel-fork",
+            "marcel-retour",
+            "marcel-traversee",
+            "marcel-nord",
+            "marcel-haut",
+            "centre-navarre",
+            "centre-navnord",
+            "centre-innocents",
+            "centre-fontaine",
+            "pavillons-entree",
+            "pavillons-sortie",
+            "beaujolais-entree",
+            "beaujolais-sortie",
+            "rive-sud",
+            "rive-nord",
+            "rive-tunnel",
+            "rive-aerial",
+            "rive-carrousel",
+            "rive-culee",
+            "rive-marche",
+            "rive-jardin",
+            "tissu-ponceau-portail",
+            "tissu-ponceau-jour",
+            "tissu-montmartre",
+            "tissu-lemoine",
+            "tissu-maure",
+            "tissu-archives",
+            "tissu-trinite",
+            "tissu-impasse",
+            "tissu-cour",
+            "tissu-ponceau-est",
+            "tissu-ponceau-haut",
+            "tissu-ponceau-aerien",
+            "garex-wauxhall",
+            "garex-ecuries",
+            "garex-jammes",
+            "garex-taylor",
+            "garex-boutron",
+            "garex-martin",
+            "vero-bouloi",
+            "vero-damier",
+            "vero-plafond",
+            "vero-arts",
+            "vero-reverse",
+            "vero-rousseau",
+            "vero-verre",
+            "vero-toits",
+            "bouloi-rue",
+            "vero-luthier",
+            "vero-portail",
+            "palais-potier",
+            "palais-potiercour",
+            "palais-potierjardin",
+            "palais-perron",
+            "palais-nemours",
+            "palais-theatre",
+            "palais-theatred",
+            "prado-boulevard",
+            "prado-galerie",
+            "prado-consoles",
+            "prado-rotonde",
+            "prado-coupole",
+            "prado-ouest",
+            "prado-retour",
+            "prado-faubourg",
+            "prado-toits",
+            "prado-sud",
+            "prado-laverie",
+            "prado-filao",
+            "prado-imposte",
+            "jacobins-sud",
+            "jacobins-nord",
+            "jacobins-axe",
+            "jacobins-verre",
+            "jacobins-retour",
+            "jacobins-toits",
+            "jacobins-front",
+            "dauphine-henri",
+            "dauphine-sud",
+            "dauphine-nord",
+            "dauphine-haut",
+            "village-cour",
+            "hongrie-est",
+            "opportune-nord",
+            "quentin",
+            "opportune-distant",
+            "opportune-arches",
+            "village-devant",
+            "village-entree",
+            "hongrie-cour",
+            "nordx-liszt",
+            "nordx-maubeuge",
+            "nordx-est",
+            "nordx-canal",
+            "nordx-nordhaut",
+            "nordx-esthaut",
+            "nordx-norddessous",
+            "nordx-jaures",
+            "nordx-fenelonbas",
+            "nordx-bossuetbas",
+            "nord-chateau", "canal-arletty", "canal-porte", "canal-valmy",
+            "canal-jemmapes", "canal-recollets", "canal-combat", "canal-pacome", "canal-louis-blanc",
+            "canal-temple", "canal-vitrine", "canal-cadet", "canal-martyrs", "canal-richer",
+        )
+        extra += tuple(
+            f"{course}-v1-{state}"
+            for course in ("grandcerf", "bourg", "panoramas", "jouffroy", "verdeau", "vivienne", "colbert", "brady", "caire", "vero", "prado")
+            for state in range(3)
+        )
+        details = [fresh(folder / f"{name}.png", start) for name in extra]
+        require(len(set(details)) == len(extra), "vues de détail dupliquées")
+        sums.extend(details)
         views = folder / "lieux.csv"
         sums.append(fresh(views, start))
         with (root / "tools/paris-200.csv").open(newline="") as src:
@@ -473,7 +706,7 @@ def previews(root, model, start, route, stem, device=None):
                 stem,
                 " • ".join(gpu) + " • Vulkan • Extrême 110 % • hors écran",
                 hashlib.sha256("".join(sums).encode()).hexdigest(),
-                f"{SITES[route]} séquences de 60 images • 480 × 300 • 3 s • {size} octets",
+                f"{len(sites)} séquences de 60 images • 480 × 300 • 3 s • {size} octets",
             ]
         )
         + "\n"

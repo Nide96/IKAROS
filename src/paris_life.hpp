@@ -14,6 +14,10 @@
 #include "furniture.hpp"
 #include "city_walks_render.hpp"
 #include "marais_vie.hpp"
+#include "forum.hpp"
+#include "canal_walks.hpp"
+#include "cadet_walks.hpp"
+#include "montorgueil_walks.hpp"
 #include "paris_cycles.hpp"
 #include "paris_promeneurs.hpp"
 #include "paris_illuminations.hpp"
@@ -49,7 +53,11 @@ struct ParisMoment {
     float range() const { return quality == 0 ? 80.f : quality == 1 ? 142.f : 170.f; }
     bool hasLocalWalks() const {
         return !alpine && (paris || dynamic) &&
-               (city_walks::near(paris, eye, quality) || marais_vie::near(paris, eye, marais_vie::horizon));
+               (city_walks::near(paris, eye, quality) || marais_vie::near(paris, eye, marais_vie::horizon) ||
+                forum::near(paris, eye, city_walks::range(quality)) ||
+                canal_walks::near(paris, eye, city_walks::range(quality)) ||
+                cadet_walks::near(paris, eye, city_walks::range(quality)) ||
+                montorgueil_walks::near(paris, eye, city_walks::range(quality)));
     }
 };
 
@@ -258,16 +266,24 @@ struct ParisActivity {
     void neighbourhood(const ParisMoment &f) {
         local.walkers = city_walks::append(local, f.paris, f.eye, f.direction, f.elapsed, f.weather(),
                                            f.quality, f.light, f.variableWeather, f.drone);
+        auto draw = [&](const city_walks::Course &course, const city_walks::Person &p) {
+            F d = p.place.point - f.eye;
+            float d2 = glm::dot(d, d);
+            if (d.x * f.direction.x + d.z * f.direction.z < -10.f - .70f * sqrtf(d2))
+                return;
+            city_walks::draw(local, course, p, f.weather(), paris_walk::figureDetail(f.quality, d2));
+            ++local.walkers;
+        };
         marais_vie::visit(f.paris, f.eye, f.elapsed, marais_vie::horizon, f.drone,
-                          [&](const marais_vie::Way &way, const city_walks::Person &p) {
-                              F d = p.place.point - f.eye;
-                              float d2 = glm::dot(d, d);
-                              if (d.x * f.direction.x + d.z * f.direction.z < -10.f - .70f * sqrtf(d2))
-                                  return;
-                              city_walks::draw(local, way.route, p, f.weather(),
-                                               paris_walk::figureDetail(f.quality, d2));
-                              ++local.walkers;
-                          });
+                          [&](const marais_vie::Way &way, const city_walks::Person &p) { draw(way.route, p); });
+        forum::visit(f.paris, f.eye, f.elapsed, city_walks::range(f.quality), f.drone,
+                     [&](const city_walks::Person &p) { draw({}, p); });
+        canal_walks::visit(f.paris, f.eye, f.elapsed, city_walks::range(f.quality), f.drone,
+                           [&](const city_walks::Person &p) { draw({}, p); });
+        cadet_walks::visit(f.paris, f.eye, f.elapsed, city_walks::range(f.quality), f.drone,
+                           [&](const city_walks::Person &p) { draw({}, p); });
+        montorgueil_walks::visit(f.paris, f.eye, f.elapsed, city_walks::range(f.quality), f.drone,
+                                 [&](const city_walks::Person &p) { draw({}, p); });
     }
     void district(const ParisMoment &f) {
         const F eye = f.eye, view = f.direction;

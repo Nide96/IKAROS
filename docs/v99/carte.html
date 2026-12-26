@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>IKAROS · Paris à hauteur de drone</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #0a1a28;
+      color: #f5fbff;
+      font: 15px system-ui;
+      display: grid;
+      grid-template-columns: 335px 1fr;
+      height: 100dvh;
+    }
+    aside {
+      padding: 24px;
+      overflow: auto;
+    }
+    main {
+      position: relative;
+      min-height: 0;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    h1 {
+      font-size: 27px;
+      line-height: 1.16;
+      margin: 9px 0 18px;
+    }
+    small {
+      color: #56edbf;
+      font-weight: 700;
+      letter-spacing: 1.6px;
+    }
+    button,
+    input,
+    select {
+      background: #142c40;
+      color: inherit;
+      border: 1px solid #31546c;
+      border-radius: 6px;
+      padding: 8px;
+      font: inherit;
+      min-width: 0;
+    }
+    button,
+    select,
+    label {
+      cursor: pointer;
+    }
+    button:hover,
+    button.active {
+      background: #24516a;
+    }
+    form,
+    nav {
+      display: flex;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    form input {
+      flex: 1;
+    }
+    nav button {
+      flex: 1;
+    }
+    label {
+      display: block;
+      margin: 7px 0;
+    }
+    input[type="checkbox"] {
+      accent-color: currentColor;
+    }
+    p,
+    footer {
+      color: #b4cad8;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    #rows > * {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      text-align: right;
+      font-size: 14px;
+      width: 100%;
+      border: 0;
+      border-bottom: 1px solid #20445b;
+      background: transparent;
+      padding: 7px;
+    }
+    #rows button:is(:hover, .active) {
+      background: #22455a;
+    }
+    #rows > * :first-child {
+      text-align: left;
+    }
+    #rows span:nth-child(2) {
+      color: #56edbf;
+    }
+    #rows span:nth-child(3) {
+      color: #ffbe56;
+    }
+    #rows span:nth-child(4) {
+      color: #ff796f;
+    }
+    #details,
+    #zoom,
+    #scale {
+      position: absolute;
+      background: #0b1c2bf5;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 2px 10px #0005;
+    }
+    #details {
+      bottom: 14px;
+      left: 14px;
+      max-width: calc(100% - 28px);
+      line-height: 1.4;
+      pointer-events: none;
+    }
+    #zoom {
+      right: 12px;
+      top: 10px;
+      padding: 5px;
+    }
+    #scale {
+      left: 12px;
+      top: 10px;
+      font-size: 13px;
+      pointer-events: none;
+    }
+    #scale div {
+      height: 6px;
+      border: solid #fff;
+      border-width: 0 2px 2px;
+    }
+    #message {
+      font-size: 13px;
+      color: #ffbe56;
+    }
+    #quick {
+      width: 100%;
+    }
+    footer {
+      margin-top: 16px;
+      font-size: 12px;
+    }
+    @media (max-width: 770px) {
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      main {
+        order: -1;
+        flex: 0 0 53dvh;
+      }
+      aside {
+        padding: 13px;
+      }
+      h1 {
+        font-size: 21px;
+        margin: 4px 0;
+      }
+      label {
+        display: inline-block;
+        margin: 4px 7px 4px 0;
+      }
+    }
+  </style>
+  <aside>
+    <small>IKAROS　/　26 DÉC. 2026</small>
+    <h1>Paris à hauteur de drone</h1>
+    <form id="search">
+      <input
+        id="q"
+        type="search"
+        placeholder="Rue, place ou départ…"
+        aria-label="Recherche"
+        list="suggest"
+      /><datalist id="suggest"></datalist><button>Voir</button>
+    </form>
+    <div id="message" role="status"></div>
+    <select id="quick" aria-label="Lieux à inspecter">
+      <option value="">Zoom sur un chantier…</option>
+    </select>
+    <nav>
+      <button id="center">Centre</button><button id="all">Zone de vol</button>
+    </nav>
+    <section id="layers"></section>
+    <p>
+      Choisissez un arrondissement pour le cadrer, puis un point pour lire son
+      relevé.
+    </p>
+    <div id="rows">
+      <div>
+        <span>Paris</span><span>Levées</span><span>Relief</span
+        ><span>Contact</span>
+      </div>
+    </div>
+    <p>
+      Les points comparent les premières inspections au dernier relevé.
+      Plusieurs points peuvent signaler un même obstacle. Un écart de niveau
+      peut correspondre à un quai ou à un escalier. Les 31 contacts sous la
+      Canopée suivent les anciens axes.
+    </p>
+    <footer>
+      107 066 stations · 478 incomplètes exclues<br />130 calques · Emprises par
+      maille de 12 m<br />Limite de vol en pointillés · 53,81 km²<br />Fond et
+      voies © contributeurs OpenStreetMap, ODbL 1.0 · LiDAR HD IGN, Licence
+      Ouverte 2.0
+    </footer>
+  </aside>
+  <main>
+    <canvas
+      id="map"
+      aria-label="Carte interactive des interventions et des contrôles"
+    ></canvas>
+    <div id="zoom">
+      <button id="less" aria-label="Réduire">−</button>
+      <button id="more" aria-label="Agrandir">+</button>
+    </div>
+    <div id="scale"></div>
+    <div id="details" hidden></div>
+  </main>
+  <script>
+    "use strict";
+    const { base, vol, pts, cover } = IKAROS_DATA_PLACEHOLDER;
+    const $ = (id) => document.getElementById(id),
+      map = $("map"),
+      c = map.getContext("2d");
+    const colors = [
+        "#56edbf",
+        "#ffbe56",
+        "#ff796f",
+        "#43aad7",
+        "#ccb7ff",
+        "#f2f6ff",
+      ],
+      flags = [true, true, true, true, false, false];
+    const sites = [
+      ["Pont d’Iéna", 241, -251],
+      ["Beaupassage", 2570, 310],
+      ["Grenelle · Entrée de Beaupassage", 2611, 271],
+      ["Rue Récamier", 2785, 546],
+      ["Fontenoy · UNESCO", 1190, 710],
+      ["Place Vauban", 1610, 409],
+      ["Pont Alexandre III", 1740, -626],
+      ["Port du Louvre", 3170, -315],
+      ["Canopée · Les Halles", 4120, -520],
+      ["Galerie Vivienne", 3659, -1056],
+      ["Grand-Cerf", 4352, -853],
+      ["Passage du Caire", 4435, -1202],
+      ["Prado", 4703, -1434],
+      ["Temple", 5200, -700],
+      ["Port de Montebello", 4291, 526],
+      ["Port de la Tournelle", 4700, 710],
+      ["Port-Royal · Broca et Pascal", 4250, 2205],
+      ["Rue Chaptal", 3285, -2613],
+      ["Canal Saint-Martin", 5460, -1765],
+      ["Gare de l’Est", 5100, -2390],
+    ];
+    const names = [
+      "Alerte levée",
+      "Relief à vérifier",
+      "Contact à vérifier",
+      "Retouches locales",
+      "Extensions et toitures",
+      "Départs de vol",
+    ];
+    for (const i of [3, 0, 1, 2, 4, 5]) {
+      const label = document.createElement("label"),
+        check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = flags[i];
+      check.onchange = () => {
+        flags[i] = check.checked;
+        clearInfo();
+        draw();
+      };
+      label.style.color = colors[i];
+      label.append(check, " " + names[i]);
+      $("layers").append(label);
+    }
+    let detailFilter = "";
+    if (pts.some((p) => p[10])) {
+      const selector = document.createElement("select");
+      selector.setAttribute("aria-label", "Filtre des contrôles");
+      selector.style.width = "100%";
+      for (const [key, title] of [
+        ["", "Tous les points"],
+        ["serre", "Contacts sans décalage libre"],
+        ["decale", "Contacts contournables sur 2 m"],
+        ["axe", "Dénivelé dans l’axe"],
+        ["lateral", "Dénivelé latéral seul"],
+      ]) {
+        const count = key
+          ? pts.filter((p) => p[10] === key).length
+          : pts.length;
+        selector.add(new Option(title + " (" + count + ")", key));
+      }
+      selector.onchange = () => {
+        detailFilter = selector.value;
+        clearInfo();
+        if (detailFilter) {
+          const group = pts.find((p) => p[10] === detailFilter)[4];
+          flags[group] = true;
+          $("layers").children[group + 1].firstChild.checked = true;
+        }
+        draw();
+      };
+      $("layers").append(selector);
+    }
+    let W,
+      H,
+      x,
+      z,
+      k,
+      pick = null,
+      drag = null,
+      region = "",
+      frame,
+      screen = [];
+    const px = (a) => W / 2 + (a - x) * k,
+      py = (b) => H / 2 + (b - z) * k;
+    function clearInfo() {
+      pick = null;
+      $("details").hidden = true;
+      $("message").textContent = "";
+    }
+    function fit(a, b, w, h, key = "") {
+      clearInfo();
+      region = key;
+      frame = [a, b, w, h, key];
+      x = a;
+      z = b;
+      k = Math.min(W / w, H / h);
+      document
+        .querySelectorAll("#rows button")
+        .forEach((t) => t.classList.toggle("active", t.dataset.id === key));
+      draw();
+    }
+    const center = () => fit(2870, -430, 7300, 5800, "0");
+    $("center").onclick = center;
+    $("all").onclick = () => fit(3050, 0, 10800, 8650);
+    function resize() {
+      W = map.clientWidth;
+      H = map.clientHeight;
+      let d = Math.min(devicePixelRatio, 2);
+      map.width = W * d;
+      map.height = H * d;
+      c.setTransform(d, 0, 0, d, 0, 0);
+      if (frame) fit(...frame);
+      else if (!k) center();
+      else draw();
+    }
+    function zoom(f, a = W / 2, b = H / 2) {
+      frame = null;
+      let t = Math.max(0.018, Math.min(18, k * f));
+      x += (a - W / 2) * (1 / k - 1 / t);
+      z += (b - H / 2) * (1 / k - 1 / t);
+      k = t;
+      draw();
+    }
+    $("less").onclick = () => zoom(0.6);
+    $("more").onclick = () => zoom(1.7);
+    function bounds(seq, key) {
+      const xs = seq.filter((_, i) => !(i % 2)),
+        zs = seq.filter((_, i) => i % 2),
+        a = Math.min(...xs),
+        b = Math.max(...xs),
+        l = Math.min(...zs),
+        r = Math.max(...zs);
+      fit(
+        (a + b) / 2,
+        (l + r) / 2,
+        Math.max(230, (b - a) * 1.13),
+        Math.max(180, (r - l) * 1.19),
+        key,
+      );
+    }
+    for (const arr of [1, 2, 3, 5, 7, 9, 10, 0]) {
+      const btn = document.createElement("button");
+      btn.dataset.id = String(arr);
+      for (const t of [
+        arr ? arr + (arr === 1 ? "ᵉʳ" : "ᵉ") : "Total",
+        ...[0, 1, 2].map(
+          (n) => pts.filter((p) => (!arr || p[2] === arr) && p[4] === n).length,
+        ),
+      ]) {
+        const span = document.createElement("span");
+        span.textContent = t;
+        btn.append(span);
+      }
+      btn.onclick = () =>
+        arr ? bounds(base.zones[arr][0], String(arr)) : center();
+      $("rows").append(btn);
+    }
+    const norm = (s) =>
+      s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+    const index = [
+      ...sites.map(([n, a, b]) => [n, [a, b]]),
+      ...vol.starts.map(([a, b, n]) => [n, [a, b]]),
+      ...base.streets.map(([n, lines]) => [n, lines.flat()]),
+    ];
+    function matches() {
+      const q = norm($("q").value);
+      return q
+        ? index
+            .filter(([n]) => norm(n).includes(q))
+            .sort((a, b) => norm(a[0]).indexOf(q) - norm(b[0]).indexOf(q))
+        : [];
+    }
+    $("q").oninput = () =>
+      $("suggest").replaceChildren(
+        ...matches()
+          .slice(0, 16)
+          .map(([n]) => new Option(n, n)),
+      );
+    $("search").onsubmit = (e) => {
+      e.preventDefault();
+      let m = matches(),
+        v = m.find(([n]) => norm(n) === norm($("q").value)) || m[0];
+      if (!v) {
+        $("message").textContent = "Aucun lieu trouvé dans ce périmètre.";
+        return;
+      }
+      bounds(v[1]);
+      $("message").textContent = v[0];
+    };
+    sites.forEach(([n], i) => $("quick").add(new Option(n, i)));
+    $("quick").onchange = () => {
+      if ($("quick").value !== "") {
+        const [n, a, b] = sites[+$("quick").value];
+        fit(a, b, 480, 370);
+        $("message").textContent = n;
+        $("quick").value = "";
+      }
+    };
+    function path(seq, color, width = 0) {
+      c.beginPath();
+      c.moveTo(px(seq[0]), py(seq[1]));
+      for (let i = 2; i < seq.length; i += 2)
+        c.lineTo(px(seq[i]), py(seq[i + 1]));
+      if (width) {
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke();
+      } else {
+        c.fillStyle = color;
+        c.fill();
+      }
+    }
+    function dot(a, b, r, color) {
+      c.beginPath();
+      c.arc(a, b, r, 0, Math.PI * 2);
+      c.fillStyle = color;
+      c.fill();
+      c.strokeStyle = "#071c29";
+      c.lineWidth = 1;
+      c.stroke();
+    }
+    function text(a, b, name, size = 13, col = "#fff") {
+      c.font = "bold " + size + "px system-ui";
+      c.textAlign = "center";
+      c.lineWidth = 4;
+      c.strokeStyle = "#0c2032";
+      c.strokeText(name, a, b);
+      c.fillStyle = col;
+      c.fillText(name, a, b);
+    }
+    const footprints = Object.entries(cover).map(([name, arr]) => [
+      name,
+      ["faubourg", "vincennes", "toits"].includes(name) ? 4 : 3,
+      arr.map((v) => {
+        const ix = Math.round(v / 10000);
+        return [ix * 12 + 6, (v - ix * 10000) * 12 + 6];
+      }),
+    ]);
+    const streets = base.streets.map(([n, lines]) => [n, lines.flat()]);
+    let queued = false;
+    function draw() {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(paint);
+      }
+    }
+    function paint() {
+      queued = false;
+      screen = [];
+      c.fillStyle = "#0c1d2b";
+      c.fillRect(0, 0, W, H);
+      c.lineJoin = "round";
+      for (const [id, [shape]] of Object.entries(base.zones))
+        path(shape, id === region ? "#20435a" : "#142b3c");
+      for (const [layer, col, width] of [
+        ["park", "#204239", 0],
+        ["rue", "#304856", Math.min(4, Math.max(0.5, k * 1.6))],
+        ["main", "#48606d", Math.min(7, Math.max(1, k * 3))],
+        ["seine", "#285d82", 92 * k],
+        ["water", "#285d82", 0],
+      ]) {
+        for (const seq of base[layer]) {
+          if (
+            layer === "seine" &&
+            seq.some((v, i) => i % 2 === 0 && v > 4500) &&
+            seq.some((v, i) => i % 2 === 1 && v < -1000)
+          )
+            continue;
+          path(seq, col, width);
+        }
+      }
+      for (const [shape] of Object.values(base.zones))
+        path(shape, "#7c9aad90", 1);
+      c.setLineDash([6, 5]);
+      path(vol.shape, "#ffe7a2", 2);
+      c.setLineDash([]);
+      for (const g of [4, 3])
+        if (flags[g]) {
+          c.fillStyle = colors[g];
+          c.globalAlpha = g === 4 ? 0.38 : k > 1 ? 0.42 : 0.85;
+          const size = Math.max(g === 4 ? 1 : 2.4, k * 12);
+          for (const [name, group, list] of footprints)
+            if (group === g)
+              for (const [a, b] of list) {
+                const u = px(a),
+                  v = py(b);
+                if (u < -size || v < -size || u > W + size || v > H + size)
+                  continue;
+                c.fillRect(u - size / 2, v - size / 2, size, size);
+                if (k > 0.5)
+                  screen.push([
+                    u,
+                    v,
+                    name + ".ikh · Maille de 12 m",
+                    size / 2 + 3,
+                  ]);
+              }
+          c.globalAlpha = 1;
+        }
+      for (let i = 0; i < 3; i++)
+        if (flags[i])
+          for (const p of pts) {
+            if (i !== p[4] || (detailFilter && p[10] !== detailFilter))
+              continue;
+            const u = px(p[0]),
+              v = py(p[1]);
+            if (u < 0 || v < 0 || u > W || v > H) continue;
+            const r = (i === 0 ? 2.9 : 4) + Math.min(3, k);
+            dot(u, v, r, colors[i]);
+            screen.push([
+              u,
+              v,
+              p[3] +
+                " · " +
+                names[i] +
+                (p[6] ? " · Nouveau" : "") +
+                " · OSM " +
+                p[5] +
+                " · Écarts " +
+                (i || p[9] ? "actuels" : "initiaux") +
+                " dans l’axe " +
+                p[7] +
+                " m, latéral " +
+                p[8] +
+                " m" +
+                (p[9] ? " · " + p[9] : ""),
+              r + 5,
+            ]);
+          }
+      if (flags[5])
+        for (const [a, b, n] of vol.starts) {
+          const u = px(a),
+            v = py(b);
+          dot(u, v, 10, "#fafafa");
+          c.fillStyle = "#142838";
+          c.font = "bold 11px system-ui";
+          c.textAlign = "center";
+          c.fillText(n.slice(0, 2), u, v + 4);
+          screen.push([u, v, n, 12]);
+        }
+      const taken = [];
+      function label(a, b, n, size, col) {
+        const u = px(a),
+          v = py(b) - 15,
+          rad = n.length * size * 0.29;
+        if (
+          u < rad ||
+          u > W - rad ||
+          v < 18 ||
+          v > H ||
+          taken.some(
+            ([q, r, d]) =>
+              Math.abs(u - q) < rad + d + 10 && Math.abs(v - r) < size + 10,
+          )
+        )
+          return;
+        text(u, v, n, size, col);
+        taken.push([u, v, rad]);
+      }
+      if (k < 0.55)
+        for (const [id, [, pos]] of Object.entries(base.zones))
+          label(...pos, id + (id === "1" ? "ᵉʳ" : "ᵉ"), 19, "#b7d0de");
+      for (const [n, a, b] of sites) label(a, b, n, 13, "#fff");
+      if (k > 0.48)
+        for (const [n, l] of streets) {
+          const i = 2 * Math.floor(l.length / 4);
+          label(l[i], l[i + 1], n, 12, "#c8dce4");
+        }
+      let dist = [1000, 500, 250, 100, 50, 20, 10, 5, 2, 1].find(
+        (v) => v * k < 130,
+      );
+      $("scale").textContent = "↑ N　" + dist + " m";
+      const bar = document.createElement("div");
+      bar.style.width = dist * k + "px";
+      $("scale").append(bar);
+      if (pick) {
+        c.beginPath();
+        c.arc(px(pick[0]), py(pick[1]), 12, 0, Math.PI * 2);
+        c.strokeStyle = "#fff";
+        c.lineWidth = 2;
+        c.stroke();
+      }
+    }
+    map.onwheel = (e) => {
+      e.preventDefault();
+      zoom(Math.exp(-Math.sign(e.deltaY) * 0.27), e.offsetX, e.offsetY);
+    };
+    map.onpointerdown = (e) => {
+      drag = [e.offsetX, e.offsetY, x, z];
+      map.setPointerCapture(e.pointerId);
+    };
+    map.onpointermove = (e) => {
+      if (!drag) return;
+      frame = null;
+      x = drag[2] + (drag[0] - e.offsetX) / k;
+      z = drag[3] + (drag[1] - e.offsetY) / k;
+      draw();
+    };
+    map.onpointercancel = () => (drag = null);
+    map.onpointerup = (e) => {
+      if (!drag) return;
+      const tap = Math.hypot(drag[0] - e.offsetX, drag[1] - e.offsetY) < 5;
+      drag = null;
+      if (!tap) return;
+      clearInfo();
+      let best = Infinity;
+      for (const [a, b, t, r] of screen) {
+        let gap = Math.hypot(a - e.offsetX, b - e.offsetY);
+        if (gap > r) continue;
+        if (t.includes(".ikh")) gap += 100;
+        if (gap > best) continue;
+        best = gap;
+        pick = [x + (a - W / 2) / k, z + (b - H / 2) / k];
+        $("details").textContent = t;
+        $("details").hidden = false;
+      }
+      draw();
+    };
+    window.addEventListener("resize", resize);
+    resize();
+  </script>
+</html>

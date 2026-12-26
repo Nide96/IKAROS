@@ -49,7 +49,10 @@ template <class Route> class Controller {
     }
     static Flight launch() {
         Flight f;
-        f.launchParis(site);
+        if constexpr (requires { Route::launch(f); })
+            Route::launch(f);
+        else
+            f.launchParis(site);
         f.unlimited = f.continuousTraffic = f.liveTraffic = true;
         f.env.breeze = false;
         f.acro.rate = {780, 780, 490};

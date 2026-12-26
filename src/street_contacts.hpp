@@ -5,6 +5,10 @@
 #include "halles_social.hpp"
 #include "city_walks.hpp"
 #include "marais_vie.hpp"
+#include "forum.hpp"
+#include "canal_walks.hpp"
+#include "cadet_walks.hpp"
+#include "montorgueil_walks.hpp"
 #include "furniture.hpp"
 #include "cycle_pose.hpp"
 #include "terrace.hpp"
@@ -132,12 +136,21 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
         voyageurs::visit(paris, F(point), seconds, 3.f, walker);
     if (!hit.cause)
         halles_social::visit(paris, F(point), seconds, 3.f, walker);
+    auto customer = [&](const city_walks::Person &p) {
+        if (!hit.cause)
+            hit = city_walks::personContact(point, radius, p, weather, touchesWalker);
+    };
+    if (!hit.cause)
+        forum::visit(paris, F(point), seconds, 3.f, drone, customer);
+    if (!hit.cause)
+        canal_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
+    if (!hit.cause)
+        cadet_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
+    if (!hit.cause)
+        montorgueil_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
     if (!hit.cause)
         marais_vie::visit(paris, F(point), seconds, 3.f, drone,
-                          [&](const marais_vie::Way &, const city_walks::Person &p) {
-                              if (!hit.cause)
-                                  hit = city_walks::personContact(point, radius, p, weather, touchesWalker);
-                          });
+                          [&](const marais_vie::Way &, const city_walks::Person &p) { customer(p); });
     if (!hit.cause && (paris || waterfront))
         hit = city_walks::contact(point, radius, seconds, paris, weather, light, variableWeather,
                                   drone, touchesWalker);
