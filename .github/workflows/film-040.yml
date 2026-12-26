@@ -1,0 +1,59 @@
+name: Attach the Paris film to v0.40.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/film-040.yml']
+
+permissions: {}
+
+jobs:
+  film:
+    if: >-
+      github.repository == 'Nide96/IKAROS' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.event.before == 'd35a81dad3bd13884f76a67ee05e2827964702be'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the film and attach it without replacing any existing files
+        shell: bash
+        env:
+          GH_REPO: Nide96/IKAROS
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.40.0
+          film=IKAROS-Paris-Entre-ciel-et-verre.mp4
+          sha=233e78e0cdc2c23a2f84ed3a5ca6b414c22bafbc86c8830361880f79f4abbe89
+          repo="repos/$GH_REPO"
+          [[ $(gh api "$repo/git/ref/tags/$tag" --jq .object.sha) == d35a81dad3bd13884f76a67ee05e2827964702be ]]
+          [[ $(gh api "$repo/releases/tags/$tag" --jq .id) == 498627393 ]]
+          parts=(
+            fe4cc8582e1069a25f106b9ab6f7ab4a3417fc8f
+            ec7068e835bde08da6681bc65d1382cbc71dce38
+            cbdc62e92f06eeb3580c18f507dbfcaa3c2fc462
+            ddd34c0b4c933e5e0d751b457a4ac9f08259412b
+            a5eccbfb71f6e77465786eb5cd19f3494312e486
+            e19e47b2179022c70a1e3c47fdbe94b55d81af57
+            0c9dcef46339423acfe3651b996bc4d8554842ee
+            c01a79a6e3ee25cd41330f610d54daf8f50a1e4f
+            ccd056e54abfda18cedf51695a4251f2503c8e26
+          )
+          for part in "${parts[@]}"; do
+            for attempt in 1 2 3 4; do
+              if gh api -H 'Accept: application/vnd.github.raw+json' "$repo/git/blobs/$part" > chunk; then
+                break
+              fi
+              sleep "$((attempt * 2))"
+            done
+            [[ $(git hash-object --no-filters chunk) == "$part" ]]
+            cat chunk >> "$film"
+          done
+          [[ $(stat -c %s "$film") == 97379994 ]]
+          echo "$sha  $film" | sha256sum --check
+          gh release upload "$tag" "$film"
+          gh api "$repo/releases/tags/$tag" | jq -e --arg film "$film" --arg digest "sha256:$sha" \
+            '.assets[] | select(.name == $film and .state == "uploaded" and .size == 97379994 and .digest == $digest) | .browser_download_url'
