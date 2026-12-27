@@ -6,6 +6,14 @@
 
 **[Release candidate 0.50.0-rc.1](docs/v115/RELEASE.md#english)** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [Stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
+## Opening cinematic · 1 min 18 s
+
+https://github.com/user-attachments/assets/aea7eb09-86b1-412f-b3ef-9453e422402b
+
+**[Download the film in 720p](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-The-First-Flight-720p.mp4)** · MP4 · 53.3 MB · [Film credits](docs/v116/CREDITS.md)
+
+Fly from the lake at Val d’Or to Galerie Colbert in Paris via Elizabeth Quay in Perth. Press **F7** or **L1 / LB** on the home screen to replay the cinematic.
+
 **Could you find Passage du Grand-Cerf from a single photo?** Press **D** for **Photo challenges**, then choose **Paris Mystery**. You can also take off from a street of your choice, follow a train out of Saint-Lazare or race under the glass roofs of Paris. The [pilot passport](#choose-an-activity) tracks **71 challenges**, including 50 locations to photograph.
 
 ## Paris, entre ciel et verre · IKAROS 0.40.0

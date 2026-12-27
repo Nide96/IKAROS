@@ -6,6 +6,14 @@
 
 **[Préversion 0.50.0-rc.1](docs/v115/RELEASE.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
+## Cinématique d’ouverture · 1 min 18 s
+
+https://github.com/user-attachments/assets/aea7eb09-86b1-412f-b3ef-9453e422402b
+
+**[Télécharger le film en 720p](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-The-First-Flight-720p.mp4)** · MP4 · 53,3 Mo · [Crédits du film](docs/v116/CREDITS.md)
+
+Du lac du Val d’Or à la galerie Colbert à Paris, en passant par Elizabeth Quay à Perth. Pour revoir la cinématique depuis l’accueil du jeu, appuie sur **F7** ou **L1 / LB**.
+
 **Peux-tu retrouver le passage du Grand-Cerf à partir d’une photo ?** Ouvre **Défis photo** avec **D**, puis choisis **Paris Mystère**. Tu peux aussi partir de ta rue, suivre un train à Saint-Lazare ou courir sous les verrières de Paris. Le [passeport du pilote](#choisir-une-activité) regroupe **71 défis**, dont 50 lieux à photographier.
 
 ## Paris, entre ciel et verre · IKAROS 0.40.0
