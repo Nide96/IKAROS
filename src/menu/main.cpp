@@ -36,7 +36,7 @@ int main(int argc, char **argv) try {
         } else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.50.0-rc.1 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
+            std::cout << "IKAROS 0.50.0 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
                          "Accueil / Home   V   Vol libre / Free flight   •   C   Chrono   •   T   Train   •   P   Plan\n"
@@ -68,9 +68,10 @@ int main(int argc, char **argv) try {
     }
     bool preview = preset == "mystery" || preset == "street" || preset == "navigation" || preset == "blue-hour" || preset == "train";
     if (preset == "street") {
-        selectStreet(config);
-        if (!vulkanBuild(dir))
-            config.renderer = Settings::vulkan;
+        // Without the editor, keep the saved plan for P. V and C are explicit
+        // alternatives and must not persist a forced Vulkan preference.
+        if (vulkanBuild(dir))
+            selectStreet(config);
     } else if (preset == "mystery")
         selectParisMission(config, Settings::parisMystery);
     else if (preset == "train")
@@ -145,25 +146,15 @@ int main(int argc, char **argv) try {
             firstVisit = false;
             if (preview && preset == "street" && app.m.available)
                 app.m.startStreet(true);
-            if ((preset == "street" || config.streetLaunch()) && !app.m.available)
-                app.notice = ik::tr("Ma rue nécessite Vulkan.", "Street takeoff requires Vulkan.");
-            else if (outcome == Outcome::Failed && config.streetLaunch()) {
-                app.m.startStreet();
-                app.notice = ik::tr("Vérifie le point de départ et Vulkan.", "Check the launch point and Vulkan.");
-            } else if (config.mission() && !app.m.available)
-                app.notice = ik::tr("Mission indisponible. Vulkan requis.", "Mission unavailable. Vulkan required.");
+            const bool exclusive = config.mission() || config.streetLaunch() || (preview && preset == "street");
+            if (exclusive && (outcome == Outcome::Failed || !app.m.available) && !app.m.passportPage)
+                app.offerOpenGL();
             else if (outcome == Outcome::Recovered)
                 app.notice = ik::tr("Vol sous OpenGL après échec Vulkan. Auto conservé.",
                                     "OpenGL took over after Vulkan failed. Auto is still on.");
             else if (outcome == Outcome::BothFailed)
                 app.notice = ik::tr("Les deux moteurs ont échoué. Vérifie les pilotes.",
                                     "Both renderers failed. Check your drivers and game files.");
-            else if (outcome == Outcome::Failed && config.activity == Settings::parisMystery)
-                app.notice = ik::tr("Échec du vol. Vérifie le départ et Vulkan.", "Flight failed. Check departure and Vulkan.");
-            else if (outcome == Outcome::Failed && config.activity == Settings::trainFollow)
-                app.notice = ik::tr("Échec Vulkan. T ou R3 pour le vol libre.", "Vulkan failed. Press T or R3 for free flight.");
-            else if (outcome == Outcome::Failed && config.activity == Settings::blueHour)
-                app.notice = ik::tr("Échec Vulkan. H revient au vol libre.", "Vulkan failed. Press H for free flight.");
             else if (outcome == Outcome::Failed)
                 app.notice = ik::tr("Échec du lancement. Essaie l’autre moteur.",
                                     "Launch failed. Check your driver or try the other renderer.");

@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+# Route the same menu shortcuts with or without the Deck prefix.
+preset=${1:-}
+if [ "$preset" = --deck ]; then preset=${2:-}; fi
+case "$preset" in
+    --passeport|--paris-mystere|--heure-bleue|--ma-rue|--saint-lazare|--navigation|--verrieres|--ventre|--sentier)
+        set -- --menu "$@" ;;
+esac
 mkdir -p .work/{tmp,cache} runs captures local
 export TMPDIR="$PWD/.work/tmp" XDG_CACHE_HOME="$PWD/.work/cache"
 # Keep the direct flight, gallery and benchmark arguments non-interactive.

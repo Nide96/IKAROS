@@ -772,6 +772,23 @@ static void persistence() {
     Model repaired(Settings::load(path), true);
     check(repaired.s.engine && repaired.s.renderer == Settings::automatic && repaired.s.site == 4,
           "Restore Vulkan automatically when available again");
+    for (int mission : {Settings::blueHour, Settings::trainFollow, Settings::parisMystery}) {
+        Settings chosen;
+        chosen.engine = chosen.renderer = Settings::gl;
+        chosen.parisStars = 1 << 8;
+        selectParisMission(chosen, mission);
+        check(chosen.save(path), "Persist one Vulkan flight with an OpenGL preference");
+        Controls reopened(Settings::load(path), true);
+        check(reopened.m.s.renderer == Settings::gl && reopened.m.s.engine == Settings::vulkan &&
+                  reopened.m.s.activity == mission, "Reopen the selected Vulkan mission");
+        reopened.showHome();
+        reopened.key(SDLK_V);
+        check(reopened.m.s.engine == Settings::gl && reopened.m.s.save(path),
+              "Free flight restores OpenGL even after a restart");
+        const auto free = Settings::load(path);
+        check(!free.activity && free.renderer == Settings::gl && free.engine == Settings::gl &&
+                  free.parisStars == chosen.parisStars, "Preserve renderer and favorites across flights");
+    }
     for (int id = 0; id < int(ik::cityTrials.size()); ++id) {
         Settings trial;
         trial.engine = Settings::gl;
@@ -1492,6 +1509,17 @@ static void streetTakeoff() {
     s.mode = 4;
     s.destination = ik::nav::search("Rue de Rivoli", 1).front();
     const int montorgueil = ik::nav::search("Rue Montorgueil", 1).front();
+    Settings gl = s;
+    gl.renderer = gl.engine = Settings::gl;
+    selectStreet(gl);
+    Controls preset(gl, true);
+    preset.m.startStreet(true);
+    check(preset.m.street.open() && preset.m.s.engine == Settings::gl,
+          "Street preview opens without changing the OpenGL profile");
+    preset.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(preset.m.s.streetLaunch() && preset.m.s.engine == Settings::vulkan &&
+              preset.m.s.renderer == Settings::gl && preset.result == Stay,
+          "Confirming a custom takeoff temporarily selects Vulkan");
     selectStreet(s);
     Controls c(s, true);
     auto &m = c.m;
@@ -1610,6 +1638,153 @@ static void passportUI() {
     }
 }
 
+// Exercise the actual confirm action as well as the button drawn on a compact
+// screen. Replace only the in-memory snapshot so local records cannot bias it.
+static void passportSuggestions() {
+    Artwork art;
+    Canvas screen(art, 960, 540);
+    for (int language : {0, 1}) {
+        auto scenario = [&](bool available, int renderer, int photos, int missions, int trials,
+                            int expected) {
+            Settings settings;
+            settings.language = language;
+            settings.renderer = renderer;
+            Controls c(settings, available);
+            auto &m = c.m;
+            c.showHome();
+            if (language)
+                c.pad(SDL_GAMEPAD_BUTTON_NORTH);
+            else
+                c.key(SDLK_K);
+            check(m.passportPage.has_value(), "Passport opens with either renderer");
+            auto &page = *m.passportPage;
+            auto &p = page.profile;
+            p = {};
+            page.pictures.clear();
+            p.found = photos;
+            p.races = trials;
+            p.completed = photos + missions + trials;
+            for (int i = 0; i < photos; ++i)
+                p.photos[i].autonomy = 1;
+            if (missions >= 1)
+                p.blue.medal = ik::Medal::Silver;
+            if (missions >= 2)
+                p.train.medal = ik::Medal::Silver;
+            for (int i = 0; i < trials; ++i) {
+                p.trials[i].seconds = 10.;
+                p.trials[i].medal = i == 2 ? ik::Medal::Bronze : ik::Medal::Gold;
+            }
+            p.rank = int(std::upper_bound(p.thresholds.begin(), p.thresholds.end(), p.completed) -
+                         p.thresholds.begin()) - 1;
+            p.next = p.rank + 1 == int(p.thresholds.size()) ? 0 : p.thresholds[p.rank + 1];
+            page.setPins(false);
+            auto confirm = [&] {
+                if (language)
+                    c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+                else
+                    c.key(SDLK_RETURN);
+            };
+            auto canConfirm = [&] {
+                View view(m, screen);
+                view.pad = language;
+                view.draw();
+                return std::any_of(view.hits.begin(), view.hits.end(), [](const Hit &h) {
+                    return h.kind == MysteryKey && h.index == SDLK_RETURN;
+                });
+            };
+            if (!available) {
+                c.key(SDLK_TAB);
+                for (int id : {0, PassportPage::photos, PassportPage::train}) {
+                    page.record = id;
+                    check(!canConfirm(), "Locked record has no launch action");
+                    confirm();
+                    check(m.passportPage && page.record == id && c.result == Stay,
+                          "A locked record must not open another activity");
+                }
+                c.key(SDLK_RIGHT);
+                for (int tab : {PassportPage::Album, PassportPage::Map}) {
+                    check(page.tab == tab && !canConfirm(), "Empty photo tabs must never offer a race");
+                    confirm();
+                    check(m.passportPage && page.tab == tab, "Stay on the locked photo page");
+                    c.key(SDLK_RIGHT);
+                }
+            }
+            if (renderer == Settings::gl && available) {
+                c.key(SDLK_TAB);
+                page.record = PassportPage::train;
+                check(canConfirm(), "Manual OpenGL still permits an explicit Vulkan mission choice");
+                c.key(SDLK_LEFT);
+            }
+            check(canConfirm(), "Passport always offers a playable next activity");
+            confirm();
+            check(!m.passportPage && m.home < 0 && c.result == Stay && m.canLaunch(),
+                  "Confirm prepares a playable briefing without starting a flight");
+            if (expected >= PassportPage::firstTrial) {
+                const int idx = expected - PassportPage::firstTrial;
+                check(m.s.activity == 3 && m.s.trial == idx && !m.s.trialSector &&
+                          m.s.map == ik::cityTrials[idx].map,
+                      "Prefer unfinished trials, then improve the weakest medal");
+                if (!available || renderer == Settings::gl)
+                    check(m.s.engine == Settings::gl, "OpenGL recommendations must work on OpenGL");
+                check(m.s.renderer == renderer, "A recommendation must preserve the preferred renderer");
+            } else if (expected < PassportPage::photos)
+                check(m.mysteryBook() && m.s.mysteryId == expected, "Next undiscovered place");
+            else
+                check(m.s.activity == (expected == PassportPage::photos ? Settings::blueHour
+                                                                       : Settings::trainFollow),
+                      "After the photo book, suggest the remaining missions before trials");
+        };
+        constexpr int trial = PassportPage::firstTrial;
+        scenario(false, Settings::automatic, 0, 0, 0, trial);
+        scenario(false, Settings::vulkan, 0, 0, 1, trial + 1);
+        scenario(false, Settings::automatic, 0, 0, 19, trial + 2);
+        scenario(true, Settings::gl, 0, 0, 0, trial);
+        scenario(true, Settings::automatic, 1, 0, 0, 1);
+        scenario(true, Settings::automatic, 50, 0, 0, PassportPage::photos);
+        scenario(true, Settings::automatic, 50, 1, 0, PassportPage::train);
+        scenario(true, Settings::automatic, 50, 2, 1, trial + 1);
+        scenario(true, Settings::automatic, 50, 2, 19, trial + 2);
+    }
+}
+
+static void rendererRecovery() {
+    for (int language : {0, 1}) {
+        for (int activity : {Settings::blueHour, Settings::trainFollow, Settings::parisMystery, 0}) {
+            Settings plan;
+            plan.language = language;
+            plan.activity = activity;
+            plan.site = plan.parisSite = 16;
+            plan.mysteryId = 14;
+            if (!activity) {
+                plan.streetId = ik::nav::search("Rue Montorgueil", 1).front();
+                plan.streetX = 41768;
+                plan.streetZ = -8330;
+            }
+            for (auto key : {SDLK_V, SDLK_C, SDLK_P}) {
+                Controls c(plan, true);
+                auto &m = c.m;
+                const auto before = m.s;
+                c.offerOpenGL();
+                check(m.home >= 0 && !c.notice.empty() && c.result == Stay,
+                      "Vulkan failure offers a choice instead of launching a substitute");
+                for (auto f : Settings::fields)
+                    check(m.s.*f.member == before.*f.member, "Offer preserves the complete pending plan");
+                c.key(key);
+                check(c.result == Stay && m.home < 0, "Review the plan before any retry");
+                if (key == SDLK_P) {
+                    check(m.s.activity == activity && m.s.streetId == before.streetId &&
+                              m.s.engine == Settings::vulkan && m.s.mysteryId == before.mysteryId,
+                          "Keep the original exclusive activity available for correction");
+                } else {
+                    check(m.s.engine == Settings::gl && m.canLaunch() && !m.s.streetLaunch() &&
+                              m.s.activity == (key == SDLK_C ? 3 : 0) && m.s.renderer == before.renderer,
+                          "Explicit alternative prepares an OpenGL trial or standard takeoff");
+                }
+            }
+        }
+    }
+}
+
 static void homeCategories() {
     Artwork art;
     Canvas compact(art, 960, 540);
@@ -1724,8 +1899,20 @@ static void homeCategories() {
         gl.showHome();
         gl.key(SDLK_D);
         gl.key(SDLK_J);
-        check(gl.m.mysteryBook() && gl.m.s.engine == Settings::vulkan && gl.m.s.map == 0,
-              "Photo entry works from Perth OpenGL");
+        check(gl.m.mysteryBook() && gl.m.s.engine == Settings::vulkan && gl.m.s.map == 0 &&
+                  gl.m.s.renderer == Settings::gl, "Photo entry keeps the OpenGL preference");
+        gl.showHome();
+        gl.key(SDLK_V);
+        check(!gl.m.s.activity && gl.m.s.engine == Settings::gl,
+              "Free flight restores OpenGL after photography");
+        gl.showHome();
+        gl.key(SDLK_T);
+        check(gl.m.s.activity == Settings::trainFollow && gl.m.s.engine == Settings::vulkan &&
+                  gl.m.s.renderer == Settings::gl, "Train entry uses Vulkan without changing preference");
+        gl.showHome();
+        gl.key(SDLK_V);
+        check(!gl.m.s.activity && gl.m.s.engine == Settings::gl,
+              "Free flight restores OpenGL after train tracking");
         Controls unavailable(s, false);
         unavailable.showHome();
         unavailable.key(SDLK_D);
@@ -1830,6 +2017,8 @@ int main() try {
     streetTakeoff();
     homeCategories();
     passportUI();
+    passportSuggestions();
+    rendererRecovery();
     mysteryMissions();
     parisMission(Settings::blueHour);
     parisMission(Settings::trainFollow);

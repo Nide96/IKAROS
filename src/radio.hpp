@@ -140,6 +140,9 @@ struct Radio {
         return mapped() ? SDL_JoystickConnected(joystick) : dev && SDL_GamepadConnected(dev);
     }
     bool missing() const { return !active() && preferred && !preferred->empty(); }
+    // Both families use the left trigger to descend and the right to brake.
+    // trigger() already filters axes reserved by an explicit radio profile.
+    bool checkTriggers() const { return xbox || sony; }
     int layout() const { return mapped() ? rcProfile.layout : 2; }
     bool lowThrottle() const { return mapped() && rcProfile.lowThrottle; }
     bool throttleLeft() const { return rc::slot(layout(), 1) == 1; }
@@ -149,7 +152,8 @@ struct Radio {
             return tr("Radio choisie indisponible   /   Clavier actif",
                       "Selected controller unavailable   /   Keyboard active");
         if (!mapped())
-            return nullptr;
+            return needCentre && checkTriggers() ? tr("Relâche sticks et gâchettes", "Release sticks and triggers")
+                                                 : nullptr;
         if (waitingForAxes)
             return tr("Bouge les deux manches dans chaque direction", "Move both sticks in all directions");
         if (armLocked() && !needCentre && rc::ready(rcProfile, raw))
@@ -158,13 +162,13 @@ struct Radio {
                                 "Disarmed · Activate the arm switch");
         if (!needCentre && !armLocked())
             return nullptr;
-        if (lowThrottle() && xbox)
+        if (lowThrottle() && checkTriggers())
             return tr("Gaz bas, axes centrés, gâchettes relâchées",
                       "Throttle low, axes centred, triggers released");
         if (lowThrottle())
             return tr("Gaz en bas, autres axes au centre", "Throttle low, other axes centred");
-        return xbox ? tr("Relâche sticks et gâchettes", "Release sticks and triggers")
-                    : tr("Centre les deux manches", "Centre both sticks");
+        return checkTriggers() ? tr("Relâche sticks et gâchettes", "Release sticks and triggers")
+                               : tr("Centre les deux manches", "Centre both sticks");
     }
     Axes physical(const Axes &canonical) const { return rc::physical(layout(), canonical); }
     Calibration cal, trial;
@@ -518,8 +522,8 @@ struct Radio {
             head = glm::clamp(head + F2(gy, gx) * float(dt), F2(-.84, -.51), F2(.84, .51));
         else
             head *= expf(-9.f * dt);
-        if (needCentre && (!xbox || (trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) < .05 &&
-                                     trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) < .05))) {
+        if (needCentre && (!checkTriggers() || (trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) < .05 &&
+                                                trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) < .05))) {
             if (mapped())
                 needCentre = !rc::ready(rcProfile, raw);
             else {
@@ -562,8 +566,8 @@ struct Radio {
         Sticks u{};
         if (active() && !needCentre)
             u = acroMode ? cal.acroSticks(raw, profile) : cal.process(raw);
-        double brake = trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-        if (mode == GPS || mode == SPORT) {
+        if (!needCentre && (mode == GPS || mode == SPORT)) {
+            const double brake = trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
             u.roll *= 1. - brake;
             u.pitch *= 1. - brake;
         }

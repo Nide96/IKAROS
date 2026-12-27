@@ -33,6 +33,92 @@ struct Workspace {
     }
 };
 
+// The default SDL gamepad path has no explicit RC mapping. Reconnect at rest,
+// move an axis while still paused, then press Start without releasing it.
+void gamepadResume(bool sony) {
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.name = sony ? "Sony DualSense Wireless Controller" : "Xbox Wireless Controller";
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.vendor_id = sony ? 0x054c : 0x045e;
+    desc.product_id = sony ? 0x0ce6 : 0x0b13;
+    desc.naxes = 6;
+    desc.nbuttons = 16;
+    Session gl;
+    gpu::Pilot vk(false, 0, false, false, false, true);
+    LaunchSettings plan;
+    plan.map = 2;
+    plan.mode = GPS;
+    plan.wind = 0;
+    vk.configure(plan);
+    plan.renderer = plan.engine = LaunchSettings::gl;
+    launchOpenGL(gl, plan);
+    const auto tick = [&] {
+        vk.advance(.02);
+        gl.tick(.02, true);
+    };
+    SDL_JoystickID id{};
+    auto axis = [&](SDL_GamepadAxis channel, Sint16 value) {
+        require(SDL_SetJoystickVirtualAxis(SDL_GetGamepadJoystick(gl.radio.dev), channel, value),
+                "Axe de la manette virtuelle");
+        SDL_UpdateJoysticks();
+    };
+    auto connect = [&] {
+        id = SDL_AttachVirtualJoystick(&desc);
+        for (auto *r : {&gl.radio, &vk.radio}) {
+            r->close();
+            r->nextScan = 100;
+            require(id && r->open(id) && r->sony == sony && r->xbox != sony && !r->mapped(),
+                    "Identification de la manette virtuelle en mode automatique");
+        }
+        axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+        axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
+        tick();
+        require(!gl.radio.needCentre && !vk.radio.needCentre, "Manette au repos");
+    };
+    connect();
+    axis(SDL_GAMEPAD_AXIS_LEFTY, -32768);
+    for (int i = 0; i < 25; ++i)
+        tick();
+    require(gl.f.started && vk.f.started && gl.f.flying > 0 && vk.f.flying > 0, "Décollage à la manette");
+    for (auto channel :
+         {SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) {
+        const auto glTime = gl.f.flying, vkTime = vk.f.flying;
+        require(SDL_DetachVirtualJoystick(id), "Déconnexion en vol");
+        SDL_UpdateJoysticks();
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_REMOVED;
+        e.gdevice.which = id;
+        vk.event(e);
+        tick(); // The classic flight detects removal by polling.
+        require(!gl.radio.active() && !vk.radio.active() && !gl.u.gas, "Effacement des commandes");
+        connect();
+        axis(channel, channel == SDL_GAMEPAD_AXIS_LEFTY ? -32768 : 32767);
+        tick();
+        require(vk.paused && gl.page == Page::Pause && gl.f.flying == glTime && vk.f.flying == vkTime,
+                "Reconnexion sans reprise automatique");
+        SDL_Event resume{};
+        resume.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        resume.gbutton.which = id;
+        resume.gbutton.button = SDL_GAMEPAD_BUTTON_START;
+        vk.event(resume);
+        gl.padKey(SDL_GAMEPAD_BUTTON_START);
+        tick();
+        require(!vk.paused && gl.page == Page::Fly && gl.radio.needCentre && vk.radio.needCentre &&
+                    !gl.u.gas && !vk.radio.sticks(.02, GPS).gas && gl.radio.notice() && vk.radio.notice(),
+                "Reprise sans à-coup, sticks et gâchettes bloqués");
+        axis(channel, channel == SDL_GAMEPAD_AXIS_LEFTY ? 0 : -32768);
+        tick();
+        require(!gl.radio.needCentre && !vk.radio.needCentre, "Réarmement après retour au neutre");
+        axis(SDL_GAMEPAD_AXIS_LEFTY, -32768);
+        tick();
+        require(gl.u.gas == 1 && vk.radio.sticks(.02, GPS).gas == 1, "Pilotage après réarmement");
+    }
+    gl.radio.close();
+    vk.radio.close();
+    require(SDL_DetachVirtualJoystick(id), "Déconnexion finale de la manette");
+}
+
 void exercise() {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -151,9 +237,11 @@ int main() try {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
     require(SDL_Init(SDL_INIT_GAMEPAD), "Initialisation SDL");
+    gamepadResume(false);
+    gamepadResume(true);
     exercise();
     SDL_Quit();
-    std::cout << "Radio virtuelle • départ, déconnexion et reprise dans les deux moteurs sur CPU OK\n";
+    std::cout << "Radio, DualSense et Xbox virtuelles • départ, déconnexion et reprise dans les deux moteurs sur CPU OK\n";
 } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     SDL_Quit();

@@ -166,6 +166,40 @@ void checkDebrief() {
     require(trial::debrief(clock, p, true).checkpoint.empty(), "Last gate on completed practice");
 }
 
+void checkIena040(const trial::Ghost &clean, const trial::Ghost &slow) {
+    const int id = clean.course;
+    auto old = clean;
+    for (auto &frame : old.frames)
+        frame.p -= 14.58 * upstream;
+    require(!old.validate(), "The surveyed Iena gates must reject untranslated poses");
+    const auto file = trial::name(id, true);
+    auto sectors = old.split;
+    sectors[1] -= .01;
+    const auto bytes = trial::encode(old, &sectors);
+    require(trial::publish(file, bytes), "Write 0.40 personal best");
+    trial::Personal personal;
+    personal.load(id);
+    require(personal.best.split == clean.split && personal.sectors == sectors &&
+                personal.previous == clean.split && personal.best.frames.size() == clean.frames.size(),
+            "0.40 Iena record and best sectors must survive the bridge survey");
+    require(personal.consider(slow, false) && personal.best.split == clean.split &&
+                personal.previous == clean.split, "Compare a slower new run with the old record");
+    std::ifstream saved(file);
+    require(std::string(std::istreambuf_iterator<char>(saved), {}) == bytes, "Reading rewrote the old record");
+    int selected = -1;
+    trial::Ghost replay;
+    require(trial::publish("iena-040.ikg", trial::encode(old)) && trial::importFile("iena-040.ikg", selected) &&
+                selected == id && trial::read(trial::name(id, false), replay, id) &&
+                replay.frames.size() == clean.frames.size(), "Load the translated visitor a second time");
+    for (size_t i = 0; i < clean.frames.size(); ++i)
+        require(glm::distance(replay.frames[i].p, clean.frames[i].p) < 1.e-7 &&
+                    glm::distance(personal.best.frames[i].p, clean.frames[i].p) < 1.e-7,
+                "Iena migration must translate each pose exactly once");
+    old.split[1] += .15;
+    require(trial::publish("iena-040.ikg", trial::encode(old)) && !trial::importFile("iena-040.ikg", selected),
+            "An old Iena start must not bypass timing validation");
+}
+
 void exercise(int id, const Params &settings, const fs::path &root) {
     const auto &track = cityTrials[id];
     auto times = track.medals;
@@ -262,6 +296,8 @@ void exercise(int id, const Params &settings, const fs::path &root) {
     clock.split = clean.split;
     require(trial::debrief(clock, p, false).compared, "New personal record not compared");
     require(!trial::read(trial::name(id, true), away), "Personal file accepted as an imported ghost");
+    if (std::string_view(track.key) == "iena-v1")
+        checkIena040(clean, *slow);
     std::cout << track.key << " • " << bronze.race.raceSeconds << " / " << silver.race.raceSeconds << " / "
               << gold.race.raceSeconds << " s, " << clean.frames.size() << " poses\n";
 }

@@ -343,6 +343,18 @@ struct Controls {
         m.photoMenu = -1;
         notice.clear();
     }
+    void offerOpenGL() {
+        // Keep the failed plan intact until the pilot explicitly chooses a
+        // standard departure or a time trial. Plan still opens the original.
+        showHome();
+        m.home = Model::Free;
+        m.openGLAlternative = true;
+        notice = m.available
+            ? tr("Échec du vol. V ou C sous OpenGL, P pour revoir le plan.",
+                 "Flight failed. V or C for OpenGL, P to review the plan.")
+            : tr("Vulkan indisponible. V ou C sous OpenGL, P pour le plan.",
+                 "Vulkan unavailable. V or C for OpenGL, P for the plan.");
+    }
     bool replayFilm=false;
     void homeKey(SDL_Keycode k) {
         switch (k) {
@@ -390,6 +402,8 @@ struct Controls {
         }
         m.home = -1;
         notice.clear();
+        if (chosen == Model::Free || chosen == Model::TimedRuns)
+            m.useCompatibleRenderer();
         if (chosen == Model::Free)
             m.s.activity = 0;
         else if (chosen == Model::TimedRuns) {
@@ -474,7 +488,7 @@ struct Controls {
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: break;
         default: return;
         }
-        int id = page.selected();
+        int id = page.selected(m.preferVulkan());
         if (id < PassportPage::firstTrial && !m.available) return;
         m.passportPage.reset();
         if (id <= PassportPage::photos) {
@@ -486,6 +500,7 @@ struct Controls {
         else {
             int idx = id - PassportPage::firstTrial;
             m.home = -1;
+            m.useCompatibleRenderer();
             m.switchTab(FlightPlan);
             m.chooseMap(cityTrials[idx].map);
             m.s.activity = 3;

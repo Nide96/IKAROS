@@ -98,8 +98,8 @@ struct View {
     }
     const char *launchLabel() const {
         if (!m.canLaunch())
-            return m.s.mission() ? tr("Vulkan requis", "Needs Vulkan")
-                                                       : tr("Choisir un moteur", "Select renderer");
+            return m.s.mission() || m.s.streetLaunch() ? tr("Vulkan requis", "Needs Vulkan")
+                                                      : tr("Choisir un moteur", "Select renderer");
         if (m.s.activity == Settings::trainFollow)
             return tr("Suivre la rame", "Follow train");
         if (m.s.activity == Settings::blueHour)
@@ -1031,12 +1031,14 @@ struct View {
             return over || m.home == index;
         };
         const Rect card{left, y + 201, wide, 421};
+        const bool glChoice = m.openGLAlternative || !m.available;
         const bool free = active(card, Model::Free, SDLK_V);
         c.box(card, free ? mint : 0x30445b, 1, 10);
         c.box({left + 2, card.y + 2, wide - 4, card.h - 4}, 0x112436, 1, 9);
         c.image(m.s.map, {left + 9, card.y + 9, wide - 18, 296}, false);
         c.label(city(m.s.map), left + 29, y + 436, 36, text, Bold, 0, -.6f, wide - 60);
-        c.label(tr("Paris, Perth ou Val d’Or. Choisis ton départ.", "Paris, Perth or Val d’Or. Pick your takeoff."),
+        c.label(glChoice ? tr("OpenGL   ·   Choisis un départ prédéfini.", "OpenGL   ·   Choose a preset takeoff.")
+                         : tr("Paris, Perth ou Val d’Or. Choisis ton départ.", "Paris, Perth or Val d’Or. Pick your takeoff."),
                 left + 30, y + 473, 18, text, Regular, 0, 0, wide - 58);
         c.box({left + 26, y + 531, wide - 52, 63}, mint, free ? 1.f : .13f, 7);
         c.label(tr("V    Préparer mon vol", "V    Plan my flight"), left + wide / 2, y + 570, 20,
@@ -1073,11 +1075,14 @@ struct View {
             c.label(i == 1 ? "C" : i == 2 ? "D" : "T", right - 42, cy - 10, 16, on ? ink : tone, Mono, .5f);
         };
         challenge(Model::TimedRuns, SDLK_C, tr("Contre-la-montre", "Time trials"),
-                  tr("Circuits, médailles et records à Paris et Perth", "Circuits, medals and records in Paris and Perth"), amber);
+                  glChoice ? tr("OpenGL   ·   Chronos à Paris et Perth", "OpenGL   ·   Paris and Perth trials")
+                           : tr("Circuits, médailles et records à Paris et Perth", "Circuits, medals and records in Paris and Perth"), amber);
         challenge(Model::Photos, SDLK_D, tr("Défis photo", "Photo challenges"),
-                  tr("Paris Mystère et L’heure bleue", "Paris Mystery and Blue Hour"), 0x92c9ff);
+                  !m.available ? tr("Vulkan requis   ·   Aperçu disponible", "Needs Vulkan   ·   Preview available")
+                               : tr("Paris Mystère et L’heure bleue   ·   Vulkan", "Paris Mystery and Blue Hour   ·   Vulkan"), 0x92c9ff);
         challenge(Model::Train, SDLK_T, tr("Suivi de train", "Train tracking"),
-                  tr("Au départ de la gare Saint-Lazare", "Departing from Saint-Lazare station"), mint);
+                  !m.available ? tr("Vulkan requis   ·   Indisponible", "Needs Vulkan   ·   Unavailable")
+                               : tr("Gare Saint-Lazare   ·   Vulkan", "Saint-Lazare station   ·   Vulkan"), mint);
         const Rect book{left, y + 652, wide, 61};
         const bool selected = active(book, Model::Passport, SDLK_K);
         c.box(book, amber, selected ? .29f : .11f, 7);
@@ -1995,11 +2000,19 @@ struct View {
         std::string info;
         switch (m.tab) {
         case FlightPlan:
-            if (!m.canLaunch() && m.s.mission())
+            if (!m.canLaunch() && m.s.streetLaunch())
+                info = tr("Ma rue nécessite Vulkan.", "Street takeoff requires Vulkan.");
+            else if (!m.canLaunch() && m.s.mission())
                 info = tr("Vulkan est requis pour cette mission.", "This mission requires Vulkan.");
             else if (!m.canLaunch())
                 info = tr("Vulkan indisponible. Choisis Auto ou OpenGL.",
                           "Vulkan unavailable. Select Auto or OpenGL.");
+            else if (m.openGLAlternative && !m.s.engine && m.row <= 0)
+                info = tr("OpenGL pour ce vol. Préférence conservée.",
+                          "OpenGL for this flight. Preference preserved.");
+            else if (m.s.engine && m.s.renderer == Settings::gl && m.row <= 0)
+                info = tr("Vulkan pour ce vol. Préférence OpenGL conservée.",
+                          "Vulkan for this flight. OpenGL preference preserved.");
             else if (m.s.activity == Settings::trainFollow)
                 info = pad ? tr("Vitesse   ·   Manche droit ou flèches Haut/Bas",
                                 "Speed   ·   Right stick or Up/Down arrows")

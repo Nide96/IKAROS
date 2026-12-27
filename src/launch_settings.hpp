@@ -38,6 +38,11 @@ struct LaunchSettings {
     bool streetLaunch() const {
         return (!activity || (activity == parisMystery && mysteryStreet)) && hasStreet();
     }
+    // Both sides of the launch boundary must agree. The saved plan may
+    // have changed since the launcher decided to retry a failed startup.
+    bool canFallbackGL() const {
+        return renderer == automatic && engine == vulkan && !mission() && !streetLaunch();
+    }
     // The launcher stores signed ints. Reserve 30 bits per group of stable site IDs.
     int parisStars = 0, parisStars2 = 0, perthStars = 0;
     int &starGroup(int city, int index) { return city ? perthStars : index < 30 ? parisStars : parisStars2; }

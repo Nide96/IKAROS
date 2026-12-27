@@ -59,7 +59,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.50.0-rc.1" : "LINUX  /  0.50.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.50.0" : "LINUX  /  0.50.0", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -834,8 +834,7 @@ inline void Session::display(const Flight &a) {
         else if (const char *notice = radio.notice())
             tip = notice;
         else if (radio.dev && radio.needCentre)
-            tip = radio.xbox ? "Relâche les sticks et les gâchettes"
-                             : "Relâche les deux sticks pour les activer";
+            tip = "Relâche les deux sticks pour les activer";
         else if (a.grounded && radio.armRequired())
             tip = tr("Drone armé   /   Monte les gaz", "Drone armed   /   Raise throttle");
         else if (a.grounded)

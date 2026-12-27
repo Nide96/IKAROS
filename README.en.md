@@ -4,7 +4,7 @@
 
 **FPV drone simulator for Linux** · C++20 · SDL3 · OpenGL · Experimental Vulkan
 
-**[Release candidate 0.50.0-rc.1](docs/v115/RELEASE.md#english)** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [Stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+**[Stable release 0.50.0](docs/v119/RELEASE.md#english)** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [Previous release 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
 ## Opening cinematic · 1 min 18 s
 
@@ -326,7 +326,11 @@ In flight, **B**, **L1 + Up** or **LB + Up** switches between GPS and Sport. Swi
 
 **Leaving Saint-Lazare.** In flight, press **Enter** or **Cross / A** to cue the train. After three seconds at the platform, keep the rear cab in frame from about six meters away for 25 seconds in Sport. The score reflects tracking, framing, distance and smoothness.
 
-**Pilot passport.** Press **K**, **Triangle** or **Y** on the home screen. Switch tabs with **Tab** or **L1 / R1** (**LB / RB** on Xbox). In Records, select one of **71 challenges** and press **Enter** or **Cross / A** to set it up. Completing the same location on multiple difficulty levels counts as one discovery. All launch sites and missions are available from the start. Progress is stored offline.
+**Pilot passport.** Press **K**, **Triangle** or **Y** on the home screen. Switch tabs with **Tab** or **L1 / R1** (**LB / RB** on Xbox). In Records, select one of **71 challenges** and press **Enter** or **Cross / A** to set it up. Completing the same location on multiple difficulty levels counts as one discovery. Rank never locks a challenge. Progress is stored offline.
+
+The profile suggests a challenge for your renderer. **19 time trials** work with both OpenGL and Vulkan. **50 photo locations**, **Blue Hour** and **train tracking** require Vulkan. After all 19 time trials in OpenGL, the passport suggests a personal best to beat. Switching renderers keeps all your records visible.
+
+Use `./jouer.sh --passeport` to open your profile directly. If a Vulkan-only mission fails to start, press **V** to set up an OpenGL free flight, **C** for a time trial or **P** to review your plan. The launcher keeps your renderer preference.
 
 ### Set a launch point and navigate
 
@@ -389,18 +393,18 @@ For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`.
 
 ### Play without compiling
 
-**IKAROS release candidate 0.50.0-rc.1 · Linux x86-64**
+**IKAROS 0.50.0 stable · Linux x86-64**
 
-[0.50.0-rc.1 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0-rc.1) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+[0.50.0 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Previous release 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
 Choose **one package**. Both include the bilingual launcher, all three maps, 59 launch sites in Paris and both renderers. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
 
 | Download | Requirements |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
 
-Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -409,15 +413,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Make the file executable and open the launcher.
 
 ```bash
-chmod +x IKAROS-0.50.0-rc.1-x86_64.AppImage
-./IKAROS-0.50.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.50.0-x86_64.AppImage
+./IKAROS-0.50.0-x86_64.AppImage
 ```
 Without FUSE, add `--appimage-extract-and-run` after the AppImage filename.
 
 **Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.50.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.50.0-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -459,10 +463,10 @@ On first launch, the Deck profile targets 1280 × 800 in fullscreen with the **B
 
 ### Build from source
 
-Install the [build dependencies](#running-the-game) on x86-64 Linux. If you already have the repository, check `packaging/linux/VERSION` and run `./jouer.sh` at its root. Use the release candidate’s tag to try this build.
+Install the [build dependencies](#running-the-game) on x86-64 Linux. If you already have the repository, check `packaging/linux/VERSION` and run `./jouer.sh` at its root. Use the stable release tag to build this version.
 
 ```bash
-git clone --depth 1 --branch v0.50.0-rc.1 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.50.0 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```

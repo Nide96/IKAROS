@@ -19,6 +19,13 @@ expect_startup() {
     fi
     cmp before local/launcher.cfg
 }
+reject_fallback() {
+    if "$gl" --fallback-gl >log 2>&1 || ! grep -Fq 'Configuration OpenGL invalide' log; then
+        cat log >&2
+        exit 1
+    fi
+    cmp before local/launcher.cfg
+}
 for mode in 2 1; do
     printf 'renderer=%s\nengine=1\nmap=0\nsite=8\ncamera=3\n' "$mode" >local/launcher.cfg
     cp local/launcher.cfg before
@@ -28,11 +35,15 @@ for mode in 2 1; do
         expect_startup 1 "$gl" --deck --fallback-gl
     else
         expect_startup 1 "$vk" --configured
-        if "$gl" --fallback-gl >log 2>&1 || ! grep -Fq 'Configuration OpenGL invalide' log; then
-            cat log >&2
-            exit 1
-        fi
+        reject_fallback
     fi
+done
+# The saved plan could change between the original process and a retry.
+# Reject exclusive activities before SDL, even with Auto selected.
+for exclusive in activity=10 activity=11 activity=12 streetId=2885; do
+    printf 'renderer=2\nengine=1\nmap=0\n%s\n' "$exclusive" >local/launcher.cfg
+    cp local/launcher.cfg before
+    reject_fallback
 done
 # Explicit CLI and benchmarks must not emit the launcher's retry code.
 expect_startup 1 "$vk" --medium --paris

@@ -760,9 +760,7 @@ struct Session {
         if (const char *notice = radio.notice())
             flash(notice);
         else
-            flash(radio.dev && radio.needCentre
-                      ? (radio.xbox ? "Relâche sticks et gâchettes" : "Relâche les deux sticks")
-                      : "Pilotage manuel activé");
+            flash(radio.dev && radio.needCentre ? "Relâche les deux sticks" : "Pilotage manuel activé");
     }
     void checkButton(bool down) {
         if (down && !pressLatched && page == Page::Fly && autoFly)
@@ -773,7 +771,8 @@ struct Session {
         navigation.closeMap();
         // A complete switch tap and resume may share one SDL event batch.
         radio.discardSwitches();
-        if (radio.mapped())
+        // A pad may have centred once while paused and moved again before resume.
+        if (radio.active())
             radio.needCentre = true;
         page = Page::Fly;
     }

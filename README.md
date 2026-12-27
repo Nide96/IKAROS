@@ -4,7 +4,7 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Préversion 0.50.0-rc.1](docs/v115/RELEASE.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+**[Version stable 0.50.0](docs/v119/RELEASE.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version précédente 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
 ## Cinématique d’ouverture · 1 min 18 s
 
@@ -326,7 +326,11 @@ Une fois en vol, **B**, **L1 + Haut** ou **LB + Haut** basculent entre GPS et Sp
 
 **Départ de Saint-Lazare.** En vol, appuie sur **Entrée** ou **Croix / A** pour déclencher le départ. Après trois secondes à quai, garde la cabine arrière dans le viseur à environ six mètres pendant 25 secondes en Sport. Le score tient compte du suivi, du cadrage, de la distance et de la fluidité.
 
-**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **71 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Tous les départs et toutes les missions sont accessibles dès le premier vol.
+**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **71 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Le grade ne verrouille aucun défi.
+
+Le profil propose un défi compatible avec le moteur choisi. **19 chronos** fonctionnent sous OpenGL et Vulkan. Les **50 lieux photo**, **L’heure bleue** et **le suivi du train** nécessitent Vulkan. Après les 19 chronos sous OpenGL, le passeport propose un record à battre. Tous tes résultats restent visibles, même si tu changes de moteur.
+
+Ouvre directement le profil avec `./jouer.sh --passeport`. Si une mission réservée à Vulkan ne démarre pas, choisis **V** pour préparer un vol libre sous OpenGL, **C** pour un chrono ou **P** pour revoir le plan. Le lanceur conserve ta préférence graphique.
 
 ### Préparer un départ et naviguer
 
@@ -392,18 +396,18 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**Préversion IKAROS 0.50.0-rc.1 · Linux x86-64**
+**IKAROS 0.50.0 stable · Linux x86-64**
 
-[Fiche de la version 0.50.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0-rc.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+[Fiche de la version 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
 Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 59 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -412,15 +416,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.50.0-rc.1-x86_64.AppImage
-./IKAROS-0.50.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.50.0-x86_64.AppImage
+./IKAROS-0.50.0-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.50.0-rc.1-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.50.0-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -462,10 +466,10 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 ### Compiler le jeu
 
-Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour essayer la préversion, utilise son tag.
+Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour compiler la version stable, utilise son tag.
 
 ```bash
-git clone --depth 1 --branch v0.50.0-rc.1 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.50.0 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```

@@ -26,8 +26,8 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.50.0-rc.1";
-constexpr auto usage = R"(IKAROS 0.50.0-rc.1 • SDL GPU / Vulkan
+constexpr auto version = "0.50.0";
+constexpr auto usage = R"(IKAROS 0.50.0 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..59] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            vol libre vers le Sentier
   --rue-montmartre         vol libre vers les Grands Boulevards
@@ -98,7 +98,7 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.50.0-rc.1 • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.50.0 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..59] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            free flight towards Sentier
   --rue-montmartre         free flight towards the Grands Boulevards
@@ -173,7 +173,7 @@ struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
     bool freestyle = false, record = false, districtBench = false, districtTour = false;
-    bool blueTest = false, trainTest = false, streetTest = false, mysteryTest = false;
+    bool blueTest = false, trainTest = false, streetTest = false, mysteryTest = false, qualify = false;
     bool padCheck = false;
     bool navigationParis = false, verrieresSport = false, verrieresFilm = false, hallesSport = false, sentierSport = false;
     bool gares = false, galeries = false, boulevards = false, vivienne = false;
@@ -198,7 +198,9 @@ struct Options {
     }
     Options(int argc, char **argv) {
         const std::string_view routeName = argc >= 2 ? argv[1] : "";
-        if (argc == 2 && routeName == "--paris-mystere-test") {
+        if (routeName == "--paris-mystere-test" &&
+            (argc == 2 || (argc == 3 && std::string_view(argv[2]) == "--qualification"))) {
+            qualify = argc == 3;
             mysteryTest = bench = medium = taa = true;
             cinemaScale = 110;
             site = 0;
@@ -2033,7 +2035,7 @@ int main(int argc, char **argv) try {
             auto perth = std::make_unique<Game>(d, next);
             flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
         } else if (options.mysteryTest)
-            mysteryBenchmark(game, stamp(), version);
+            mysteryBenchmark(game, stamp(), version, options.qualify);
         else if (options.streetTest)
             missionBenchmark<false, true>(game, stamp(), version);
         else if (options.trainTest)

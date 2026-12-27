@@ -55,7 +55,7 @@ inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int act
         return returned(Outcome::Normal);
     // 126/127 are executable and loader failures. Never retry a signal,
     // a wait error, a tool or a game error after the first image.
-    if (presented || !gpu || config.mission() || config.streetLaunch() || config.renderer != Settings::automatic ||
+    if (presented || !gpu || !config.canFallbackGL() ||
         (code != Settings::startupFailure && code != 126 && code != 127))
         return returned(Outcome::Failed);
     std::cerr << tr("IKAROS • Vulkan indisponible, démarrage avec OpenGL.",

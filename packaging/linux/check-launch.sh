@@ -39,6 +39,11 @@ for start in "$r/jouer.sh" "$app/bin/ikaros"; do
     check_launch 'ikaros_menu<--deck>' --deck
     check_launch 'ikaros_menu<--deck>' --menu --deck
     check_launch 'ikaros_menu<--deck>' --deck --menu
+    for preset in --passeport --paris-mystere --heure-bleue --ma-rue --saint-lazare --navigation --verrieres --ventre --sentier; do
+        check_launch "ikaros_menu<$preset>" "$preset"
+        check_launch "ikaros_menu<--deck><$preset>" --deck "$preset"
+        check_launch "ikaros_menu<--deck><$preset>" --deck --menu "$preset"
+    done
     check_launch ikaros --opengl
     check_launch 'ikaros<--paris><2><100><12>' --opengl --paris 2 100 12
     check_launch 'ikaros<--deck><--check-maps>' --deck --check-maps

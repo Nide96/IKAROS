@@ -1,5 +1,6 @@
 #pragma once
 #include "mystery.hpp"
+#include "gpu/qualification.hpp"
 #include <fstream>
 #include <filesystem>
 #include <png.h>
@@ -7,7 +8,7 @@
 namespace ik::gpu {
 // Reference photography. Exercise actual flight physics and the clean shutter.
 // Camera cuts between subjects and PNG encoding are excluded from frame timing.
-template <class Game> void mysteryBenchmark(Game &game, const std::string &stamp, const char *version) {
+template <class Game> void mysteryBenchmark(Game &game, const std::string &stamp, const char *version, bool qualify = false) {
     auto &d = game.d;
     auto &p = game.pilot;
     auto &draw = game.draw;
@@ -135,6 +136,8 @@ template <class Game> void mysteryBenchmark(Game &game, const std::string &stamp
         }
     }
     requireGPU(SDL_WaitForGPUIdle(d.dev), "Fin des prises de vue");
+    if (qualify)
+        qualification::run(game, id, active);
     d.verify(true);
     std::ofstream out(id + ".txt");
     out << "IKAROS = " << version << "\nAPI = vulkan\nRenderer = " << d.renderer << "\nDriver = " << d.driver

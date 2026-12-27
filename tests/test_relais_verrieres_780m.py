@@ -21,7 +21,7 @@ class VerrieresRelay(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         self.app = self.root / ".work/042/app"
         for folder, paths in (
-            (self.root, ("CMakeLists.txt", "tools/maps.cmake", "tools/mesurer_780m.py",
+            (self.root, ("CMakeLists.txt", "flight.cfg", "tests/mystery.cpp", "tools/maps.cmake", "tools/mesurer_780m.py",
                          "tools/renderer_check.py", "tools/codex_780m.py", "tools/gpu_materials.cmake",
                          "tools/mesurer_sdlgpu.py", "tools/mesurer_verrieres.py", "src/main.cpp")),
             (self.app, ("CMakeLists.txt", "flight.cfg", "src/gpu/main.cpp", "tests/verrieres.cpp",
@@ -277,8 +277,6 @@ class VerrieresRelay(unittest.TestCase):
             report()
 
     def test_passeport_exclusive_source_identity(self):
-        app = self.paris_mystere_build()
-        app.parent.rename(self.root / ".work/050")
         opts = {"sdl_gpu": True, "passeport": True, "guide_passeport": True}
         for extra in ({"manette": True}, {"paris_mystere": True}, {"guide_passeport": 1},
                       {"offscreen": True}, {"sdl_gpu": False}, {"passeport": False}):
@@ -290,11 +288,38 @@ class VerrieresRelay(unittest.TestCase):
         job = bridge.load()
         self.assertIn("50 photos", bridge.describe(job))
         self.assertEqual(sport.key(job), "passeport-" + job["id"])
+        self.assertEqual(job["passeport_version"], "0.50.0")
+        self.assertFalse(bridge.valid_verrieres(job | {"passeport_version": "0.50.0-rc.1"}))
         self.assertEqual(job, bridge.request(1, **opts))
         for extra in ({"paris_mystere_version": 2}, {"guide_passeport": 1}, {"manette": True}):
             self.assertFalse(bridge.valid_verrieres(job | extra))
         with self.assertRaises(ValueError):
             bridge.request(1, **(opts | {"guide_passeport": False}))
+
+    def test_qualification(self):
+        opts = dict(passeport=True, sdl_gpu=True, qualification=True)
+        with self.assertRaises(ValueError):
+            bridge.request(1, sdl_gpu=True, qualification=True)
+        job = bridge.request(1, **opts)
+        self.assertIs(job["qualification"], True)
+        self.assertFalse(bridge.valid_verrieres(job | {"qualification": 1}))
+        self.assertFalse(bridge.valid_verrieres(job | {"passeport_version": "0.50.0-rc.2"}))
+        with self.assertRaises(ValueError):
+            bridge.request(1, **(opts | {"qualification": False}))
+        trace, motion = self.root / "trace.csv", self.root / "motion.y8"
+        rows = "site,pass,frame,ms,render,reflection\n" + "".join(
+            f"{s},{p},{i},15,100,90\n" for p in range(3) for s in range(4) for i in range(300))
+        trace.write_text(rows)
+        motion.touch()
+        with self.assertRaises(ValueError):
+            sport.check_qualification(trace, motion)
+        with motion.open("wb") as stream:
+            stream.truncate(4 * 300 * 720 * 225)
+        self.assertEqual(len(sport.check_qualification(trace, motion)), 14)
+        for bad in (rows.replace(",15,", ",nan,", 1), rows[:-22], rows.replace(",100,", ",110,", 1)):
+            trace.write_text(bad)
+            with self.assertRaises(ValueError):
+                sport.check_qualification(trace, motion)
 
     def test_passeport_report(self):
         runs = self.root / "runs"
@@ -322,6 +347,15 @@ class VerrieresRelay(unittest.TestCase):
         self.assertIn("DualSense 8/8", text)
         self.assertIn("6250 images", text)
         self.assertIn("journal.png", text)
+        job["passeport_version"] = "0.50.0-rc.2"
+        with self.assertRaises(ValueError):
+            report()
+        self.assertIn("0.50.0-rc.2", report(IKAROS="0.50.0-rc.2"))
+        job["passeport_version"] = "0.50.0"
+        self.assertIn("IKAROS 0.50.0", report())
+        with self.assertRaises(ValueError):
+            report(IKAROS="0.50.0-rc.2")
+        del job["passeport_version"]
         for key, value in (("Menu Vulkan", "other"), ("Pad type", "none"), ("Pad status", "timeout"),
                            ("Pad steps", "7/8"), ("Passport challenges", "46"), ("Marks", "25")):
             with self.subTest(key=key), self.assertRaises(ValueError):

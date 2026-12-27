@@ -37,9 +37,8 @@ inline void selectParisMission(Settings &s, int mission) {
         s.site = s.parisSite;
     }
     s.activity = mission;
+    // This mission needs Vulkan. Keep the preferred renderer for subsequent flights.
     s.engine = Settings::vulkan;
-    if (s.renderer == Settings::gl)
-        s.renderer = Settings::automatic;
     s.normalize();
 }
 
@@ -253,6 +252,18 @@ struct Model {
     bool autoplay=filmAuto();
     Settings s;
     bool available;
+    // The launcher is recreated after every flight. A recovery choice applies
+    // only to the next flight and never replaces the saved renderer preference.
+    bool openGLAlternative = false;
+    bool preferVulkan() const {
+        return available && !openGLAlternative && s.renderer != Settings::gl;
+    }
+    void useCompatibleRenderer() {
+        if (!available || openGLAlternative) {
+            openGLAlternative = true;
+            s.streetId = -1;
+        }
+    }
     bool missionMap = false, compareShot = false;
     enum HomeItem { Free, TimedRuns, Photos, Train, Plan, Passport };
     std::optional<PassportPage> passportPage;
@@ -295,7 +306,9 @@ struct Model {
                (!s.activity || s.activity == Settings::parisMystery) && s.engine == Settings::vulkan;
     }
     void startStreet(bool preset = false) {
-        if (!canPlanStreet())
+        // --ma-rue can open the editor from a saved OpenGL profile. Switch
+        // engines only once the player confirms a valid personal departure.
+        if (!canPlanStreet() && !(preset && available && tab == FlightPlan && !s.map && !s.activity))
             return;
         if (editingDestination) {
             if (street.open() || !proposed() || !street_launch::validStreet(suggestions[suggestion]))
@@ -327,6 +340,7 @@ struct Model {
             if (!street.validation.ok)
                 return;
             street.commit(s);
+            s.engine = Settings::vulkan;
             if (s.activity == Settings::parisMystery)
                 s.mysteryStreet = 1;
         }
@@ -915,11 +929,13 @@ struct Model {
             command(tr("Préparer un vol libre Acro / FPV", "Set up Acro / FPV free flight"), PrepareAcro);
     }
     int engineFor(int activity) const {
+        // Keep a requested mission visible but locked if Vulkan is missing.
+        if (!s.map && (Settings::mission(activity) || s.streetLaunch()) && s.activity == activity)
+            return Settings::vulkan;
+        if (openGLAlternative && s.supports(activity, Settings::gl))
+            return Settings::gl;
         if (s.renderer != Settings::automatic)
             return s.renderer;
-        // Keep a requested mission visible but locked if Vulkan is missing.
-        if ((Settings::mission(activity) || s.streetLaunch()) && s.activity == activity)
-            return Settings::vulkan;
         // A course may require OpenGL just for this activity. When a map
         // change cancels a course, use the normal free-flight preference.
         if (!available || (s.supports(activity, Settings::gl) && !s.supports(activity, Settings::vulkan)))
@@ -962,8 +978,10 @@ struct Model {
         rows.clear();
         switch (tab) {
         case FlightPlan: {
+            const bool temporary = s.renderer != Settings::automatic && s.engine != s.renderer;
             Row engines{
-                tr("Moteur", "Renderer"), &Settings::renderer, {{Settings::automatic, "Auto"}}, true, Edit};
+                temporary ? tr("Moteur préféré", "Preferred renderer") : tr("Moteur", "Renderer"),
+                &Settings::renderer, {{Settings::automatic, "Auto"}}, true, Edit};
             if (available || s.renderer == Settings::vulkan)
                 engines.choices.push_back({Settings::vulkan, "Vulkan"});
             engines.choices.push_back({Settings::gl, "OpenGL"});
@@ -1204,6 +1222,13 @@ struct Model {
             s.trialSector = 0;
         if (r.field == &Settings::site)
             s.streetId = -1;
+        if (r.field == &Settings::renderer) {
+            openGLAlternative = false;
+            if (n == Settings::gl && (s.mission() || s.streetLaunch())) {
+                s.activity = 0;
+                s.streetId = -1;
+            }
+        }
         s.*r.field = n;
         rebuild();
     }

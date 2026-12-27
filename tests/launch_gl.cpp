@@ -251,15 +251,25 @@ static void fallbackFlights() {
         check(after.*field.member == saved.*field.member, "Vulkan settings preserved on disk");
     english = false;
 
-    s.renderer = LaunchSettings::vulkan;
-    bool refused = false;
-    try {
+    auto refused = [](const LaunchSettings &plan) {
         Session forced;
-        launchOpenGL(forced, s);
-    } catch (const std::runtime_error &) {
-        refused = true;
+        try {
+            launchOpenGL(forced, plan);
+        } catch (const std::runtime_error &) {
+            return true;
+        }
+        return false;
+    };
+    for (int id : {LaunchSettings::blueHour, LaunchSettings::trainFollow, LaunchSettings::parisMystery}) {
+        s.activity = id;
+        check(refused(s), "Never normalize a Vulkan mission to regular OpenGL free flight");
     }
-    check(refused, "explicit Vulkan must not silently switch to OpenGL");
+    s.activity = 0;
+    s.streetId = nav::search("Rue Montorgueil", 1).at(0);
+    check(s.streetLaunch() && refused(s), "Never replace a custom takeoff on OpenGL fallback");
+    s.streetId = -1;
+    s.renderer = LaunchSettings::vulkan;
+    check(refused(s), "explicit Vulkan must not silently switch to OpenGL");
 }
 
 static void rivoliWind() {

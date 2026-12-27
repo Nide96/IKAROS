@@ -95,7 +95,8 @@ SPORT_FLIGHTS = {
     "sentier_sport": SportFlight(".work/044/app", "sentier", "sentier_sources"),
     "prologue": SportFlight(".work/050/app", "mystery", "prologue_sources"),
     "anneaux": SportFlight(".work/050/app", "mystery", "anneaux_sources"),
-    "passeport": SportFlight(".work/050/app", "mystery", "passeport_sources"),
+    # The passport now ships in the main game. Never benchmark jouer-050.sh.
+    "passeport": SportFlight(".", "mystery", "passeport_sources"),
     "paris_mystere": SportFlight(".work/049/app", "mystery", "paris_mystere_sources"),
     "ma_rue": SportFlight(".work/048/app", "street_launch", "ma_rue_sources"),
     "saint_lazare": SportFlight(".work/047/app", "train_follow", "saint_lazare_sources"),
@@ -141,7 +142,12 @@ def sport_source_id(route):
 
 def valid_verrieres(job):
     routes = [k for k in SPORT_FLIGHTS if k in job]
+    if "passeport_version" in job and (routes != ["passeport"] or job["passeport_version"] not in ("0.50.0-rc.2", "0.50.0")):
+        return False
     fields = {flight.sources for flight in SPORT_FLIGHTS.values() if flight.sources in job}
+    if "qualification" in job and (job["qualification"] is not True or routes != ["passeport"]
+                                   or job.get("passeport_version") != "0.50.0"):
+        return False
     if "guide_passeport" in job and (job["guide_passeport"] is not True or routes != ["passeport"]):
         return False
     if "paris_mystere_version" in job and (
@@ -407,6 +413,7 @@ def request(
     anneaux=False,
     passeport=False,
     guide_passeport=False,
+    qualification=False,
     paris_mystere=False,
     navigation_paris=False,
     manette=False,
@@ -442,6 +449,8 @@ def request(
                  "marais": marais, "rivedroite": rivedroite, "canal": canal, "galeries": galeries,
                  "boulevards": boulevards, "vivienne": vivienne, "gares": gares}
     selected = [(k, v) for k, v in districts.items() if v is not None]
+    if type(qualification) is not bool or (qualification and not passeport):
+        raise ValueError("--qualification nécessite --passeport.")
     if type(guide_passeport) is not bool or (guide_passeport and not passeport):
         raise ValueError("--guide-passeport nécessite --passeport.")
     if type(suite_manette) is not bool or (suite_manette and not (ma_rue and manette)):
@@ -571,6 +580,7 @@ def request(
                 and all(last.get(k, False) == active for k, active in circuits.items())
                 and (not sport or last.get(SPORT_FLIGHTS[route].sources) == verrieres_id)
                 and last.get("guide_passeport", False) == guide_passeport
+                and last.get("qualification", False) == qualification
                 and last.get("manette", False) == manette
                 and last.get("suite_manette", False) == suite_manette
                 and last.get("film_verrieres", False) == film_verrieres
@@ -601,6 +611,10 @@ def request(
             if sport:
                 job[route] = True
                 job[SPORT_FLIGHTS[route].sources] = verrieres_id
+                if passeport:
+                    job["passeport_version"] = "0.50.0"
+                if qualification:
+                    job["qualification"] = True
                 if guide_passeport:
                     job["guide_passeport"] = True
                 if paris_mystere:
@@ -848,6 +862,7 @@ def describe(job):
         + ("• Mesure du démarrage • 4 compilations isolées et 16 ouvertures rapides du menu en fenêtre Vulkan " if job.get("prologue") else "")
         + ("• Prologue • lac, Perth et Paris • tournage hors écran, sans chronométrage " if job.get("anneaux") else "")
         + ("• 0.50 • Passeport • 50 photos • GPS • Extrême 110 % en plein écran " if job.get("passeport") else "")
+        + ("• Équilibré 3 × 4 survols et 4 séquences de 5 s " if job.get("qualification") else "")
         + ("• Guide manette 8 commandes " if job.get("guide_passeport") else "")
         + (f"• 0.49 • Les Secrets de Paris • {25 if job.get('paris_mystere_version') == 2 else 15} photos "
            "• GPS • Extrême 110 % en plein écran "
@@ -983,6 +998,8 @@ def main():
     checks.add_argument("--anneaux", action="store_true", help="filmer le prologue hors écran sur la Radeon 780M")
     checks.add_argument("--passeport", action="store_true",
                         help="0.50, passeport et 50 photos, Vulkan Extrême 110 %% plein écran")
+    ask.add_argument("--qualification", action="store_true",
+                     help="avec --passeport, vérifier quatre trajets en Équilibré et les séquences de luminance")
     ask.add_argument("--guide-passeport", action="store_true",
                      help="avec --passeport, vérifier les huit commandes sur manette physique")
     checks.add_argument("--paris-mystere", action="store_true",
@@ -1206,7 +1223,7 @@ def main():
                 ma_rue=opt.ma_rue,
                 prologue=opt.prologue,
                 anneaux=opt.anneaux,
-                passeport=opt.passeport, guide_passeport=opt.guide_passeport,
+                passeport=opt.passeport, guide_passeport=opt.guide_passeport, qualification=opt.qualification,
                 paris_mystere=opt.paris_mystere,
                 navigation_paris=opt.navigation_paris,
                 manette=opt.manette,

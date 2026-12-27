@@ -166,7 +166,26 @@ inline bool read(const fs::path &path, Ghost &destination, int course = -1, Spli
     for (auto &s : g.frames)
         if (!(input >> s.t >> s.p.x >> s.p.y >> s.p.z >> s.q.w >> s.q.x >> s.q.y >> s.q.z))
             return false;
-    if (!(input >> end) || end != "END" || !(input >> std::ws).eof() || !g.validate())
+    if (!(input >> end) || end != "END" || !(input >> std::ws).eof())
+        return false;
+    // The bridge survey shifted all four Iéna gates 14.58 m upstream
+    // without changing the course key. The two start windows are disjoint.
+    // Express the old run in the current frame to validate the entire path
+    // and splits with the very same rules. Never rewrite a file on load.
+    if (key == "iena-v1" && !g.frames.empty()) {
+        const auto &track = cityTrials[g.course];
+        const V span040 = V(95.98, 0., -375.43) + 77.90 * acrossIena;
+        const V start040 = span040 - 100. * track.forward + 8. * up;
+        const double start = glm::dot(g.frames.front().p - start040, track.forward);
+        if (start >= -3.8 && start < 0.) {
+            // Anchor the finish exactly. A rounded delta alone can leave a
+            // last sample on the old gate a fraction short of the new one.
+            const V finish040 = span040 + 50. * track.forward + 7. * up;
+            for (auto &frame : g.frames)
+                frame.p = track.gates.back() + (frame.p - finish040);
+        }
+    }
+    if (!g.validate())
         return false;
     if (personal) {
         for (int i = 0; i < 3; ++i)

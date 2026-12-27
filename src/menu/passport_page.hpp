@@ -42,20 +42,34 @@ struct PassportPage {
             pins.push_back(i);
         }
     }
-    int nextPhoto() const {
-        for (int i = 0; i < photos; ++i)
+    int suggestion(bool preferVulkan) const {
+        // Keep the global rank and records intact. Filter suggestions only.
+        for (int i = preferVulkan ? 0 : firstTrial; i < profile.total; ++i)
             if (!entry(i).completed())
                 return i;
-        return 0;
+        // Even a pilot with all golds can improve a personal time.
+        int best = firstTrial;
+        for (int i = firstTrial + 1; i < profile.total; ++i)
+            if (entry(i).medal < entry(best).medal)
+                best = i;
+        return best;
     }
-    int selected() const {
+    int selected(bool preferVulkan = true) const {
         if (tab == Records)
             return record;
         if (tab == Album && !pictures.empty())
             return pictures[image];
         if (tab == Map && !pins.empty())
             return pins[pin];
-        return nextPhoto();
+        // Empty photo tabs still describe a photo, never a time trial
+        // (which would incorrectly suggest that a race fills the album).
+        if (tab == Album || tab == Map) {
+            for (int i = 0; i < photos; ++i)
+                if (!entry(i).completed())
+                    return i;
+            return 0;
+        }
+        return suggestion(preferVulkan);
     }
     void move(int delta) {
         auto step = [delta](int &value, int n) {

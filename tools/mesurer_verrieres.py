@@ -247,6 +247,32 @@ def passport_menu(job, meta, renderer):
         f"{kind} {steps} ({status})" if job.get("guide_passeport") else "commandes simulées")
 
 
+def check_qualification(trace, motion):
+    """Fixed-rate camera path, independent of the 50 Extreme GPS captures."""
+    routes = ("Rivoli", "Seine", "Grand Palais", "Île aux Cygnes")
+    lines = ["Équilibré • TAA • MSAA 4× • soleil • ville dynamique • sans limiteur"]
+    with trace.open() as stream:
+        rows = csv.reader(stream)
+        require(next(rows, []) == "site,pass,frame,ms,render,reflection".split(","),
+                "en-tête du parcours Équilibré incorrect")
+        for lap in range(3):
+            for site, label in enumerate(routes):
+                times = []
+                for i in range(300):
+                    row = next(rows, [])
+                    require(len(row) == 6 and row[:3] == [str(site), str(lap), str(i)]
+                            and row[4] in ("90", "100") and row[5] in ("90", "100"),
+                            "parcours Équilibré incomplet ou échelle invalide")
+                    ms = float(row[3])
+                    require(math.isfinite(ms) and ms > 0, "temps Équilibré incorrect")
+                    times.append(ms)
+                lines.append(f"{label} • {lap + 1}/3 • " + stats(times))
+        require(next(rows, None) is None, "images Équilibré superflues")
+    require(motion.stat().st_size == 4 * 300 * 720 * 225, "séquence de luminance incomplète")
+    lines.append("Grenelle et Grand-Cerf • 2 sens • 300 vues par séquence • luminance 720 × 225 hors chrono")
+    return lines
+
+
 def mystery_report(root, job, name, files, meta, expected):
     # Absence of the version field identifies a historical 15-shot report.
     # Never infer the required coverage from the output being checked.
@@ -257,7 +283,8 @@ def mystery_report(root, job, name, files, meta, expected):
                      "Protocol": f"paris-mystere-v{version}", "Marks": str(count)})
     if passport:
         menu = passport_menu(job, meta, expected["Renderer"])
-        expected.update({"IKAROS": "0.50.0", "Protocol": "passeport-v1"})
+        # Archived prototype requests predate the RC version field.
+        expected.update({"IKAROS": job.get("passeport_version", "0.50.0"), "Protocol": "passeport-v1"})
         expected.update({key: meta[key] for key in ("Menu Vulkan", "Menu fullscreen", "Passport tabs",
                                                      "Passport cards", "Passport challenges", "Pad type",
                                                      "Pad steps", "Pad status")})
@@ -289,6 +316,13 @@ def mystery_report(root, job, name, files, meta, expected):
              "Stationnaires hors changements de vue et encodage • " + stats(times)]
     if passport:
         lines.append(menu)
+        if "passeport_version" in job:
+            lines.append("IKAROS " + job["passeport_version"])
+        if job.get("qualification"):
+            extra = [root / "runs" / (name + suffix) for suffix in ("-balanced.csv", "-motion.y8")]
+            hashes.extend(fresh(f, job["debut_ns"]) for f in extra)
+            lines.extend(check_qualification(*extra))
+            photos.extend(extra)
     lines.extend(f"{digest}  {path.relative_to(root)}" for digest, path in zip(hashes, files + photos, strict=True))
     return "\n".join(lines) + "\n"
 
@@ -598,6 +632,8 @@ def run(root, model, job):
     train = route == "saint_lazare"
     street = route == "ma_rue"
     passport = route == "passeport"
+    if passport:
+        require(job.get("passeport_version") == "0.50.0", "nouvelle demande passeport 0.50 stable requise")
     mystery = route == "paris_mystere" or passport
     paired = train or blue or street or mystery
     title = ("Les Secrets de Paris" if mystery else "Rue Montorgueil" if street else "Départ de Saint-Lazare" if train else "L’heure bleue" if blue else "Paris en vol libre vers Rue Montorgueil" if navigation else
@@ -626,7 +662,7 @@ def run(root, model, job):
         (root / "captures").mkdir(exist_ok=True)
     env = os.environ.copy()
     env.pop("IKAROS_RESOURCES", None)
-    with tempfile.TemporaryDirectory(prefix="sport-", dir=app.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix="sport-", dir=build if passport else app.parent) as tmp:
         folder = Path(tmp)
         for directory in ("assets", "fonts", "docs", "tools", "src"):
             (folder/directory).symlink_to((app/directory).resolve(), target_is_directory=True)
@@ -639,6 +675,8 @@ def run(root, model, job):
         cmd = [build/"ikaros_gpu", f"--{protocol}-test" if paired else f"--{protocol}"]
         menu_fields = []
         if passport:
+            if job.get("qualification"):
+                cmd.append("--qualification")
             flag = "--passeport-manette" if job.get("guide_passeport") else "--passeport-test"
             try:
                 menu = subprocess.check_output([build/"ikaros_menu", flag], cwd=folder, env=env,
@@ -704,6 +742,8 @@ def run(root, model, job):
         outputs = [("runs", ".txt"), ("runs", ".csv")]
         if mystery:
             outputs.extend(("runs", suffix) for suffix in mystery_shots(50 if passport else 25))
+            if job.get("qualification"):
+                outputs.extend([("runs", "-balanced.csv"), ("runs", "-motion.y8")])
         if job.get("film_verrieres"):
             outputs.extend([("captures", "-depart.png"), ("captures", "-arrivee.png")])
         for area, suffix in outputs:

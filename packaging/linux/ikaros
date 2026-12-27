@@ -12,6 +12,13 @@ if [ ! -e flight.cfg ]; then
     cp -n "$IKAROS_RESOURCES/flight.cfg" flight.cfg
 fi
 bin="$prefix/lib/ikaros"
+# Route the same menu shortcuts with or without the Deck prefix.
+preset=${1:-}
+if [ "$preset" = --deck ]; then preset=${2:-}; fi
+case "$preset" in
+    --passeport|--paris-mystere|--heure-bleue|--ma-rue|--saint-lazare|--navigation|--verrieres|--ventre|--sentier)
+        set -- --menu "$@" ;;
+esac
 case "${1:-}" in
     '') exec "$bin/ikaros_menu" ;;
     --menu) shift; exec "$bin/ikaros_menu" "$@" ;;

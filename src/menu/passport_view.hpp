@@ -21,7 +21,10 @@ inline void View::passportView(const PassportPage &page) {
         c.box(r, mint, on ? 1.f : hot ? .21f : .07f, 7);
         c.label(names[i], r.x + r.w / 2, r.y + 33, 19, on ? ink : text, Bold, .5);
     }
-    const int id = page.selected();
+    const bool preferVulkan = m.preferVulkan();
+    const int id = page.selected(preferVulkan);
+    const auto &e = page.entry(id);
+    const bool timed = id >= Page::firstTrial;
     auto title = [&](int n) -> std::string {
         if (n < Page::photos)
             return page.entry(n).completed() ? mystery::places[n].name() : mysteryTitle(n);
@@ -51,20 +54,62 @@ inline void View::passportView(const PassportPage &page) {
     };
     auto count = [](int a, int b) { return std::to_string(a) + " / " + std::to_string(b); };
     auto next = [&](float x, float width) {
-        c.label(p.found == Page::photos ? tr("REVOIR PARIS", "REVISIT PARIS")
-                                        : tr("PROCHAINE ÉNIGME", "NEXT MYSTERY"),
-                x, section + 32, 15, mint, Bold, 0, 1.5);
-        printShot({x, section + 55, width, 286}, false, id, true);
+        const Rect preview{x, section + 55, width, 286};
+        const char *heading = tr("PROCHAINE ÉNIGME", "NEXT MYSTERY");
+        std::string detail;
+        if (timed) {
+            const auto &course = cityTrials[id - Page::firstTrial];
+            heading = e.completed() ? tr("RECORD À BATTRE", "TIME TO BEAT")
+                                    : tr("PROCHAIN CHRONO", "NEXT TIME TRIAL");
+            auto [lo, hi] = Chart::routeBounds(course, 0);
+            // Reserve a strip outside the route for the attribution, even
+            // when the takeoff beacon sits at the southern end of the course.
+            const Rect area{x, preview.y, width, preview.h - 28};
+            const float scale = std::max({.9f, float(hi.x - lo.x) / (area.w - 60),
+                                          float(hi.z - lo.z) / (area.h - 60)});
+            Chart map(area, (lo + hi) * .5, scale);
+            map.paint(c, course.map);
+            map.route(c, course, 0);
+            beacon(c, map.project(course.startPosition()), course.site, true, true);
+            c.box({x, preview.y + preview.h - 28, width, 28}, paper);
+            c.label(course.map ? "© OpenStreetMap contributors · City of Perth" : "© IGN · BD TOPO",
+                    x + 10, preview.y + preview.h - 9, 14, muted, Regular, 0, 0, width - 20);
+            detail = course.map ? "Perth" : "Paris";
+            detail += "    /    Sport FPV    /    ";
+            detail += e.completed() ? score(e) : "Bronze   " + fpvValue(course.medals.bronze, 1) + " s";
+        } else if (id == Page::train) {
+            heading = tr("PROCHAINE MISSION", "NEXT MISSION");
+            const auto cab = [](double t) { return train::tail(train::line().motion(t)); };
+            const V a = cab(0.), b = cab(train::duration);
+            Chart map(preview, (a + b) * .5, float(glm::distance(a, b)) / (preview.h - 84));
+            map.paint(c, 0);
+            const auto start = map.project(a), finish = map.project(b);
+            c.line(start.x + 15, start.y + 15, finish.x + 15, finish.y + 15, 3, mint);
+            for (const auto point : {start, finish})
+                c.box({point.x + 9, point.y + 9, 12, 12}, amber, 1, 6);
+            c.label("© IGN · BD TOPO", x + 10, preview.y + preview.h - 9, 14, text);
+            detail = tr("Suis le train pendant 25 secondes.", "Follow the train for 25 seconds.");
+        } else if (id == Page::photos) {
+            heading = tr("PROCHAINE MISSION", "NEXT MISSION");
+            c.image(0, preview, false);
+            detail = tr("Cadre la tour et reste stable 3 s.", "Frame the tower and hold steady for 3 s.");
+        } else {
+            printShot(preview, false, id, true);
+            detail = mysteryDifficulty(m.s.mysteryLevel);
+        }
+        c.label(heading, x, section + 32, 15, mint, Bold, 0, 1.5, width);
         c.label(title(id), x, section + 386, 24, text, Bold, 0, 0, width);
-        c.label(mysteryDifficulty(m.s.mysteryLevel), x, section + 420, 18, muted);
+        c.label(detail, x, section + 420, 18, muted, Regular, 0, 0, width);
     };
     const float split = std::round(w * .565f), side = left + split + 26, sw = right - side;
-    const auto &e = page.entry(id);
     const bool overview = page.tab == Page::Overview;
     const bool empty =
         (page.tab == Page::Album && page.pictures.empty()) || (page.tab == Page::Map && page.pins.empty());
-    const bool canOpen = m.available || id >= Page::firstTrial;
-    const auto go = std::string(confirmKey()) + tr("    Préparer le défi", "    Set up challenge");
+    const bool canOpen = m.available || timed;
+    const auto go = std::string(confirmKey()) +
+                    (preferVulkan ? tr("    Préparer le défi", "    Set up challenge")
+                     : timed      ? tr("    Préparer le chrono en OpenGL", "    Set up time trial in OpenGL")
+                                  : tr("    Préparer avec Vulkan", "    Set up with Vulkan"));
     if (overview) {
         c.box({left, section, split, 305}, paper, 1, 13);
         const float x = left + 30, rw = split - 60;
@@ -80,10 +125,12 @@ inline void View::passportView(const PassportPage &page) {
         c.label(p.title(), x, section + 101, 39, text, Bold);
         c.label(count(p.completed, p.total) + tr(" défis réussis", " challenges completed"), x, section + 147,
                 18, mint, Bold);
-        c.label(p.next
-                    ? std::to_string(p.next - p.completed) + tr(" avant le grade suivant", " until next rank")
-                    : tr("Grade maximal", "Highest rank"),
-                x + rw, section + 147, 16, muted, Regular, 1);
+        const bool needsVulkan = !preferVulkan && p.next > p.completed + int(p.trials.size()) - p.races;
+        c.label(!p.next       ? tr("Grade maximal", "Highest rank")
+                : needsVulkan ? tr("Grade suivant avec Vulkan", "Next rank needs Vulkan")
+                              : std::to_string(p.next - p.completed) +
+                                    tr(" avant le grade suivant", " until next rank"),
+                x + rw, section + 147, 16, needsVulkan ? amber : muted, Regular, 1, 0, rw * .5f);
         c.box({x, section + 164, rw, 9}, 0x243f4e, 1, 4);
         if (p.completed)
             c.box({x, section + 164, rw * p.completed / p.total, 9}, mint, 1, 4);
@@ -119,8 +166,10 @@ inline void View::passportView(const PassportPage &page) {
         c.rule(x, section + 461, rw);
         c.label(count(p.found, Page::photos) + tr(" lieux découverts", " places found"), x, section + 497, 18,
                 mint, Bold);
-        c.label(count(p.races, int(p.trials.size())) + tr(" chronos", " time trials"), x + rw, section + 497,
-                18, mint, Bold, 1);
+        const bool finished = p.races == int(p.trials.size());
+        c.label(count(p.races, int(p.trials.size())) +
+                    (finished ? tr(" chronos réussis !", " time trials complete!") : tr(" chronos", " time trials")),
+                x + rw, section + 497, 18, finished ? gold : mint, Bold, 1, 0, rw * .5f);
         next(side, sw);
     } else if (page.tab == Page::Records) {
         const int start = std::clamp(id - 4, 0, p.total - 9);
@@ -235,7 +284,10 @@ inline void View::passportView(const PassportPage &page) {
     c.rule(left, y + 727, w);
     c.label(pad ? (sony ? "L1/R1 · Tab" : "LB/RB · Tab") : "Tab", left, y + 768, 16, mint, Bold);
     c.label(tr("Changer d’onglet", "Switch tab"), left + (pad ? 137 : 52), y + 768, 16, muted);
-    if (!overview)
+    if (overview && !preferVulkan)
+        c.label(std::to_string(Page::firstTrial) + tr(" défis nécessitent Vulkan", " challenges require Vulkan"),
+                right, y + 768, 16, amber, Bold, 1);
+    else if (!overview)
         c.label(tr("Haut / Bas    Parcourir", "Up / Down    Browse"), right, y + 768, 16, muted, Bold, 1);
 }
 } // namespace ik::menu

@@ -155,6 +155,23 @@ inline void simulate(Window &app) {
     pad.tap(SDL_GAMEPAD_BUTTON_EAST);
     check(!page && m.home == Model::Passport, "Retour à l’accueil impossible");
 
+    // Test the launcher's recovery choice on the same Vulkan presentation
+    // device. No GL flight is started here. The relay measures it separately.
+    const auto plan = m.s;
+    app.offerOpenGL();
+    pad.tap(SDL_GAMEPAD_BUTTON_NORTH);
+    check(page && page->selected(m.preferVulkan()) == PassportPage::firstTrial,
+          "Pas de chrono compatible après l’échec d’une mission");
+    app.paint();
+    pad.tap(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(!page && m.canLaunch() && m.s.engine == Settings::gl && m.s.activity == 3 &&
+              m.s.trial == 0 && m.s.renderer == plan.renderer,
+          "Le passeport ne prépare pas le chrono OpenGL attendu");
+    m.s = plan;
+    m.openGLAlternative = false;
+    m.switchTab(FlightPlan);
+    app.showHome();
+
     app.guide = "PASSEPORT     Profil de test     |     Contrôle de la grille photo";
     // Exercise every column in alternating directions so the row change is
     // tested at both edges without moving into the Blue Hour panel.

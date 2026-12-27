@@ -12,7 +12,7 @@ static_assert(LaunchSettings::siteCounts[0] == parisSites.size() &&
 inline void launchOpenGL(Session &g, LaunchSettings s) {
     // The launcher retries with the original Vulkan settings. Translate a
     // private copy so a driver failure never changes the next launch.
-    const bool fallback = s.engine == LaunchSettings::vulkan && s.renderer == LaunchSettings::automatic;
+    const bool fallback = s.canFallbackGL();
     const bool vertical = fallback && s.map != 2 && s.activity != 3 && s.camera == LaunchSettings::topDown;
     const bool rivoliDemo = fallback && s.map == 0 && s.activity == 2;
     if (fallback) {
