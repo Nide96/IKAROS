@@ -1,5 +1,6 @@
 #include "perth.hpp"
 #include "rail_render.hpp"
+#include "gpu/rail_visibility.hpp"
 #include <iostream>
 
 using namespace ik;
@@ -95,13 +96,35 @@ void checkMesh(const Mesh &m) {
                 "Sommet ferroviaire invalide");
 }
 
+void visibility(const Mesh &m) {
+    const gpu::RailBounds bounds(m);
+    // Test both directions on a slope, at actual city-scale coordinates.
+    for (float sign : {-1.f, 1.f}) {
+        const F pivot(4780.f, 22.f, -2520.f), axis = sign * F(.6f, .045f, .8f);
+        const F side(axis.z, 0.f, -axis.x);
+        struct {
+            glm::vec4 pivot, axis;
+        } pose{{pivot, 0.f}, {axis, 0.f}};
+        require(!bounds.visible(gpu::railView(M(1.f)), pose), "Rame hors champ retenue");
+        for (const auto &v : m.v) {
+            const F p = pivot + side * v.p.x + U * v.p.y + axis * v.p.z;
+            // Even a narrow clip volume touching one vertex must keep the whole instance.
+            const auto view = gpu::railView(glm::translate(M(1.f), -p));
+            require(bounds.visible(view, pose), "Rame partiellement visible écartée");
+        }
+    }
+}
+
 size_t rendering() {
     size_t bytes = 0;
     for (int id = 0; id < rail::models; ++id) {
         auto simple = rail::model(2 * id), near = rail::model(2 * id + 1);
         require(simple.idx.size() < near.idx.size(), "Niveau de détail sans effet");
+        for (const auto &v : near.v)
+            require(v.mat >= 0.f && v.mat <= 4.f, "Matériau incompatible avec la prépasse des trains");
         for (const auto *m : {&simple, &near}) {
             checkMesh(*m);
+            visibility(*m);
             bytes += m->v.size() * sizeof(Vertex) + m->idx.size() * sizeof(unsigned);
         }
     }
@@ -125,6 +148,9 @@ size_t rendering() {
                     "Pose de rendu déplacée");
             size_t cars = 0, doors = 0;
             for (unsigned k = 0; k < groups.size(); ++k) {
+                if (k % 2)
+                    for (const auto &pose : groups[k])
+                        require(pose.pivot.w >= 0.f, "Fondu dans la prépasse des trains");
                 if (k % 6 / 2 == 2)
                     doors += groups[k].size();
                 else
@@ -248,6 +274,14 @@ int main() {
     const auto &map = perthMap(true);
     platforms(map);
     austerlitzSupports(map);
+    // Two roof slivers in the first block, nine in the second. Check the
+    // shared render/contact loader, including the remaining building faces.
+    for (unsigned block : {14754u, 14804u}) {
+        const auto mesh = map.metro.load(block);
+        require(mesh.size() == (block == 14754 ? 10u : 654u) * 3, "Toitures voisines de Saint-Lazare");
+        for (size_t j = 0; j < mesh.size(); j += 3)
+            require(!rail::detachedLazareRoof(mesh.data() + j), "Pan de toiture au-dessus des voies");
+    }
     size_t probes = 0, active = 0, metro = 0;
     for (const auto &s : rail::fleet()) {
         if (!s.parked() && s.stock != rail::Stock::Metro) {

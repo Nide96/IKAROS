@@ -1,4 +1,6 @@
 #version 450
+// Near trains must rasterize at identical depths in both passes.
+invariant gl_Position;
 layout(location=0) in vec3 localPos;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 tint;

@@ -25,9 +25,40 @@ inline CityEdge parisBoundary(V p) {
     const double gap = 604. - horiz(canal);
     return gap > edge.gap ? CityEdge{canal, gap} : edge;
 }
-constexpr V ienaBank(95.98, 0, -375.43), acrossIena(.703092, 0, .711099), upstream(.711099, 0, -.703092);
+constexpr V acrossIena(.703092, 0, .711099), upstream(.711099, 0, -.703092);
+// Centre of the surveyed tablier at the second pier, projected back onto the bank.
+constexpr V ienaBank = V(95.98, 0, -375.43) + 14.58 * upstream;
 constexpr V ienaPier = ienaBank + 62.32 * acrossIena;
 constexpr V seinePad = ienaPier - 52. * upstream + 1.20 * up;
+// The Seine pad faces a pier. Accept either adjacent opening, but only
+// after crossing the bridge in one direction, under the deck and in GPS.
+// This optional landmark never advances the 37 beacons or a race clock.
+struct IenaCrossing {
+    static constexpr double halfSpan = 15.58;
+    int entrance = 0;
+    bool lifted = false, braked = false;
+    double steady = 0.;
+    double clearedAt = -1.;
+    void sample(V previous, V position, double time) {
+        if (clearedAt >= 0.)
+            return;
+        const V p = position - ienaPier;
+        const double along = glm::dot(p, upstream);
+        const double lateral = glm::dot(p, acrossIena);
+        const int opening = lateral < 0. ? -1 : 1;
+        if (along < -16. || std::abs(std::abs(lateral) - halfSpan) > 12. ||
+            p.y < .1 || p.y > 7. || (entrance && entrance != opening)) {
+            entrance = 0;
+            return;
+        }
+        if (glm::dot(previous - ienaPier, upstream) < -16.)
+            entrance = opening;
+        if (entrance && along >= 16.) {
+            clearedAt = time;
+            entrance = 0;
+        }
+    }
+};
 constexpr V eiffel(337.05, 7., -156.18);
 // Zero-based, appended to preserve the numbered sites in existing profiles.
 namespace passage_site {

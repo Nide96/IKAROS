@@ -1,5 +1,8 @@
 #pragma once
+#include "flight_map.hpp"
+#include "flight_map_controls.hpp"
 #include "trial_log.hpp"
+#include "passport.hpp"
 #include "city_routes.hpp"
 #include "clock.hpp"
 #include "i18n.hpp"
@@ -30,6 +33,7 @@ inline bool inSequence(Page p) {
 }
 struct Session {
     Flight f;
+    mutable nav::FlightMap navigation;
     Log log;
     Training school;
     World normalWeather;
@@ -61,6 +65,8 @@ struct Session {
     trial::Personal personal;
     trial::Ghost imported;
     int trialGhost = trial::Own;
+    int lastTrial = -1;
+    passport::Reward trialReward;
     bool trialRecord = false, trialStored = true;
     // The automatic urban preset leaves explicit command-line and menu choices intact.
     bool preferHighPerth = false;
@@ -309,15 +315,17 @@ struct Session {
                            : tr("Fantôme créé dans runs/partage", "Ghost saved to runs/partage"));
     }
     void startRivoli(int sector = 0) { startTrial(0, sector); }
-    void startTrial(int course, int sector = 0) {
+    void startTrial(int course, int sector = 0, bool practice = false) {
+        lastTrial = course;
         if (page != Page::Title)
             record();
         reset(true, false, -1, true, cityTrials.at(course).map == 0);
         f.launchTrial(course, sector);
         loadTrial(course);
+        trialReward = {};
         trialRecord = false;
         trialStored = true;
-        log.assisted = sector > 0;
+        log.assisted = practice || sector > 0;
         hud = true;
         camera = 1;
     }
@@ -342,8 +350,10 @@ struct Session {
         noteUntil = 0;
     }
     void restart() {
-        if (f.rush.active)
-            return startTrial(f.rush.course, f.done ? 0 : f.rush.cleared());
+        if (f.rush.active) {
+            const auto next = trial::retry(f.rush, personal, log.assisted, page == Page::Result);
+            return startTrial(f.rush.course, next.sector, next.practice);
+        }
         const auto departure = f.departure;
         const auto mode = f.mode;
         auto focus = school.focus;
@@ -482,6 +492,7 @@ struct Session {
         f.freeFly = free;
         if (city)
             f.launchCity(paris);
+        navigation.reset();
         autoFly = demo;
         manual = false;
         pressLatched = radio.button(SDL_GAMEPAD_BUTTON_SOUTH);
@@ -523,6 +534,9 @@ struct Session {
                 double &best = bestTimes[f.rush.course];
                 trialRecord = best == 0. || run->seconds() < best;
                 trialStored = personal.consider(std::move(*run), !testing);
+                if (!testing && trialStored)
+                    trialReward = passport::earned(trial::total(personal.previous) == 0.,
+                                                   f.rush.route().medals.award(f.rush.elapsed(f.flying)));
                 best = personal.best.seconds();
             } else
                 trialStored = false;
@@ -705,6 +719,7 @@ struct Session {
     }
     bool manual = false, pressLatched = false, benchTaken = false;
     void radioDisconnected() {
+        navigation.closeMap();
         u = {};
         radio.keyboard = {};
         if (page == Page::Photo && photoFrom == Page::Fly)
@@ -755,6 +770,7 @@ struct Session {
         pressLatched = down;
     }
     void resumeFlight() {
+        navigation.closeMap();
         // A complete switch tap and resume may share one SDL event batch.
         radio.discardSwitches();
         if (radio.mapped())
@@ -947,6 +963,27 @@ struct Session {
         announceTrack();
     }
     void key(SDL_Keycode k) {
+        if (navigation.expanded) {
+            if (navigation.key(k))
+                return;
+            if (k == SDLK_HOME)
+                navigation.toggleHome();
+            if (k == SDLK_M || k == SDLK_ESCAPE || k == SDLK_P)
+                resumeFlight();
+            return;
+        }
+        if (page == Page::Fly && !testing && navigation.available(f, autoFly)) {
+            if (k == SDLK_HOME)
+                return navigation.toggleHome();
+            if (k == SDLK_M) {
+                page = Page::Pause;
+                radio.keyboard = {};
+                navigation.nearX = f.a.p.x;
+                navigation.nearZ = f.a.p.z;
+                navigation.openMap();
+                return;
+            }
+        }
         if (k == SDLK_M && !testing) {
             muted = !muted;
             if (muted)
@@ -960,7 +997,7 @@ struct Session {
             if (f.perth && (page == Page::Fly || page == Page::Result || inSequence(page))) {
                 if (!f.rush.active) {
                     const int map = f.paris ? 0 : 1;
-                    const int course = trialAt(map, f.departure);
+                    const int course = trial::atPad(map, f.departure, lastTrial);
                     return startTrial(course >= 0 ? course : defaultTrial(map));
                 }
                 const auto &track = f.rush.route();
@@ -1261,6 +1298,14 @@ struct Session {
             finishFlight();
     }
     void padKey(SDL_GamepadButton b) {
+        if (navigation.expanded)
+            return key(nav::mapKey(b, navigation.editing));
+        if (b == SDL_GAMEPAD_BUTTON_BACK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+            page == Page::Fly && !testing && navigation.available(f, autoFly))
+            return key(SDLK_M);
+        if (b == SDL_GAMEPAD_BUTTON_EAST && page == Page::Fly && f.paris && !f.departure &&
+            !f.rush.active && !autoFly && !testing && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+            return key(SDLK_G);
         if (b == SDL_GAMEPAD_BUTTON_LEFT_STICK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
             return nextTrack();
         if (b == SDL_GAMEPAD_BUTTON_RIGHT_STICK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
@@ -1367,6 +1412,8 @@ struct Session {
             key(SDLK_F9);
     }
     void mouse(float x, float y, bool click) {
+        if (navigation.expanded)
+            return;
         if (click && autoFly && page == Page::Fly && !testing && abs(x - ui.w / 2) < 312 && y >= ui.h - 105 &&
             y <= ui.h - 68) {
             takeControl("clic");
@@ -1660,6 +1707,10 @@ struct Session {
                                                   : 2,
                    camera, radio.head);
         ui.begin(w, h);
+        if (navigation.expanded && page == Page::Pause) {
+            navigation.draw(ui, a, ui.w, ui.h);
+            return ui.end();
+        }
         if (page == Page::Workshop)
             workshop();
         if (page == Page::Archive)
@@ -1678,6 +1729,8 @@ struct Session {
         } else if (flying && (hud || page == Page::Replay)) {
             display(a);
             overlays(a);
+            if (page == Page::Fly && !instruments && !testing && navigation.available(a, autoFly))
+                navigation.draw(ui, a, ui.w, ui.h);
         } else if (page == Page::Fly && !autoFly && !testing && a.grounded && radio.armLocked()) {
             if (const char *notice = radio.notice()) {
                 ui.box(ui.w * .5 - 222, ui.h - 104, 444, 33, glass);

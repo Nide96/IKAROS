@@ -1,6 +1,7 @@
 #pragma once
 #include "gpu/device.hpp"
 #include "gpu/lighting.hpp"
+#include "gpu/rail_visibility.hpp"
 #include "gpu/vehicle_motion.hpp"
 #include "paris_life.hpp"
 
@@ -25,6 +26,8 @@ struct Actors {
             SDL_ReleaseGPUGraphicsPipeline(device, road);
         if (caster)
             SDL_ReleaseGPUGraphicsPipeline(device, caster);
+        if (trainDepth)
+            SDL_ReleaseGPUGraphicsPipeline(device, trainDepth);
         if (fall)
             SDL_ReleaseGPUGraphicsPipeline(device, fall);
         if (simulate)
@@ -40,11 +43,13 @@ struct Actors {
     void init(SDL_GPUDevice *dev, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
               SDL_GPUSampleCount samples) {
         device = dev;
-        actor = pipeline(color, depth, samples, false);
-        caster = pipeline(color, depth, SDL_GPU_SAMPLECOUNT_1, false, false, true);
+        actor = pipeline(color, depth, samples, Pass::Actor);
+        caster = pipeline(color, depth, SDL_GPU_SAMPLECOUNT_1, Pass::Shadow);
+        if (paris && !alpine)
+            trainDepth = pipeline(color, depth, samples, Pass::TrainDepth);
         if (!alpine)
-            road = pipeline(color, depth, samples, false, true);
-        fall = pipeline(color, depth, samples, true);
+            road = pipeline(color, depth, samples, Pass::Opaque);
+        fall = pipeline(color, depth, samples, Pass::Drops);
         {
             simulate = compute(device, "drops.comp", 0, 2, 1, dropThreads);
             constexpr SDL_GPUIndirectDrawCommand reset{4, 0, 0, 0};
@@ -75,7 +80,7 @@ struct Actors {
         static const std::vector<Car> noTraffic;
         worker.submit(frame, alpine ? noTraffic : perthMap(paris).metro.cars);
     }
-    void prepare(SDL_GPUCopyPass *copy) {
+    void prepare(SDL_GPUCopyPass *copy, const M &camera, const M &mirror) {
         if (!alpine && !vehicles)
             buildFleet(copy);
         if (dropCount) {
@@ -114,24 +119,41 @@ struct Actors {
         if (!hasTraffic && !peopleCount)
             return;
 
-        // Vehicle poses and CPU-animated walkers share one cycling buffer.
-        peopleOffset = count * sizeof(Instance);
+        // Keep the original poses for shadow casters, trains and wire
+        // fixtures. Compact the other instances per view, preserving order
+        // and the six motion tags. No extra draw per gap in a row of cars.
+        packedPoses.clear();
+        packedPoses.reserve(size_t(count) * (paris ? 3 : 1));
+        packedPoses.push_back(identity);
+        for (const auto &group : data.groups)
+            packedPoses.insert(packedPoses.end(), group.begin(), group.end());
+        for (int i = 0; i < motion.size; ++i) {
+            const auto &car = motion.cars[i];
+            packedPoses[car.instance].axis.w = VehicleMotion::encode(i, car.brake);
+        }
+        if (paris && hasTraffic) {
+            const Frustum views[]{railView(camera), railView(mirror)};
+            for (int id = 0; id < 2 * ParisActivity::fixtures; ++id) {
+                auto &m = fleet[id];
+                if (!m.instances || isRail(id))
+                    continue;
+                for (int i = 0; i < 2; ++i) {
+                    auto &span = m.visible[i];
+                    span.first = Uint32(packedPoses.size());
+                    for (Uint32 j = 0; j < m.instances; ++j) {
+                        auto pose = packedPoses[m.firstInstance + j];
+                        if (m.bounds.visible(views[i], pose))
+                            packedPoses.push_back(pose);
+                    }
+                    span.count = Uint32(packedPoses.size()) - span.first;
+                }
+            }
+        }
+        peopleOffset = Uint32(packedPoses.size() * sizeof(Instance));
         const size_t peopleBytes = data.vertexCount() * sizeof(Vertex);
         vertices.update(device, copy, SDL_GPU_BUFFERUSAGE_VERTEX, peopleOffset + peopleBytes,
                         [&](Uint8 *dst) {
-                            std::memcpy(dst, &identity, sizeof(identity));
-                            for (int id = 0; id < modelCount; ++id) {
-                                auto &m = fleet[id];
-                                if (m.instances)
-                                    std::memcpy(dst + m.firstInstance * sizeof(Instance),
-                                                data.groups[id].data(), m.instances * sizeof(Instance));
-                            }
-                            for (int i = 0; i < motion.size; ++i) {
-                                auto *at = dst + motion.cars[i].instance * sizeof(Instance) +
-                                           offsetof(Instance, axis) + offsetof(glm::vec4, w);
-                                const float brake = VehicleMotion::encode(i, motion.cars[i].brake);
-                                std::memcpy(at, &brake, sizeof(brake));
-                            }
+                            std::memcpy(dst, packedPoses.data(), peopleOffset);
                             if (peopleBytes)
                                 data.writeVertices(dst + peopleOffset);
                         });
@@ -154,14 +176,37 @@ struct Actors {
         if (hasTraffic || peopleCount) {
             SDL_BindGPUGraphicsPipeline(pass, caster);
             SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
-            drawMeshes(pass, true, false);
+            drawMeshes(pass, vp, true, false);
         }
         drawCanopy(pass);
         SDL_EndGPURenderPass(pass);
     }
 
+    // At platform height a train can hide half the scene. Only the near
+    // variants are fully opaque. Distant stock uses screen-door fading,
+    // and contact shadows live in the separate CPU-animated mesh.
+    void occludeTrains(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const M &vp) const {
+        if (!trainDepth || !stats.trains)
+            return;
+        const auto view = railView(vp);
+        bool bound = false;
+        for (int id = 2 * ParisActivity::vehicles + 1; id < 2 * ParisActivity::streetside; id += 2) {
+            if (!fleet[id].instances)
+                continue;
+            if (!bound) {
+                SDL_BindGPUGraphicsPipeline(pass, trainDepth);
+                SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
+                SDL_GPUBufferBinding poses{vertices.buffer, 0};
+                SDL_BindGPUVertexBuffers(pass, 1, &poses, 1);
+                bindMesh(pass, vehicles, 0, indices);
+                bound = true;
+            }
+            drawVisible(pass, id, view);
+        }
+    }
+
     void draw(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Scene &scene, bool mirror,
-              const LightField &field, const LightMaps &maps) const {
+              const LightField &field, const LightMaps &maps, const M &culling) const {
         if (!hasTraffic && !peopleCount)
             return;
         Scene uniforms = scene;
@@ -170,14 +215,33 @@ struct Actors {
         SDL_GPUTextureSamplerBinding samplers[]{shadow, maps.detail, maps.bounce, maps.moving, maps.localLight};
         SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
         SDL_BindGPUFragmentSamplers(pass, 0, samplers, 5);
-        drawMeshes(pass, false, !mirror && scene.effects.z > .5f);
+        // Respect the mirror scissor for CPU rejection only. The shader still uses the full VP.
+        drawMeshes(pass, culling, false, !mirror && scene.effects.z > .5f, mirror);
     }
 
-    void drawMeshes(SDL_GPURenderPass *pass, bool shadowPass, bool temporal) const {
+    // Keep the uploaded order. Adjacent visible cars still share one draw
+    // and a train outside the camera can still appear in a different pass.
+    void drawVisible(SDL_GPURenderPass *pass, int id, const Frustum &view) const {
+        const auto &m = fleet[id];
+        const auto &poses = worker.result.groups[id];
+        Uint32 first = 0;
+        for (Uint32 i = 0; i < m.instances; ++i) {
+            if (m.bounds.visible(view, poses[i]))
+                continue;
+            if (first < i)
+                SDL_DrawGPUIndexedPrimitives(pass, m.count, i - first, m.first, 0, m.firstInstance + first);
+            first = i + 1;
+        }
+        if (first < m.instances)
+            SDL_DrawGPUIndexedPrimitives(pass, m.count, m.instances - first, m.first, 0, m.firstInstance + first);
+    }
+
+    void drawMeshes(SDL_GPURenderPass *pass, const M &vp, bool shadowPass, bool temporal, bool mirror = false) const {
         SDL_GPUBufferBinding poses{vertices.buffer, 0};
         SDL_BindGPUVertexBuffers(pass, 1, &poses, 1);
         if (hasTraffic) {
             bindMesh(pass, vehicles, 0, indices);
+            const auto view = railView(vp);
             bool opaque = false;
             for (int id = 0; id < modelCount; ++id) {
                 const auto &m = fleet[id];
@@ -191,7 +255,16 @@ struct Actors {
                     opaque = tagged;
                     SDL_BindGPUGraphicsPipeline(pass, opaque ? road : actor);
                 }
-                SDL_DrawGPUIndexedPrimitives(pass, m.count, m.instances, m.first, 0, m.firstInstance);
+                // The solar pass has its own clip volume. Keep off-camera
+                // casters that reach it, including parked cars and street furniture.
+                if (isRail(id) || (paris && shadowPass))
+                    drawVisible(pass, id, view);
+                else if (paris && id < 2 * ParisActivity::fixtures) {
+                    const auto &span = m.visible[mirror];
+                    if (span.count)
+                        SDL_DrawGPUIndexedPrimitives(pass, m.count, span.count, m.first, 0, span.first);
+                } else
+                    SDL_DrawGPUIndexedPrimitives(pass, m.count, m.instances, m.first, 0, m.firstInstance);
             }
             if (opaque && peopleCount)
                 SDL_BindGPUGraphicsPipeline(pass, actor);
@@ -275,9 +348,16 @@ struct Actors {
             SDL_UploadToGPUBuffer(copy, &source, &dest, true);
         }
     };
+    std::vector<Instance> packedPoses;
     struct Batch {
+        struct Range { Uint32 first{}, count{}; };
+        Range visible[2];
         Uint32 first{}, count{}, firstInstance{}, instances{};
+        RailBounds bounds;
     };
+    static bool isRail(int id) {
+        return id / 2 >= ParisActivity::vehicles && id / 2 < ParisActivity::streetside;
+    }
     static bool isRoad(int id) {
         const int model = id / 2;
         return model < ParisActivity::paints ||
@@ -289,7 +369,7 @@ struct Actors {
     // order, without concatenating the meshes on the frame thread.
     ParisWorker worker{true, false};
     SDL_GPUDevice *device{};
-    SDL_GPUGraphicsPipeline *actor{}, *road{}, *fall{}, *caster{};
+    SDL_GPUGraphicsPipeline *actor{}, *road{}, *fall{}, *caster{}, *trainDepth{};
     SDL_GPUBuffer *vehicles{}, *indices{};
     std::array<Batch, modelCount> fleet{};
     Stream vertices, peopleIndices;
@@ -304,6 +384,8 @@ struct Actors {
         Mesh packed;
         for (int id = 0; id < modelCount; ++id) {
             auto m = ParisActivity::model(id);
+            if (id < 2 * ParisActivity::fixtures && !m.v.empty())
+                fleet[id].bounds = RailBounds(m);
             fleet[id].first = Uint32(packed.idx.size());
             fleet[id].count = Uint32(m.idx.size());
             const unsigned start = unsigned(packed.v.size());
@@ -329,9 +411,11 @@ struct Actors {
         SDL_PushGPUFragmentUniformData(cmd, 0, &scene, sizeof(scene));
     }
 
+    enum class Pass { Actor, Shadow, TrainDepth, Opaque, Drops };
     SDL_GPUGraphicsPipeline *pipeline(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
-                                      SDL_GPUSampleCount samples, bool drops, bool opaque = false,
-                                      bool shadowPass = false) const {
+                                      SDL_GPUSampleCount samples, Pass mode) const {
+        const bool drops = mode == Pass::Drops, shadowPass = mode == Pass::Shadow;
+        const bool depthOnly = shadowPass || mode == Pass::TrainDepth;
         const SDL_GPUVertexBufferDescription modelBindings[]{
             {0, sizeof(Vertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0},
             {1, sizeof(Instance), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
@@ -349,7 +433,8 @@ struct Actors {
         SDL_GPUColorTargetDescription out{};
         out.format = color;
         auto &blend = out.blend_state;
-        blend.enable_blend = !opaque;
+        blend.enable_blend = !depthOnly && mode != Pass::Opaque;
+        blend.enable_color_write_mask = mode == Pass::TrainDepth;
         blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
         blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
@@ -380,9 +465,9 @@ struct Actors {
         }
         auto release = [this](SDL_GPUShader *s) { SDL_ReleaseGPUShader(device, s); };
         using Shader = std::unique_ptr<SDL_GPUShader, decltype(release)>;
-        Shader vs(shader(device, shadowPass ? "actor_depth.vert" : drops ? "drops.vert" : "actor.vert",
+        Shader vs(shader(device, depthOnly ? "actor_depth.vert" : drops ? "drops.vert" : "actor.vert",
                          drops ? 1 : 0), release);
-        Shader fs(shadowPass ? shader(device, "depth.frag", 0, 0)
+        Shader fs(depthOnly ? shader(device, "depth.frag", 0, 0)
                              : shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 5,
                                       drops ? 1 : 2),
                   release);

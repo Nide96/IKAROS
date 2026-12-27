@@ -1,4 +1,4 @@
-#include "menu/application.hpp"
+#include "menu/street_guide.hpp"
 using namespace ik::menu;
 
 static void check(bool valid, const char *label) {
@@ -265,22 +265,28 @@ static void simulate(const fs::path &captures) {
                 canvas.save(captures / ((city ? "perth-" : "paris-") + std::to_string(zoom) + ".png"));
             }
         }
-        for (const auto &trial : ik::cityTrials) {
+        for (int id = 0; id < int(ik::cityTrials.size()); ++id) {
+            const auto &trial = ik::cityTrials[id];
             Settings plan;
             plan.map = trial.map;
             plan.site = trial.site;
+            if (trial.circuit()) {
+                plan.activity = 3;
+                plan.trial = id;
+            }
             Controls controls(plan, true);
             Canvas canvas(app.art, 1280, 800);
             controls.key(SDLK_M);
             View chart(controls.m, canvas);
             chart.draw();
             canvas.save(captures / (std::string(trial.key) + "-map.png"));
-            controls.key(SDLK_X);
-            check(controls.m.s.activity == 3 && controls.m.s.departure() == trial.site, "Map to time trial");
+            controls.key(trial.circuit() ? SDLK_RETURN : SDLK_X);
+            check(controls.m.s.activity == 3 && controls.m.s.departure() == trial.site &&
+                      controls.m.s.trial == id, "Map to time trial");
             View profile(controls.m, canvas);
             profile.draw();
             canvas.save(captures / (std::string(trial.key) + ".png"));
-            if (trial.map == 1) {
+            if (trial.map == 1 || trial.circuit()) {
                 Settings en = controls.m.s;
                 en.language = 1;
                 en.trialGhost = ik::trial::Imported;
@@ -334,6 +340,43 @@ static void simulate(const fs::path &captures) {
         throw std::runtime_error("hit target " + std::to_string(int(kind)) + " item " +
                                  std::to_string(index));
     };
+    app.showHome();
+    hit(MysteryKey, SDLK_K);
+    check(app.m.passportPage.has_value(), "Passport button");
+    hit(PassportTab, PassportPage::Records);
+    hit(MysteryKey, SDLK_PAGEDOWN);
+    check(app.m.passportPage->record == 9, "Next page of records");
+    hit(PassportItem, 12);
+    check(app.m.passportPage->record == 12, "Select a record");
+    hit(PassportTab, PassportPage::Map);
+    hit(MysteryKey, SDLK_X);
+    hit(PassportItem, 24);
+    check(app.m.passportPage->selected() == 24, "Select map pin");
+    hit(MysteryKey, SDLK_ESCAPE);
+    check(!app.m.passportPage && app.m.home == Model::Passport, "Close passport");
+    hit(MysteryKey, SDLK_D);
+    hit(MysteryKey, SDLK_H);
+    check(app.m.home < 0 && app.m.s.activity == Settings::blueHour, "Photo menu to Blue Hour");
+    for (int id = 0; id < 50; ++id) {
+        hit(MysteryKey, SDLK_D);
+        if (id == 25) hit(MysteryKey, SDLK_PAGEDOWN);
+        hit(PhotoTile, id);
+        check(app.m.mysteryBook() && app.m.s.mysteryId == id, "Each photo opens its own postcard");
+    }
+    hit(MysteryKey, SDLK_PAGEDOWN);
+    check(app.m.s.mysteryId == 0, "Return to first page");
+    hit(MysteryKey, SDLK_D);
+    hit(PhotoTile, 15);
+    check(app.m.s.mysteryId == 15, "First new location");
+    for (int first : {30, 45, 0}) {
+        hit(MysteryKey, SDLK_PAGEDOWN);
+        check(app.m.s.mysteryId == first, "Browse every page of the journal");
+    }
+    hit(MysteryKey, SDLK_ESCAPE);
+    app.key(SDLK_ESCAPE);
+    hit(MysteryKey, SDLK_V);
+    check(!app.m.s.activity && app.result == Stay, "Return to free flight from home");
+    app.m.fromHome = false;
     SDL_Event number{};
     number.type = SDL_EVENT_KEY_DOWN;
     number.key.scancode = SDL_SCANCODE_2;
@@ -349,6 +392,70 @@ static void simulate(const fs::path &captures) {
     hit(Pick, 11);
     hit(ChartFree, 11);
     check(app.m.s.language == 1 && app.m.s.engine == 0 && app.m.s.site == 11, "scaled clicks");
+    hit(OpenDestination, 0);
+    app.paint();
+    check(app.m.editingDestination && SDL_TextInputActive(app.window) && !app.screen.w,
+          "The destination picker takes keyboard focus and hides the launch preview");
+    SDL_Event street{};
+    street.type = SDL_EVENT_TEXT_INPUT;
+    street.text.text = "Rue de Rivoli";
+    app.event(street);
+    hit(DestinationRow, 0);
+    hit(DestinationSet, 0);
+    app.paint();
+    const auto *selected = app.m.destination(app.m.s.destination);
+    check(!SDL_TextInputActive(app.window) && selected && selected->name == "Rue de Rivoli" &&
+              app.m.s.site == 11 && !app.m.chartOpen() && app.result == Stay,
+          "Scaled street search keeps the current departure and releases text input");
+    const int destination = app.m.s.destination;
+    hit(SetEngine, Settings::vulkan);
+    hit(OpenStreet, 0);
+    hit(StreetAdjust, SDLK_N);
+    app.paint();
+    check(app.m.street.open() && app.m.editingDestination && SDL_TextInputActive(app.window) && !app.screen.w,
+          "Street takeoff search accepts text and hides launch footage");
+    street.text.text = "Montorgueil";
+    app.event(street);
+    hit(DestinationSet, 0);
+    hit(StreetPoint, 0);
+    hit(StreetAdjust, SDLK_PAGEUP);
+    app.paint();
+    check(!SDL_TextInputActive(app.window) && app.m.street.validation.ok && app.m.street.point.height == 6 &&
+              ik::nav::places()[app.m.street.id].name == "Rue Montorgueil",
+          "Scaled street map confirms a checked six-metre starting point");
+    const auto point = app.m.street.point;
+    check(!app.m.street.ortho.image.empty(), "Detailed street map loaded");
+    hit(StreetAdjust, SDLK_PLUS);
+    app.paint();
+    const auto &photo = app.m.street.ortho;
+    check(photo.zoom == 2 && !photo.image.empty() && app.m.street.point.x == point.x &&
+              app.m.street.point.z == point.z && app.m.street.point.height == point.height,
+          "Close-up keeps the actual takeoff point");
+    const auto *cached = photo.image.data();
+    hit(StreetAdjust, SDLK_E);
+    app.paint();
+    check(app.m.street.ortho.image.data() == cached, "Turn the drone without reloading the aerial tiles");
+    hit(StreetAdjust, SDLK_ESCAPE);
+    check(!app.m.street.open() && app.m.s.destination == destination && app.m.s.site == 11,
+          "Cancelling the street editor preserves destination and launch site");
+    hit(MysteryKey, SDLK_J);
+    hit(MysteryPlace, 14);
+    hit(MysteryLevel, 2);
+    check(app.m.mysteryBook() && app.m.s.mysteryId == 14 && app.m.s.mysteryLevel == 2 &&
+              app.m.s.destination == destination && !app.m.canNavigate(), "Scaled journal and difficulty");
+    hit(MysteryKey, SDLK_U);
+    hit(StreetAdjust, SDLK_ESCAPE);
+    check(app.m.mysteryBook() && !app.m.s.streetLaunch(), "Cancel launch edit returns to journal");
+    hit(MysteryKey, SDLK_ESCAPE);
+    hit(MysteryKey, SDLK_J);
+    check(!app.m.s.activity && app.m.s.destination == destination && app.m.s.site == 11,
+          "Leaving mystery preserves active flight");
+    hit(SetEngine, Settings::gl);
+    hit(OpenChart, 0);
+    hit(OpenDestination, 0);
+    hit(DestinationRemove, 0);
+    check(!app.m.chartOpen() && app.m.s.destination == -1 && app.m.s.site == 11,
+          "Remove a destination from the map toolbar");
     hit(OpenChart, 0);
     check(app.m.chartOpen(), "Scaled thumbnail opens the map");
     hit(ToggleList, 0);
@@ -684,7 +791,8 @@ int main(int argc, char **argv) try {
         fs::remove("calls");
         check(config.save(), "save fixture profile");
         auto expected = config;
-        if (action == Launch && config.engine == Settings::vulkan && outcome == Outcome::Normal)
+        if (action == Launch && config.engine == Settings::vulkan && outcome == Outcome::Normal &&
+            !config.mission())
             expected.camera = Settings::topDown;
         check(runGame(dir, config, deck, action) == outcome, "unexpected game launch outcome");
         std::ifstream log("calls");
@@ -717,6 +825,23 @@ int main(int argc, char **argv) try {
     expect(true, 8, 0, 0, Outcome::Normal, {"ikaros --deck --configured 8"});
     expect(false, 7, 0, 75, Outcome::Failed, {"ikaros --configured 7"});
 
+    const auto original = config;
+    config.activity = 0;
+    config.streetId = ik::nav::search("Rue Montorgueil", 1).front();
+    config.streetX = 41768;
+    config.streetZ = -8330;
+    check(config.streetLaunch(), "Paris street plan with the automatic renderer");
+    for (int code : {75, 126, 127})
+        expect(false, Launch, code, 0, Outcome::Failed, {gpu});
+    config = original;
+    for (int id : {Settings::blueHour, Settings::trainFollow, Settings::parisMystery}) {
+        config.activity = id;
+        config.camera = 2;
+        expect(false, Launch, 0, 0, Outcome::Normal, {gpu});
+        for (int code : {75, 126, 127})
+            expect(false, Launch, code, 0, Outcome::Failed, {gpu});
+    }
+    config.activity = 2;
     config.renderer = Settings::vulkan;
     expect(false, Launch, 0, 0, Outcome::Normal, {gpu});
     expect(false, Launch, 75, 0, Outcome::Failed, {gpu});
@@ -738,6 +863,22 @@ int main(int argc, char **argv) try {
     // SDL can be started again after returning from the game.
     check(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "dummy video");
     check(SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE), "dummy renderer");
+    for (bool resume : {false, true}) {
+        Settings street;
+        selectStreet(street);
+        Window guided(street, true);
+        guided.m.startStreet(true);
+        StreetGuide guide(guided.m, resume);
+        check(!resume || (guide.step == 5 && guided.m.street.point.height == 6.), "Six metre draft");
+        while (guide.step < 10) {
+            const auto button = StreetGuide::sequence[guide.step];
+            guided.guide = guide.prompt(true);
+            guided.paint();
+            guided.pad(button);
+            check(guide.advance(guided), guided.guide.c_str());
+        }
+        check(guide.step == 10 && guided.result == Launch, "Guided street launch");
+    }
     Settings saved;
     saved.fullscreen = 1;
     Window again(saved, false);

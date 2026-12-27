@@ -29,15 +29,18 @@ inline double shift(V p) {
     return w * std::lerp(a->road - a->packed, b->road - b->packed, t);
 }
 
+} // namespace ik::alexandre_bridge
+
+namespace ik::bridge_mesh {
 // Apply once before collision indexing, baking and rendering. Smooth normals
 // rotate with each face, including the soffit whose winding can be reversed.
-inline void grade(std::span<QuayVertex> vertices) {
+template <class Fit> inline void transform(std::span<QuayVertex> vertices, Fit fit) {
     for (size_t i = 0; i < vertices.size(); i += 3) {
         auto t = vertices.data() + i;
         auto normal = [&] { return glm::cross(V(t[1].p) - V(t[0].p), V(t[2].p) - V(t[0].p)); };
         auto before = normal();
         for (int k = 0; k < 3; ++k)
-            t[k].p.y += float(shift(V(t[k].p)));
+            t[k].p = F(fit(V(t[k].p)));
         auto after = normal();
         if (glm::dot(before, before) < 1.e-20 || glm::dot(after, after) < 1.e-20)
             continue;
@@ -56,5 +59,14 @@ inline void grade(std::span<QuayVertex> vertices) {
                 n[j] = int8_t(std::clamp(std::lround(result[j]), -127L, 127L));
         }
     }
+}
+} // namespace ik::bridge_mesh
+
+namespace ik::alexandre_bridge {
+inline void grade(std::span<QuayVertex> vertices) {
+    bridge_mesh::transform(vertices, [](V p) {
+        p.y = float(p.y) + float(shift(p));
+        return p;
+    });
 }
 } // namespace ik::alexandre_bridge

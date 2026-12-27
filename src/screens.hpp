@@ -1,5 +1,6 @@
 #pragma once
 #include "session.hpp"
+#include "iena_guide.hpp"
 namespace ik {
 // Radio::sticks reads physical key positions, independently of the UI language.
 inline bool azertyKeys() {
@@ -58,7 +59,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.40.0" : "LINUX  /  0.40.0", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.50.0-rc.1" : "LINUX  /  0.50.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -342,7 +343,7 @@ inline void Session::help() {
                               : "Le huit sous le pont",
                 x - 2, y - 241, 39, white, 1);
         d.label(f.rush.active
-                    ? f.rush.route().hint()
+                    ? f.rush.route().hint(f.rush.cleared())
                 : f.paris
                     ? "Vise les 37 balises à 2 m sur la Seine et pose-toi sur le H pour arrêter le chrono."
                     : "Vise les 37 balises à 2 m au-dessus de la Swan, puis reviens te poser sur le H.",
@@ -480,9 +481,11 @@ inline void Session::trialHud(const Flight &a) {
         return;
     float x = d.w / 2, y = d.h / 2;
     const auto &track = race.route();
-    V target = track.gates[race.next];
-    double gap = glm::dot(target - a.a.p, track.normal(race.next));
-    double height = target.y - a.a.p.y;
+    const int mark = race.nextMark();
+    const V target = track.mark(mark), axis = track.markNormal(mark), side = glm::cross(axis, up);
+    const auto cue = trial::CircuitCue(race, a.a.p, Flight::flatForward(a.a.q), horiz(a.a.v));
+    double gap = glm::dot(target - a.a.p, axis);
+    double height = cue.height;
     // Project the same plane and radius used by the physics thread.
     // Draw only the next gate, fading just before the lens reaches it.
     auto project = [&](V p, F2 &screen) {
@@ -492,16 +495,16 @@ inline void Session::trialHud(const Flight &a) {
         screen = F2(x, y) + F2(x * q.x, -y * q.y) / q.w;
         return true;
     };
-    C tone = race.start < 0 ? aqua : gold;
+    C tone = race.start < 0 ? aqua : track.timedGate(mark) < 0 ? C(.24f, .74f, 1.f, 1.f) : gold;
     F2 mid;
-    if (gap > .35 && project(target, mid)) {
+    if (!cue.waypoint && gap > .35 && project(target, mid)) {
         float alpha = float(sat((gap - .35) / .95));
         F2 prev;
         bool last = false;
         for (int j = 0; j <= 64; ++j) {
             double angle = 2. * pi * j / 64.;
             F2 p;
-            bool visible = project(target + (cos(angle) * track.right(race.next) + sin(angle) * up) * track.radius, p);
+            bool visible = project(target + (cos(angle) * side + sin(angle) * up) * track.markRadius(mark), p);
             if (visible && last && j % 16 != 0) {
                 d.line(prev, p, 4.7f, fade(dark, .57f * alpha));
                 d.line(prev, p, 2.6f, fade(tone, .96f * alpha));
@@ -513,10 +516,12 @@ inline void Session::trialHud(const Flight &a) {
         d.circle(mid, 2.5, fade(tone, alpha));
     }
     d.box(x - 177, 30, 354, 60, glass);
-    d.label(race.start < 0 ? (race.first ? "REPRISE" : "DÉPART") : fmt("SECTEUR   %d / 3", race.next),
+    d.label(race.start < 0 ? ((race.first || log.assisted) ? "REPRISE" : "DÉPART") : fmt("SECTEUR   %d / 3", race.next),
             x - 157, 53, 14, tone, 1, 1.);
     d.label(fmt("%.3f s", race.elapsed(a.flying)), x + 157, 54, 18, white, 2, 0, 1);
-    d.label(fmt("Porte à %.1f m", max(0., gap)), x - 157, 77, 13, white, 2);
+    d.label(fmt(cue.crossing() ? tr("Rue à %.1f m", "Street in %.1f m")
+                : cue.waypoint ? tr("Virage à %.1f m", "Turn in %.1f m") : tr("Porte à %.1f m", "Gate in %.1f m"),
+                track.circuit() ? cue.gap : max(0., gap)), x - 157, 77, 13, white, 2);
     d.label(abs(height) < .24 ? "ALTITUDE OK"
                               : fmt(height > 0 ? "MONTE  %.1f m" : "DESCENDS  %.1f m", abs(height)),
             x + 157, 77, 13, abs(height) < .24 ? aqua : white, 2, 0, 1);
@@ -524,8 +529,12 @@ inline void Session::trialHud(const Flight &a) {
         bool done = race.split[i] > 0;
         d.box(x - 177 + i * 119, 89, 116, 3, done ? aqua : i == race.cleared() ? gold : fade(dim, .6));
     }
-    const double lateral = glm::dot(target - a.a.p, track.right(race.next));
-    if (!race.inGallery() && abs(lateral) > .5 * track.radius) {
+    const double lateral = glm::dot(target - a.a.p, side);
+    if (track.circuit()) {
+        d.box(x - 177, 99, 354, 28, glass);
+        d.label(fmt("%d/%d  %s", mark + 1, track.markCount(), cue.name), x - 166, 118, 12, tone, 2);
+        d.label(cue.steering(), x + 166, 118, 12, white, 2, 0, 1);
+    } else if (!race.inGallery() && abs(lateral) > .5 * track.radius) {
         const bool right = lateral > 0.;
         const float tag = x + (right ? 114 : -114);
         d.box(tag - 63, 99, 126, 26, glass);
@@ -534,8 +543,9 @@ inline void Session::trialHud(const Flight &a) {
                 tag, 117, 13, tone, 2, 0, .5);
     }
     if (race.next >= 2 && a.flying - race.last < 1.25 && race.split[race.next - 2] > 0) {
-        d.box(x - 50, 99, 100, 26, glass);
-        d.label(fmt("S%d   %.3f s", race.next - 1, race.split[race.next - 2]), x, 117, 14, aqua, 2, 0, .5);
+        float y0 = track.circuit() ? 132.f : 99.f;
+        d.box(x - 50, y0, 100, 26, glass);
+        d.label(fmt("S%d   %.3f s", race.next - 1, race.split[race.next - 2]), x, y0 + 18, 14, aqua, 2, 0, .5);
     }
 }
 inline void Session::display(const Flight &a) {
@@ -625,15 +635,31 @@ inline void Session::display(const Flight &a) {
         d.label(fmt("%02u   /   %s", a.departure + 1, siteText(alpineSites[a.departure].name)), x, 58, 14,
                 aqua, 1, .95, .5);
     }
+    const auto firstArch = guide && !testing && !autoFly && !replaying && camera != 2 && camera != 4 &&
+                                   !radio.mapped() && !radio.armLocked() && !boundary
+                               ? iena::cue(a, bool(radio.dev), radio.xbox)
+                               : iena::Cue{};
     if (a.perth && !a.rush.active && !replaying && camera != 2) {
         V goal = a.port();
         bool choosing = canChooseSite;
-        bool route = !choosing && guide && !boundary && a.beacon < Flight::totalBeacons &&
-                     horiz(a.a.p - (a.paris ? ienaPier : quay)) < 84;
-        if (route)
+        // Never direct the pilot back to a missed lap beacon while the
+        // first-flight card invites them through either of the two arches.
+        const bool through = firstArch.step == iena::Step::Approach || firstArch.step == iena::Step::Clear;
+        // A pilot already following the beacon lap through the left arch
+        // keeps the nearby gate and the dotted path to the next four.
+        const bool onLap = a.beacon > 0 && a.beacon < Flight::totalBeacons &&
+                           (firstArch.step == iena::Step::Invite ||
+                            (through && glm::dot(firstArch.target - ienaPier, acrossIena) < 0.)) &&
+                           glm::distance(a.waypoint(a.beacon), a.a.p) < 10.;
+        const bool arch = through && !onLap;
+        const bool route = (!firstArch || onLap) && !choosing && guide && !boundary &&
+                           a.beacon < Flight::totalBeacons && horiz(a.a.p - (a.paris ? ienaPier : quay)) < 84;
+        if (arch)
+            goal = firstArch.target;
+        else if (route)
             goal = a.waypoint(a.beacon);
         V offset = goal - a.a.p;
-        if (!boundary) {
+        if (!boundary && (!firstArch || choosing || route)) {
             d.box(x - 173, 30, 346, 47, glass);
             d.label(choosing ? fmt("%02u   /   %s", a.departure + 1, siteText(a.sites()[a.departure].name))
                     : route  ? fmt(a.paris ? "IÉNA   /   %02d   ·   %02d" : "HUIT   /   %02d   ·   %02d",
@@ -651,7 +677,7 @@ inline void Session::display(const Flight &a) {
                           : fmt("Ponton à %.0f m    /    Rayon 6 km", horiz(offset));
             d.label(info, x, 68, 12, white, 2, .1, .5);
         }
-        if ((!choosing && guide) || boundary) {
+        if (arch || route || (!firstArch && !choosing && guide) || boundary) {
             auto project = [&](V target) {
                 glm::vec4 q = r.cam.vp * glm::vec4(F(target), 1.f);
                 return F2(q.x * x, -q.y * y) / max(abs(q.w), .01f);
@@ -678,8 +704,8 @@ inline void Session::display(const Flight &a) {
                 d.tri(pos + v * 9.f, pos - v * 5.f + side * 6.f, pos - v * 5.f - side * 6.f, gold);
             } else if (glm::length(offset) > 2.) {
                 d.circle(mid + q, 13, fade(dark, .73), 4);
-                d.circle(mid + q, 13, route ? gold : aqua, 2);
-                if (!route)
+                d.circle(mid + q, 13, (route || arch) ? gold : aqua, 2);
+                if (!route && !arch)
                     d.label("H", x + q.x, y + q.y + 5, 13, white, 1, 0, .5);
             }
         }
@@ -712,7 +738,7 @@ inline void Session::display(const Flight &a) {
                     : radio.dev       ? "Stick gauche   Redécoller"
                                       : "Espace   Redécoller",
                     x + 216, h - 79, 14, white, 1, 0, 1);
-        } else if (showApproach) {
+        } else if (showApproach && !firstArch) {
             const char *status = s.kind == Site::Obstacle      ? "OBSTACLE"
                                  : s.kind == Site::Pool        ? "EAU"
                                  : state == Approach::Ready    ? "APPUI STABLE"
@@ -729,6 +755,12 @@ inline void Session::display(const Flight &a) {
                         height),
                     x - 202, h - 79, 14, white, 2);
             d.label(status, x + 202, h - 79, 13, color, 1, .65, 1);
+        } else if (firstArch) {
+            const auto tone = firstArch.step == iena::Step::Invite ? gold : aqua;
+            d.box(x - 213, h - 100, 426, 36, glass);
+            d.box(x - 213, h - 100, 3, 36, tone);
+            d.label(firstArch.title, x - 199, h - 77, 14, tone, 1);
+            d.label(firstArch.hide, x + 199, h - 77, 12.5, dim, 2, 0, 1);
         } else if (autoFly || a.grounded || (a.flying < 7 && !testing)) {
             d.box(x - 240, h - 98, 480, 30, glass);
             const char *help =
@@ -875,7 +907,7 @@ inline void Session::display(const Flight &a) {
         const char *hint =
             a.perth && testing ? (radio.xbox ? "Mesure automatique   /   B pour annuler"
                                              : "Mesure automatique   /   Échap pour annuler")
-            : a.rush.active    ? (radio.dev ? "Carré   Secteur     L1 + Carré   Vol libre"
+            : a.rush.active    ? (radio.dev ? "Carré / R   Secteur     L1 + Carré / F4   Vol libre"
                                             : "R   Secteur     F4   Vol libre     Maj   Précision")
             : a.mode == SPORT && canChooseSite
                 ? (radio.dev ? "L1 + Droite  Site    L1 + Haut  GPS    R2  Freiner"
@@ -897,7 +929,10 @@ inline void Session::display(const Flight &a) {
                                                     : "Entrée    Quitter la mesure et piloter")
             : radio.dev              ? "Triangle  Caméra     Carré  Repartir     Options  Pause"
                                      : "C  Caméra    O  Photo    R  Repartir    Échap  Pause";
-        d.label(glButtons(radio, hint), x, h - 39, 12.5, white, 0, .35, .5);
+        if (firstArch)
+            d.label(firstArch.action, x, h - 39, 13, white, 1, .1, .5);
+        else
+            d.label(glButtons(radio, hint), x, h - 39, 12.5, white, 0, .35, .5);
     }
 }
 inline void Session::sequencePanel(WaterView wet, ImpactView hit) {
@@ -925,6 +960,7 @@ inline void Session::result() {
     auto &d = ui;
     float x = d.w / 2 - 395, y = d.h / 2;
     bool pause = page == Page::Pause;
+    const bool recap = !pause && f.rush.active;
     d.label(pause     ? "IKAROS   /   EN PAUSE"
             : autoFly ? "DÉMONSTRATION   /   BILAN"
                       : "CARNET DE VOL",
@@ -934,6 +970,7 @@ inline void Session::result() {
                 ? (log.assisted ? "Entraînement terminé"
                                 : std::string(f.rush.route().name()) + tr(" · Arrivée", " · Finish"))
             : f.rush.active && f.drillMiss       ? std::string(causeText(f.cause))
+            : recap && !f.crashed                ? tr("Défi interrompu", "Run ended")
             : f.drillMiss                        ? "Reprends la ligne"
             : school.finished                    ? "Exercice réussi"
             : f.paris && f.done                  ? "Circuit d’Iéna réussi"
@@ -945,7 +982,7 @@ inline void Session::result() {
             : f.perth && f.grounded && f.started ? "Posé réussi"
             : f.crashed                          ? std::string(causeText(f.cause))
                                                  : "Fin du vol libre",
-            x - 2, y - 148, 44, white, 1, -.7);
+            x - 2, y - 148, recap ? 36 : 44, white, 1, -.7);
     d.box(x, y - 117, 790, 1, fade(white, .26));
     std::string keys[] = {"DURÉE", "PARCOURS", "VITESSE MAX.",
                           f.rush.active                        ? "SECTEURS"
@@ -967,6 +1004,12 @@ inline void Session::result() {
         const auto &track = f.rush.route();
         const double progress = track.station(f.a.p) - track.station(track.gates[f.rush.first]);
         values[1] = fmt("%.1f m", clamp(progress, 0., track.length(f.rush.first)));
+        if (recap && f.done && !log.assisted && !f.rush.first && trialGhost == trial::Imported &&
+            imported.course == f.rush.course && !imported.frames.empty()) {
+            keys[1] = tr("FANTÔME IMPORTÉ", "IMPORTED GHOST");
+            const auto delta = std::llround(1000. * (f.rush.elapsed(f.flying) - imported.seconds()));
+            values[1] = fmt("%+.3f s", .001 * delta);
+        }
         values[3] = fmt("%d / %d", f.rush.cleared() - f.rush.first, 3 - f.rush.first);
     }
     for (int i = 0; i < 4; i++) {
@@ -1051,15 +1094,8 @@ inline void Session::result() {
     }
     if (!pause && school.soft && school.finished)
         line1 = fmt("Posé de précision   /   %.2f m/s", f.landing);
-    if (!pause && f.rush.active) {
-        line1.clear();
-        for (int i = 0; i < 3; ++i) {
-            double s = f.rush.split[i], best = personal.sectors[i];
-            line1 += fmt("%sS%d   ", i ? "      /      " : "", i + 1);
-            line1 += s > 0 ? fmt("%.3f s", s) : "·";
-            if (best > 0 && s > 0 && !log.assisted)
-                line1 += fmt("  (%+.3f)", s - best);
-        }
+    if (recap) {
+        const auto advice = trial::debrief(f.rush, personal, log.assisted);
         double best = bestTimes[f.rush.course];
         if (log.assisted || f.rush.first)
             line2 = tr("Entraînement hors classement.", "Unranked practice.");
@@ -1068,17 +1104,56 @@ inline void Session::result() {
         else {
             line2.clear();
             if (f.done)
-                line2 = std::string(medalName(f.rush.route().medals.award(f.rush.elapsed(f.flying)))) + "   ·   ";
+                line2 =
+                    std::string(medalName(f.rush.route().medals.award(f.rush.elapsed(f.flying)))) + "   ·   ";
             if (best > 0)
                 line2 += fmt(trialRecord ? tr("Nouveau record   %.3f s", "New best   %.3f s")
-                                        : tr("Record   %.3f s", "Best   %.3f s"), best);
+                                         : tr("Record   %.3f s", "Best   %.3f s"),
+                             best);
             else
                 line2 += f.rush.route().name();
         }
-        line2 += radio.dev ? glButtons(radio, "    Croix   Refaire le parcours")
-                           : glText("    Entrée   Refaire le parcours");
-    }
-    if (pause && fromLauncher) {
+        if (trialReward.active())
+            d.label(fmt("%s%s   ·   %d/%d", trialReward.promoted ? "PROMOTION    " : "",
+                        trialReward.title(), trialReward.completed, passport::Profile::total),
+                    x + 348, y - 216, 14, trialReward.promoted ? gold : aqua, 1, 0, .5);
+        d.label(line2, x + 790, y - 216, 15, trialStored ? aqua : gold, 1, 0, 1);
+        for (int i = 0; i < 3; ++i) {
+            const float left = x + 267 * i;
+            const bool focus = i == advice.sector;
+            d.box(left, y + 6, 256, 61, focus ? C(.20, .15, .12, .98) : C(.04, .13, .17, .98));
+            if (focus)
+                d.box(left, y + 6, 256, 2, gold);
+            d.label(fmt(tr("SECTEUR %d", "SECTOR %d"), i + 1), left + 14, y + 26, 12, focus ? gold : dim, 2);
+            const double seconds = f.rush.split[i];
+            d.label(seconds > 0 ? fmt("%.3f s", seconds) : "-", left + 14, y + 54, 19, white, 2);
+            if (advice.compared)
+                d.label(fmt("%+.3f s", advice.delta[i]), left + 242, y + 54, 15,
+                        advice.delta[i] > 0 ? gold : aqua, 2, 0, 1);
+        }
+        d.label(advice.text, x, y + 94, 16, advice.sector >= 0 ? gold : white, 1);
+        if (advice.compared)
+            d.label(fmt(tr("Écarts sur ton record précédent   %.3f s", "Against your previous best   %.3f s"),
+                        trial::total(personal.previous)),
+                    x + 790, y + 94, 13, dim, 1, 0, 1);
+        else if (!advice.checkpoint.empty())
+            d.label(advice.checkpoint, x + 790, y + 94, 13, dim, 1, 0, 1);
+        if (f.done && f.rush.complete() && !log.assisted && !f.rush.first && log.frames.size() > 1)
+            d.label(fmt(tr("Exporter le fantôme   %s puis %s", "Export ghost   %s then %s"),
+                        radio.dev ? glButtons(radio, "L1 / J").c_str() : "J",
+                        radio.dev ? glButtons(radio, "R1 / E").c_str() : "E"),
+                    x + 790, y + 119, 13, dim, 1, 0, 1);
+        if (advice.sector >= 0)
+            d.key(radio.dev ? glButtons(radio, "Carré / R") : "R",
+                  fmt(tr("Entraînement S%d   /   hors classement", "Practise S%d   /   unranked"),
+                      advice.sector + 1),
+                  x + 212, y + 157);
+        d.key("F4", "Vol libre", x + 605, y + 157);
+        d.box(x, y + 134, 194, 38, aqua);
+        const auto restart = radio.dev ? glButtons(radio, tr("Croix/Entrée", "Cross/Enter")) : tr("Entrée", "Enter");
+        d.label(restart + (radio.dev ? tr("   Refaire", "   Retry") : tr("   Refaire le défi", "   Retry full course")), x + 97, y + 158, 14, dark, 1, 0,
+                .5);
+    } else if (pause && fromLauncher) {
         d.box(x, y + 14, 790, 72, fade(dark, .88));
         d.box(x, y + 14, 3, 72, aqua);
         d.label(tr("Retour aux paramètres", "Back to settings"), x + 18, y + 44, 19, white, 1);
@@ -1099,13 +1174,14 @@ inline void Session::result() {
                                                  : tr("Drone armé", "Drone armed");
         d.label(status, x, y + 158, 14, radio.armed ? aqua : gold, 1);
     }
-    d.key(pause ? (radio.xbox ? "A" : "ENTRÉE") : (radio.xbox ? "X" : "R"),
-          pause                      ? "Reprendre"
-          : f.rush.active && !f.done ? "Rejouer secteur"
-                                     : "Repartir",
-          x, y + 201);
+    if (!recap)
+        d.key(pause ? (radio.xbox ? "A" : "ENTRÉE") : (radio.xbox ? "X" : "R"),
+              pause ? "Reprendre" : "Repartir", x, y + 201);
     if (log.frames.size() > 1)
-        d.key(radio.xbox ? "Affichage" : "P", "Revoir le vol", x + 212, y + 201);
+        d.key(radio.xbox            ? "Affichage"
+              : recap && radio.sony ? "Create"
+                                    : "P",
+              "Revoir le vol", recap ? x : x + 212, y + 201);
     if (pause && fromLauncher)
         d.key(radio.dev ? glButtons(radio, "K / R1") : "K", tr("Commandes", "Controls"), x + 404, y + 201);
     else
@@ -1113,7 +1189,10 @@ inline void Session::result() {
               fromLauncher ? "Retour au lanceur" : "Menu principal", x + 404, y + 201);
     if (log.frames.size() > 1)
         d.key(radio.dev ? glButtons(radio, "L1") : "J", "Blackbox", x + 605, y + 201);
-    if (!pause && recoverable())
+    if (recap && recoverable())
+        d.label(fmt(tr("Retour arrière   -%.1f s", "Backspace   -%.1f s"), f.flying - memory.front().f.flying),
+                x + 200, y + 201, 13, gold, 1);
+    else if (!pause && recoverable())
         d.label(delay >= 0 ? fmt("Reprise dans %.1f s   /   %s pour analyser", max(.0, delay - timer),
                                  radio.xbox ? "LB" : "J")
                            : fmt("Retour arrière   /   Revenir %.1f s avant le choc",

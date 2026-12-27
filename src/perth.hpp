@@ -162,6 +162,36 @@ class CollisionMesh {
             return Site::Obstacle;
         }
     }
+
+  public:
+    // The four rotor rays, skids and hull often stay in the same tiny part
+    // of a district for many physics ticks. Cache only the overlapping BVH
+    // leaves in traversal order. Every query repeats the exact leaf tests.
+    struct Neighborhood {
+        Bounds area;
+        std::vector<unsigned> leaves;
+    };
+
+  private:
+    void gather(unsigned i, Neighborhood &near) const {
+        const auto &n = nodes[i];
+        if (!n.overlaps(near.area))
+            return;
+        if (n.right) {
+            gather(i + 1, near);
+            gather(n.right, near);
+        } else
+            near.leaves.push_back(i);
+    }
+    const auto &candidates(const Bounds &box, Neighborhood &near) const {
+        if (!glm::all(glm::greaterThanEqual(box.lo, near.area.lo)) ||
+            !glm::all(glm::lessThanEqual(box.hi, near.area.hi))) {
+            near.area = {box.lo - F(.8f), box.hi + F(.8f)};
+            near.leaves.clear();
+            gather(0, near);
+        }
+        return near.leaves;
+    }
     void traceDown(unsigned i, V origin, double &bottom, Surface &out) const {
         const auto &n = nodes[i];
         if (origin.x < n.lo.x || origin.x > n.hi.x || origin.z < n.lo.z || origin.z > n.hi.z ||
@@ -261,9 +291,22 @@ class CollisionMesh {
         nodes.resize(nodeCount(indices.size()));
         split(0, 0, indices.size(), map_startup::lanes(lanes));
     }
-    void lower(V p, double &bottom, Surface &out) const { traceDown(0, p, bottom, out); }
-    bool hit(const Bounds &box, V p, V inv, const Surface *floor, Surface *impact = nullptr) const {
-        auto triangle = find(0, box, p, inv, floor);
+    void lower(V p, double &bottom, Surface &out, Neighborhood *near = nullptr) const {
+        // Long launch and landing probes should not displace the local cache.
+        if (!near || p.y - bottom > 1.)
+            return traceDown(0, p, bottom, out);
+        for (auto i : candidates({F(p.x, bottom, p.z), F(p)}, *near))
+            traceDown(i, p, bottom, out);
+    }
+    bool hit(const Bounds &box, V p, V inv, const Surface *floor, Surface *impact = nullptr,
+             Neighborhood *near = nullptr) const {
+        const QuayVertex *triangle = nullptr;
+        if (near) {
+            for (auto i : candidates(box, *near))
+                if ((triangle = find(i, box, p, inv, floor)))
+                    break;
+        } else
+            triangle = find(0, box, p, inv, floor);
         if (triangle && impact)
             *impact = contactSurface(triangle, p, inv);
         return triangle != nullptr;
@@ -274,6 +317,7 @@ class CollisionMesh {
 #include "metro.hpp"
 #include "paris.hpp"
 #include "paris_pont_alexandre.hpp"
+#include "paris_pont_iena.hpp"
 namespace ik {
 class ResidentCity : public CollisionMesh {
     struct Run {
@@ -367,7 +411,7 @@ class ResidentCity : public CollisionMesh {
     std::vector<unsigned char> atlas, sky;
 
   protected:
-    bool parisFormat = false;
+    bool parisFormat = false, ienaFitted = false;
     unsigned residentCount = 0;
     void decode(const std::filesystem::path &file, unsigned lanes) {
         std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(file.c_str(), "rb"), gzclose);
@@ -440,6 +484,10 @@ class ResidentCity : public CollisionMesh {
             maine = replaceResident(32, 24080, 0x856aaca8, rooftop);
             if (maine)
                 alignMaine({vertices.data() + cells[32].first, cells[32].levels.back()});
+            if (cells.size() > 24) {
+                const auto &s = cells[24];
+                ienaFitted = iena_bridge::fit({vertices.data() + s.first, s.levels.back()}, false);
+            }
             // The old ramp also tilted the four caps by 2.56 m. The
             // replacement includes both passages through the abutments.
             constexpr Run pegasus[]{{6144, 6384}, {14976, 16240}, {19408, 19840}};
@@ -481,6 +529,10 @@ class ResidentCity : public CollisionMesh {
                     0xb9fd707c)
                     alignMaine({proxy, 21024});
             }
+            if (ienaFitted) {
+                const auto &s = cells[24];
+                iena_bridge::fit({vertices.data() + s.proxy, s.levels[0]}, true);
+            }
             if (alexandre && cells[21].levels[0] == 16422) {
                 auto *proxy = vertices.data() + cells[21].proxy;
                 if (crc32(0, reinterpret_cast<const Bytef *>(proxy), 16422 * sizeof(QuayVertex)) ==
@@ -511,6 +563,8 @@ class Perth : public ResidentCity {
         resident.wait();
         if (parisFormat != metro.paris)
             throw std::runtime_error("Format urbain incorrect");
+        if (ienaFitted)
+            metro.addIenaAprons(iena_bridge::aprons());
         std::cout << (parisFormat ? "Paris" : "Perth") << " • " << residentCount / 3
                   << " triangles résidents, " << cells.size() << " cellules\n";
     }

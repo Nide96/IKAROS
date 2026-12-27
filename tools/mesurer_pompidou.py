@@ -21,6 +21,7 @@ class District(NamedTuple):
     label: str
     seconds: int
     presentation: str
+    balanced: bool = False
 
     @property
     def tour(self):
@@ -32,6 +33,8 @@ class District(NamedTuple):
 
     @property
     def arguments(self):
+        if self.balanced:
+            return [f"--chrono-{self.code}", "--balanced"]
         if self.code in ("boulevards", "vivienne", "gares"):
             return [f"--visite-{self.code}" if self.tour else f"--chrono-{self.code}"]
         if self.code == "galeries":
@@ -42,8 +45,11 @@ class District(NamedTuple):
 
 
 def profile(job):
+    balanced = job.get("balanced", False)
     if not (
-        job.get("backend") == "sdlgpu"
+        type(balanced) is bool
+        and (not balanced or any(job.get(c) == "chrono" for c in ("gares", "boulevards")))
+        and job.get("backend") == "sdlgpu"
         and type(job.get("passes")) is int
         and job["passes"] == 1
         and job.get("medium", False) is ("canal" not in job and "galeries" not in job and "boulevards" not in job and "vivienne" not in job and "gares" not in job)
@@ -82,7 +88,7 @@ def profile(job):
         ):
             raise ValueError(f"Profil {label} incompatible")
         presentation = {"rendu": "texture", "visite": "visite", "chrono": "ecran"}
-        return District(code, label, seconds, presentation[job[code]])
+        return District(code, label, seconds, "equilibre" if balanced else presentation[job[code]], balanced)
     if job.get("pompidou") is not True or type(job.get("visite", False)) is not bool:
         raise ValueError("Profil Pompidou incompatible")
     return District(
@@ -139,6 +145,7 @@ def summary(root, model, job, stem, startup=None):
         rives=district.code == "rives",
         monuments=district.code == "monuments",
         visite=tour,
+        balanced=district.balanced,
     )
     meta = info["profile"]
     device = sdl.device(meta["Video driver"], meta["Renderer"], meta["Driver"], model)
@@ -147,7 +154,7 @@ def summary(root, model, job, stem, startup=None):
         or (startup is not None and device != startup)
         or not (
             meta.get("IKAROS") == sdl.VERSION
-            or (startup is None and meta.get("IKAROS") in ("0.22.0-rc.1", "0.22.0-dev", "0.22.0-rc.1+paris", "0.23.0-dev", "0.30.0"))
+            or (startup is None and meta.get("IKAROS") in ("0.44.0", "0.43.0", "0.42.0", "0.41.0", "0.22.0-rc.1", "0.22.0-dev", "0.22.0-rc.1+paris", "0.23.0-dev", "0.30.0"))
         )
         or meta.get("Present") != ("offscreen" if district.texture else "immediate")
         or meta.get("Fullscreen") != ("no" if district.texture else "yes")
@@ -173,7 +180,8 @@ def summary(root, model, job, stem, startup=None):
             ]
         )
     stats = info["all"]
-    quality = ("Extrême 110 % • scène et reflets 2112 × 1320 • sans limiteur • MSAA 4× • TAA"
+    quality = ("Équilibré • définition adaptative • sans limiteur • MSAA 4× • TAA"
+               if district.balanced else "Extrême 110 % • scène et reflets 2112 × 1320 • sans limiteur • MSAA 4× • TAA"
                if district.code in ("canal", "galeries", "boulevards", "vivienne", "gares") else "Moyen dynamique • MSAA 4× • TAA • limite 60 FPS")
     return "\n".join(
         [
@@ -183,9 +191,11 @@ def summary(root, model, job, stem, startup=None):
             f"{stats['frames']} images conformes à la trajectoire CPU • {district.seconds} s simulées",
             f"{stats['fps']:.3f} FPS en moyenne • p99 {stats['p99']:.3f} ms • maximum {stats['maximum']:.3f} ms à {stats['worst_s']:.2f} s ({stats['worst_zone']})",
             f"Scène {stats['scene_min']} % minimum • reflets {stats['reflection_min']} % minimum • {stats['over20']} images au-dessus de 20 ms",
+            *([f"{stats['under48']} images au-delà de 1 000 / 48 ms"] if district.balanced else []),
             *(
                 f"{name} • {v['frames']} images • p99 {v['p99']:.3f} ms"
                 + (f" • {v['fps']:.2f} FPS • {meta['Train frames ' + name]} images avec rames" if district.code == "gares" else "")
+                + (f" • {v['under48']} images sous 48 i/s" if district.balanced else "")
                 for name, v in info["zones"].items()
             ),
             *checksums,

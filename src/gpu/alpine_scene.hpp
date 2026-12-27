@@ -156,7 +156,21 @@ struct Layout {
     Mesh build() {
         Mesh mesh = mountain(alpineDetail, terrain);
         auto buildings = outposts();
+#ifdef IKAROS_DIRECTOR_GATE
+        // Film set only. Leave the starting hoop in its real position, but
+        // remove the two down-course markers and light the rim on both sides.
+        auto training = course();
+        for (auto &v : training.v) {
+            if (v.p.z < -32 && v.p.z > -83) v.p.y -= 200;
+            if (std::abs(v.p.z + 20.f) < .25f && v.mat == 13) {
+                v.mat = 3;
+                v.c = F(1.f,.49f,.095f);
+            }
+        }
+        append(buildings, training);
+#else
         append(buildings, course());
+#endif
         structures = append(mesh, buildings);
         meadow = append(mesh, grass(mesh), .61f);
         lights = append(mesh, garlands());

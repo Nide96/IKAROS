@@ -70,6 +70,17 @@ int main() {
         row.write(data, "cinema", 0);
         check(row.shadow && row.rows == 768);
     }
+    // A restart after warm-up or focus loss must retain the selected preset.
+    for (auto mode : {Budget::LegacyMedium, Budget::Balanced, Budget::Extreme110,
+                      Budget::Extreme125, Budget::Extreme150}) {
+        auto budget = Budget::preset(mode);
+        for (int i = 0; i < 80; ++i)
+            budget.observe(25.);
+        budget.resetHistory();
+        check(budget.profile == mode && budget.changes == 0 && budget.cost == 0.f &&
+              budget.resolution.stage == 0 && budget.level == (budget.cinematic() ? 2 : 1));
+        check(budget.waitNs(0, 10'000'000) == (mode == Budget::LegacyMedium ? 6'666'667u : 0u));
+    }
     Budget q;
     q.pitchSweep(true, -240.f);
     check(q.sweep == 0.f);

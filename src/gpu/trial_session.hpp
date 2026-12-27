@@ -1,10 +1,12 @@
 #pragma once
+#include "passport.hpp"
 #include "trial_log.hpp"
 
 namespace ik::gpu {
 // The judge and all timed data belong to Flight. This adapter only records
 // the tick stream and shares the existing Blackbox and local ghost formats.
 struct TrialSession {
+    passport::Reward reward;
     trial::Personal personal;
     trial::Ghost imported;
     trial::Splits reference{};
@@ -14,12 +16,12 @@ struct TrialSession {
     bool record = false, stored = true, saved = false, assisted = false;
     bool exported = false, exportFailed = false;
 
-    void begin(const Flight &f, bool manual) {
+    void begin(const Flight &f, bool manual, bool practice = false) {
         int choice = ghost;
         *this = {};
         ghost = choice;
         interactive = manual;
-        log.assisted = assisted = !interactive || f.rush.first != 0;
+        log.assisted = assisted = !interactive || practice || f.rush.first != 0;
         if (interactive) {
             const int course = f.rush.course;
             personal.load(course);
@@ -35,6 +37,7 @@ struct TrialSession {
     // Programmed control inputs must never change a player's Blackbox,
     // sectors or high score, even if injected into a manual flight.
     void scripted() {
+        reward = {};
         interactive = false;
         log.assisted = assisted = true;
     }
@@ -84,6 +87,8 @@ struct TrialSession {
                 record = personal.best.frames.empty() || run->seconds() < personal.best.seconds();
                 stored = personal.consider(std::move(*run), true);
                 record = record && stored;
+                if (stored)
+                    reward = passport::earned(trial::total(personal.previous) == 0., medal);
             } else
                 stored = false;
         }

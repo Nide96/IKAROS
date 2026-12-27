@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.40.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.50.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -177,7 +177,7 @@ add_test(NAME phase6 COMMAND phase6_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 add_executable(crowd_test tests/crowd.cpp)
 target_link_libraries(crowd_test PRIVATE glm::glm Threads::Threads)
 add_test(NAME crowd COMMAND crowd_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-foreach(check IN ITEMS people mobility rail gares ponts champs guichets chatelet navarre hallespie halles_social forum forum_surface brady royal89 foy89 temple89 gares90 quais90 sentier90 marais90 caire port91 canopee91 raoul91 halles92 berges92 sentier92 gares92 vero93 prado93 jacobins93 halles93 vincent93 inspection93 louvre94 forum94 innocents94 verdun94 neuf96 cinq98 sept99 rues100 vivienne boulevards boulevards_gabarit galeries galeries_gabarit bourse_sol turbigo montmartre_sud canal canal_walks canal_footbridge cadet_walks montorgueil montorgueil_walks marais maraisnord maraissud maraisrues marais_vie
+foreach(check IN ITEMS people mobility rail gares ponts champs guichets chatelet navarre hallespie halles_social forum forum_surface brady royal89 foy89 temple89 gares90 quais90 sentier90 marais90 caire port91 canopee91 raoul91 halles92 berges92 sentier92 gares92 vero93 prado93 jacobins93 halles93 vincent93 inspection93 louvre94 forum94 innocents94 verdun94 neuf96 cinq98 sept99 rues100 vivienne boulevards boulevards_gabarit verrieres ventre sentier navigation blue_hour train_follow street_launch mystery mystery_records passport flight_stats galeries galeries_gabarit bourse_sol turbigo montmartre_sud canal canal_walks canal_footbridge cadet_walks montorgueil montorgueil_walks marais maraisnord maraissud maraisrues marais_vie
         sens miron morland village asnier passages rive_sites rivedroite voyageurs deuche city_walks furniture storefront sumo_queue
                        terrace_paths street_intentions gestures street_views corridors)
     add_executable(${check}_test tests/${check}.cpp)
@@ -222,7 +222,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                           depth.vert depth.frag reflection_mask.vert sky.vert sky.frag
                           river.vert river.frag actor.vert actor_depth.vert actor.frag drops.vert drops.frag hud.vert hud.frag
                           airframe.vert airframe.frag trial_draw.vert trial_draw.frag
-                          drops.comp trees.comp tree.vert tree_depth.vert temporal.vert temporal.frag
+                          drops.comp trees.comp tree.vert tree_depth.vert temporal.vert temporal.frag temporal_film.frag
                           cinema_occlusion.frag cinema_grade.frag cinema_occlusion_single.frag cinema_grade_single.frag
                           deciduous.vert deciduous.frag deciduous_depth.vert deciduous_depth.frag
                           alpine.vert alpine.frag spruce.vert spruce.frag spruce_depth.vert perth_depth.vert)
@@ -267,6 +267,9 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         elseif(name STREQUAL "actor_depth.vert")
             set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/actor.vert")
             set(defines -DIK_ACTOR_DEPTH=1)
+        elseif(name STREQUAL "temporal_film.frag")
+            set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/temporal.frag")
+            set(defines -DIK_HISTORY_ONLY=1)
         elseif(name STREQUAL "glazing.frag")
             set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/city.frag")
             set(defines -DIK_OPAQUE=1 -DIK_GLAZING=1)
@@ -384,12 +387,15 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
     add_custom_target(ikaros_city_cache DEPENDS "${shader_dir}/paris.i7c" "${shader_dir}/paris.iko"
                                                "${shader_dir}/rivoli.ikm")
     add_executable(ikaros_gpu EXCLUDE_FROM_ALL src/gpu/main.cpp)
+    add_executable(ikaros_anneaux EXCLUDE_FROM_ALL src/gpu/anneaux.cpp)
+    add_dependencies(ikaros_anneaux ikaros_gpu)
+    target_link_libraries(ikaros_anneaux PRIVATE ikaros_light_inputs glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
     include(tools/local_light.cmake)
     add_dependencies(ikaros_gpu ikaros_shaders ikaros_indirect ikaros_city_cache)
     target_link_libraries(ikaros_gpu PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
     foreach(check IN ITEMS gpu_stability gpu_reflections gpu_city gpu_districts gpu_pilot gpu_textures gpu_indexed gpu_temporal gpu_budget gpu_birds gpu_lights gpu_lighting
                            gpu_vans gpu_cycles gpu_festival gpu_traffic gpu_promeneurs
-                           gpu_trial_draw gpu_trials gpu_endurance gpu_continuity gpu_district_pbr preview_path living_motion
+                           gpu_trial_draw gpu_trials iena_guide gpu_endurance gpu_continuity gpu_district_pbr preview_path living_motion
                            alpine_scene gpu_perth_life gpu_alpine_life)
         add_executable(${check}_test tests/${check}.cpp)
         target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)

@@ -1,7 +1,10 @@
 #pragma once
 #include "canvas.hpp"
+#include "perth_materials.hpp"
 #include "model.hpp"
 #include "chart.hpp"
+#include "blue_hour.hpp"
+#include "train_follow.hpp"
 #include "site_preview.hpp"
 #include "radio_view.hpp"
 
@@ -18,6 +21,25 @@ enum Target {
     ChartTrial,
     ClipArea,
     OpenChart,
+    TogglePhoto,
+    ToggleTrain,
+    PassportTab,
+    PassportItem,
+    PhotoTile,
+    MysteryKey,
+    MysteryPlace,
+    MysteryLevel,
+    OpenStreet,
+    StreetPoint,
+    StreetAdjust,
+    OpenDestination,
+    DestinationRow,
+    DestinationFavorite,
+    DestinationFilter,
+    DestinationSet,
+    DestinationCancel,
+    DestinationRemove,
+    DestinationReset,
     ToggleList,
     ChartArea,
     Marker,
@@ -61,12 +83,27 @@ struct View {
         return b.contains(mouseX, mouseY);
     }
     const char *confirmKey() const {
-        return pad ? (sony ? tr("Croix", "Cross") : "A") : tr("Entrée", "Enter");
+        return !pad ? tr("Entrée", "Enter") : sony ? tr("Croix/Entrée", "Cross/Enter") : tr("A/Entrée", "A/Enter");
     }
-    const char *launchKey() const { return pad ? (sony ? "Options" : "Start") : tr("Espace", "Space"); }
+    const char *launchKey() const {
+        return !pad ? tr("Espace", "Space") : sony ? tr("Options/Espace", "Options/Space") : tr("Start/Espace", "Start/Space");
+    }
+    const char *backKey() const {
+        return !pad ? tr("Échap", "Esc") : sony ? tr("Rond/Échap", "Circle/Esc") : tr("B/Échap", "B/Esc");
+    }
+    const char *mapKey() const { return pad ? "L3/M" : "M"; }
+    const char *shutterKey() const {
+        return !pad ? tr("Entrée/F12", "Enter/F12")
+                    : sony ? tr("Croix/Entrée/F12", "Cross/Enter/F12") : tr("A/Entrée/F12", "A/Enter/F12");
+    }
     const char *launchLabel() const {
         if (!m.canLaunch())
-            return tr("Choisir un moteur", "Select renderer");
+            return m.s.mission() ? tr("Vulkan requis", "Needs Vulkan")
+                                                       : tr("Choisir un moteur", "Select renderer");
+        if (m.s.activity == Settings::trainFollow)
+            return tr("Suivre la rame", "Follow train");
+        if (m.s.activity == Settings::blueHour)
+            return tr("Mission photo", "Photo mission");
         if (m.s.activity == 3 && m.s.trialSector)
             return m.s.trialSector == 1 ? tr("Reprise 2", "Sector 2") : tr("Reprise 3", "Sector 3");
         if (m.s.activity == 1 || m.s.activity == 2)
@@ -88,7 +125,7 @@ struct View {
             return tr("OpenGL · Météo à Paris, éclairage en qualité élevée.",
                       "OpenGL · Weather in Paris, lighting on High.");
         }
-        if (!m.s.dynamicWorld())
+        if (!m.s.forFlight().dynamicWorld())
             return tr("Pour les décorations, sélectionne une qualité supérieure à Éco.",
                       "Select a quality above Eco for Christmas lights.");
         if (m.s.map == 1)
@@ -127,7 +164,8 @@ struct View {
         const char *names[]{tr("Balade", "Explore"), "Sport", "Acro", tr("Démo", "Demo")};
         c.box({base, top + 123, right - base, 112}, ink, .78f, 9);
         c.label(tr("PROFILS DE VOL", "FLIGHT PRESETS"), base + 16, top + 149, 14, mint, Mono, 0, 1.3);
-        c.label(pad ? (sony ? tr("Carré   Suivant", "Square   Next") : tr("X   Suivant", "X   Next"))
+        c.label(pad ? (sony ? tr("Carré/X   Suivant   ·   1 à 4", "Square/X   Next   ·   1 to 4")
+                            : tr("X   Suivant   ·   1 à 4", "X   Next   ·   1 to 4"))
                     : tr("Touches 1 à 4", "Keys 1 to 4"),
                 right - 16, top + 149, 14, text, Mono, 1);
         for (int i = 0; i < int(std::size(presets)); ++i) {
@@ -318,6 +356,37 @@ struct View {
         c.label(fpvValue(p.maxN, 2) + " N", key, y + 202, 18, text, Bold);
         c.label(tr("par moteur", "per motor"), right - 20, y + 202, 14, muted, Regular, 1);
     }
+    void circuitMarks(const CityTrial &track, float x, float y, float w) {
+        const int rows = (track.markCount() + 1) / 2;
+        const int first = track.markForGate(m.s.trialSector);
+        const float col = w / 2;
+        c.line(x + col, y + 71, x + col, y + 182, 1, quiet);
+        for (int i = 0; i < track.markCount(); ++i) {
+            const float left = x + col * (i / rows), cy = y + 84 + 29.f * (i % rows);
+            const bool timed = track.timedGate(i) >= 0;
+            const Color tint = i < first ? quiet : i == first ? mint : timed ? amber : muted;
+            c.box({left + 17, cy - 10, 20, 20}, tint, timed ? 1.f : .18f, 10);
+            c.label(std::to_string(i + 1), left + 27, cy + 5, 14, timed ? ink : tint, Mono, .5);
+            c.label(track.markName(i), left + 46, cy + 5, 15, i < first ? muted : text,
+                    timed ? Bold : Regular, 0, 0, col - 120);
+            const auto distance = std::lround(track.station(track.mark(i)));
+            c.label(std::to_string(distance) + " m", left + col - 17, cy + 5, 14, tint, Mono, 1);
+        }
+    }
+    void circuitSectors(const CityTrial &track, float base, float span) {
+        const float width = (span - 24) / 3;
+        for (int i = 0; i < 3; ++i) {
+            const float x = base + (width + 12) * i;
+            const Color tint = i < m.s.trialSector ? muted : i == m.s.trialSector ? mint : amber;
+            c.box({x, top + 467, width, 108}, ink, .91f, 9);
+            c.label(std::string(tr("SECTEUR ", "SECTOR ")) + std::to_string(i + 1),
+                    x + 12, top + 496, 13, tint, Bold, 0, .8f);
+            c.label(track.markName(track.markForGate(i)), x + 12, top + 529, 17,
+                    i < m.s.trialSector ? muted : text, Bold, 0, 0, width - 24);
+            const auto length = std::lround(track.length(i) - track.length(i + 1));
+            c.label(std::to_string(length) + " m", x + 12, top + 556, 16, tint, Mono);
+        }
+    }
     void trialProfile(float x) {
         const auto &track = cityTrials[m.s.trial];
         const float y = top + 250, w = right - x;
@@ -327,16 +396,29 @@ struct View {
             std::to_string(int(std::lround(track.length(m.s.trialSector)))) +
                 (m.s.trialSector ? tr(" m   /   ENTRAÎNEMENT", " m   /   PRACTICE") : " m   /   SPORT FPV"),
             right - 16, y + 31, 15, mint, Mono, 1);
-        c.label(tr("Écart par rapport au départ", "Offset from start"), x + 17, y + 55, 14, muted);
+        const char *detail = m.s.trialSector == 2 ? tr("1 secteur   /   3 balises", "1 sector   /   3 gates")
+                           : m.s.trialSector == 1 ? tr("2 secteurs   /   6 balises", "2 sectors   /   6 gates")
+                                                 : tr("3 secteurs   /   8 balises", "3 sectors   /   8 gates");
+        char goals[100];
+        const bool medals = track.circuit() && !m.s.trialSector && track.medals.bronze > 0.;
+        if (medals)
+            std::snprintf(goals, sizeof goals, tr("Bronze %.1f   Argent %.1f   Or %.1f s",
+                                                   "Bronze %.1f   Silver %.1f   Gold %.1f s"),
+                          track.medals.bronze, track.medals.silver, track.medals.gold);
+        c.label(medals ? goals : track.circuit() ? detail : tr("Écart par rapport au départ", "Offset from start"),
+                x + 17, y + 55, 14, medals ? amber : muted, Regular, 0, 0, w - 188);
         const bool imported = m.s.trialGhost == trial::Imported;
         const double time = imported ? m.importedTime : m.recordTime;
         char rival[96];
         if (time > 0)
             std::snprintf(rival, sizeof rival, "%s   %.3f s", imported ? tr("Importé", "Imported")
                                                                       : tr("Record", "Best"), time);
-        c.label(time > 0 ? rival : imported ? tr("Dépose un fichier .ikg", "Drop an .ikg file")
+        c.label(track.circuit() && m.s.trialSector ? tr("Sans record", "Unranked")
+                : time > 0 ? rival : imported ? tr("Dépose un fichier .ikg", "Drop an .ikg file")
                                               : tr("Aucun record", "No record yet"),
-                right - 16, y + 55, 14, mint, Mono, 1, 0, w - 242);
+                right - 16, y + 55, 14, mint, Mono, 1, 0, medals ? 154 : w - 242);
+        if (track.circuit())
+            return circuitMarks(track, x, y, w);
         auto [low, high] =
             std::minmax_element(track.gates.begin(), track.gates.end(), [](V a, V b) { return a.y < b.y; });
         auto node = [&](V gate) {
@@ -404,6 +486,839 @@ struct View {
                     14, earned >= tier ? mint : muted);
         }
     }
+    void streetShortcut(Rect b) {
+        const bool hot = button(b, OpenStreet);
+        c.box(b, hot ? mint : ink, .97f, 7);
+        c.label(pad ? (sony ? "L3›Options›L3 / U" : "L3›Start›L3 / U") : "U", b.x + 12, b.y + b.h / 2 + 5, 14,
+                hot ? ink : mint, Mono, 0, 0, b.w - 118);
+        c.label(tr("Ma rue", "My street"), b.x + b.w - 12, b.y + b.h / 2 + 5, 16, hot ? ink : text, Bold, 1);
+    }
+    // The launcher overview resolves 4 m per pixel. At street scales sample the
+    // existing 50 cm IGN tiles instead, including one neighbour texel for the
+    // bilinear filter at tile seams. Retain only the current screen in the draft.
+    bool streetOrtho(const Chart &chart) {
+        const auto &r = chart.frame;
+        const int w = c.px(r.w), top = c.px(r.y), h = c.px(r.y + r.h) - top;
+        auto &cache = m.street.ortho;
+        if (cache.width != c.width || cache.height != c.height || cache.zoom != m.street.zoom ||
+            cache.x != chart.x || cache.z != chart.z) {
+            cache = {};
+            cache.width = c.width;
+            cache.height = c.height;
+            cache.zoom = m.street.zoom;
+            cache.x = chart.x;
+            cache.z = chart.z;
+            // Bound temporary memory even on extreme aspect ratios.
+            if (w <= 0 || h <= 0 || size_t(w) * h > 16'777'216)
+                return false;
+            const float stride = chart.metres * 2.f / c.scale;
+            const float u = (chart.x + 2048) * 2.f + (.5f - r.w * c.scale * .5f) * stride - .5f;
+            const float v = (chart.z + 4096) * 2.f + (top + .5f - (r.y + r.h * .5f) * c.scale) * stride - .5f;
+            constexpr int side = AerialMap::side;
+            const int west = int(std::floor(u / side)), north = int(std::floor(v / side));
+            const int east = int(std::floor((u + (w - 1) * stride + 1) / side));
+            const int south = int(std::floor((v + (h - 1) * stride + 1) / side));
+            if ((east - west + 1) * (south - north + 1) > 40)
+                return false;
+            const int pitch = side * (east - west + 1), rows = side * (south - north + 1);
+            std::vector<Color> tiles(pitch * rows, 0x182a3b);
+            try {
+                AerialMap source;
+                source.open("assets/paris/ortho.ikt");
+                for (int z = north; z <= south; ++z)
+                    for (int x = west; x <= east; ++x) {
+                        if (!cityTile(x, z, true))
+                            continue;
+                        const auto *rgb = source.read(x, z);
+                        for (int j = 0; j < side; ++j) {
+                            auto *row = tiles.data() + ((z - north) * side + j) * pitch + (x - west) * side;
+                            for (int i = 0; i < side; ++i, rgb += 3)
+                                row[i] = blend(ink, Color(rgb[0] << 16 | rgb[1] << 8 | rgb[2]), 100);
+                        }
+                    }
+            } catch (const std::runtime_error &) {
+                return false; // The offline overview and road vectors are still usable.
+            }
+            cache.image.resize(w * h);
+            for (int j = 0; j < h; ++j) {
+                const float y = v + j * stride - north * side;
+                const auto *row = tiles.data() + std::clamp(int(y), 0, rows - 2) * pitch;
+                const unsigned fy = unsigned((y - int(y)) * 256);
+                for (int i = 0; i < w; ++i) {
+                    const float x = u + i * stride - west * side;
+                    const auto *at = row + std::clamp(int(x), 0, pitch - 2);
+                    const unsigned fx = unsigned((x - int(x)) * 256);
+                    const Color upper = blend(at[1], at[0], fx);
+                    const Color lower = blend(at[pitch + 1], at[pitch], fx);
+                    cache.image[j * w + i] = blend(lower, upper, fy);
+                }
+            }
+        }
+        if (cache.image.empty())
+            return false;
+        for (int j = 0; j < h; ++j)
+            std::copy_n(cache.image.data() + j * w, w, c.pixels.data() + (j + top) * c.width);
+        return true;
+    }
+    void streetChart() {
+        const auto &draft = m.street;
+        const auto &p = draft.point;
+        const auto &status = draft.validation;
+        const auto name = nav::places()[draft.id].name;
+        const Color tone = status.ok ? mint : amber;
+        const float side = c.w - 392, x = side + 24;
+        const Rect map{0, 76, side, c.h - 154};
+        Chart chart(map, V(draft.centreX, 0, draft.centreZ), draft.scale());
+        const bool aerial = draft.zoom && streetOrtho(chart);
+        if (!aerial) {
+            chart.paint(c, 0);
+            c.box(map, ink, .38);
+        }
+        hits.clear();
+        button(map, StreetPoint);
+        // Keep vector roads and the cursor crisp at metre scale, independently of the raster atlas.
+        const auto pin = chart.project(V(p.x, 0, p.z));
+        const float px = pin.x + 15, py = pin.y + 15;
+        const auto radius = .5 * std::hypot(map.w, map.h) * chart.metres;
+        std::vector<std::pair<int, Rect>> labels;
+        struct Segment { float x, y, u, v; };
+        std::vector<Segment> axis, neighbours;
+        const auto road = [&](const auto &edge, double) {
+            const bool focus = edge.id == draft.id;
+            const auto a = chart.project(V(edge.a.x, 0, edge.a.z)), b = chart.project(V(edge.b.x, 0, edge.b.z));
+            const float dx = b.x - a.x, dy = b.y - a.y;
+            // Small strokes avoid the quadratic cost of long diagonals on the CPU canvas.
+            const int n = std::max(1, int(std::ceil(std::max(std::abs(dx), std::abs(dy)) / 24.f)));
+            for (int i = 0; i < n; ++i) {
+                const float ax = a.x + 15 + i * dx / n, ay = a.y + 15 + i * dy / n;
+                if (ax < -64 || ay < map.y - 64 || ax > side + 64 || ay > map.y + map.h + 64)
+                    continue;
+                (focus ? axis : neighbours).push_back({ax, ay, ax + dx / n, ay + dy / n});
+            }
+            if (focus || labels.size() >= 7)
+                return;
+            Rect label{(a.x + b.x) / 2 + 15, (a.y + b.y) / 2 + 15, 0, 0};
+            if (label.x < 116 || label.x > side - 116 || label.y < 165 || label.y > c.h - 167 ||
+                (std::abs(label.x - px) < 169 && std::abs(label.y - py) < 91))
+                return;
+            for (const auto &[id, past] : labels)
+                if (id == edge.id || (std::abs(past.x - label.x) < 217 && std::abs(past.y - label.y) < 49))
+                    return;
+            labels.emplace_back(edge.id, label);
+        };
+        nav::detail::atlas().visit(chart.x, chart.z, radius + 6., road);
+        // Draw the same six-metre radius as nearStreet. The translucent strip
+        // indicates lateral reach only. Geometry and traffic still decide launch.
+        const float reach = 12.f / chart.metres;
+        for (const auto &s : axis)
+            c.line(s.x, s.y, s.u, s.v, reach, aerial ? 0x24bba1 : 0x246e70);
+        if (aerial)
+            for (int j = c.px(map.y); j < c.px(map.y + map.h); ++j) {
+                auto *row = c.pixels.data() + j * c.width;
+                const int width = c.px(side);
+                const auto *bg = draft.ortho.image.data() + (j - c.px(map.y)) * width;
+                for (int i = 0; i < width; ++i)
+                    row[i] = blend(row[i], bg[i], 81);
+            }
+        for (const auto &s : neighbours)
+            c.line(s.x, s.y, s.u, s.v, 2.f, aerial ? 0x7994a8 : 0x7291a5);
+        for (const auto &s : axis)
+            c.line(s.x, s.y, s.u, s.v, 8, 0x103e49);
+        for (const auto &s : axis)
+            c.line(s.x, s.y, s.u, s.v, 4.f, mint);
+        for (const auto &[id, at] : labels) {
+            c.box({at.x - 101, at.y - 14, 202, 28}, ink, .84f, 6);
+            c.label(nav::places()[id].name, at.x, at.y + 5, 14, muted, Regular, .5f, 0, 187);
+        }
+        // The needle points in the chosen takeoff direction, north at the top.
+        const float rad = float(glm::radians(p.heading)), dx = std::sin(rad), dy = -std::cos(rad);
+        c.box({px - 24, py - 24, 48, 48}, ink, .94, 24);
+        for (float sign : {-1.f, 1.f}) {
+            c.line(px + 38 * dx, py + 38 * dy, px + 18 * dx - sign * 11 * dy, py + 18 * dy + sign * 11 * dx, 9, ink);
+            c.line(px + 38 * dx, py + 38 * dy, px + 18 * dx - sign * 11 * dy, py + 18 * dy + sign * 11 * dx, 4, tone);
+        }
+        c.line(px, py, px + 36 * dx, py + 36 * dy, 4, tone);
+        c.box({px - 10, py - 10, 20, 20}, tone, 1, 10);
+        c.box({px - 4, py - 4, 8, 8}, ink, 1, 4);
+        c.box({0, 0, side, 76}, ink);
+        c.label("PARIS", 24, 47, 16, mint, Bold, 0, 1.4);
+        c.label(tr("Décoller depuis ma rue", "Take off from my street"), 110, 49, 26, text, Bold);
+        c.label(tr("NORD EN HAUT", "NORTH UP"), side - 24, 46, 14, muted, Mono, 1);
+        c.box({0, c.h - 78, side, 78}, ink);
+        c.label(pad ? tr("Croix ou flèches   ·   Déplacer le point de 1 m", "D-pad or arrows   ·   Move the point by 1 m")
+                    : tr("Clique sur la rue ou utilise les flèches pour affiner le point.", "Click the street or use the arrow keys to fine-tune the point."),
+                24, c.h - 47, 17, text, Bold, 0, 0, side - 244);
+        c.label(aerial ? "© IGN · BD ORTHO®    /    © OpenStreetMap contributors"
+                       : "© IGN · BD TOPO    /    © OpenStreetMap contributors", 24, c.h - 19, 13, muted);
+        const int metres = draft.zoom == 0 ? 50 : draft.zoom == 1 ? 20 : 10;
+        const float bar = metres / chart.metres;
+        c.line(side - 46 - bar, c.h - 28, side - 46, c.h - 28, 3, mint);
+        c.label(std::to_string(metres) + " m", side - 46 - bar / 2, c.h - 44, 15, mint, Mono, .5);
+        auto action = [&](Rect r, SDL_Keycode key, const std::string &title, Color color, bool primary = false) {
+            bool over = button(r, StreetAdjust, int(key));
+            c.box(r, color, primary || over ? 1.f : .1f, 8);
+            c.label(title, r.x + r.w * .5f, r.y + r.h * .5f + 6, 16, primary || over ? ink : color,
+                    Bold, .5, 0, r.w - 16);
+        };
+        c.box({22, 98, 46, 44}, ink, .96f, 8);
+        c.box({75, 98, 46, 44}, ink, .96f, 8);
+        action({22, 98, 46, 44}, SDLK_MINUS, "−", text);
+        action({75, 98, 46, 44}, SDLK_PLUS, "+", text);
+        const auto foot = street_launch::snap(draft.id, p.x, p.z);
+        const double distance = std::hypot(foot.x - p.x, foot.z - p.z);
+        char gap[64];
+        // Avoid displaying 6.0 m for a position rejected just outside the corridor.
+        const double shown = distance > 6. ? std::ceil(distance * 10.) / 10. : distance;
+        std::snprintf(gap, sizeof gap, tr("Écart à l’axe   %.1f / 6 m", "From centre   %.1f / 6 m"), shown);
+        if (!english)
+            std::replace(std::begin(gap), std::begin(gap) + std::strlen(gap), '.', ',');
+        c.box({side - 259, 98, 237, 44}, ink, .93f, 8);
+        c.label(gap, side - 140, 125, 15, distance > 6. ? amber : mint, Mono, .5f, 0, 219);
+        c.box({side, 0, 392, c.h}, 0x112131);
+        c.label(m.s.activity == Settings::parisMystery ? activity(m.s.activity) :
+                     tr("VOL LIBRE    /    GPS", "FREE FLIGHT    /    GPS"), x, 45, 14, mint, Bold, 0, 1.3);
+        c.label(name, x, 88, 24, text, Bold, 0, 0, 344);
+        action({x, 110, 344, 46}, SDLK_N, pad ? tr("L3/N   Rechercher une rue", "L3/N   Find a street") : tr("N   Rechercher une rue", "N   Find a street"), 0x80caff);
+        auto adjust = [&](float y, const char *label, std::string value, const char *keys, SDL_Keycode less, SDL_Keycode more) {
+            c.label(label, x, y, 16, text, Bold);
+            c.label(keys, x + 344, y, 14, muted, Regular, 1, 0, 187);
+            action({x, y + 15, 54, 46}, less, "-", text);
+            action({x + 290, y + 15, 54, 46}, more, "+", text);
+            c.label(value, x + 172, y + 45, 23, mint, Mono, .5);
+        };
+        adjust(198, tr("Hauteur de départ", "Above ground"), std::to_string(int(p.height)) + " m",
+               pad ? (sony ? tr("Carré/Triangle · Pg bas/haut", "Square/Triangle · PgDn/Up")
+                           : tr("X/Y · Pg bas/haut", "X/Y · PgDn/Up"))
+                   : tr("Page bas / haut", "Page Down / Up"),
+               SDLK_PAGEDOWN, SDLK_PAGEUP);
+        adjust(300, tr("Cap du drone", "Heading"), std::to_string(int(p.heading)) + "°",
+               pad ? (sony ? "L1/R1 · Q/E" : "LB/RB · Q/E") : "Q / E", SDLK_Q, SDLK_E);
+        c.box({x, 394, 344, 100}, tone, .085, 8);
+        c.box({x, 394, 3, 100}, tone);
+        c.label(status.reason(), x + 16, 427, 18, tone, Bold, 0, 0, 308);
+        c.label(status.ok ? tr("Le drone démarre en stationnaire.", "The drone will start in a hover.")
+                          : tr("Déplace le point ou change la hauteur.", "Move the point or change the height."),
+                x + 16, 454, 15, text, Regular, 0, 0, 308);
+        c.label(status.ok ? tr("En vol, R relance au même endroit.", "In flight, R restarts at this spot.")
+                          : tr("Reste à moins de 6 m de la voie.", "Stay within 6 m of the street."),
+                x + 16, 477, 14, muted, Regular, 0, 0, 308);
+        action({x, 511, 344, 44}, SDLK_R, std::string(pad ? (sony ? "Create/R" : "View/R") : "R") +
+               tr("   Réinitialiser le point", "   Reset launch point"), text);
+        if (!notice.empty())
+            c.label(notice, x, 590, 14, amber, Regular, 0, 0, 344);
+        action({x, c.h - 198, 344, 43}, SDLK_ESCAPE,
+               std::string(backKey()) + tr("   Annuler", "   Cancel"), text);
+        if (status.ok) {
+            action({x, c.h - 145, 344, 43}, SDLK_RETURN, std::string(confirmKey()) + tr("   Préparer le vol", "   Set launch point"), mint);
+            action({x, c.h - 92, 344, 62}, SDLK_SPACE, std::string(launchKey()) + tr("   Décoller", "   Take off"), mint, true);
+        } else if (m.s.activity == Settings::parisMystery) {
+            action({x, c.h - 100, 344, 63}, SDLK_F,
+                   std::string(pad ? "R3/F" : "F") + tr("   Départ de la mission", "   Mission start"), amber);
+        } else if (status.fallback >= 0 && size_t(status.fallback) < parisSites.size()) {
+            c.label(tr("Site de repli proposé", "Suggested launch site"), x, c.h - 122, 15, amber, Bold);
+            action({x, c.h - 100, 344, 63}, SDLK_F,
+                   std::string(pad ? "R3/F" : "F") + "   " + siteText(parisSites[status.fallback].name), amber);
+        }
+    }
+    void destinationButton(Rect box) {
+        const auto *selected = m.destination(m.s.destination);
+        const bool hot = button(box, OpenDestination);
+        c.box(box, hot ? mint : m.chartOpen() ? 0x203f47 : ink, .97f, 7);
+        const bool start = pad && m.chartOpen();
+        c.label(start ? (sony ? "Options/N" : "Start/N") : "N", box.x + 9, box.y + box.h * .5f + 6,
+                start ? 13 : 16, hot ? ink : mint, Mono);
+        const float gap = start ? 87 : 37;
+        c.label(start ? tr("Cible", "Target")
+                      : selected && box.w > 160 ? selected->name : std::string_view("Destination"),
+                box.x + gap, box.y + box.h * .5f + 6, 16, hot ? ink : text, Bold, 0, 0, box.w - gap - 6);
+    }
+    void destinationChart() {
+        // The estimate is a horizontal bearing, not a path through obstacles.
+        const auto &site = parisSites[m.s.site];
+        const auto *selected = m.proposed();
+        const bool street = m.street.open();
+        const auto start = street ? V(m.street.point.x, 0., m.street.point.z)
+                           : m.s.streetLaunch() ? V(.1 * m.s.streetX, 0., .1 * m.s.streetZ)
+                                                : site.probe;
+        const auto target = selected ? V(selected->x, start.y, selected->z) : start;
+        const auto d = target - start;
+        const auto metres = std::lround(glm::length(d));
+        const int bearing = (int(std::lround(glm::degrees(std::atan2(d.x, -d.z)))) + 360) % 360;
+        const float side = c.w - 389, x = side + 22;
+        const Rect map{0, 72, side, c.h - 154};
+        const float scale = std::max({selected ? 1.5f : 10.f, float(std::abs(d.x)) / (map.w - 156),
+                                      float(std::abs(d.z)) / (map.h - 168)});
+        Chart chart(map, (start + target) * .5, scale);
+        chart.constrain(0);
+        chart.paint(c, 0);
+        hits.clear();
+        c.box({0, 0, c.w, 72}, ink);
+        c.label("PARIS", 24, 43, 16, mint, Bold, 0, 1.4);
+        c.label(street ? tr("Choisir une rue", "Choose a street") : tr("Destination en vol libre", "Free-flight destination"), 116, 46, 26, text, Bold);
+        c.label(tr("Cap direct    /    Nord en haut", "Direct bearing    /    North up"), side - 22, 43, 15,
+                muted, Regular, 1);
+        auto a = chart.project(start), b = chart.project(target);
+        auto dot = [&](Rect pin, Color color, float r) {
+            float px = pin.x + 15, py = pin.y + 15;
+            c.box({px - r - 3, py - r - 3, 2 * r + 6, 2 * r + 6}, ink, 1, r + 3);
+            c.box({px - r, py - r, 2 * r, 2 * r}, color, 1, r);
+        };
+        if (selected) {
+            c.line(a.x + 15, a.y + 15, b.x + 15, b.y + 15, 5, ink);
+            c.line(a.x + 15, a.y + 15, b.x + 15, b.y + 15, 2, mint);
+        }
+        dot(a, 0x80caff, 9);
+        if (selected) {
+            dot(b, mint, 12);
+            dot(b, mint, 3);
+            const float bx = std::clamp(b.x + 15, 164.f, side - 164);
+            const float by = std::clamp(b.y > a.y ? b.y + 44 : b.y - 52, map.y + 6, map.y + map.h - 44);
+            c.box({bx - 154, by, 308, 38}, ink, .97, 8);
+            c.label(selected->name, bx, by + 25, 16, mint, Bold, .5, 0, 286);
+        }
+        // Keep the attribution on the opposite side of the destination label.
+        const float creditX = selected && b.x < side / 2 ? side - 354 : 14;
+        c.box({creditX, c.h - 122, 340, 28}, ink, .9, 6);
+        c.label("© IGN · BD TOPO   /   © OpenStreetMap contributors", creditX + 11, c.h - 103, 13, muted,
+                Regular, 0, 0, 318);
+
+        auto action = [&](Rect rect, Target kind, std::string_view label, Color tone, bool primary = false) {
+            bool hot = button(rect, kind);
+            c.box(rect, tone, primary || hot ? 1.f : .12f, 8);
+            c.label(label, rect.x + rect.w * .5f, rect.y + rect.h * .5f + 6, 16, primary || hot ? ink : tone,
+                    Bold, .5f, 0, rect.w - 18);
+        };
+        c.box({side, 0, 389, c.h}, 0x112131);
+        c.label(street ? tr("RUE DE DÉPART", "LAUNCH STREET") : tr("RUE OU MONUMENT", "STREET OR LANDMARK"), x, 43, 15, mint, Bold, 0, 1.1);
+        const Rect input{x, 66, 345, 50};
+        c.box(input, mint, .14, 8);
+        c.label(m.destinationQuery.empty() ? tr("Saisir un nom…", "Type a name…") : m.destinationQuery + "|",
+                x + 14, 97, 18, m.destinationQuery.empty() ? muted : text, Regular, 0, 0, 279);
+        if (!m.destinationQuery.empty()) {
+            Rect clear{x + 300, 68, 44, 44};
+            bool over = button(clear, DestinationReset);
+            for (float dir : {-1.f, 1.f})
+                c.line(x + 315, 90 + 7 * dir, x + 329, 90 - 7 * dir, 2, over ? mint : muted);
+        }
+        const char *filterKey = pad ? (sony ? tr("Carré/Tab", "Square/Tab") : "X/Tab") : "Tab";
+        const char *favKey = pad ? (sony ? "Triangle/F2" : "Y/F2") : "F2";
+        const char *removeKey = pad ? tr("R3/Suppr", "R3/Del") : tr("Suppr", "Del");
+        const char *cancelKey = backKey();
+        const std::string title = m.favoritesOnly ? tr("Favoris", "Favorites")
+                                 : m.destinationQuery.empty() ? tr("Suggestions", "Suggestions")
+                                                              : tr("Résultats", "Results");
+        std::string counter = m.suggestions.empty() ? "" : "  " + std::to_string(m.suggestion + 1) +
+                                                             "/" + std::to_string(m.suggestions.size());
+        c.label(title + counter, x, 151, 15, muted, Bold, 0, 0, 168);
+        action({x + 171, 122, 174, 40}, DestinationFilter,
+               std::string(filterKey) + (m.favoritesOnly ? tr("  Tout", "  All") : tr("  Favoris", "  Favorites")),
+               m.favoritesOnly ? mint : text);
+        if (m.suggestions.empty()) {
+            c.label(m.favoritesOnly && m.destinationQuery.empty() ? tr("Aucun favori", "No favorites")
+                                                               : tr("Aucun résultat", "No matches"),
+                    x, 194, 17, text, Bold);
+            c.label(m.favoritesOnly ? tr("Reviens à la liste pour ajouter un lieu.", "Return to the list to add a place.")
+                                    : tr("Essaie « Montorgueil ».", "Try “Montorgueil”."),
+                    x, 222, 15, muted, Regular, 0, 0, 345);
+        }
+        const int first = m.suggestion / 7 * 7;
+        for (int i = first; i < std::min(first + 7, int(m.suggestions.size())); ++i) {
+            auto *place = m.destination(m.suggestions[i]);
+            if (!place)
+                continue;
+            const Rect row{x, 168 + 51.f * (i - first), 345, 46};
+            bool hot = button(row, DestinationRow, i);
+            const bool focus = i == m.suggestion;
+            c.box(row, focus ? mint : text, focus ? .16f : hot ? .10f : .03f, 7);
+            const bool saved = m.favorites.contains(m.suggestions[i]);
+            if (saved)
+                c.box({x + 12, row.y + 19, 8, 8}, amber, 1, 4);
+            c.label(place->name, x + (saved ? 28 : 13), row.y + 29, 17, focus ? mint : text,
+                    focus ? Bold : Regular, 0, 0, saved ? 284 : 299);
+            if (focus)
+                c.chevron(x + 323, row.y + 22, 1, mint);
+        }
+        if (m.favoriteError) {
+            c.box({x, 12, 345, 44}, 0x112131);
+            c.label(tr("Favoris indisponibles. Vérifie le dossier local.", "Favorites unavailable. Check the local folder."),
+                    x, 40, 14, amber, Regular, 0, 0, 345);
+        }
+        if (selected) {
+            const bool saved = m.favorites.contains(m.suggestions[m.suggestion]);
+            action({x, c.h - 262, 345, 44}, DestinationFavorite,
+                   std::string(favKey) + (saved ? tr("    Retirer des favoris", "    Remove from favorites")
+                                                : tr("    Ajouter aux favoris", "    Add to favorites")),
+                   saved ? amber : mint);
+        }
+        if (!street && m.destination(m.s.destination))
+            action({x, c.h - 203, 345, 44}, DestinationRemove,
+                   std::string(removeKey) + tr("    Retirer la destination", "    Clear destination"), amber);
+        action({x, c.h - 147, 345, 44}, DestinationCancel, std::string(cancelKey) + tr("    Annuler", "    Cancel"), text);
+        if (selected)
+            action({x, c.h - 86, 345, 56}, DestinationSet,
+                   std::string(confirmKey()) + (street ? tr("    Choisir la rue", "    Select street") : tr("    Choisir la destination", "    Set destination")), mint,
+                   true);
+        c.label(street ? tr("POINT ACTUEL", "CURRENT POINT") : tr("DÉPART CONSERVÉ", "LAUNCH SITE"), 24, c.h - 51, 13, 0x80caff, Bold, 0, 1);
+        c.label(street ? nav::places()[m.street.id].name : m.s.streetLaunch() ? nav::places()[m.s.streetId].name : std::string_view(siteText(site.name)), 24, c.h - 21, 20, text, Bold, 0, 0, side - 575);
+        if (!street && m.canPlanStreet() && selected && street_launch::validStreet(m.suggestions[m.suggestion]))
+            action({side - 525, c.h - 63, 209, 44}, OpenStreet, pad ? tr("Clic stick G   Départ ici", "Click LS   Start here")
+                                                                  : tr("Partir de cette rue", "Start on this street"), mint);
+        if (selected) {
+            c.label(tr("À VOL D’OISEAU", "STRAIGHT LINE"), side - 24, c.h - 51, 13, mint, Bold, 1, 1);
+            const std::string heading = metres ? std::to_string(bearing) + "°    /    " : "";
+            c.label(heading + std::to_string(metres) + " m", side - 24, c.h - 21, 21, text, Mono, 1);
+        }
+    }
+    void missionShortcut(Rect b, int id, bool exit = false) {
+        const bool rail = id == Settings::trainFollow;
+        const bool hot = button(b, rail ? ToggleTrain : TogglePhoto);
+        const auto key = rail ? (pad ? "R3/T" : "T") : pad && exit ? (sony ? "Create/H" : "View/H") : "H";
+        const auto action = exit ? tr("Vol libre", "Free flight") : rail ? "Train · Saint-Lazare" : activity(id);
+        c.box(b, hot ? amber : ink, .97f, 6);
+        c.label(std::string(key) + "   " + action, b.x + b.w / 2, b.y + b.h / 2 + 5, 15, hot ? ink : amber,
+                Bold, .5f, 0, b.w - 16);
+    }
+    void missionChart(Rect frame, bool large) {
+        const bool rail = m.s.activity == Settings::trainFollow;
+        auto cab = [](double t) { return train::tail(train::line().motion(t)); };
+        const V launch = rail ? cab(0.) : parisSites[1].probe;
+        const V finish = rail ? cab(train::duration) : eiffel;
+        const float span = std::max(float(std::abs(finish.x - launch.x)) / (frame.w - 300),
+                                    float(std::abs(finish.z - launch.z)) / (frame.h - 58));
+        Chart map(frame, (launch + finish) * .5, span);
+        const bool hot = button(frame, OpenChart);
+        c.box({frame.x - 2, frame.y - 2, frame.w + 4, frame.h + 4}, mint, hot ? 1.f : .53f, 5);
+        map.paint(c, 0);
+        const auto a = map.project(launch), dest = map.project(finish);
+        auto line = [&](Rect p, Rect q, Color tone) {
+            for (float weight : {5.f, 2.f})
+                c.line(p.x + 15, p.y + 15, q.x + 15, q.y + 15, weight, weight > 2 ? ink : tone);
+        };
+        auto tag = [&](Rect p, const char *name, Color tone, float dx) {
+            c.box({p.x + 8, p.y + 8, 14, 14}, ink, 1, 7);
+            c.box({p.x + 11, p.y + 11, 8, 8}, tone, 1, 4);
+            const float x = p.x + 15 + dx;
+            c.box({x - 63, p.y, 126, 30}, ink, .94f, 5);
+            c.label(name, x, p.y + 20, 15, tone, Bold, .5f, 0, 115);
+        };
+        if (rail) {
+            line(a, dest, mint);
+            // The corridor is straight but the rake accelerates out of the station.
+            if (large)
+                for (int t = 5; t < int(train::duration - train::delay); t += 5) {
+                    const V position = cab(train::delay + t);
+                    const int metres = int(std::lround(glm::distance(launch, position)));
+                    const auto label = std::to_string(t) + " s · " + std::to_string(metres) + " m";
+                    tag(map.project(position), label.c_str(), text, 83);
+                }
+            const auto middle = map.project(.5 * (launch + finish));
+            const F2 direction = glm::normalize(F2(dest.x - a.x, dest.y - a.y));
+            for (float side : {-1.f, 1.f}) {
+                const F2 wing = -direction * 12.f + F2(-direction.y, direction.x) * (7.f * side);
+                for (float weight : {6.f, 3.f})
+                    c.line(middle.x + 15, middle.y + 15, middle.x + 15 + wing.x, middle.y + 15 + wing.y,
+                           weight, weight > 3 ? ink : mint);
+            }
+            tag(a, "Saint-Lazare", mint, -83);
+            tag(dest, tr("Fin · 25 s", "End · 25 s"), amber, -83);
+        } else {
+            const auto b = map.project(blue::zone);
+            line(a, b, mint);
+            line(b, dest, amber);
+            const float r = float(blue::radius) / span;
+            c.box({b.x + 15 - r, b.y + 15 - r, 2 * r, 2 * r}, mint, .36f, r);
+            for (int i = 0; i < 48; ++i) {
+                const float theta = i * glm::two_pi<float>() / 48, end = (i + 1) * glm::two_pi<float>() / 48;
+                c.line(b.x + 15 + r * cosf(theta), b.y + 15 + r * sinf(theta),
+                       b.x + 15 + r * cosf(end), b.y + 15 + r * sinf(end), 2.f, mint);
+            }
+            tag(a, "Trocadéro", text, -83);
+            tag(b, tr("Zone photo", "Photo zone"), mint, r + 76);
+            tag(dest, tr("Tour Eiffel", "Eiffel Tower"), amber, -83);
+        }
+        if (!large) {
+            c.box({frame.x + frame.w - 123, frame.y + frame.h - 40, 113, 30}, ink, .97f, 5);
+            c.label(std::string(mapKey()) + tr("   Agrandir", "   Expand"),
+                    frame.x + frame.w - 66, frame.y + frame.h - 20, 14, mint, Bold, .5, 0, 103);
+        }
+    }
+    // The full journal and compact plan both use the same spoiler rules.
+    std::string mysteryNumber(int id) const {
+        return std::string(id < 9 ? "0" : "") + std::to_string(id + 1);
+    }
+    std::string mysteryTitle(int id) const {
+        const auto &p = mystery::places[id];
+        if (!m.s.mysteryLevel)
+            return p.name();
+        if (m.s.mysteryLevel == 1)
+            return p.title();
+        return std::string(tr("Cliché ", "Photograph ")) + mysteryNumber(id);
+    }
+    void mysteryButton(Rect r, SDL_Keycode key, const std::string &title, Color tint, bool primary = false) {
+        bool hot = button(r, MysteryKey, int(key));
+        c.box(r, ink, .95f, 7);
+        c.box(r, tint, hot || primary ? 1.f : .12f, 7);
+        c.label(title, r.x + r.w * .5f, r.y + r.h * .5f + 6, 16, hot || primary ? ink : tint, Bold, .5f, 0,
+                r.w - 20);
+    }
+    void badges(float x, float y, int count) {
+        for (int i = 0; i < 3; ++i) {
+            const Color tint = i < count ? amber : 0x3e536b;
+            const float cx = x + i * 19;
+            for (int j = 0; j < 5; ++j) {
+                const float a = j * 1.256637f;
+                c.line(cx, y, cx + 7 * std::sin(a), y - 7 * std::cos(a), 2.8f, tint);
+            }
+            c.box({cx - 4, y - 4, 8, 8}, tint, 1, 3);
+        }
+    }
+    void printShot(Rect r, bool personal = false, int thumb = -1, bool cover = false, const std::string *file = nullptr) {
+        const int id = thumb < 0 ? m.s.mysteryId : thumb;
+        const auto &p = mystery::places[id];
+        const auto &pic = file ? c.art.shot(*file) : personal ? c.art.shot(m.journal().scores[id][m.s.mysteryLevel].file)
+                                   : c.art.referenceSheet();
+        c.box(r, 0x11283a);
+        const int width = personal ? pic.w : 480, height = personal ? pic.h : 300;
+        if (pic.rgb.empty() || (!personal && (pic.w != width * 5 || pic.h != height * 10))) {
+            if (thumb >= 0)
+                return;
+            c.label(personal ? tr("Photo introuvable", "Photo unavailable") : tr("INDICE", "CLUE"),
+                    r.x + r.w * .5f, r.y + r.h * .5f - 15, 16, amber, Mono, .5f);
+            if (!personal)
+                c.label(p.clue(), r.x + r.w * .5f, r.y + r.h * .5f + 20, 20, text, Bold, .5f, 0, r.w - 30);
+            return;
+        }
+        // Crop only decorative thumbnails in the challenge picker, never a clue.
+        const float k = cover ? std::max(r.w / width, r.h / height) : std::min(r.w / width, r.h / height);
+        const float x = r.x + (r.w - k * width) / 2, y = r.y + (r.h - k * height) / 2;
+        const int x0 = c.px(x), y0 = c.px(y), x1 = c.px(x + k * width), y1 = c.px(y + k * height);
+        const int u = personal ? 0 : width * (id % 5), v = personal ? 0 : height * (id / 5);
+        const int endX = std::min(x1, c.px(r.x + r.w)), endY = std::min(y1, c.px(r.y + r.h));
+        for (int j = std::max(y0, c.px(r.y)); j < endY; ++j)
+            for (int i = std::max(x0, c.px(r.x)); i < endX; ++i)
+                c.point(i, j, pic.at(u + (i - x0) * width / (x1 - x0), v + (j - y0) * height / (y1 - y0)));
+    }
+    void passportView(const PassportPage &page);
+    void welcome() {
+        const float span = right - left, wide = span * .48f, rx = left + wide + 32, rw = right - rx;
+        const float y = top;
+        c.emblem(left + 22, y + 56);
+        c.label("IKAROS", left + 62, y + 65, 26, text, Bold, 0, 4);
+        c.label("0.50", left + 213, y + 62, 15, muted, Mono);
+        const auto pill=[&](float x,float width,SDL_Keycode key,const std::string& msg,Color color){
+            Rect r{x,y+34,width,42};
+            bool hot=button(r,MysteryKey,key);
+            c.box(r,color,hot?.23f:.07f,7);
+            c.label(msg,x+width/2,y+61,16,hot?text:color,Bold,.5f,0,width-16);
+        };
+        float group=left+span*.5f-172;
+        pill(group,205,SDLK_F7,(pad?(sony?"L1   ":"LB   "):"F7   ")+std::string(tr("Revoir le film","Replay film")),mint);
+        pill(group+215,222,SDLK_F8,(pad?(sony?"R1   ":"RB   "):"F8   ")+std::string(m.autoplay?tr("Film au début   Oui","Autoplay   On"):tr("Film au début   Non","Autoplay   Off")),m.autoplay?text:muted);
+        for (int i = 0; i < 2; ++i) {
+            Rect r{right - 150 + i * 44, y + 38, 44, 34};
+            const bool hot = button(r, SetLang, i);
+            c.box(r, text, m.s.language == i ? 1.f : hot ? .28f : .07f, 5);
+            c.label(i ? "EN" : "FR", r.x + 22, r.y + 22, 14, m.s.language == i ? ink : text, Bold, .5f);
+        }
+        const bool close = button({right - 42, y + 34, 42, 42}, Exit);
+        for (int sign : {-1, 1})
+            c.line(right - 29, y + 55 - 8 * sign, right - 13, y + 55 + 8 * sign, 2, close ? amber : text);
+        c.rule(left, y + 103, span);
+        c.label(tr("Vol libre", "Free flight"), left, y + 171, 37, text, Bold, 0, -.7f);
+        c.label(tr("Défis", "Challenges"), rx, y + 171, 37, text, Bold, 0, -.7f);
+        const auto active = [&](Rect r, int index, SDL_Keycode key) {
+            const bool over = button(r, MysteryKey, key);
+            return over || m.home == index;
+        };
+        const Rect card{left, y + 201, wide, 421};
+        const bool free = active(card, Model::Free, SDLK_V);
+        c.box(card, free ? mint : 0x30445b, 1, 10);
+        c.box({left + 2, card.y + 2, wide - 4, card.h - 4}, 0x112436, 1, 9);
+        c.image(m.s.map, {left + 9, card.y + 9, wide - 18, 296}, false);
+        c.label(city(m.s.map), left + 29, y + 436, 36, text, Bold, 0, -.6f, wide - 60);
+        c.label(tr("Paris, Perth ou Val d’Or. Choisis ton départ.", "Paris, Perth or Val d’Or. Pick your takeoff."),
+                left + 30, y + 473, 18, text, Regular, 0, 0, wide - 58);
+        c.box({left + 26, y + 531, wide - 52, 63}, mint, free ? 1.f : .13f, 7);
+        c.label(tr("V    Préparer mon vol", "V    Plan my flight"), left + wide / 2, y + 570, 20,
+                free ? ink : mint, Bold, .5f);
+        auto challenge = [&](int i, SDL_Keycode k, const char *name, const std::string &sub, Color tone) {
+            const float cy = y + 266 + (i - 1) * 146;
+            const Rect r{rx, cy - 65, rw, 129};
+            const bool on = active(r, i, k);
+            c.box(r, tone, on ? 1.f : .22f, 10);
+            c.box({rx + 2, cy - 63, rw - 4, 125}, on ? 0x173147 : 0x102033, 1, 9);
+            const float x = rx + 58;
+            c.box({x - 34, cy - 34, 68, 68}, tone, .12f, 34);
+            auto line = [&](float a, float b, float u, float v) { c.line(x+a, cy+b, x+u, cy+v, 3, tone); };
+            if (i == Model::TimedRuns) {
+                c.box({x-14,cy-11,28,28}, tone, 1, 14);
+                c.box({x-11,cy-8,22,22}, 0x13283c, 1, 11);
+                line(-5,-17,5,-17); line(0,-17,0,-12); line(0,3,6,-3); line(10,-8,14,-12);
+            } else if (i == Model::Photos) {
+                c.box({x-18,cy-10,36,24},tone,1,5);
+                c.box({x-8,cy-15,16,8},tone,1,3);
+                c.box({x-8,cy-7,16,16},0x13283c,1,8);
+                c.box({x-5,cy-4,10,10},tone,1,5);
+            } else {
+                c.box({x-13,cy-17,26,29},tone,1,6);
+                c.box({x-10,cy-12,20,11},0x13283c,1,3);
+                for (int t : {-1, 1}) {
+                    c.box({x+t*7-2,cy+4,4,4},0x13283c,1,2);
+                    line(t*7,11,t*13,18);
+                }
+            }
+            c.label(name, rx + 115, cy - 6, 24, text, Bold, 0, 0, rw - 200);
+            c.label(sub, rx + 115, cy + 28, 16, muted, Regular, 0, 0, rw - 143);
+            c.box({right - 60, cy - 31, 36, 32}, tone, on ? 1.f : .12f, 5);
+            c.label(i == 1 ? "C" : i == 2 ? "D" : "T", right - 42, cy - 10, 16, on ? ink : tone, Mono, .5f);
+        };
+        challenge(Model::TimedRuns, SDLK_C, tr("Contre-la-montre", "Time trials"),
+                  tr("Circuits, médailles et records à Paris et Perth", "Circuits, medals and records in Paris and Perth"), amber);
+        challenge(Model::Photos, SDLK_D, tr("Défis photo", "Photo challenges"),
+                  tr("Paris Mystère et L’heure bleue", "Paris Mystery and Blue Hour"), 0x92c9ff);
+        challenge(Model::Train, SDLK_T, tr("Suivi de train", "Train tracking"),
+                  tr("Au départ de la gare Saint-Lazare", "Departing from Saint-Lazare station"), mint);
+        const Rect book{left, y + 652, wide, 61};
+        const bool selected = active(book, Model::Passport, SDLK_K);
+        c.box(book, amber, selected ? .29f : .11f, 7);
+        c.label(tr("Passeport du pilote", "Pilot passport"), left + 22, y + 689, 19, text, Bold);
+        c.label(pad ? (sony ? "Triangle / K" : "Y / K") : "K", left + wide - 22, y + 689, 17, amber, Mono, 1);
+        const Rect plan{rx, y + 652, rw, 61};
+        const bool highlighted = active(plan, Model::Plan, SDLK_P);
+        c.box(plan, mint, highlighted ? .26f : .08f, 7);
+        c.label(tr("Plan de vol et réglages", "Flight plan and settings"), rx + 22, y + 689, 19, text, Bold);
+        c.label(pad ? (sony ? "Create / P" : "View / P") : "P", right - 22, y + 689, 17, mint, Mono, 1);
+        c.label(!notice.empty() ? notice : tr("Flèches    Naviguer", "Arrow keys    Navigate"),
+                left, y + 760, 16, notice.empty() ? muted : amber, Bold, 0, 0, span - 368);
+        c.label(std::string(confirmKey()) + tr("    Valider", "    Select"), right, y + 760, 17, mint, Bold, 1);
+    }
+    void photoShortcut(Rect r, bool gamepad) {
+        const bool hot = button(r, MysteryKey, SDLK_D);
+        const auto tone = hot ? text : amber;
+        c.box(r, tone, 1, 8);
+        const float x = r.x + 14, y = r.y + r.h * .5f;
+        c.box({x, y - 8, 24, 17}, ink, 1, 3);
+        c.box({x + 6, y - 11, 12, 6}, ink, 1, 2);
+        c.box({x + 7, y - 5, 10, 10}, tone, 1, 5);
+        c.box({x + 9, y - 3, 6, 6}, ink, 1, 3);
+        const char *key = pad && gamepad ? (sony ? "Create/D" : "View/D") : "D";
+        const float keys = pad && gamepad ? 75 : 32;
+        c.label(tr("Défis photo", "Photo challenges"), x + 36, y + 6, 18, ink, Bold, 0, 0, r.w - keys - 66);
+        c.box({r.x + r.w - keys - 9, y - 14, keys, 28}, ink, .91f, 5);
+        c.label(key, r.x + r.w - keys / 2 - 9, y + 5, 14, tone, Mono, .5f, 0, keys - 7);
+    }
+    void photoChallenges() {
+        const float y = top, span = right - left, wide = span * .605f, panel = left + wide + 32, bw = right - panel;
+        const auto &album = m.journal();
+        const bool blue = m.photoMenu == 1;
+        c.emblem(left + 21, y + 51);
+        c.label(tr("Défis photo", "Photo challenges"), left + 62, y + 63, 35, text, Bold);
+        c.label("PARIS    /    VULKAN", right - 244, y + 57, 16, mint, Mono, 1);
+        mysteryButton({right - 212, y + 26, 212, 46}, SDLK_ESCAPE,
+                      std::string(backKey()) + tr("   Retour", "   Back"), text);
+        c.rule(left, y + 92, span);
+        c.label(activity(Settings::parisMystery), left, y + 145, 28, text, Bold);
+        c.label(std::to_string(album.count) + tr(" / 50 lieux découverts", " / 50 places found"),
+                left + wide, y + 143, 16, mint, Bold, 1);
+        constexpr int perPage = 25;
+        static_assert(mystery::places.size() == perPage * 2);
+        const int start = m.photoCursor / perPage * perPage;
+        const std::string turn = !pad ? tr("Page suiv.", "PgDn") : sony ? "Carré / PgDn" : "X / PgDn";
+        mysteryButton({left + 221, y+111, 226, 42}, SDLK_PAGEDOWN,
+                      turn + (start ? "     01 - 25" : "     26 - 50"), mint);
+        const float step = (wide + 8) / 5;
+        for (int i = start; i < start + perPage; ++i) {
+            const Rect r{left + step * (i % 5), y + 166 + ((i-start) / 5) * 92, step - 8, 84};
+            const bool hot = button(r, PhotoTile, i);
+            const bool selected = !blue && i == m.photoCursor;
+            const Color accent = selected || hot ? mint : album.found[i] ? 0x3c9f96 : 0x243b52;
+            c.box(r, accent, 1, 4);
+            printShot({r.x+3, r.y+3, r.w-6, r.h-6}, false, i, true);
+            c.box({r.x+3, r.y+3, 32, 23}, selected ? mint : ink, .94f);
+            c.label(mysteryNumber(i), r.x+19, r.y+20, 14, selected ? ink : text, Mono, .5f);
+            if (album.found[i]) {
+                const float x = r.x + r.w - 17, cy = r.y + r.h - 17;
+                c.box({x-10,cy-10,20,20}, mint, 1, 10);
+                c.line(x-5,cy,x-1,cy+4,2,ink);
+                c.line(x-1,cy+4,x+5,cy-4,2,ink);
+            }
+        }
+        const int id = m.photoCursor;
+        c.label(mysteryNumber(id) + "    " + mysteryTitle(id), left, y + 659, 21, text, Bold, 0, 0, wide - 255);
+        c.label(mysteryDifficulty(m.s.mysteryLevel), left, y + 688, 16, muted);
+        mysteryButton({left + wide - 245, y + 641, 245, 51}, SDLK_J,
+                      tr("J    Ouvrir la carte", "J    Open postcard"), mint, !blue && m.available);
+        const Color ice = 0x92c9ff;
+        const bool hot = button({panel, y + 115, bw, 580}, MysteryKey, SDLK_H);
+        c.label(tr("L’heure bleue", "Blue Hour"), panel, y + 145, 28, text, Bold);
+        c.box({panel, y + 166, bw, 452}, ice, blue || hot ? 1.f : .24f, 7);
+        c.box({panel+2, y + 168, bw-4, 448}, 0x102033, 1, 6);
+        c.image(0, {panel+9, y + 175, bw-18, 262}, false);
+        c.label(tr("TOUR EIFFEL    /    TROCADÉRO", "EIFFEL TOWER    /    TROCADÉRO"),
+                panel+22, y+469, 15, ice, Mono, 0, .6f, bw-44);
+        c.label(tr("Cadre la tour entière.", "Frame the entire tower."),
+                panel+22, y+515, 23, text, Bold, 0, 0, bw-44);
+        c.label(tr("Stabilise le drone pendant 3 secondes", "Hold the drone steady for 3 seconds"),
+                panel+22, y+551, 17, text, Regular, 0, 0, bw-44);
+        c.label(tr("avant de déclencher.", "before taking the shot."), panel+22, y+579, 17, text);
+        mysteryButton({panel, y + 641, bw, 51}, SDLK_H,
+                      tr("H    Préparer la mission", "H    Set up the mission"), ice, blue && m.available);
+        c.rule(left, y+721, span);
+        const auto tip = !m.available ? tr("Vulkan est indisponible.", "Vulkan unavailable.")
+                       : m.s.engine == Settings::gl ? tr("Choisir un défi active Paris et Vulkan.",
+                                                         "Picking a challenge selects Paris and Vulkan.")
+                       : pad && sony ? tr("Flèches    Carte      /      R1 ou Tab    Changer de défi",
+                                          "Arrows    Postcard      /      R1 or Tab    Switch challenge")
+                       : pad ? tr("Flèches    Carte      /      RB ou Tab    Changer de défi",
+                                  "Arrows    Postcard      /      RB or Tab    Switch challenge")
+                             : tr("Flèches    Carte      /      Tab    Changer de défi",
+                                  "Arrows    Postcard      /      Tab    Switch challenge");
+        c.label(tip, left, y + 762, 16, muted, Bold);
+        if (m.available)
+            c.label(std::string(confirmKey()) + tr("    Valider", "    Select"), right, y + 762, 17, mint, Bold, 1);
+    }
+    void mysteryBrief(float x) {
+        const auto &s = m.s;
+        const float w = right - x, y = top + 250;
+        c.box({x, y, w, 326}, ink, .94f, 9);
+        c.label(activity(s.activity), x + 17, y + 34, 24, text, Bold);
+        mysteryButton({right - 175, y + 9, 160, 37}, SDLK_J, tr("J   Vol libre", "J   Free flight"), muted);
+        Rect shot{x + 17, y + 62, 260, 162.5f};
+        printShot(shot);
+        button(shot, OpenChart);
+        c.label("N° " + mysteryNumber(s.mysteryId) + "   /   50", x + 298, y + 86, 15, mint, Mono);
+        c.label(mysteryTitle(s.mysteryId), x + 298, y + 128, 22, text, Bold, 0, 0, w - 310);
+        c.label(mysteryDifficulty(s.mysteryLevel), x + 298, y + 162, 16, muted);
+        c.label(departureName(s), x + 298, y + 213, 15, muted, Regular, 0, 0, w - 312);
+        mysteryButton({x + 17, y + 251, w - 34, 56}, SDLK_M,
+                      std::string(mapKey()) + tr("   Choisir dans le carnet", "   Choose from journal"),
+                      mint, true);
+    }
+    void mysteryJournal() {
+        const auto &s = m.s;
+        const int id = s.mysteryId, level = s.mysteryLevel;
+        const auto &journal = m.journal();
+        const auto &score = journal.scores[id][level];
+        const auto &p = mystery::places[id];
+        const float x = left, w = right - left, y = top;
+        const std::string back = backKey();
+        const std::string compare = pad ? (sony ? tr("Carré/C", "Square/C") : "X/C") : "C";
+        c.emblem(x + 21, y + 51);
+        c.label(activity(s.activity), x + 62, y + 62, 34, text, Bold);
+        if (!m.compareShot)
+            photoShortcut({x + 355, y + 26, 224, 46}, false);
+        c.label(std::to_string(journal.count) + tr(" / 50 lieux découverts", " / 50 places found"),
+                right - 244, y + 57, 16, mint, Bold, 1);
+        mysteryButton({right - 212, y + 26, 212, 46}, SDLK_ESCAPE,
+                      back + (m.compareShot ? tr("   Carnet", "   Journal") : tr("   Plan de vol", "   Flight plan")), text);
+        c.rule(x, y + 91, w);
+        if (m.compareShot) {
+            const float half = (w - 24) / 2;
+            c.label(mysteryTitle(id), x, y + 161, 32, text, Bold);
+            c.label(mysteryDifficulty(level), right, y + 161, 22, mint, Bold, 1);
+            c.label(tr("RÉFÉRENCE", "REFERENCE"), x, y + 219, 16, muted, Mono, 0, 2);
+            c.label(tr("MEILLEURE PRISE", "BEST SHOT"), x + half + 24, y + 219, 16, muted, Mono, 0, 2);
+            printShot({x, y + 244, half, half * .625f});
+            printShot({x + half + 24, y + 244, half, half * .625f}, true);
+            c.label(tr("Note photo", "Photo score"), x, y + 663, 18, muted);
+            c.label(std::to_string(score.score) + " / 100", x + 149, y + 663, 22, mint, Bold);
+            c.label(tr("Autonomie", "Independence"), x + half + 24, y + 663, 18, muted);
+            badges(x + half + 194, y + 655, score.autonomy);
+            c.label(score.file, x, y + 740, 16, muted, Mono, 0, 0, w);
+            return;
+        }
+        const float list = std::min(w * .39f, 436.f), panel = x + list + 35, wide = right - panel;
+        c.label(tr("CARNET PHOTO", "PHOTO JOURNAL"), x, y + 126, 16, mint, Bold, 0, 1.6f);
+        const int first = id / 15 * 15, end = std::min(first+15, int(mystery::places.size()));
+        const int next = end == int(mystery::places.size()) ? 0 : end;
+        mysteryButton({x + list - 173, y + 102, 173, 33}, SDLK_PAGEDOWN,
+                      std::string(tr("Cartes ", "Cards ")) + mysteryNumber(next) + tr(" à ", " to ") +
+                      mysteryNumber(std::min(next+14, int(mystery::places.size())-1)), mint);
+        const auto &sheet = c.art.referenceSheet();
+        const bool previews = !sheet.rgb.empty() && sheet.w == 2400 && sheet.h == 3000;
+        for (int i = first; i < end; ++i) {
+            const Rect line{x, y + 143 + 36 * (i - first), list, 34};
+            const bool hot = button(line, MysteryPlace, i), active = i == id;
+            if (active || hot)
+                c.box(line, mint, active ? .17f : .07f, 6);
+            const auto &entry = journal.scores[i][level];
+            const float mid = line.y + 22;
+            c.label(mysteryNumber(i), x + 13, mid, 14, active ? mint : quiet, Mono);
+            if (previews)
+                printShot({x + 43, line.y + 4.5f, 40, 25}, false, i);
+            const float dx = previews ? 94 : 54;
+            // Keep the entire answer list hidden even when the first mission is guided.
+            const auto title = level == 2 ? mysteryTitle(i) : std::string(mystery::places[i].title());
+            c.label(title, x + dx, mid + 1, 17, active ? mint : text, active ? Bold : Regular, 0, 0, list - dx - 103);
+            if (entry.autonomy) {
+                c.label(std::to_string(entry.score), x + list - 77, mid, 14, text, Mono, 1);
+                badges(x + list - 57, mid - 5, entry.autonomy);
+            } else if (journal.found[i])
+                c.box({x + list - 23, mid - 10, 9, 9}, mint, 1, 4.5f);
+        }
+        c.label(tr("DIFFICULTÉ", "DIFFICULTY"), panel, y + 126, 16, mint, Bold, 0, 1.6f);
+        c.label(tr("Gauche / Droite   ·   1 à 3", "Left / Right   ·   1 to 3"), right, y + 126, 14, muted, Regular, 1);
+        const float slot = (wide - 16.f) / 3;
+        for (int i = 0; i < 3; ++i) {
+            const Rect tab{panel + (slot + 8) * i, y + 143, slot, 42};
+            bool hot = button(tab, MysteryLevel, i);
+            c.box(tab, mint, level == i ? 1.f : hot ? .2f : .09f, 7);
+            c.label(mysteryDifficulty(i), tab.x + slot / 2, tab.y + 27, 17, level == i ? ink : text, Bold, .5f);
+        }
+        const Rect shot{panel, y + 203, wide, 334};
+        printShot(shot);
+        c.label(mysteryTitle(id), panel, y + 576, 26, text, Bold, 0, 0, wide - 190);
+        if (score.autonomy)
+            mysteryButton({right - 174, y + 546, 174, 42}, SDLK_C, compare + tr("   Comparer", "   Compare"), amber);
+        c.label(!level ? tr("Suis le guidage GPS jusqu’au point de vue.", "Follow GPS to the viewpoint.")
+                      : level == 1 ? p.area() : tr("Retrouve cette vue sans guidage.", "Find this view without guidance."),
+                panel, y + 607, 18, mint, Bold, 0, 0, wide - 206);
+        c.label(std::string(shutterKey()) + tr("   Photo", "   Shoot"), right, y + 607, 16, amber, Bold, 1, 0, 195);
+        c.label(level == 1 && previews ? p.clue() : tr("Déclenche en vol. La stabilité rapporte des points.", "Shoot in flight. Holding steady earns points."),
+                panel, y + 634, 17, text, Regular, 0, 0, wide);
+        if (!notice.empty())
+            c.label(notice, panel, y + 673, 16, amber, Bold, 0, 0, wide);
+        else if (level)
+            c.label(std::string(pad ? (sony ? "Triangle/I" : "Y/I") : "I") +
+                        tr("   Indice en vol   /   Une étoile en moins, note photo intacte",
+                           "   In-flight hint   /   Costs one star, no change to photo score"),
+                    panel, y + 673, 15, muted, Regular, 0, 0, wide);
+        c.rule(x, y + 697, w);
+        const auto streetKey = pad ? (sony ? "Triangle/U" : "Y/U") : "U";
+        mysteryButton({x, y + 719, 213, 52}, SDLK_U, std::string(streetKey) + tr("   Ma rue", "   My street"), text);
+        if (s.streetLaunch()) {
+            c.label(nav::places()[s.streetId].name, x + 231, y + 742, 17, mint, Bold, 0, 0, w - 604);
+            mysteryButton({x + 231, y + 747, 254, 31}, SDLK_F,
+                          std::string(pad ? "R3/F" : "F") + tr("  Départ de la mission", "  Mission start"), muted);
+        } else
+            c.label(departureName(s), x + 231, y + 751, 16, muted);
+        mysteryButton({right - 339, y + 719, 339, 52}, SDLK_SPACE,
+                      std::string(launchKey()) + tr("   Partir en mission", "   Start mission"), mint, true);
+    }
+    void missionBrief(float base) {
+        const float y = top + 250, w = right - base;
+        c.box({base, y, w, 326}, ink, .91f, 9);
+        const bool rail = m.s.activity == Settings::trainFollow;
+        c.label(rail ? activity(m.s.activity) : tr("L’heure bleue", "Blue Hour"),
+                base + 16, y + 34, 24, text, Bold, 0, 0, w - 200);
+        missionShortcut({right - 177, y + 7, 167, 36}, m.s.activity, true);
+        missionChart({base + 13, y + 56, w - 26, 181}, false);
+        if (rail) {
+            c.label(std::string(confirmKey()) + tr("   Départ   /   3 s à quai   /   25 s de suivi",
+                                                   "   Start   /   3 s at the platform   /   25 s tracking"),
+                    base + 16, y + 269, 16, mint, Bold, 0, 0, w - 32);
+            c.label(tr("Reste 6 m derrière la rame et centre la cabine arrière.",
+                       "Stay 6 m behind the train and keep the rear cab centred."),
+                    base + 16, y + 301, 16, text, Regular, 0, 0, w - 32);
+            return;
+        }
+        c.label(tr("Zone de 45 m de rayon   /   150 m au-dessus de la Seine",
+                   "45 m radius   /   150 m above the Seine"), base + 16, y + 269, 16, mint, Bold, 0, 0, w - 32);
+        const std::string shutter = shutterKey();
+        c.label(tr("Cadre toute la tour et reste stable 3 s.", "Fit the entire tower and hold steady for 3 s."),
+                base + 16, y + 301, 16, text, Regular, 0, 0, w - 226);
+        c.label(shutter + tr("   Photo", "   Shoot"), right - 16, y + 301, 16, amber, Bold, 1, 0, 184);
+    }
     void chartThumbnail(Rect card) {
         const int map = m.s.map, focus = m.s.departure();
         const bool race = m.s.activity == 3;
@@ -411,42 +1326,58 @@ struct View {
         const auto pads = sites(map);
         c.box({card.x - 2, card.y - 2, card.w + 4, card.h + 4}, mint, hot ? 1.f : .53f, 5);
         if (race) {
-            // The profile and medals already fill this column. Fit the actual remaining gates.
+            // Fit only the remaining route after a sector restart.
             const auto &course = cityTrials[m.s.trial];
             V start = course.startPosition(m.s.trialSector);
-            V lo = start, hi = start;
-            for (int i = m.s.trialSector; i < 4; ++i) {
-                lo = glm::min(lo, course.gates[i]);
-                hi = glm::max(hi, course.gates[i]);
-            }
+            auto [lo, hi] = Chart::routeBounds(course, m.s.trialSector);
             Chart detail(
                 card, (lo + hi) * .5,
                 std::max({1.8f, float(hi.x - lo.x) / (card.w - 48), float(hi.z - lo.z) / (card.h - 48)}));
             detail.paint(c, map);
             detail.route(c, course, m.s.trialSector);
-            beacon(c, detail.project(start), focus, true, true);
+            int startSite = focus;
+            if (course.layout == CityTrial::Route::Verrieres && m.s.trialSector)
+                startSite = m.s.trialSector == 2 ? passage_site::verdeau : passage_site::jouffroy;
+            if (course.sentier() && m.s.trialSector == 2)
+                startSite = passage_site::caire;
+            beacon(c, detail.project(start), startSite, true, true);
         } else {
             // Keep the selected takeoff in view without spreading labels over neighbouring sites.
-            Chart overview(card, pads[focus].probe, (map ? 12600.f : 9660.f) / card.w);
+            const V origin = m.s.streetLaunch() ? V(.1 * m.s.streetX, 0., .1 * m.s.streetZ) : pads[focus].probe;
+            Chart overview(card, origin, (map ? 12600.f : 9660.f) / card.w);
             overview.constrain(map);
             overview.paint(c, map);
             for (int i = 0; i < int(pads.size()); ++i) {
                 const Rect p = overview.project(pads[i].probe);
-                if (i == focus || !overview.shown(p))
+                if ((i == focus && !m.s.streetLaunch()) || !overview.shown(p))
                     continue;
                 c.box({p.x + 9, p.y + 9, 12, 12}, ink, 1, 6);
                 c.box({p.x + 11, p.y + 11, 8, 8}, trialAt(map, i) >= 0 ? amber : 0x80caff, 1, 4);
             }
-            beacon(c, overview.project(pads[focus].probe), focus, true, true);
+            if (m.s.streetLaunch()) {
+                auto p = overview.project(origin);
+                c.box({p.x, p.y, 30, 30}, ink, 1, 15);
+                c.box({p.x+5, p.y+5, 20, 20}, mint, 1, 10);
+            } else
+                beacon(c, overview.project(origin), focus, true, true);
+        }
+        if (m.canNavigate())
+            destinationButton({card.x + 11, card.y + 10,
+                               m.destination(m.s.destination) ? std::min(card.w - 195, 335.f) : 151.f, 36});
+        if (m.canNavigate() && m.available && m.s.engine == Settings::vulkan) {
+            streetShortcut({card.x + 11, card.y + 55, pad ? 235.f : 156.f, 36});
+            mysteryButton({card.x + card.w - 200, card.y + 55, 189, 36}, SDLK_J,
+                          std::string("J   ") + activity(Settings::parisMystery), amber);
+            missionShortcut({card.x + 11, card.y + card.h - 46, 234, 36}, Settings::blueHour);
+            missionShortcut({card.x + card.w - 233, card.y + card.h - 46, 222, 36}, Settings::trainFollow);
         }
         const float x = card.x + card.w - 29, y = card.y + 28;
         const Color fg = hot ? ink : mint;
-        Rect expand = race ? Rect{x - 18, y - 18, 36, 36} : Rect{x - 138, y - 18, 156, 36};
+        Rect expand = race ? Rect{x - 62, y - 18, 80, 36} : Rect{x - 138, y - 18, 156, 36};
         c.box(expand, hot ? mint : ink, .97f, 7);
-        if (!race) {
-            c.label(tr("Agrandir", "Expand"), expand.x + 13, y + 6, 16, fg, Bold);
-            c.label(pad ? "L3" : "M", x - 33, y + 5, 14, hot ? ink : text, Mono, .5);
-        }
+        if (!race)
+            c.label(tr("Agrandir", "Expand"), expand.x + 10, y + 6, 16, fg, Bold, 0, 0, 75);
+        c.label(mapKey(), x - 36, y + 5, 14, hot ? ink : text, Mono, .5, 0, 38);
         for (int d : {-1, 1}) {
             c.line(x + d * 2, y - d * 2, x + d * 8, y - d * 8, 2, fg);
             c.line(x + d, y - d * 8, x + d * 8, y - d * 8, 2, fg);
@@ -467,7 +1398,7 @@ struct View {
                                    : clipState == SitePreview::Paused ? tr("Reprendre", "Resume")
                                                                       : "Pause";
         const auto control =
-            clipState == SitePreview::Pending ? "3 s" : std::string(pad ? "R3  " : "P  ") + action;
+            clipState == SitePreview::Pending ? "3 s" : std::string(pad ? "R3/P  " : "P  ") + action;
         c.label(control, panel.x + panel.w, panel.y - 10, 13, hot ? mint : muted, Mono, 1);
     }
     static int trialCount(int map) {
@@ -487,14 +1418,16 @@ struct View {
             std::string(tr("Défis", "Trials")) + "   " + std::to_string(trialCount(map)),
             tr("Favoris", "Favorites")};
         for (int i = 0; i < 3; i++) {
-            Rect b{210.f + 132 * i, 14, 125, 44};
+            Rect b = m.canNavigate() ? Rect{201.f + 96 * i, 14, 91, 44} : Rect{210.f + 132 * i, 14, 125, 44};
             bool hot = button(b, FilterSites, i);
             const Color tint = i == 1 ? amber : i == 0 ? 0x80caff : mint;
             bool selected = m.filter == i;
             c.box(b, tint, selected ? 1.f : hot ? .23f : .09f, 7);
-            c.label(labels[i], b.x + b.w / 2, b.y + 28, 16, selected ? ink : tint, Bold, .5);
+            c.label(labels[i], b.x + b.w / 2, b.y + 28, 16, selected ? ink : tint, Bold, .5, 0, b.w - 12);
         }
-        const float zx = (600 + c.w - 449) / 2 - 26;
+        if (m.canNavigate())
+            destinationButton({491, 14, 132, 44});
+        const float zx = m.canNavigate() ? (620 + c.w - 449) / 2 - 26 : (600 + c.w - 449) / 2 - 26;
         c.label(std::to_string(Chart::magnification(map, m.zoom)) + "×", zx - 12, 42, 16, muted, Mono, 1);
         for (int d : {-1, 1}) {
             Rect z{zx + 50.f * (d + 1) / 2, 14, 44, 44};
@@ -537,6 +1470,49 @@ struct View {
         for (int dir : {-1, 1})
             c.line(close.x + 15, close.y + 22 + dir * 7, close.x + 29, close.y + 22 - dir * 7, 2, text);
     }
+    // Profile of the flight line, not of the terrain. Use the same height
+    // datum as the FPV HUD and start at the selected timing gate.
+    void circuitAltitude(Rect panel, const CityTrial &track) {
+        const int first = track.markForGate(m.sector);
+        const double start = track.markStation(first);
+        const double length = track.markStation(track.markCount() - 1) - start;
+        const auto [low, high] = Chart::routeBounds(track, m.sector);
+        const int bottom = int(std::floor(low.y / 5.)) * 5;
+        const int topLevel = std::max(bottom + 10, int(std::ceil(high.y / 5.)) * 5);
+        const float left = panel.x + 59, right = panel.x + panel.w - 19;
+        auto y = [&](double h) {
+            return panel.y + 142.f - 91.f * float((h - bottom) / (topLevel - bottom));
+        };
+        auto point = [&](double d, double h) {
+            return F2(left + (right - left) * float((d - start) / length), y(h));
+        };
+        c.label(tr("PROFIL DE VOL", "FLIGHT PROFILE"), panel.x, panel.y - 10, 13, mint, Bold, 0, 1.1);
+        c.box(panel, 0x112131, 1.f, 8);
+        c.label(track.markName(first), panel.x + 14, panel.y + 25, 16, text, Bold, 0, 0, 126);
+        c.chevron(panel.x + panel.w * .5f, panel.y + 19, 1, amber);
+        c.label(track.markName(track.markCount() - 1), panel.x + panel.w - 14, panel.y + 25, 16,
+                text, Bold, 1, 0, 126);
+        for (int h = bottom; h <= topLevel; h += 5) {
+            c.label(std::to_string(h) + " m", left - 11, y(h) + 4, 12, muted, Mono, 1);
+            c.line(left, y(h), right, y(h), 1, quiet);
+        }
+        auto prev = point(start, track.mark(first).y);
+        Chart::routePoints(track, m.sector, [&](V p) {
+            auto next = point(track.station(p), p.y);
+            c.line(prev.x, prev.y, next.x, next.y, 2.5f, amber);
+            prev = next;
+        });
+        for (int i = first; i < track.markCount(); ++i) {
+            auto p = point(track.markStation(i), track.mark(i).y);
+            const float size = track.timedGate(i) >= 0 ? 5 : 3;
+            const auto tint = i == first ? mint : track.timedGate(i) >= 0 ? amber : text;
+            c.box({p.x - size, p.y - size, size * 2, size * 2}, tint, 1, size);
+        }
+        c.label("0 m", left, panel.y + 164, 13, text, Mono, .5);
+        c.label(std::to_string(std::lround(length)) + " m", right, panel.y + 164, 13, text, Mono, 1);
+        c.label(tr("Altitude par rapport à la Seine", "Height above the Seine"),
+                panel.x + 14, panel.y + 185, 13, muted);
+    }
     void chartResults(float lx, float bottom) {
         const int map = m.chartMap, focus = m.popup, count = int(m.matches.size());
         const auto pads = sites(map);
@@ -548,8 +1524,9 @@ struct View {
         const Rect panel{lx - 16, 84, 347, count ? bottom - 96 : 76};
         button(panel, Panel);
         c.box(panel, ink, .94, 12);
-        c.label(std::to_string(count) + (timed ? tr(" défis", " trials") : tr(" lieux", " sites")), lx + 3,
-                121, 19, text, Bold);
+        const char *unit = timed ? (count == 1 ? tr(" défi", " trial") : tr(" défis", " trials"))
+                                 : (count == 1 ? tr(" lieu", " site") : tr(" lieux", " sites"));
+        c.label(std::to_string(count) + unit, lx + 3, 121, 19, text, Bold);
         if (m.chartPages() > 1) {
             for (int d : {-1, 1}) {
                 Rect nav{lx + 219 + d * 56, 93, 40, 42};
@@ -563,7 +1540,7 @@ struct View {
                     text, Mono, .5);
         }
         for (int at = first; at < limit; ++at) {
-            int i = m.matches[at], id = trialAt(map, i);
+            const int i = m.matches[at], id = m.chartCourse(i), site = m.chartPad(i);
             const bool highlighted = i == focus;
             const Rect item{lx, firstY + rowH * (at - first), 315, rowH};
             button(item, Pick, i);
@@ -573,28 +1550,77 @@ struct View {
             else
                 c.rule(lx, mid + rowH / 2, 315);
             Color tone = highlighted ? (timed ? amber : mint) : text;
-            c.label((i < 9 ? "0" : "") + std::to_string(i + 1), lx + 10, mid + 5, 15,
+            c.label((site < 9 ? "0" : "") + std::to_string(site + 1), lx + 10, mid + 5, 15,
                     id >= 0 ? amber : 0x80caff, Mono);
-            c.label(timed ? cityTrials[id].name() : siteText(pads[i].name), lx + 45, mid + 5, 16, tone,
-                    highlighted ? Bold : Regular, 0, 0, 211);
+            c.label(timed || site != i ? cityTrials[id].name() : siteText(pads[site].name),
+                    lx + 45, mid + 5, 16, tone, highlighted ? Bold : Regular, 0, 0, 211);
             if (id >= 0) {
                 button({lx + 259, mid - 14, 28, 28}, ChartTrial, i);
                 c.box({lx + 266, mid - 7, 14, 14}, amber, 1, 7);
                 c.box({lx + 269, mid - 4, 8, 8}, ink, 1, 4);
             }
-            if (m.s.starred(map, i))
+            if (m.s.starred(map, site))
                 c.label("*", lx + 299, mid + 9, 21, mint, Bold, .5);
         }
         if (!count)
             return;
+        if (m.sentierProfile())
+            return circuitAltitude(preview, cityTrials[m.chartTrial()]);
         if (clipState == SitePreview::Missing) {
-            const auto &site = pads[focus];
+            const int course = m.chartTrial();
+            if (timed && course >= 0 && cityTrials[course].ventre())
+                return circuitAltitude(preview, cityTrials[course]);
+            const auto &site = pads[m.chartPad(focus)];
             Chart closeup(preview, site.probe, 1.7f);
             closeup.paint(c, map);
-            beacon(c, closeup.project(site.probe), focus, true, false);
+            beacon(c, closeup.project(site.probe), m.chartPad(focus), true, false);
             c.label(tr("VUE LOCALE", "LOCAL VIEW"), lx, preview.y - 10, 13, muted, Bold, 0, 1.1);
         } else
             siteVideo(map, preview);
+    }
+    void circuitLabels(const Chart &chart, const CityTrial &track) {
+        // Numbered callouts remain legible even when another departure
+        // shares a timing gate. Alternate sides around the tight bends.
+        const auto frame = chart.frame;
+        const int first = track.markForGate(m.sector);
+        std::vector<Rect> occupied;
+        for (int item : m.matches)
+            occupied.push_back(chart.pins[item]);
+        Chart::routePoints(track, m.sector, [&](V p) {
+            auto r = chart.project(p);
+            occupied.push_back({r.x + 10, r.y + 10, 10, 10});
+        });
+        for (int i = first; i < track.markCount(); ++i) {
+            const Rect pin = chart.project(track.mark(i));
+            if (!chart.shown(pin))
+                continue;
+            const float x = pin.x + 15, y = pin.y + 15;
+            const auto name = track.markName(i);
+            const float w = 44 + 7.6f * std::string_view(name).size();
+            Rect box{};
+            const float preferred = i % 2 ? -1.f : 1.f;
+            auto fits = [&](float side, float dy) {
+                box = {x + side * 37 - (side < 0 ? w : 0), y + dy - 15, w, 30};
+                if (box.x < frame.x + 8 || box.x + w > frame.x + frame.w - 8 ||
+                    box.y < frame.y + 50 || box.y + box.h > frame.y + frame.h - 42)
+                    return false;
+                return std::none_of(occupied.begin(), occupied.end(), [&](Rect p) {
+                    return p.x < box.x + w + 3 && p.x + p.w > box.x - 3 &&
+                           p.y < box.y + box.h + 3 && p.y + p.h > box.y - 3;
+                });
+            };
+            if (!fits(preferred, 0) && !fits(-preferred, 0) &&
+                !fits(preferred, -36) && !fits(-preferred, -36) &&
+                !fits(preferred, 36) && !fits(-preferred, 36))
+                continue;
+            occupied.push_back(box);
+            const auto tint = i == first ? mint : track.timedGate(i) >= 0 ? amber : text;
+            c.line(x, y, box.x > x ? box.x : box.x + w, box.y + 15, 1, tint);
+            c.box(box, ink, .94f, 7);
+            c.box({box.x + 6, box.y + 5, 20, 20}, tint, 1, 10);
+            c.label(std::to_string(i + 1), box.x + 16, box.y + 20, 14, ink, Mono, .5);
+            c.label(name, box.x + 33, box.y + 20, 14, tint, Bold, 0, 0, w - 42);
+        }
     }
     void launchChart() {
         const int map = m.chartMap, focus = m.popup;
@@ -607,8 +1633,12 @@ struct View {
         button(area, ChartArea);
         Chart chart(area, map, m.chartAnchor, m.zoom, &m);
         chart.paint(c, map, {0, area.y, c.w, area.h});
-        if (timed && course >= 0)
+        const bool annotate = timed && course >= 0 && cityTrials[course].circuit() && m.zoom == 3;
+        if (timed && course >= 0) {
             chart.route(c, cityTrials[course], m.sector);
+            if (annotate)
+                circuitLabels(chart, cityTrials[course]);
+        }
         chartToolbar(map);
         const Rect hints{66, area.y + 11, 408, 32};
         auto overHints = [&](int i) {
@@ -619,10 +1649,10 @@ struct View {
         bool showHints = std::none_of(m.matches.begin(), m.matches.end(), overHints);
         if (showHints) {
             c.box(hints, ink, .87, 7);
-            c.label(pad ? (sony ? tr("L1 / R1   Ville     Triangle   Filtre     Create   Secteur",
-                                     "L1 / R1   City     Triangle   Filter     Create   Sector")
-                                : tr("LB / RB   Ville     Y   Filtre     View   Secteur",
-                                     "LB / RB   City     Y   Filter     View   Sector"))
+            c.label(pad ? (sony ? tr("L1/R1/C  Ville   Triangle/Tab  Filtre   Create/S  Secteur",
+                                     "L1/R1/C  City   Triangle/Tab  Filter   Create/S  Sector")
+                                : tr("LB/RB/C  Ville   Y/Tab  Filtre   View/S  Secteur",
+                                     "LB/RB/C  City   Y/Tab  Filter   View/S  Sector"))
                         : tr("C   Ville     Tab   Filtre     S   Secteur     Molette   Zoom",
                              "C   City     Tab   Filter     S   Sector     Wheel   Zoom"),
                     270, area.y + 32, 14, muted, Regular, .5, 0, 388);
@@ -658,7 +1688,7 @@ struct View {
                 continue;
             button(pin, Marker, i);
             if (i != focus)
-                beacon(c, pin, i, false, i == m.chartSite(), trialAt(map, i) >= 0);
+                beacon(c, pin, m.chartPad(i), false, i == m.chartSite(), m.chartCourse(i) >= 0);
         }
         const float foot = bottom + 42;
         if (m.matches.empty()) {
@@ -670,12 +1700,13 @@ struct View {
             c.label(tr("Échap   Retour", "Esc   Back"), lx + 315, foot, 16, text, Regular, 1);
             return;
         }
-        const auto &site = pads[focus];
+        const auto &site = pads[m.chartPad(focus)];
         auto pin = chart.pins[focus];
-        if (chart.shown(pin)) {
-            beacon(c, pin, focus, true, focus == m.chartSite(), timed);
+        if (chart.shown(pin))
+            beacon(c, pin, m.chartPad(focus), true, focus == m.chartSite(), timed);
+        if (!annotate && chart.shown(pin)) {
             const float fx = pin.x + 15, fy = pin.y + 15;
-            const auto label = siteText(site.name);
+            const auto label = timed ? cityTrials[course].name() : siteText(site.name);
             float w = std::clamp(25.f + float(std::string_view(label).size()) * 9, 120.f, 235.f);
             float tx = std::clamp(fx - w / 2, area.x + 5, area.x + area.w - w - 5);
             for (float ty : {fy - 62, fy + 26}) {
@@ -702,16 +1733,16 @@ struct View {
             c.box(b, tone, hot || chosen ? 1.f : .14f, 7);
             c.label(name, b.x + b.w * .5, foot, 15, hot || chosen ? ink : tone, Bold, .5, 0, b.w - 12);
         };
-        bool starred = m.s.starred(map, focus);
+        bool starred = m.s.starred(map, m.chartPad(focus));
         action({x + 267, foot - 28, 115, 42}, Favorite, focus,
-               std::string(pad ? "L3  " : "F  ") + (starred ? tr("Retirer", "Remove") : tr("Favori", "Save")),
+               std::string(pad ? "L3/F  " : "F  ") + (starred ? tr("Retirer", "Remove") : tr("Favori", "Save")),
                mint, starred);
         action({x + 391, foot - 28, 155, 42}, ChartFree, focus,
-               (timed ? std::string(pad && sony ? tr("Carré", "Square") : "X") : std::string(confirmKey())) +
+               (timed ? std::string(pad && sony ? tr("Carré/X", "Square/X") : "X") : std::string(confirmKey())) +
                    "  " + tr("Vol libre", "Free flight"),
                0x80caff, !timed);
         if (course >= 0) {
-            const std::string key = timed ? confirmKey() : pad && sony ? tr("Carré", "Square") : "X";
+            const std::string key = timed ? confirmKey() : pad && sony ? tr("Carré/X", "Square/X") : "X";
             action({x + 555, foot - 28, std::min(320.f, lx - x - 567), 42}, ChartTrial, focus,
                    key + "  " + cityTrials[course].name(), amber, timed);
             const char *names[]{tr("Départ", "Start"), tr("Reprise 2", "Sector 2"),
@@ -722,8 +1753,7 @@ struct View {
         } else {
             c.label(tr("Orange   Défi disponible", "Orange   Trial available"), x + 564, foot, 15, amber,
                     Regular);
-            c.label(pad ? (sony ? tr("Rond   Retour", "Circle   Back") : tr("B   Retour", "B   Back"))
-                        : tr("Échap   Retour", "Esc   Back"),
+            c.label(std::string(backKey()) + tr("   Retour", "   Back"),
                     lx + 315, foot, 16, text, Regular, 1);
         }
     }
@@ -738,23 +1768,31 @@ struct View {
         else {
             const float y = top + 124;
             c.box({base, y, right - base, 82}, ink, .8f, 9);
+            const auto flight = m.s.forFlight();
             c.label(activity(m.s.activity), base + 18, y + 32, 21, text, Bold);
             const char *modes[]{"GPS", "Altitude", "Angle", "Acro", "Sport"};
             if (!m.s.activity || m.s.activity >= 3)
-                c.label(modes[m.s.activity == 3 ? 4 : m.s.mode], right - 18, y + 32, 17, text, Bold, 1);
-            c.label(m.s.activity == 3 ? cityTrials[m.s.trial].name()
-                                      : siteText(sites(m.s.map)[m.s.departure()].name),
+                c.label(modes[m.s.activity == 3 ? 4 : flight.mode], right - 18, y + 32, 17, text, Bold, 1);
+            c.label(departureName(m.s),
                     base + 18, y + 60, 15, mint, Mono, 0, .7f, right - base - 168);
             c.label(cameraName(m.s.activity == 3 ? 1
-                               : m.s.engine      ? m.s.camera
+                               : m.s.engine      ? flight.camera
                                                  : m.s.openGLCamera()),
                     right - 18, y + 60, 16, text, Bold, 1);
         }
         if (m.tab == Physics)
             physicsPanel(base);
-        if (m.tab == FlightPlan && m.s.activity == 3) {
+        if (m.tab == FlightPlan && m.s.activity == Settings::parisMystery)
+            mysteryBrief(base);
+        else if (m.tab == FlightPlan && m.s.mission())
+            missionBrief(base);
+        else if (m.tab == FlightPlan && m.s.activity == 3) {
             trialProfile(base);
-            trialMedals(base, right - base - 194);
+            const auto &track = cityTrials[m.s.trial];
+            if (track.circuit())
+                circuitSectors(track, base, right - base - 194);
+            else
+                trialMedals(base, right - base - 194);
             chartThumbnail({right - 182, top + 467, 182, 108});
         } else if (m.tab == FlightPlan && m.s.map < 2 && !m.s.activity) {
             chartThumbnail({base, top + 253, right - base, 252});
@@ -764,7 +1802,7 @@ struct View {
                 c.label(std::to_string(n) + " " + label, x + 20, top + 560, 16, text, Bold);
             };
             count(right - 290, 0x80caff, sites(m.s.map).size(), tr("départs", "launch sites"));
-            count(right - 118, amber, trialCount(m.s.map), tr("défis", "trials"));
+            count(right - 118, amber, trialCount(m.s.map), tr("chronos", "trials"));
         } else {
             const char *country[] = {"FRANCE", tr("AUSTRALIE", "AUSTRALIA"), tr("ALPES", "ALPS")};
             c.box({base + 2, top + 480, 7, 7}, amber, 1, 3.5);
@@ -879,7 +1917,7 @@ struct View {
         }
     }
     const char *qualityHint() const {
-        switch (m.s.vkQuality) {
+        switch (m.s.forFlight().vkQuality) {
         case Settings::Eco:
             return tr("Éco réduit les animations et coupe le MSAA.", "Eco reduces animations and disables MSAA.");
         case Settings::Balanced:
@@ -949,18 +1987,35 @@ struct View {
     void options() {
         c.label(m.switchPage ? tr("Interrupteurs", "Switches") : heading(m.tab), left, top + 169, 38, text,
                 Bold, 0, -.8);
+        if (m.tab == FlightPlan)
+            photoShortcut({left + width - 244, top + 126, 244, 51}, m.s.activity != Settings::blueHour);
         const float height = std::min(62.f, 350.f / m.rows.size());
         for (unsigned i = 0; i < m.rows.size(); i++)
             row(m.rows[i], int(i), top + 194 + height * i, height);
         std::string info;
         switch (m.tab) {
         case FlightPlan:
-            if (!m.canLaunch())
+            if (!m.canLaunch() && m.s.mission())
+                info = tr("Vulkan est requis pour cette mission.", "This mission requires Vulkan.");
+            else if (!m.canLaunch())
                 info = tr("Vulkan indisponible. Choisis Auto ou OpenGL.",
                           "Vulkan unavailable. Select Auto or OpenGL.");
+            else if (m.s.activity == Settings::trainFollow)
+                info = pad ? tr("Vitesse   ·   Manche droit ou flèches Haut/Bas",
+                                "Speed   ·   Right stick or Up/Down arrows")
+                           : tr("Sport FPV   ·   Ajuste ta vitesse avec les flèches Haut et Bas.",
+                                "Sport FPV   ·   Match speed with the Up and Down arrows.");
+            else if (m.s.activity == Settings::parisMystery)
+                info = pad ? tr("L3/M   Carnet des 50 missions   /   J   Vol libre", "L3/M   50-mission journal   /   J   Free flight")
+                           : tr("M   Carnet des 50 missions   /   J   Vol libre", "M   50-mission journal   /   J   Free flight");
+            else if (m.s.activity == Settings::blueHour)
+                info = tr("Vulkan   ·   GPS et caméra FPV   ·   Vent coupé",
+                          "Vulkan   ·   GPS and FPV camera   ·   Wind off");
             else if (m.s.map < 2 && !m.s.activity && m.row >= 0 && m.rows[m.row].field == &Settings::site)
                 info = tr("Ouvre la carte pour choisir ton lieu de départ.",
                           "Open the map to pick your launch site.");
+            else if (m.s.streetLaunch() && (m.row == 0 || m.row < 0))
+                info = tr("Décollage dans ma rue sous Vulkan uniquement.", "Street takeoff requires Vulkan.");
             else if (!m.available && (m.row == 0 || (m.row < 0 && !m.s.activity)))
                 info = tr("OpenGL actif. Vulkan est absent de cette version.",
                           "Using OpenGL. This build has no Vulkan support.");
@@ -978,7 +2033,7 @@ struct View {
                 info = tr("Dépose un fichier .ikg ici pour courir contre son fantôme.",
                           "Drop an .ikg file here to race its ghost.");
             else if (m.s.activity == 3)
-                info = cityTrials[m.s.trial].hint();
+                info = cityTrials[m.s.trial].hint(m.s.trialSector);
             else if (m.s.activity == 4)
                 info =
                     tr("Traverse les anneaux du lac dans l’ordre.", "Fly through the lake gates in order.");
@@ -1001,9 +2056,9 @@ struct View {
                        tr("   ·   Sans stabilisation", "   ·   No self-levelling");
             else if (m.s.engine || m.s.map != 2) {
                 info = tr("En vol   ·   Caméra   ", "In flight   ·   Camera   ");
-                info += pad ? (sony ? "Triangle" : "Y") : "C";
+                info += pad ? (sony ? "Triangle/C" : "Y/C") : "C";
                 info += tr("     /     Vue verticale   ", "     /     Top-down   ");
-                info += pad ? (sony ? "L1 + Triangle" : "LB + Y") : "V";
+                info += pad ? (sony ? "L1 + Triangle/V" : "LB + Y/V") : "V";
             } else
                 info = tr("OpenGL · Caméras FPV, poursuite et cinéma.",
                           "OpenGL · FPV, chase and cinema cameras.");
@@ -1015,7 +2070,7 @@ struct View {
                                 "Vertical sync can also limit the frame rate.")
                            : tr("Le plafond ne change ni la qualité ni la physique à 480 Hz.",
                                 "The cap preserves visual quality and 480 Hz physics.");
-            else if (m.s.engine && !m.s.hud)
+            else if (m.s.engine && !m.s.forFlight().hud)
                 info =
                     tr("Le compteur FPS nécessite les instruments.", "The FPS counter needs the flight HUD.");
             else if (m.s.engine)
@@ -1108,32 +2163,25 @@ struct View {
     }
     void footer() {
         c.rule(left, top + 731, right - left);
-        float x = left;
+        const float span = (right - left) / 6;
+        int column = 0;
         auto pair = [&](const char *key, const char *label) {
-            x += c.label(key, x, top + 771, 14, text, Mono) + 10;
-            x += c.label(label, x, top + 771, 14, muted) + 36;
+            const float x = left + column++ * span;
+            c.label(key, x, top + 758, 15, text, Mono, 0, 0, span - 10);
+            c.label(label, x, top + 781, 14, muted, Regular, 0, 0, span - 10);
         };
-        pair(pad ? (sony ? "L1 / R1" : "LB / RB") : "Tab", tr("Onglets", "Tabs"));
-        pair(pad ? tr("Croix directionnelle", "D-pad") : "↑ ↓ ← →", tr("Régler", "Adjust"));
+        pair(pad ? (sony ? "L1/R1 · Tab" : "LB/RB · Tab") : "Tab", tr("Onglets", "Tabs"));
+        pair(pad ? "D-pad · ↑ ↓ ← →" : "↑ ↓ ← →", tr("Régler", "Adjust"));
         if (m.row < 0 || !m.rows[m.row].slider())
             pair(confirmKey(), tr("Valider", "Select"));
         if (m.switchPage && m.radio.listening < 0)
-            pair(pad ? (sony ? tr("Carré", "Square") : "X") : tr("Suppr", "Del"), tr("Effacer", "Clear"));
+            pair(!pad ? tr("Suppr", "Del") : sony ? tr("Carré/Suppr", "Square/Del") : tr("X/Suppr", "X/Del"),
+                 tr("Effacer", "Clear"));
         else if (!m.editingRadio())
             pair(launchKey(), launchLabel());
-        pair(pad ? (sony ? "Triangle" : "Y") : "L", tr("Langue", "Language"));
-        if (m.editingRadio() && (!m.switchPage || m.radio.listening >= 0)) {
-            c.label(pad ? (sony ? tr("Rond   Annuler", "Circle   Cancel") : tr("B   Annuler", "B   Cancel"))
-                        : tr("Échap   Annuler", "Esc   Cancel"),
-                    right, top + 771, 14, muted, Regular, 1);
-            return;
-        }
-        c.label(pad ? (m.tab == FlightPlan
-                           ? (sony ? tr("Rond   Quitter", "Circle   Quit") : tr("B   Quitter", "B   Quit"))
-                           : (sony ? tr("Rond   Retour", "Circle   Back") : tr("B   Retour", "B   Back")))
-                    : (m.tab == FlightPlan ? tr("Échap   Quitter", "Esc   Quit")
-                                           : tr("Échap   Retour", "Esc   Back")),
-                right, top + 771, 14, muted, Regular, 1);
+        pair(pad ? (sony ? "Triangle/L" : "Y/L") : "L", tr("Langue", "Language"));
+        const bool cancel = m.editingRadio() && (!m.switchPage || m.radio.listening >= 0);
+        pair(backKey(), cancel ? tr("Annuler", "Cancel") : m.tab == FlightPlan ? (m.fromHome ? tr("Accueil", "Home") : tr("Quitter", "Quit")) : tr("Retour", "Back"));
     }
     void dropdown() {
         const auto &r = m.rows[m.row];
@@ -1150,15 +2198,10 @@ struct View {
         if (lake)
             siteVideo(2, {x + width + 16, y + 46, 315, 197});
         c.label(r.title, x + 36, y + 40, 22, text, Bold);
-        std::string confirm = confirmKey();
-        confirm += " / ";
-        confirm += launchKey();
-        confirm += tr("   Valider", "   Select");
-        c.label(confirm, x + 36, y + 66, 14, mint, Regular, 0, 0, width - 185);
-        const char *cancel =
-            pad ? (sony ? tr("Rond   Annuler", "Circle   Cancel") : tr("B   Annuler", "B   Cancel"))
-                : tr("Échap   Annuler", "Esc   Cancel");
-        c.label(cancel, x + width - 35, y + 66, 14, muted, Regular, 1);
+        const auto confirm = std::string(confirmKey()) + tr("   Valider", "   Select");
+        const auto cancel = std::string(backKey()) + tr("   Annuler", "   Cancel");
+        c.label(confirm, x + 30, y + 66, 14, mint, Regular, 0, 0, width * .5f - 35);
+        c.label(cancel, x + width - 30, y + 66, 14, muted, Regular, 1, 0, width * .5f - 35);
         for (int i = 0; i < n; ++i) {
             Rect b{x + 24 + 322 * (i / lines), y + 84 + 47 * (i % lines), 316, 44};
             bool over = button(b, Pick, i);
@@ -1171,6 +2214,33 @@ struct View {
     }
     void draw() {
         std::fill(c.pixels.begin(), c.pixels.end(), ink);
+        if (m.passportPage)
+            return passportView(*m.passportPage);
+        if (m.photoMenu >= 0)
+            return photoChallenges();
+        if (m.home >= 0)
+            return welcome();
+        if (m.mysteryBook())
+            return mysteryJournal();
+        if (m.missionMap) {
+            c.label(activity(m.s.activity), 30, 45, 24, text, Bold);
+            c.label(tr("NORD EN HAUT", "NORTH UP"), c.w - 30, 45, 14, mint, Mono, 1);
+            missionChart({28, 72, c.w - 56, c.h - 148}, true);
+            const auto details = m.s.activity == Settings::trainFollow
+                ? tr("3 s à quai   /   25 s de suivi   /   Reste 6 m derrière la cabine",
+                     "3 s at the platform   /   25 s tracking   /   Stay 6 m behind the cab")
+                : tr("Trocadéro   /   Rayon 45 m   /   Altitude 150 m   /   Stabilité 3 s",
+                     "Trocadéro   /   Radius 45 m   /   Height 150 m   /   Hold 3 s");
+            c.label(details, 30, c.h - 29, 17, text, Bold);
+            button({c.w - 200, c.h - 70, 190, 62}, OpenChart);
+            c.label(std::string(pad ? (sony ? tr("Rond/M", "Circle/M") : "B/M") : "M") + tr("   Retour", "   Back"),
+                    c.w - 30, c.h - 29, 16, mint, Bold, 1, 0, 161);
+            return;
+        }
+        if (m.editingDestination)
+            return destinationChart();
+        if (m.street.open())
+            return streetChart();
         if (m.chartOpen())
             return launchChart();
         c.image(m.s.map, {left + 314, 0, c.w - left - 314, c.h}, true);
@@ -1184,3 +2254,5 @@ struct View {
     }
 };
 } // namespace ik::menu
+
+#include "passport_view.hpp"

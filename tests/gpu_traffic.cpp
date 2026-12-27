@@ -1,4 +1,6 @@
 #include "paris_life.hpp"
+#include "gpu/rail_visibility.hpp"
+#include "gpu/lighting.hpp"
 #include <iostream>
 
 using namespace ik;
@@ -212,7 +214,53 @@ static void followFleet(bool paris, bool sweep) {
               << " m max per 1/16 s, velocity delta " << worstVelocityDelta << " m/s\n";
 }
 
+// Keep a model straddling a clip edge, including the extremes of
+// the moving front wheels. The mirror has its own narrower clip volume.
+static void actorVisibility() {
+    const auto view = gpu::railView(M(1.f));
+    const F eye(4176.8f, 11.716f, -833.f);
+    const auto sun = glm::normalize(F(-.93f, .48f, .64f));
+    const auto shadow = gpu::railView(gpu::solarMatrix(eye, sun, gpu::nearRadius, 3072));
+    const auto camera = gpu::railView(glm::perspectiveRH_ZO(1.f, 1.6f, 5900.f, .038f) *
+                                      glm::lookAt(eye, eye + Z, U));
+    for (int id = 0; id < 2 * ParisActivity::fixtures; ++id) {
+        if (id / 2 >= ParisActivity::vehicles && id / 2 < ParisActivity::streetside)
+            continue;
+        auto model = ParisActivity::model(id);
+        if (model.v.empty())
+            continue;
+        gpu::RailBounds box(model);
+        ParisActivity::Actor pose{{0, 0, 0, 0}, {.6f, .045f, .8f, 0}};
+        for (auto v : model.v) {
+            F p = v.p;
+            const int mat = int(v.mat + .5f);
+            if (mat == 6 || mat == 7) {
+                const bool old = v.mat == 6.25f || v.mat == 7.25f;
+                const F hub(glm::sign(p.x) * (old ? .63f : .8475f), -.47f,
+                            (mat == 6 ? 1.f : -1.f) * (old ? 1.20f : 1.29f));
+                F delta = p - hub;
+                p = hub + F(delta.x, -delta.z, delta.y);
+                if (mat == 6)
+                    p = hub + F(.9928086f * delta.x + .1197122f * delta.y, -delta.z,
+                                -.1197122f * delta.x + .9928086f * delta.y);
+            }
+            check(glm::all(glm::lessThanEqual(glm::abs(p - box.center), box.half)), "Actor outside bounds");
+            const F world = F(.8f, 0, -.6f) * p.x + U * p.y + F(pose.axis) * p.z;
+            pose.pivot = glm::vec4(F(.999f, -.999f, .001f) - world, 0);
+            check(box.visible(view, pose), "Actor clipped at edge");
+        }
+        pose.pivot = glm::vec4(0, 0, -1000.f, 0);
+        check(!box.visible(view, pose), "Actor behind eye");
+        // A vehicle behind the camera can still shade a visible receiver.
+        pose.pivot = glm::vec4(eye - 24.f * Z, 0);
+        check(!box.visible(camera, pose) && box.visible(shadow, pose), "Off-camera caster lost");
+        pose.pivot = glm::vec4(eye + 150.f * Z, 0);
+        check(box.visible(camera, pose) && !box.visible(shadow, pose), "Distant caster retained");
+    }
+}
+
 int main(int argc, char **argv) {
+    actorVisibility();
     bool sweep = argc == 2 && std::string_view(argv[1]) == "--sweep";
     if (argc != 1 && !sweep)
         return 2;

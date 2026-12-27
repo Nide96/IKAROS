@@ -504,6 +504,7 @@ static void archive(bool paris) {
     std::vector<unsigned char> used(map.metro.blocks.size());
     std::array<bool, 4> decoded{};
     size_t glazed = 0, simplified = 0, wet = 0, plinths = 0, sills = 0, rails = 0;
+    size_t mirrorOccluders = 0;
     for (auto &page : pages) {
         check(!page.parts.empty(), "Empty page");
         for (auto &part : page.parts) {
@@ -606,6 +607,15 @@ static void archive(bool paris) {
             cursor += span.count;
             auto fan = part.distant;
             const auto &block = map.metro.blocks[part.block];
+            if (part.mirrorOccluder) {
+                ++mirrorOccluders;
+                check(paris && page.layer <= 1 && !page.detail && !part.glazed && part.castsShadow &&
+                          block.lo.y > .1f && !original.empty() && page.radius(F(0)) * .62f >= 180.f,
+                      "Unsafe reflected depth block");
+                for (const auto &v : original)
+                    check(v.p.y > .1f && v.id != 24 && v.id != 30 && v.id != panorama::material &&
+                              v.id != panorama::blockMaterial, "Moving or clipped reflection occluder");
+            }
             if (paris && page.layer == 0 && block.lo.y <= .01f) {
                 ++wet;
                 check(!fan.count, "Changed a riverbank");
@@ -639,6 +649,7 @@ static void archive(bool paris) {
         check(cursor == data.size(), "Truncated page");
         decoded[page.layer] = true;
     }
+    check(paris ? mirrorOccluders > 0 : !mirrorOccluders, "Missing or unexpected mirror occluders");
     check(paris ? glazed >= 28 : !glazed, "Missing arcade panels or glazing leaked outside Paris");
     check(std::find(used.begin(), used.end(), 0) == used.end(), "Missing district");
     check(std::all_of(decoded.begin(), decoded.end(), [](bool ok) { return ok; }), "Missing layer");

@@ -22,7 +22,9 @@ dist/*.AppImage --appimage-extract-and-run --deck --check-maps
 
 The AppImage bundles the launcher, map previews, game binaries, map data, fonts, notices and libraries. Debian builds enable SDL GPU and use `glslc` to compile the Vulkan shaders into `gpu/` beside `ikaros_gpu`. OpenGL-only builds can omit the Vulkan executable and shaders. Both renderers use the system graphics stack. The baseline is glibc 2.36 and GLIBCXX_3.4.30. The AppImage runtime needs FUSE for normal mounting. The extraction option also works on systems where mounting is unavailable.
 
-The build checks the distributed map data, light volumes, drone mesh and launcher previews against [SHA256SUMS](SHA256SUMS). CI checks the installed copies in the AppDir against the same manifest. Update it when those assets change. Versioned checksums in the documentation describe earlier releases.
+The build checks the distributed map data, light volumes, drone mesh, launcher previews, photo sheets and opening film against [SHA256SUMS](SHA256SUMS). CI checks the installed copies in the AppDir against the same manifest. Update it when those assets change. Versioned checksums in the documentation describe earlier releases.
+
+The packages ship precompiled shaders and open the menu directly. On the home screen, press **F7** or **L1 / LB** to watch the 720p opening film. Debian 12 supplies the development files for dav1d and Vorbis. The AppImage and Flatpak include the matching runtime libraries, Ogg and their license notices. The build replays the film using the staged assets with SDL dummy drivers and checks which shared libraries actually loaded.
 
 On a host with Flatpak 1.16+ and Flathub, use the same tested game files to build a single-file bundle. The packaging tools need no SDK installation. Run these commands from the same checkout.
 

@@ -34,6 +34,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
     g.fullscreen = s.fullscreen;
     g.showFps = s.fps;
     g.hud = s.hud;
+    g.navigation.configure(s.map == 0 && s.activity == 0, s.destination);
     g.camera = s.openGLCamera();
     g.f.env.breeze = s.wind;
     g.r.weather = s.weather;

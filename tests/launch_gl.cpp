@@ -1,4 +1,7 @@
 #include "launch_gl.hpp"
+#include "navigation.hpp"
+#include "navigation_favorites.hpp"
+#include "iena_guide.hpp"
 #include <fstream>
 
 using namespace ik;
@@ -48,6 +51,90 @@ static void flights() {
         demo.key(SDLK_R);
         check(demo.autoFly && demo.f.mode == GPS && demo.camera == 2, "restart demo");
     }
+}
+
+static void freeNavigation() {
+    LaunchSettings s;
+    s.renderer = s.engine = LaunchSettings::gl;
+    const auto streets = nav::search("Rue Montorgueil", 1);
+    check(s.destination == -1 && !streets.empty(), "navigation defaults and offline street index");
+    s.destination = streets.front();
+    s.site = 16;
+    Session g;
+    launchOpenGL(g, s);
+    check(g.navigation.enabled && !g.navigation.expanded && !g.navigation.returning &&
+              g.navigation.destination == s.destination && g.f.departure == unsigned(s.site),
+          "destination must not override the launch site");
+    const auto pos = g.f.a.p;
+    g.key(SDLK_HOME);
+    check(g.navigation.returning && g.f.a.p == pos, "home guidance must not teleport the drone");
+    g.key(SDLK_HOME);
+    check(!g.navigation.returning && g.navigation.destination == s.destination, "restore street guidance");
+    g.key(SDLK_H);
+    for (auto close : {SDLK_M, SDLK_P, SDLK_ESCAPE}) {
+        const double before = g.f.t;
+        g.key(SDLK_M);
+        check(g.navigation.expanded && g.page == Page::Pause && !g.muted, "map opens over a paused flight");
+        g.tick(.125, false);
+        check(g.f.t == before && g.f.a.p == pos, "flight continued while viewing the map");
+        g.key(close);
+        check(!g.navigation.expanded && g.page == Page::Fly && !g.hud && !g.muted,
+              "close the map without changing HUD or sound");
+    }
+    g.key(SDLK_H);
+    for (int i = 0; i < 120; ++i)
+        g.f.tick({.5, 0, 0, 0});
+    check(g.f.started && !g.f.grounded && !g.f.crashed, "take off before redirecting");
+    const auto airborne = g.f.a.p;
+    const auto elapsed = g.f.flying;
+    auto &map = g.navigation;
+    g.key(SDLK_M);
+    g.key(SDLK_N);
+    check(map.editing && map.expanded && g.page == Page::Pause, "open destination editor");
+    for (auto k : {SDLK_M, SDLK_N, SDLK_H, SDLK_P, SDLK_B, SDLK_F4, SDLK_R})
+        g.key(k);
+    map.input("Rue de la Paix");
+    g.key(SDLK_F2);
+    nav::Favorites saved;
+    check(saved.load() && saved.ids.size() == 1 && nav::places()[saved.ids.front()].name == "Rue de la Paix",
+          "write favourite from keyboard");
+    const int paix = saved.ids.front();
+    g.key(SDLK_ESCAPE);
+    check(map.expanded && !map.editing && map.destination == s.destination && !g.returningToLauncher(),
+          "cancel edit without touching the flight plan");
+    g.padKey(SDL_GAMEPAD_BUTTON_WEST);
+    g.padKey(SDL_GAMEPAD_BUTTON_WEST);
+    g.padKey(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(map.destination == paix && map.expanded && !map.editing, "select favourite from gamepad");
+    g.padKey(SDL_GAMEPAD_BUTTON_WEST);
+    g.padKey(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    g.padKey(SDL_GAMEPAD_BUTTON_EAST);
+    check(map.expanded && !map.editing && map.destination == paix, "gamepad cancels only the edit");
+    g.key(SDLK_N);
+    map.input("no such street 123456");
+    g.key(SDLK_RETURN);
+    check(map.editing && map.destination == paix, "no results must preserve the target");
+    g.key(SDLK_ESCAPE);
+    g.key(SDLK_N);
+    g.key(SDLK_DELETE);
+    check(!map.editing && map.destination == -1 && map.expanded, "remove destination");
+    g.key(SDLK_N);
+    g.key(SDLK_TAB);
+    g.key(SDLK_RETURN);
+    check(map.destination == paix, "removing guidance must preserve the favourite");
+    g.tick(.125, false);
+    check(g.page == Page::Pause && g.f.flying == elapsed && g.f.a.p == airborne && g.hud && !g.muted &&
+              !g.autoFly && !g.f.rush.active && g.f.departure == unsigned(s.site),
+          "destination editor leaked actions to the flight");
+    g.padKey(SDL_GAMEPAD_BUTTON_EAST);
+    check(g.page == Page::Fly && !g.navigation.expanded && g.hud, "gamepad closes map and resumes flight");
+    g.key(SDLK_ESCAPE);
+    g.key(SDLK_M);
+    check(g.page == Page::Pause && !g.navigation.expanded && g.muted, "M in pause still toggles audio");
+    g.key(SDLK_ESCAPE);
+    g.key(SDLK_F4);
+    g.key(SDLK_M);
+    check(g.f.rush.active && !g.navigation.expanded && g.page == Page::Fly, "Paris race has no navigation map");
 }
 
 static void acroPhysics() {
@@ -200,6 +287,65 @@ static void rivoliWind() {
     }
 }
 
+static void practiceFromResult() {
+    Session g;
+    const int id = trialAt(0, 0);
+    const auto &track = cityTrials[id];
+    g.reset(true, false, -1, true, true);
+    check(g.guide && iena::cue(g.f, false, false).step == iena::Step::Takeoff, "Missing GPS guide");
+    g.key(SDLK_G);
+    check(!g.guide && g.hud, "Hiding the guide changed the HUD");
+    g.key(SDLK_G);
+    g.key(SDLK_F4);
+    check(g.f.rush.active && g.f.rush.course == id && g.f.mode == SPORT && !iena::cue(g.f, false, false),
+          "GPS guide did not yield to the Iena trial");
+    // Fly the approach, arch and climb in the normal Session tick loop.
+    auto finish = [&](int slower = -1) {
+        for (int i = 0; i < 60 * 45 && g.page == Page::Fly; ++i) {
+            const V delta = track.gates[g.f.rush.next] - g.f.a.p;
+            const double roll =
+                .12 * glm::dot(delta, track.right()) - .035 * glm::dot(g.f.a.v, track.right());
+            g.u = {clamp(.38 * delta.y - .077 * g.f.a.v.y, -.75, .75), 0., clamp(roll, -.65, .65),
+                   g.f.rush.cleared() == slower ? .5 : .94};
+            g.tick(1. / 60., false);
+        }
+        check(g.page == Page::Result && g.f.done && g.f.rush.complete(), "Incomplete Iéna flight");
+    };
+    finish();
+    check(g.trialRecord && g.trialStored, "First flight was not ranked");
+    g.key(SDLK_R);
+    check(g.page == Page::Fly && !g.log.assisted && !g.f.rush.first,
+          "R without a previous personal record must restart the full course");
+    for (int target = 0; target < 3; ++target) {
+        finish(target);
+        const auto best = g.personal.best.split, sectors = g.personal.sectors;
+        if (target == 1)
+            g.key(SDLK_R);
+        else
+            g.padKey(SDL_GAMEPAD_BUTTON_WEST);
+        check(g.page == Page::Fly && g.f.rush.course == id && g.f.rush.first == target &&
+                  g.f.a.p == track.startPosition(target) && g.log.assisted,
+              "Recommended sector must always be unranked");
+        g.key(SDLK_R);
+        check(g.log.assisted && g.f.rush.first == target, "Repeating practice made it ranked");
+        finish();
+        g.key(SDLK_J);
+        check(g.page == Page::Archive && g.selected.assisted && !trial::eligible(g.selected) &&
+                  trial::exportFile(g.archive, g.selected).empty(),
+              "Practice became an exportable Blackbox record");
+        g.key(SDLK_J);
+        g.padKey(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(g.page == Page::Fly && !g.log.assisted && !g.f.rush.first && g.personal.best.split == best &&
+                  g.personal.sectors == sectors,
+              "South should leave practice and restart the full course without changing records");
+    }
+    g.u = {0., 0., 0., -.75};
+    g.tick(3., false);
+    check(g.page == Page::Result && g.f.drillMiss, "Expected a missed first sector");
+    g.key(SDLK_R);
+    check(g.log.assisted && !g.f.rush.first, "Practising a missed first sector must be unranked");
+}
+
 static void settings() {
     LaunchSettings s;
     s.renderer = s.engine = LaunchSettings::gl;
@@ -307,9 +453,11 @@ int main(int argc, char **argv) {
     fs::create_directory("local");
     fs::create_directory("runs");
     flights();
+    freeNavigation();
     acroPhysics();
     fallbackFlights();
     rivoliWind();
+    practiceFromResult();
     settings();
     fs::current_path(root);
     fs::remove_all(temp);

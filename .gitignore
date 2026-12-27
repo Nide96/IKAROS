@@ -24,3 +24,6 @@ __pycache__/
 
 # Source shortcut contains the absolute checkout path.
 /IKAROS.desktop
+
+/docs/v116/film.ivf
+/docs/v116/film.ivf.sha256

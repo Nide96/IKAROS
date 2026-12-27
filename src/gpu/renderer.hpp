@@ -487,6 +487,11 @@ class Renderer {
         if (alpine)
             lake->draw(cmd, pass, plants, bindings[0], bindings[4], field, maps);
         else if (reflection) {
+            if (paris && budget.cinematic() && band.end - band.start >= int(frame.height / 4)) {
+                SDL_BindGPUGraphicsPipeline(pass, occluder);
+                SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
+                city->drawMirrorOccluders(pass, culling, eye, water);
+            }
             auto select = [&](bool elevated) {
                 bindCity(elevated ? mirrorOpaque : mirrorCity);
             };
@@ -498,6 +503,7 @@ class Renderer {
             SDL_BindGPUGraphicsPipeline(pass, occluder);
             SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
             city->draw(pass, culling, eye, City::Draw::Occluders);
+            actors.occludeTrains(cmd, pass, s.vp);
             bindCity(opaque);
             city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep);
             if (paris) {
@@ -514,7 +520,7 @@ class Renderer {
             trees.draw(pass);
         }
         if (!alpine)
-            actors.draw(cmd, pass, s, reflection, field, maps);
+            actors.draw(cmd, pass, s, reflection, field, maps, culling);
         if (!reflection) {
             SDL_GPUTextureSamplerBinding water[] = {{targetsFor(mirrorScale).mirror, reflectionSampler},
                                                     bindings[0]};
@@ -552,7 +558,7 @@ class Renderer {
         }
         // Translucent chimney smoke needs the complete sky and lake behind it.
         if (alpine)
-            actors.draw(cmd, pass, s, reflection, field, maps);
+            actors.draw(cmd, pass, s, reflection, field, maps, culling);
         if (!reflection)
             actors.precipitation(cmd, pass, s);
         SDL_EndGPURenderPass(pass);
@@ -775,7 +781,7 @@ class Renderer {
         if (medium && paris)
             turn.history.init(dev, color);
         if (budget.cinematic()) {
-            extreme.history.init(dev, color);
+            extreme.history.init(dev, color, true);
             film.prepare(dev, color, samples);
         }
         sky = pipeline(Pass::Sky, "sky.vert", "sky.frag", 1);
@@ -909,7 +915,7 @@ class Renderer {
             frame.history.invalidate();
         }
         if (budget.cinematic()) {
-            extreme.history.init(dev, color);
+            extreme.history.init(dev, color, true);
             film.prepare(dev, color, samples);
             if (!frame.contacts)
                 frame.contacts = texture(Cinema::format, target | sampled, (frame.width + 1) / 2,
@@ -918,9 +924,12 @@ class Renderer {
                 frame.bounce = texture(Cinema::format, target | sampled, (frame.width + 1) / 2,
                                        (frame.height + 1) / 2);
         }
-        if ((upscale || budget.cinematic()) && !frame.resolved)
+        // Film reads the RGB channels of the TAA history and writes its own
+        // opaque output. Reserve a separate intermediate only without TAA.
+        const bool intermediate = upscale || (budget.cinematic() && !taa);
+        if (intermediate && !frame.resolved)
             frame.resolved = texture(color, target | sampled, frame.width, frame.height);
-        auto *sceneTarget = (upscale || budget.cinematic()) ? frame.resolved : dst;
+        auto *sceneTarget = intermediate ? frame.resolved : dst;
         auto &history = frame.history;
         for (auto *other : {&native, &reduced, &turn, &extreme})
             if (other != &frame)
@@ -967,7 +976,12 @@ class Renderer {
                         p.radio.armLocked();
         const bool showHud =
             hud.tour || (!benchmark && (p.hud || p.paused || f.crashed || f.rush.active || hud.radioOnly));
-        hud.streetName = p.streetPad ? p.streetPads[*p.streetPad].name : nullptr;
+        hud.follow = p.follow.enabled && !p.follow.reference && !benchmark ? &p.follow : nullptr;
+        hud.mysteryGame = p.mysteryGame.active() && !benchmark ? &p.mysteryGame : nullptr;
+        hud.photo = p.photo.active() && !benchmark ? &p.photo : nullptr;
+        hud.navigation = !benchmark && p.navigation.available(f, p.demo) ? &p.navigation : nullptr;
+        hud.streetName = p.navigation.customHome && p.streetPlan ? p.streetPlan->label.c_str()
+                         : p.streetPad ? p.streetPads[*p.streetPad].name : nullptr;
         hud.radioNotice = p.radio.notice();
         hud.armStatus = nullptr;
         if (!p.demo && p.radio.armRequired())
@@ -978,12 +992,34 @@ class Renderer {
         else if (!p.demo && p.radio.missing() && p.paused)
             hud.armStatus = hud.radioNotice;
         hud.mappedRadio = p.radio.mapped();
+        hud.ienaGuide = p.ienaGuide && !p.navigation.customHome;
+        hud.guideVP = viewProjection;
         if (showHud)
             hud.prepare(copy, f, w, h, p.lighting, p.weather, p.demo, p.paused, fpsVisible, fps, p.rivoli(),
                         bool(p.radio.dev), p.radio.xbox, taa, p.traffic ? detail : -1, budget.cost,
-                        p.viewId(), p.soundInfo(), f.rush.active ? &p.race : nullptr);
+                        p.viewId(), p.soundInfo(), f.rush.active ? &p.race : nullptr, p.padGuide);
         markFrame(trace, FrameTrace::Scene);
-        actors.prepare(copy);
+        // The shoreline only depends on the camera. Compute it while the
+        // actor workers are still preparing this same simulation pose.
+        M rays = glm::inverse(glm::translate(viewProjection, p.eye));
+        const float distance =
+            shoreline ? (radial ? shoreline->distance(p.eye) : shoreline->visibleDistance(p.eye, viewProjection))
+                      : lake->visibleDistance(p.eye, viewProjection);
+        auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height, paris && !radial);
+        ReflectionMask mask;
+        const auto water = paris && !radial
+                               ? DistantWater(rays, p.eye, distance, reflected.width, reflected.height)
+                               : DistantWater{};
+        // Looking straight down over the lake usually leaves the entire
+        // mirror visible, so skip the CPU grid walk in that orientation.
+        auto protectWater = [&](const auto &coast) {
+            return mask.build(coast, rays, p.eye, distance, reflected.width, reflected.height, band);
+        };
+        const bool masked = !radial && mirrorMask &&
+                            (lake ? p.dir.y > -.94f && protectWater(*lake)
+                                  : mask.distant(water, rays, reflected.height, band) || protectWater(*shoreline));
+        const M mirrorVP = glm::scale(viewProjection, F(1, -1, 1));
+        actors.prepare(copy, viewProjection, band.frustum(mirrorVP, reflected.height));
         markFrame(trace, FrameTrace::Actors);
         if (!alpine)
             lights.prepare(dev, copy, p.eye, tick, p.traffic, p.lighting, climate,
@@ -1018,27 +1054,10 @@ class Renderer {
         actors.simulateDrops(cmd, s);
         markFrame(trace, FrameTrace::Weather);
         Scene reflection = s;
-        reflection.vp = glm::scale(s.vp, F(1, -1, 1));
+        reflection.vp = mirrorVP;
         reflection.eyeTime.y *= -1;
         reflection.options.y = 1.f;
         reflection.tiles.w = float(reflected.height);
-        M rays = glm::inverse(glm::translate(s.vp, p.eye));
-        const float distance =
-            shoreline ? (radial ? shoreline->distance(p.eye) : shoreline->visibleDistance(p.eye, s.vp))
-                      : lake->visibleDistance(p.eye, s.vp);
-        auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height, paris && !radial);
-        ReflectionMask mask;
-        const auto water = paris && !radial
-                               ? DistantWater(rays, p.eye, distance, reflected.width, reflected.height)
-                               : DistantWater{};
-        // Looking straight down over the lake usually leaves the entire
-        // mirror visible, so skip the CPU grid walk in that orientation.
-        auto protectWater = [&](const auto &coast) {
-            return mask.build(coast, rays, p.eye, distance, reflected.width, reflected.height, band);
-        };
-        const bool masked = !radial && mirrorMask &&
-                            (lake ? p.dir.y > -.94f && protectWater(*lake)
-                                  : mask.distant(water, rays, reflected.height, band) || protectWater(*shoreline));
         mirrorRows = band.end - band.start;
         view(cmd, reflected.mirror, reflection, p, reflected, true, band, masked ? &mask : nullptr, water);
         SDL_GenerateMipmapsForGPUTexture(cmd, reflected.mirror);
@@ -1052,7 +1071,7 @@ class Renderer {
             s.effects.z = 1.f;
             view(cmd, history.begin(frame.width, frame.height), s, p, frame, false);
             markFrame(trace, FrameTrace::Main);
-            history.resolve(cmd, sceneTarget, s, p, actors.motion, adaptiveDetail);
+            sceneTarget = history.resolve(cmd, sceneTarget, s, p, actors.motion, adaptiveDetail);
         } else {
             history.invalidate();
             view(cmd, sceneTarget, s, p, frame, false);

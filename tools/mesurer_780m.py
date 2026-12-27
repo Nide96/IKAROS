@@ -498,8 +498,22 @@ def summary_label(sdl_gpu, medium, mondes=False):
     return "bilan-sdlgpu-780m" if sdl_gpu else "bilan-780m"
 
 
+def sport_flight(job):
+    if __package__:
+        from . import codex_780m
+    else:
+        import codex_780m
+    return any(job.get(route) for route in codex_780m.SPORT_FLIGHTS)
+
+
 def verified_summary(job):
     """Relire exclusivement les couples TXT/CSV créés pour cette demande."""
+    if sport_flight(job):
+        if __package__:
+            from . import mesurer_verrieres
+        else:
+            import mesurer_verrieres
+        return mesurer_verrieres.verify(ROOT, MODEL, job)
     if job.get("startup"):
         if __package__:
             from . import mesurer_demarrage
@@ -589,6 +603,12 @@ def verified_summary(job):
 
 def measure(passes, job=None, *, sdl_gpu=False, taa=False, medium=False, mondes=False):
     if job is not None:
+        if sport_flight(job):
+            if __package__:
+                from . import mesurer_verrieres
+            else:
+                import mesurer_verrieres
+            return mesurer_verrieres.run(ROOT, MODEL, job)
         if job.get("startup"):
             if __package__:
                 from . import mesurer_demarrage

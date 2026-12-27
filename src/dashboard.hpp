@@ -260,7 +260,7 @@ inline void Session::blackbox() {
                       ? fmt(tr("Cible   /   Cercle %d", "Target   /   Ring %d"), review.weak + 1)
                   : next == 0 && review.descent > .95 ? tr("Posé de précision", "Precision landing")
                                                       : fmt("%02d    %s", next + 1, lesson(next).name);
-    d.label((radio.dev ? radio.labels("Carré    ") : "N    ") + action, z + 14, y + 11, 15, aqua, 1);
+    d.label((radio.dev ? radio.labels("Carré / N    ") : "N    ") + action, z + 14, y + 11, 15, aqua, 1);
     C cl[] = {aqua, gold, C(.61, .72, 1, 1)};
     auto curve = [&](const Sample &s, int i) {
         return i == 0 ? s.a.p.y / maxAlt : i == 1 ? glm::length(s.a.v) / maxSpeed : s.mah / maxMah;
@@ -297,7 +297,7 @@ inline void Session::blackbox() {
     d.key(radio.xbox ? "A" : "P", tr("Revoir", "Replay"), x + 142, y + 307);
     d.key("← →", tr("Parcourir", "Scrub"), x + 264, y + 307);
     d.key(radio.dev ? radio.labels("Triangle") : "Q", "Qwen4", x + 456, y + 307);
-    d.key(radio.dev ? radio.labels("Carré") : "N", track ? tr("Relancer le défi", "Restart trial") : tr("Exercice conseillé", "Suggested lesson"), x + 710,
+    d.key(radio.dev ? radio.labels("Carré / N") : "N", track ? tr("Relancer le défi", "Restart trial") : tr("Exercice conseillé", "Suggested lesson"), x + 710,
           y + 307);
 }
 inline void Session::overlays(const Flight &a) {

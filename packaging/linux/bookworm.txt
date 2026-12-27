@@ -6,3 +6,4 @@ wayland-protocols libxkbcommon-dev libdecor-0-dev libx11-dev libxext-dev libxran
 libxrender-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libx11-xcb-dev libxtst-dev
 libxkbcommon-x11-dev
 glslc libvulkan-dev
+libdav1d-dev libvorbis-dev

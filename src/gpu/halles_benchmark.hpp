@@ -20,18 +20,21 @@ namespace ik::gpu {
 // The controller and eight physics ticks per image are inside the timing.
 // Recording, CSV formatting and file I/O are deliberately excluded.
 template <class Course, class Game>
-void flyDistrict(Game &game, const std::string &stamp, const char *version, bool tour) {
+void flyDistrict(Game &game, const std::string &stamp, const char *version, bool tour,
+                 bool balanced = false) {
     auto &d = game.d;
     auto &draw = game.draw;
     auto &p = game.pilot;
     constexpr bool stations = std::is_same_v<Course, gares_course::Course>;
     if (stations && (d.offscreen || tour))
         throw std::runtime_error("Cinq gares • chronométrage plein écran requis");
-    constexpr bool extreme = stations || std::is_same_v<Course, canal_course::Course> ||
-                             std::is_same_v<Course, galeries_course::Course> ||
-                             std::is_same_v<Course, boulevards_course::Course> ||
-                             std::is_same_v<Course, vivienne_course::Course>;
-    constexpr auto quality = extreme ? Budget::Extreme110 : Budget::LegacyMedium;
+    constexpr bool paired = stations || std::is_same_v<Course, boulevards_course::Course>;
+    if (balanced && (!paired || tour || d.offscreen))
+        throw std::runtime_error("Équilibré • chronométrage plein écran requis pour les gares ou les passages");
+    constexpr bool film = paired || std::is_same_v<Course, canal_course::Course> ||
+                          std::is_same_v<Course, galeries_course::Course> ||
+                          std::is_same_v<Course, vivienne_course::Course>;
+    const auto quality = balanced ? Budget::Balanced : film ? Budget::Extreme110 : Budget::LegacyMedium;
     if (!draw.medium || draw.budget.profile != quality || !draw.taa ||
         draw.samples != SDL_GPU_SAMPLECOUNT_4 || !p.traffic || p.demo || !p.f.paris ||
         p.currentSite() != Course::site)
@@ -39,7 +42,8 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
     if (tour && d.offscreen)
         throw std::runtime_error("La visite nécessite une fenêtre visible");
     const auto id = std::string("runs/") + Course::code + "-" +
-                    (tour          ? "visite-"
+                    (balanced      ? "equilibre-"
+                     : tour        ? "visite-"
                      : d.offscreen ? "texture-"
                                    : "ecran-") +
                     stamp;
@@ -138,7 +142,16 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
         if (!game.frame(true, {}, false, previous))
             throw std::runtime_error("Surface de mesure perdue");
         const auto now = SDL_GetTicksNS();
-        if constexpr (extreme) {
+        if (balanced) {
+            // Use this frame's actual textures, not next frame's pressure counters.
+            const int scene = draw.renderPercent(), mirror = draw.reflectionPercent();
+            using Size = Budget::Resolution;
+            const std::array<unsigned, 4> expected{Size::extent(1920, scene), Size::extent(1200, scene),
+                                                    Size::extent(1920, mirror), Size::extent(1200, mirror)};
+            if (draw.budget.profile != quality || draw.activeShadowSide() != nearSide ||
+                draw.activeExtents() != expected || game.limiterNs || game.maxFps)
+                throw std::runtime_error(std::string(Course::name) + " • profil Équilibré incorrect");
+        } else if constexpr (film) {
             if (draw.budget.profile != quality || level != 2 || draw.renderPercent() != 110 ||
                 draw.reflectionPercent() != 110 || draw.activeShadowSide() != 3072 ||
                 draw.activeExtents() != std::array<unsigned, 4>{2112, 1320, 2112, 1320} ||
@@ -193,16 +206,28 @@ void flyDistrict(Game &game, const std::string &stamp, const char *version, bool
     std::ofstream report(id + ".txt");
     report
         << "IKAROS = " << version << "\nAPI = vulkan\nRenderer = " << d.renderer << "\nDriver = " << d.driver
-        << "\nVideo driver = " << d.video << "\nProtocol = " << Course::code << (tour ? "-visite-v1" : "-v1")
+        << "\nVideo driver = " << d.video << "\nProtocol = " << Course::code
+        << (balanced ? "-balanced-v1" : tour ? "-visite-v1" : "-v1")
         << "\nMap = Paris / " << Course::name << "\nSite = " << (Course::site + 1)
         << "\nMode = Acro\nCamera = fpv\nMount = 8\nFOV = 78\nResolution = 1920 x 1200\nPresent = "
         << (d.offscreen ? "offscreen" : "immediate") << "\nFullscreen = " << (d.offscreen ? "no" : "yes")
-        << (extreme ? "\nProfile = extreme110\nFrame cap = 0\nInternal = 2112 x 1320"
+        << (balanced ? "\nProfile = balanced\nFrame cap = 0\nInternal = adaptive\nReflection = adaptive"
+                       "\nShadow = 1536"
+             : film ? "\nProfile = extreme110\nFrame cap = 0\nInternal = 2112 x 1320"
                     "\nReflection = 2112 x 1320\nShadow = 3072"
                   : "\nProfile = medium\nFrame cap = 60")
         << "\nMSAA = 4\nTemporal AA = on\nWeather = clear\nLighting = day"
            "\nDynamic city = on\nWarmup = 72\nTicks per frame = "
         << freestyle::ticks << "\nFrames = " << rows.size();
+    if (balanced) {
+        const auto minScene = std::min_element(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+            return a.scene < b.scene;
+        });
+        const auto minMirror = std::min_element(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+            return a.mirror < b.mirror;
+        });
+        report << "\nRender scale min = " << minScene->scene << "\nReflection scale min = " << minMirror->mirror;
+    }
     if (tour)
         report << "\nTiming = none\nFocused frames = " << focused << '\n';
     else

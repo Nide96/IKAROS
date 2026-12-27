@@ -78,19 +78,26 @@ float nearVisibility(vec3 p,vec3 N) {
     vec3 dx=vec3(a,dot(a,slope)),dy=vec3(b,dot(b,slope));
     float fixedVisibility=.25*(textureLod(nearShade,q+dx,0.)+textureLod(nearShade,q-dx,0.)+
                                textureLod(nearShade,q+dy,0.)+textureLod(nearShade,q-dy,0.));
-    // The dynamic map shares the same world texels. Combining visibility
-    // with min keeps a cyclist under an arcade from darkening it twice.
-    float moving=.25*(textureLod(movingShade,q+dx,0.)+textureLod(movingShade,q-dx,0.)+
-                      textureLod(movingShade,q+dy,0.)+textureLod(movingShade,q-dy,0.));
+    vec3 u=1.42*(dx+dy),v=1.42*(dx-dy);
     if(filmQuality.y>.5) {
         // A second rotated ring follows the same receiver plane. Keep
         // silhouettes firm but soften the jagged outer edge of a penumbra.
-        vec3 u=1.42*(dx+dy),v=1.42*(dx-dy);
         float outer=.25*(textureLod(nearShade,q+u,0.)+textureLod(nearShade,q-u,0.)+
                          textureLod(nearShade,q+v,0.)+textureLod(nearShade,q-v,0.));
+        fixedVisibility=mix(fixedVisibility,outer,.35);
+    }
+    // The dynamic map shares the same world texels. Combining visibility
+    // with min keeps a cyclist under an arcade from darkening it twice.
+    // No dynamic sample can darken a fully shaded receiver.
+    if(fixedVisibility==0.) return 0.;
+    float moving=.25*(textureLod(movingShade,q+dx,0.)+textureLod(movingShade,q-dx,0.)+
+                      textureLod(movingShade,q+dy,0.)+textureLod(movingShade,q-dy,0.));
+    if(filmQuality.y>.5) {
+        // Even a completely dark outer ring leaves 65% of the inner
+        // visibility. Round the bound down to cover mix rounding.
+        if(fixedVisibility<.64999*moving) return fixedVisibility;
         float actors=.25*(textureLod(movingShade,q+u,0.)+textureLod(movingShade,q-u,0.)+
                           textureLod(movingShade,q+v,0.)+textureLod(movingShade,q-v,0.));
-        fixedVisibility=mix(fixedVisibility,outer,.35);
         moving=mix(moving,actors,.35);
     }
     return min(fixedVisibility,moving);

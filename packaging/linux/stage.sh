@@ -41,8 +41,10 @@ if [[ -x "$build/ikaros_gpu" ]]; then
     done
 fi
 install -m755 "$prefix/lib/libSDL3.so.0" "$libs/"
+# The replay player opens its codecs via SDL_LoadObject. They do not appear in ldd.
 for name in libepoxy.so.0 libfreetype.so.6 libpng16.so.16 libturbojpeg.so.0 libjson-c.so.5 \
-            libbrotlidec.so.1 libbrotlicommon.so.1 libz.so.1; do
+            libbrotlidec.so.1 libbrotlicommon.so.1 libz.so.1 \
+            libdav1d.so.6 libvorbisfile.so.3 libvorbis.so.0 libogg.so.0; do
     file="$sys/usr/lib/x86_64-linux-gnu/$name"
     if [[ ! -e "$file" ]]; then file="$sys/lib/x86_64-linux-gnu/$name"; fi
     install -m755 "$file" "$libs/"
@@ -68,6 +70,11 @@ install -m644 docs/v73/points-ign.sha256 "$game/docs/v73/"
 install -m644 docs/v76/profils.csv "$game/docs/v76/"
 install -m644 docs/v82/{axes,contacts}{,-canal}.csv "$game/docs/v82/"
 install -m644 tools/perth_freeways.csv tools/perth_walks.csv tools/paris-200.csv "$game/tools/"
+for chapter in v114 v115; do
+    install -Dm644 "docs/$chapter/carnet.jpg" "$game/docs/$chapter/carnet.jpg"
+done
+mkdir -p "$game/docs/v116"
+install -m644 docs/v116/{film.ivf,film.ogg,ambiances.ogg,CREDITS.md} "$game/docs/v116/"
 mkdir -p "$game/docs/media"
 install -m644 docs/media/{paris-eiffel,perth-blue-hour,val-d-or}.jpg "$game/docs/media/"
 cp -R fonts "$game/"
@@ -77,7 +84,8 @@ if [[ -d assets/previews ]]; then
     install -m644 assets/previews/*.ikclip "$game/assets/previews/"
 fi
 find "$game/assets" -type f -name '*.sha256' -delete
-for name in libepoxy0 libturbojpeg0 libfreetype6 libjson-c5 libbrotli1 zlib1g libpng16-16 libglm-dev; do
+for name in libepoxy0 libturbojpeg0 libfreetype6 libjson-c5 libbrotli1 zlib1g libpng16-16 libglm-dev \
+            libdav1d6 libvorbisfile3 libvorbis0a libogg0; do
     install -m644 "$sys/usr/share/doc/$name/copyright" "$notices/$name.txt"
 done
 install -m644 "$deps/SDL3-3.4.22/LICENSE.txt" "$notices/SDL3.txt"

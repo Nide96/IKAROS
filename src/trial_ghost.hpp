@@ -1,17 +1,29 @@
 #pragma once
 #include "city_trials.hpp"
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <locale>
 #include <optional>
 #include <sstream>
+#include <string>
+#include <string_view>
 #include <unistd.h>
 
 // This format carries a reference flight, never a score to import. Only poses,
 // the versioned course key and gate times cross the boundary between players.
 namespace ik::trial {
+// F4 returns to the selected circuit when it shares a pad with a sprint.
+inline int atPad(int map, int site, int previous) {
+    if (previous >= 0 && previous < int(cityTrials.size()) &&
+        cityTrials[previous].map == map && cityTrials[previous].site == site)
+        return previous;
+    return trialAt(map, site);
+}
+
 using Splits = std::array<double, 3>;
 namespace fs = std::filesystem;
 constexpr size_t maxFrames = 36000, maxBytes = 8 * 1024 * 1024;
@@ -47,7 +59,8 @@ struct Ghost {
             if (!(a.t >= 0. && a.t <= 1200.) || !(std::abs(glm::length(a.q) - 1.) < .001) ||
                 !(glm::length(offset) <= track.length() + 180.) || !(a.p.y >= 0. && a.p.y < 240.) ||
                 track.outside(a.p) ||
-                glm::dot(offset, track.forward) < -3.8)
+                // A circuit can turn behind its starting plane on a later leg.
+                (track.circuit() ? track.station(a.p) : glm::dot(offset, track.forward)) < -3.8)
                 return false;
             a.q = glm::normalize(a.q);
             if (!i)
@@ -204,11 +217,16 @@ inline bool importFile(const fs::path &file, int &course) {
 struct Personal {
     Ghost best;
     Splits sectors{};
+    // Frozen for the result screen only. The selected ghost may belong to
+    // another pilot and 'sectors' can combine three different flights.
+    Splits previous{};
     void load(int id) {
         *this = {};
         read(name(id, true), best, id, &sectors);
+        previous = best.split;
     }
     bool consider(Ghost run, bool persist) {
+        previous = best.split;
         bool better = best.frames.empty() || run.seconds() < best.seconds();
         bool changed = better;
         for (int i = 0; i < 3; ++i)
@@ -221,4 +239,183 @@ struct Personal {
         return !changed || !persist || publish(name(best.course, true), encode(best, &sectors));
     }
 };
+
+// Follow the local centreline before a blind turn. A direct bearing to
+// the timing plane would point straight through the wall at Jouffroy.
+struct CircuitCue {
+    int index;
+    const char *name;
+    double gap, height, turn;
+    bool waypoint, street = false;
+    int bend = 0; // Anticipated change of heading, independent of the pilot's yaw.
+    CircuitCue(const TrialClock &clock, V position, V forward, double speed = 0.) {
+        const auto &track = clock.route();
+        index = clock.nextMark();
+        name = track.markName(index);
+        const V target = track.circuitGuidance(position, index);
+        waypoint = target != track.mark(index);
+        const V offset = target - position;
+        height = offset.y;
+        gap = glm::length(glm::dvec2(offset.x, offset.z));
+        turn = glm::degrees(std::atan2(glm::dot(offset, glm::cross(forward, up)), glm::dot(offset, forward)));
+        // The two street crossings are raised intermediate points, not turns.
+        street = waypoint && std::string_view(track.key) == "verrieres-sport-v1" &&
+                 (index == 2 || index == 5);
+        // Look through a blind waypoint, or through the current gate when
+        // the bend coincides with it. Warn early enough to brake in Sport.
+        if (track.circuit() && !street && index > 0 && (waypoint || index + 1 < track.markCount()) &&
+            gap <= std::clamp(2.2 * speed, 8., 36.) && std::abs(turn) <= 125.) {
+            const double s = track.station(target);
+            const V incoming = target - ((track.ventre() || track.sentier()) ? track.circuitPoint(s - 1.) : track.mark(index - 1));
+            const V outgoing = ((track.ventre() || track.sentier()) ? track.circuitPoint(s + 1.) :
+                                track.mark(waypoint ? index : index + 1)) - target;
+            const double yaw = glm::degrees(std::atan2(glm::dot(outgoing, glm::cross(incoming, up)),
+                                                        incoming.x * outgoing.x + incoming.z * outgoing.z));
+            if (std::abs(yaw) > 32.)
+                bend = yaw > 0. ? 1 : -1;
+        }
+    }
+    bool crossing() const { return street; }
+    const char *steering() const {
+        if (std::abs(turn) > 125.)
+            return tr("Demi-tour", "Turn around");
+        if (bend)
+            return bend < 0 ? tr("Freine, puis gauche", "Brake, then left")
+                            : tr("Freine, puis droite", "Brake, then right");
+        if (std::abs(turn) > 6.)
+            return turn > 0. ? tr("À droite", "Turn right") : tr("À gauche", "Turn left");
+        if (crossing())
+            return tr("Survole la rue", "Cross the street");
+        return tr("Dans l’axe", "On course");
+    }
+};
+
+struct Debrief {
+    int sector = -1; // Zero-based practice target, or no sector to single out.
+    bool compared = false;
+    Splits delta{};
+    std::string text, checkpoint;
+};
+
+// A time difference identifies a sector, not the cause of the delay. Suggest
+// a manoeuvre based on the gates, without claiming to have detected a mistake.
+inline const char *sectorTip(const CityTrial &track, int sector) {
+    if (track.sentier()) {
+        if (sector == 0)
+            return tr("Freine avant la sortie du Grand-Cerf.", "Brake before leaving Grand-Cerf.");
+        if (sector == 1)
+            return tr("Garde l’axe sous Bourg-l’Abbé.", "Hold the centre line in Bourg-l’Abbé.");
+        return tr("Anticipe la sortie place du Caire.", "Prepare for the exit onto Place du Caire.");
+    }
+    if (track.ventre()) {
+        if (sector == 0)
+            return tr("Descends dès le jardin Mandela.", "Start descending over Mandela Garden.");
+        if (sector == 1)
+            return tr("Reste bas sous les passerelles.", "Stay low below the footbridges.");
+        return tr("Anticipe la traversée de Rivoli.", "Line up early to cross Rivoli.");
+    }
+    if (std::string_view(track.key) == "verrieres-sport-v1") {
+        if (sector == 0)
+            return tr("Vise le porche de Jouffroy en sortie.", "Line up with the Jouffroy entrance.");
+        if (sector == 1)
+            return tr("Freine avant de descendre l’escalier.", "Brake before descending the stairs.");
+        return tr("Anticipe le coude de Verdeau.", "Set up early for the Verdeau bend.");
+    }
+    if (std::string_view(track.key) == "iena-v1") {
+        if (sector == 0)
+            return tr("Descends avant le pont.", "Start descending before the bridge.");
+        if (sector == 1)
+            return tr("Vise le centre de l’arche.", "Aim for the centre of the arch.");
+        return tr("Remonte à la sortie du pont.", "Climb after clearing the bridge.");
+    }
+    if (track.bent() && sector == 1)
+        return tr("Freine avant le virage à gauche.", "Brake before the left turn.");
+    const V shift = track.gates[sector + 1] - track.gates[sector];
+    const double side = glm::dot(shift, track.right(sector));
+    if (std::abs(side) > std::max(.35, std::abs(shift.y)))
+        return side > 0. ? tr("Décale-toi à droite dès la porte.", "Move right as you clear the gate.")
+                         : tr("Décale-toi à gauche dès la porte.", "Move left as you clear the gate.");
+    if (std::abs(shift.y) < .35)
+        return tr("Garde une hauteur stable.", "Hold a steady height.");
+    return shift.y > 0. ? tr("Monte dès la sortie de la porte.", "Climb as you clear the gate.")
+                        : tr("Amorce la descente dès la porte.", "Start descending at the gate.");
+}
+
+inline Debrief debrief(const TrialClock &clock, const Personal &personal, bool assisted) {
+    Debrief out;
+    if (!clock.active)
+        return out;
+    if (!clock.complete()) {
+        out.sector = clock.cleared();
+        // next is zero-based. Skipped sectors in a practice run don't
+        // count as gates cleared by this pilot.
+        if (clock.route().circuit() && clock.nextMark() > clock.route().markForGate(clock.first)) {
+            const int last = clock.nextMark() - 1;
+            out.checkpoint = std::to_string(last + 1) + " / " + std::to_string(clock.route().markCount()) +
+                             "   " + clock.route().markName(last);
+        } else if (clock.next == clock.first)
+            out.checkpoint = tr("Aucune porte franchie", "No gate cleared");
+        else {
+            char gate[64];
+            std::snprintf(gate, sizeof gate, tr("Dernière porte franchie   %d / 4",
+                                                "Last gate cleared   %d / 4"), clock.next);
+            out.checkpoint = gate;
+        }
+        const char *tip = clock.next == clock.first
+                              ? tr("Vise le centre de la porte turquoise.", "Aim for the turquoise gate centre.")
+                              : sectorTip(clock.route(), out.sector);
+        out.text = "S" + std::to_string(out.sector + 1) + "   " + tip;
+        return out;
+    }
+    if (assisted || clock.first) {
+        out.text = clock.first ? tr("Repars du début pour valider un temps.",
+                                    "Restart from the first gate to set a ranked time.")
+                               : tr("Parcours terminé hors classement.", "Unranked course complete.");
+        return out;
+    }
+    const auto valid = [](double s) { return s > 0. && s < 1200.; };
+    if (personal.best.course != clock.course ||
+        !std::all_of(personal.previous.begin(), personal.previous.end(), valid) ||
+        !std::all_of(clock.split.begin(), clock.split.end(), valid)) {
+        out.text = sectorTip(clock.route(), 0);
+        return out;
+    }
+    out.compared = true;
+    for (int i = 0; i < 3; ++i) {
+        // Compare at HUD precision. Tiny timing differences must not prompt
+        // a retry for an apparent +0.000 s, or display a negative zero.
+        const double ms = std::round((clock.split[i] - personal.previous[i]) * 1000.);
+        out.delta[i] = ms == 0. ? 0. : ms / 1000.;
+        if (ms > 0. && (out.sector < 0 || out.delta[i] > out.delta[out.sector]))
+            out.sector = i;
+    }
+    if (out.sector < 0) {
+        out.text = tr("Plus rapide ou à égalité sur les trois secteurs.",
+                      "Matched or faster in all three sectors.");
+    } else {
+        char prefix[32];
+        std::snprintf(prefix, sizeof prefix, "S%d  %+.3f s   ", out.sector + 1, out.delta[out.sector]);
+        out.text = std::string(prefix) + sectorTip(clock.route(), out.sector);
+    }
+    return out;
+}
+
+// R / West only. A complete restart and practising sector one share the
+// same spawn, but only the former can replace a personal best.
+struct Retry {
+    int sector = 0;
+    bool practice = false;
+};
+
+inline Retry retry(const TrialClock &clock, const Personal &personal, bool assisted, bool atResult) {
+    if (atResult) {
+        const int sector = debrief(clock, personal, assisted).sector;
+        if (sector >= 0)
+            return {sector, true};
+    } else if (!clock.complete()) {
+        const int sector = clock.cleared();
+        return {sector, assisted || sector != 0};
+    }
+    return {};
+}
 } // namespace ik::trial

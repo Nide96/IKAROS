@@ -1,14 +1,71 @@
 #pragma once
+#include "cinema_choice.hpp"
 #include "launch_fpv.hpp"
+#include "navigation_favorites.hpp"
 #include "trial_ghost.hpp"
 #include "city_routes.hpp"
 #include "flight_music.hpp"
 #include "site_clip.hpp"
 #include "radio_setup.hpp"
+#include "street_plan.hpp"
+#include "mystery_records.hpp"
+#include "passport_page.hpp"
 
 namespace ik::menu {
 using Settings = LaunchSettings;
 using Member = int Settings::*;
+
+// A menu shortcut selects the timed route, preserving the player's free-flight pads.
+inline void selectCircuit(Settings &s, std::string_view key) {
+    auto it = std::find_if(cityTrials.begin(), cityTrials.end(), [&](const CityTrial &track) {
+        return track.circuit() && track.key == key;
+    });
+    if (it == cityTrials.end())
+        throw std::invalid_argument(std::string(key));
+    s.map = it->map;
+    s.site = s.lastSite();
+    s.activity = 3;
+    s.trial = int(it - cityTrials.begin());
+    s.trialSector = 0;
+    s.normalize();
+}
+
+inline void selectParisMission(Settings &s, int mission) {
+    if (s.map != 0) {
+        s.lastSite() = s.site;
+        s.map = 0;
+        s.site = s.parisSite;
+    }
+    s.activity = mission;
+    s.engine = Settings::vulkan;
+    if (s.renderer == Settings::gl)
+        s.renderer = Settings::automatic;
+    s.normalize();
+}
+
+inline void selectBlueHour(Settings &s) { selectParisMission(s, Settings::blueHour); }
+inline void selectTrainFollow(Settings &s) { selectParisMission(s, Settings::trainFollow); }
+
+inline void selectStreet(Settings &s) {
+    selectParisMission(s, 0);
+    s.streetId = -1;
+}
+
+inline void selectNavigation(Settings &s) {
+    s.streetId = -1;
+    constexpr std::string_view street = "Rue Montorgueil";
+    for (int id : nav::search(street)) {
+        if (id < 0 || size_t(id) >= nav::places().size() || nav::places()[id].name != street)
+            continue;
+        s.map = s.activity = 0;
+        s.parisSite = s.site = passage_site::grandCerf;
+        s.destination = id;
+        s.normalize();
+        return;
+    }
+    throw std::invalid_argument(std::string(street));
+}
+
 enum Tab { FlightPlan, Image, World, Audio, Input, Physics, RadioTab, Tools, TabCount };
 enum Action {
     Edit,
@@ -98,7 +155,10 @@ inline const char *activity(int a) {
                            tr("Atelier du drone", "Drone workshop"),
                            "Blackbox",
                            tr("Calibration et profil Acro", "Calibration & Acro profile"),
-                           tr("Menu classique", "Classic menu")};
+                           tr("Menu classique", "Classic menu"),
+                           tr("Photo · L’heure bleue", "Photo · Blue Hour"),
+                           tr("Départ de Saint-Lazare", "Saint-Lazare Departure"),
+                           tr("Paris Mystère", "Paris Mystery")};
     return names[a];
 }
 inline std::span<const LaunchSite> sites(int map) {
@@ -110,6 +170,19 @@ inline std::span<const LaunchSite> sites(int map) {
     if (map == 1)
         return perthSites;
     return alpineSites;
+}
+inline const char *mysteryDifficulty(int level) {
+    const char *names[]{tr("Touriste", "Tourist"), tr("Explorateur", "Explorer"), tr("Photographe", "Photographer")};
+    return names[level];
+}
+inline const char *departureName(const Settings &s) {
+    if (s.streetLaunch())
+        return tr("Départ dans ma rue", "Street takeoff");
+    if (s.activity == Settings::parisMystery)
+        return tr("Départ de la mission", "Mission start");
+    if (s.activity == Settings::trainFollow)
+        return tr("Gare Saint-Lazare", "Saint-Lazare Station");
+    return s.activity == 3 ? cityTrials[s.trial].name() : siteText(sites(s.map)[s.departure()].name);
 }
 inline bool canUseGLHigh(const Settings &s) {
     // Auto only promotes cities to High. The valley stays on Balanced or Eco.
@@ -134,7 +207,7 @@ inline const char *vulkanQuality(int id) {
 }
 inline const char *qualityName(const Settings &s) {
     const char *gl[]{tr("Éco", "Eco"), tr("Équilibré", "Balanced"), tr("Élevé", "High"), "Auto"};
-    return s.engine ? vulkanQuality(s.vkQuality) : gl[s.glQuality];
+    return s.engine ? vulkanQuality(s.forFlight().vkQuality) : gl[s.glQuality];
 }
 inline const char *fpvName(int profile) {
     const char *names[]{tr("Origine", "Original"), tr("École", "Training"), "Freestyle", "Racing", "Expert"};
@@ -177,8 +250,102 @@ inline std::string searchKey(std::string_view text) {
 }
 
 struct Model {
+    bool autoplay=filmAuto();
     Settings s;
     bool available;
+    bool missionMap = false, compareShot = false;
+    enum HomeItem { Free, TimedRuns, Photos, Train, Plan, Passport };
+    std::optional<PassportPage> passportPage;
+    int home = -1;
+    bool fromHome = false;
+    int photoCursor = 0;
+    int photoMenu = -1; // Highlight only. Do not edit the flight plan until confirmation.
+    // The launcher is recreated on return from a flight. Do not query disk
+    // for 150 records on every pointer movement.
+    struct Journal {
+        std::array<std::array<mystery::Record, 3>, mystery::places.size()> scores{};
+        std::array<bool, mystery::places.size()> found{};
+        int count = 0;
+        Journal() {
+            for (int i = 0; i < int(scores.size()); ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    scores[i][j] = mystery::loadRecord(i, j);
+                    found[i] |= scores[i][j].autonomy != 0;
+                }
+                count += found[i];
+            }
+        }
+    };
+    mutable std::optional<Journal> book;
+    const Journal &journal() const {
+        if (!book)
+            book.emplace();
+        return *book;
+    }
+    bool mysteryBook() const { return missionMap && s.activity == Settings::parisMystery; }
+    void browseMystery(int id, int level) {
+        const int n = int(mystery::places.size());
+        s.mysteryId = (id + n) % n;
+        s.mysteryLevel = (level + 3) % 3;
+        compareShot = false;
+    }
+    StreetPlan street;
+    bool canPlanStreet() const {
+        return available && tab == FlightPlan && !s.map &&
+               (!s.activity || s.activity == Settings::parisMystery) && s.engine == Settings::vulkan;
+    }
+    void startStreet(bool preset = false) {
+        if (!canPlanStreet())
+            return;
+        if (editingDestination) {
+            if (street.open() || !proposed() || !street_launch::validStreet(suggestions[suggestion]))
+                return;
+            popup = -1;
+            editingDestination = typing = false;
+            return street.select(suggestions[suggestion]);
+        }
+        popup = -1;
+        typing = false;
+        street = {};
+        if (s.activity == Settings::parisMystery) {
+            missionMap = compareShot = false;
+            Settings draft(s);
+            draft.activity = 0;
+            draft.destination = -1;
+            street.prepare(draft);
+        } else if (preset && !s.streetLaunch()) {
+            Settings draft(s);
+            draft.destination = -1;
+            street.prepare(draft);
+        } else
+            street.prepare(s);
+    }
+    void closeStreet(bool save, bool fallback = false) {
+        if (!street.open())
+            return;
+        if (save && !fallback) {
+            if (!street.validation.ok)
+                return;
+            street.commit(s);
+            if (s.activity == Settings::parisMystery)
+                s.mysteryStreet = 1;
+        }
+        if (fallback && s.activity == Settings::parisMystery) {
+            if (street.validation.ok)
+                return;
+            s.mysteryStreet = 0;
+        } else if (fallback) {
+            const int pad = street.validation.fallback;
+            if (street.validation.ok || pad < 0 || size_t(pad) >= parisSites.size())
+                return;
+            s.streetId = -1;
+            s.site = s.parisSite = pad;
+            s.mode = 0;
+        }
+        street = {};
+        rebuild();
+        missionMap = s.activity == Settings::parisMystery;
+    }
     int tab = FlightPlan, row = -1, popup = -1;
     std::vector<Row> rows;
     RadioSetup radio;
@@ -202,17 +369,148 @@ struct Model {
     std::string query;
     bool typing = false, pinned = false, chartList = true;
     std::vector<int> matches;
-    int chartSite() const { return chartMap == s.map ? s.departure() : chartMap ? s.perthSite : s.parisSite; }
+    // A site retains its original sprint. Additional routes get a distinct
+    // menu item, never a new departure number, favorite or preview clip.
+    int trialItem(int course) const {
+        const auto &track = cityTrials[course];
+        return trialAt(track.map, track.site) == course ? track.site : int(sites(track.map).size()) + course;
+    }
+    int chartPad(int item) const {
+        const int offset = item - int(sites(chartMap).size());
+        return offset < 0 ? item : cityTrials.at(offset).site;
+    }
+    int chartCourse(int item) const {
+        const int offset = item - int(sites(chartMap).size());
+        return offset < 0 ? trialAt(chartMap, item) : offset;
+    }
+    int chartSite() const {
+        if (chartMap != s.map)
+            return chartMap ? s.perthSite : s.parisSite;
+        return s.activity == 3 && filter == Timed ? trialItem(s.trial) : s.departure();
+    }
     bool chartOpen() const {
         return popup >= 0 && tab == FlightPlan && s.map < 2 && row >= 0 && row < int(rows.size()) &&
                ((!s.activity && rows[row].field == &Settings::site) ||
                 (s.activity == 3 && rows[row].field == &Settings::trial));
     }
+    // A destination is independent of the selected launch site. Editing it
+    // must not change the stored free-flight pad or the chart's trial list.
+    bool editingDestination = false, destinationFromPlan = false;
+    nav::Favorites favorites;
+    bool favoritesOnly = false, favoriteError = false;
+    std::string destinationQuery;
+    std::vector<int> suggestions;
+    int suggestion = 0;
+    bool canNavigate() const {
+        return tab == FlightPlan && !s.map &&
+               (!s.activity || (s.activity == Settings::parisMystery && street.open())) &&
+               (popup < 0 || (chartOpen() && !chartMap && filter != Timed));
+    }
+    const nav::Place *destination(int id) const {
+        if (id < 0 || size_t(id) >= nav::places().size())
+            return nullptr;
+        return &nav::places()[id];
+    }
+    const nav::Place *proposed() const {
+        return size_t(suggestion) < suggestions.size() ? destination(suggestions[suggestion]) : nullptr;
+    }
+    void suggest() {
+        suggestionsForQuery();
+        if (street.open())
+            std::erase_if(suggestions, [](int id) { return !street_launch::validStreet(id); });
+    }
+    void suggestionsForQuery() {
+        suggestion = 0;
+        suggestions.clear();
+        if (favoritesOnly) {
+            if (destinationQuery.empty()) {
+                suggestions = favorites.ids;
+            } else {
+                for (int id : nav::search(destinationQuery, nav::places().size()))
+                    if (favorites.contains(id))
+                        suggestions.push_back(id);
+            }
+            return;
+        }
+        if (!destinationQuery.empty()) {
+            suggestions = nav::search(destinationQuery, street.open() ? nav::places().size() : 7);
+            return;
+        }
+        if (street.open())
+            suggestions.push_back(street.id);
+        else if (destination(s.destination))
+            suggestions.push_back(s.destination);
+        for (auto query : {"rue montorgueil", "rue de rivoli", "rue saint-denis", "place du châtelet",
+                           "rue des martyrs", "rue mouffetard", "avenue des champs-élysées"}) {
+            auto result = nav::search(query, 1);
+            if (!result.empty() &&
+                std::find(suggestions.begin(), suggestions.end(), result.front()) == suggestions.end())
+                suggestions.push_back(result.front());
+            if (suggestions.size() == 7)
+                break;
+        }
+        // Keep the entire street directory reachable on a controller without a keyboard.
+        if (street.open()) {
+            const auto firstPage = suggestions;
+            for (int id = 0; id < int(nav::places().size()); ++id)
+                if (std::find(firstPage.begin(), firstPage.end(), id) == firstPage.end())
+                    suggestions.push_back(id);
+        }
+    }
+    void filterFavorites() {
+        favoritesOnly = !favoritesOnly;
+        destinationQuery.clear();
+        suggest();
+    }
+    void toggleDestinationFavorite() {
+        if (!proposed())
+            return;
+        favoriteError = !favorites.toggle(suggestions[suggestion]);
+        if (favoritesOnly && !favoriteError) {
+            const int row = suggestion;
+            suggest();
+            suggestion = std::min(row, std::max(0, int(suggestions.size()) - 1));
+        }
+    }
+    void moveSuggestion(int d) {
+        const int n = int(suggestions.size());
+        if (n)
+            suggestion = (suggestion + d + n) % n;
+    }
+    void closeDestination(bool accept, bool clear = false) {
+        if (!editingDestination)
+            return;
+        if (street.open()) {
+            if (accept) {
+                if (clear || !proposed())
+                    return;
+                street.select(suggestions[suggestion]);
+            }
+            editingDestination = typing = false;
+            return;
+        }
+        if (accept) {
+            if (!clear && !proposed())
+                return;
+            s.destination = clear ? -1 : suggestions[suggestion];
+        }
+        if (accept || destinationFromPlan)
+            popup = -1;
+        editingDestination = typing = false;
+    }
     bool hasMatch() const { return chartOpen() && !matches.empty(); }
-    int chartTrial() const { return hasMatch() ? trialAt(chartMap, popup) : -1; }
+    int chartTrial() const { return hasMatch() ? chartCourse(popup) : -1; }
+    bool sentierProfile() const {
+        const int id = chartTrial();
+        return filter == Timed && id >= 0 && cityTrials[id].sentier();
+    }
     clip::Key previewSite() const {
+        // The Grand-Cerf clip belongs to the original sprint. Show the
+        // remaining flight profile on the circuit, including its restarts.
+        if (street.open() || editingDestination || sentierProfile())
+            return {};
         if (hasMatch() && chartList)
-            return {chartMap, popup};
+            return {chartMap, chartPad(popup)};
         if (s.map == 2 && popup >= 0 && tab == FlightPlan && !s.activity && row >= 0 &&
             row < int(rows.size()) && rows[row].field == &Settings::site && popup < int(sites(2).size()))
             return {2, popup};
@@ -233,19 +531,48 @@ struct Model {
         const auto key = searchKey(query);
         const auto list = sites(chartMap);
         for (int i = 0; i < int(list.size()); ++i) {
-            int id = trialAt(chartMap, i);
-            if ((filter == Timed && id < 0) || (filter == Stars && !s.starred(chartMap, i)))
+            if (filter == Stars && !s.starred(chartMap, i))
                 continue;
             std::string label = list[i].name;
             if (label == "MONTORGUEIL")
                 label = "Rue Montorgueil";
             label += siteText(list[i].name);
-            if (id >= 0)
-                label += std::string(cityTrials[id].fr) + cityTrials[id].en;
-            if (key.empty() || searchKey(label).find(key) != std::string::npos ||
-                std::to_string(i + 1) == key)
+            const bool siteMatch = key.empty() || std::to_string(i + 1) == key ||
+                                   searchKey(label).find(key) != std::string::npos;
+            if (filter != Timed && siteMatch) {
                 matches.push_back(i);
+                continue;
+            }
+            for (int id = 0; id < int(cityTrials.size()); ++id) {
+                const auto &track = cityTrials[id];
+                if (track.map != chartMap || track.site != i)
+                    continue;
+                // In Trials, also find a route by the places it crosses. Keep
+                // the free-flight list tied to the actual numbered pads.
+                static constexpr std::string_view halles[] = {
+                    "leshalles", "canopee", "canopy", "patio", "chatelet"};
+                static constexpr std::string_view sentier[] = {
+                    "passagedugrandcerf", "passagedubourglabbe", "passageducaire", "cairo",
+                    "ruedussoubs", "ruesaintdenis", "ruedepalestro", "ruereaumur", "placeducaire",
+                    "galerieducaire", "passerelles", "catwalks"};
+                auto matchesArea = [&](const auto &names) {
+                    return std::any_of(std::begin(names), std::end(names), [&](auto name) {
+                        return name.find(key) != std::string_view::npos;
+                    });
+                };
+                const bool district = filter == Timed &&
+                    ((track.ventre() && matchesArea(halles)) || (track.sentier() && matchesArea(sentier)));
+                if (siteMatch || district || searchKey(track.fr).find(key) != std::string::npos ||
+                    searchKey(track.en).find(key) != std::string::npos) {
+                    matches.push_back(trialItem(id));
+                    if (filter != Timed)
+                        break;
+                }
+            }
         }
+        // Leaving the trials list or clearing a route name keeps its physical site.
+        if (filter != Timed && std::find(matches.begin(), matches.end(), chartPad(popup)) != matches.end())
+            popup = chartPad(popup);
         if (!matches.empty())
             focusSite(std::find(matches.begin(), matches.end(), popup) == matches.end() ? matches.front()
                                                                                         : popup);
@@ -267,7 +594,8 @@ struct Model {
     }
     void toggleStar() {
         if (hasMatch()) {
-            s.starGroup(chartMap, popup) ^= 1 << (popup % 30);
+            const int pad = chartPad(popup);
+            s.starGroup(chartMap, pad) ^= 1 << (pad % 30);
             if (filter == Stars)
                 refreshSites();
         }
@@ -286,10 +614,14 @@ struct Model {
         chartMap = map;
         zoom = 0;
         query.clear();
+        filter = s.activity == 3 ? Timed : AllSites;
         focusSite(chartSite());
-        setFilter(s.activity == 3 ? Timed : AllSites);
-        if (s.activity == 3 && map == s.map)
+        setFilter(filter);
+        if (s.activity == 3 && map == s.map) {
             sector = s.trialSector;
+            if (cityTrials[s.trial].circuit())
+                zoom = 3;
+        }
     }
     // A first click holds the selection while the pointer crosses other
     // sites on its way to the action bar. A second click confirms it.
@@ -302,7 +634,7 @@ struct Model {
     void selectSite(int id, bool race) {
         if (!hasMatch() || std::find(matches.begin(), matches.end(), id) == matches.end())
             return;
-        const int course = trialAt(chartMap, id);
+        const int course = chartCourse(id);
         if (race && course < 0)
             return;
         // Only commit the previewed city on confirmation. Timed runs leave
@@ -315,7 +647,8 @@ struct Model {
             s.trial = course;
             s.trialSector = first;
         } else {
-            s.site = id;
+            s.streetId = -1;
+            s.site = chartPad(id);
         }
         rebuild();
         for (int i = 0; i < int(rows.size()); ++i)
@@ -479,11 +812,11 @@ struct Model {
     Model(Settings config, bool vk) : s(config), available(vk) {
         if (std::ifstream cfg("flight.cfg"); cfg)
             flightDefaults.load(cfg);
-        if (s.activity > 4)
+        if (s.activity > 4 && !s.mission())
             s.activity = 0;
         rebuild();
     }
-    bool canLaunch() const { return available || s.renderer != Settings::vulkan; }
+    bool canLaunch() const { return available || s.engine != Settings::vulkan; }
     int presetIndex() const {
         for (size_t i = 0; i < std::size(presets); ++i) {
             const auto &p = presets[i];
@@ -497,6 +830,7 @@ struct Model {
             index >= int(std::size(presets)))
             return;
         const auto &p = presets[index];
+        s.streetId = -1;
         s.activity = p.activity;
         s.mode = p.mode;
         s.camera = p.camera;
@@ -508,7 +842,8 @@ struct Model {
             Row quality{tr("Qualité", "Quality"), &Settings::vkQuality, {}, true, Edit};
             for (int id : {Settings::Eco, Settings::Balanced, Settings::Standard, Settings::Extreme110,
                            Settings::Extreme125, Settings::Extreme150})
-                quality.choices.push_back({id, vulkanQuality(id)});
+                if (id != Settings::Eco || s.activity != Settings::trainFollow)
+                    quality.choices.push_back({id, vulkanQuality(id)});
             rows.push_back(std::move(quality));
         } else
             options(tr("Qualité", "Quality"), &Settings::glQuality,
@@ -582,6 +917,9 @@ struct Model {
     int engineFor(int activity) const {
         if (s.renderer != Settings::automatic)
             return s.renderer;
+        // Keep a requested mission visible but locked if Vulkan is missing.
+        if ((Settings::mission(activity) || s.streetLaunch()) && s.activity == activity)
+            return Settings::vulkan;
         // A course may require OpenGL just for this activity. When a map
         // change cancels a course, use the normal free-flight preference.
         if (!available || (s.supports(activity, Settings::gl) && !s.supports(activity, Settings::vulkan)))
@@ -602,6 +940,9 @@ struct Model {
         return nullptr;
     }
     void rebuild(bool resetPending = false) {
+        if (editingDestination) closeDestination(false);
+        street = {};
+        missionMap = compareShot = false;
         confirmReset = resetPending;
         // Also runs when a saved, explicitly locked Vulkan demo is changed to Auto.
         if (!available && s.renderer == Settings::automatic && s.map == 0 && s.activity == 2) {
@@ -611,9 +952,10 @@ struct Model {
         s.engine = engineFor(s.activity);
         s.normalize();
         english = s.language;
-        if (s.track && ((s.track > 4) != s.sportMusic()))
+        if (!s.mission() && s.track && ((s.track > 4) != s.sportMusic()))
             s.track = 0;
         const bool vk = s.engine, fixed = s.activity != 0, race = s.activity == 3;
+        const bool mission = s.mission(), train = s.activity == Settings::trainFollow;
         const bool quality = canUseGLHigh(s);
         if (tab != Audio || !hasMusic(s))
             playing = false;
@@ -629,11 +971,11 @@ struct Model {
             qualityOptions();
             options(tr("Décor", "Scenery"), &Settings::map, {city(0), city(1), city(2)});
             Row types{tr("Activité", "Activity"), &Settings::activity, {}, true, Edit};
-            for (int i = 0; i <= 4; i++) {
+            for (int i : {0, 1, Settings::blueHour, Settings::trainFollow, Settings::parisMystery, 2, 3, 4}) {
                 const int target = engineFor(i);
                 if (s.supports(i, target)) {
                     std::string name = activity(i);
-                    if (s.renderer == Settings::automatic && i >= 2)
+                    if (s.renderer == Settings::automatic && i >= 2 && i != Settings::trainFollow)
                         name += target == Settings::vulkan ? " · Vulkan" : " · OpenGL";
                     types.choices.push_back({i, name});
                 }
@@ -649,6 +991,15 @@ struct Model {
                 options(tr("Fantôme", "Ghost"), &Settings::trialGhost,
                         {tr("Désactivé", "Off"), tr("Record personnel", "Personal best"),
                          tr("Importé", "Imported")});
+            } else if (s.activity == Settings::parisMystery) {
+                Row missions{tr("Mission", "Mission"), &Settings::mysteryId, {}, true, Edit};
+                for (int id = 0; id < int(mystery::places.size()); ++id)
+                    missions.choices.push_back({id, std::to_string(id + 1) + " / " + std::to_string(mystery::places.size())});
+                rows.push_back(std::move(missions));
+                options(tr("Difficulté", "Difficulty"), &Settings::mysteryLevel,
+                        {mysteryDifficulty(0), mysteryDifficulty(1), mysteryDifficulty(2)});
+            } else if (train) {
+                options(tr("Départ", "Launch site"), nullptr, {departureName(s)}, false);
             } else {
                 Row pads{!fixed && s.map < 2 ? tr("Carte de vol", "Flight map") : tr("Départ", "Launch site"), &Settings::site, {}, !fixed, Edit};
                 auto list = sites(s.map);
@@ -657,15 +1008,19 @@ struct Model {
                         continue;
                     pads.choices.push_back({int(i), std::to_string(i + 1) + "   " + siteText(list[i].name)});
                 }
+                if (s.streetLaunch())
+                    pads.choices[s.site].label = std::string(nav::places()[s.streetId].name);
                 rows.push_back(std::move(pads));
             }
-            if (race || (!vk && fixed && s.activity != 4))
+            if (mission || s.streetLaunch())
+                options(tr("Pilotage", "Flight mode"), nullptr, {train ? "Sport" : "GPS"}, false);
+            else if (race || (!vk && fixed && s.activity != 4))
                 options(tr("Pilotage", "Flight mode"), nullptr,
                         {race ? "Sport" : tr("Automatique", "Automatic")}, false);
             else
                 options(fixed && vk ? tr("Après la démo", "Manual mode") : tr("Pilotage", "Flight mode"),
                         &Settings::mode, {"GPS", "Altitude", "Angle", "Acro", "Sport"});
-            if (race)
+            if (race || mission)
                 options(tr("Caméra", "Camera"), nullptr, {"FPV"}, false);
             else
                 options(tr("Caméra", "Camera"), &Settings::camera,
@@ -688,31 +1043,38 @@ struct Model {
             }
             toggle(tr("Anticrénelage TAA", "Temporal AA"), &Settings::taa, taaConstraint());
             toggle(tr("Plein écran", "Fullscreen"), &Settings::fullscreen);
-            if (race)
+            if (race || mission)
                 options(tr("Instruments", "Flight HUD"), nullptr, {tr("Oui", "On")}, false);
             else
                 toggle(tr("Instruments", "Flight HUD"), &Settings::hud);
             toggle(tr("Compteur FPS", "FPS counter"), &Settings::fps,
-                   vk && !s.hud ? tr("Activer les instruments", "Enable flight HUD") : nullptr);
+                   vk && !race && !mission && !s.hud ? tr("Activer les instruments", "Enable flight HUD") : nullptr);
             break;
         case World:
-            if (!vk && !quality)
+            if (mission)
+                options(tr("Lumière", "Lighting"), nullptr,
+                        {s.activity != Settings::blueHour ? tr("Soleil", "Sunlight") : tr("Heure bleue", "Blue hour")}, false);
+            else if (!vk && !quality)
                 options(tr("Lumière", "Lighting"), nullptr, {tr("Classique", "Classic")}, false);
             else
                 options(tr("Lumière", "Lighting"), &Settings::light,
                         {vk ? nullptr : tr("Classique", "Classic"), tr("Soleil", "Sunlight"),
                          vk || s.map != 2 ? tr("Heure bleue", "Blue hour") : nullptr});
-            if (vk || !s.map)
+            if (mission)
+                options(tr("Météo", "Weather"), nullptr, {tr("Ciel dégagé", "Clear")}, false);
+            else if (vk || !s.map)
                 options(tr("Météo", "Weather"), &Settings::weather,
                         {tr("Ciel dégagé", "Clear"), tr("Pluie", "Rain"),
                          s.map == 1 ? nullptr : tr("Neige", "Snow"), tr("Variable", "Changing")});
             else
                 options(tr("Météo", "Weather"), nullptr, {tr("Ciel dégagé", "Clear")}, false);
-            if (race)
+            if (race || mission)
                 options(tr("Vent et rafales", "Wind & gusts"), nullptr, {tr("Non", "Off")}, false);
             else
                 toggle(tr("Vent et rafales", "Wind & gusts"), &Settings::wind);
-            if (s.dynamicWorld())
+            if (s.activity == Settings::parisMystery)
+                options(tr("Décorations de Noël", "Christmas lights"), nullptr, {tr("Non", "Off")}, false);
+            else if (s.forFlight().dynamicWorld())
                 toggle(tr("Décorations de Noël", "Christmas lights"), &Settings::christmas);
             else
                 options(tr("Décorations de Noël", "Christmas lights"), nullptr,
@@ -780,6 +1142,7 @@ struct Model {
         rebuild();
     }
     void move(int direction) {
+        if (editingDestination) return moveSuggestion(direction);
         if (confirmReset)
             rebuild();
         if (popup >= 0) {
@@ -839,6 +1202,8 @@ struct Model {
             playing = false;
         if (r.field == &Settings::trial)
             s.trialSector = 0;
+        if (r.field == &Settings::site)
+            s.streetId = -1;
         s.*r.field = n;
         rebuild();
     }

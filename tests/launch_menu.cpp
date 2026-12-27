@@ -184,17 +184,22 @@ static void charts() {
         input.key(SDLK_M);
         if (track.map)
             input.key(SDLK_C);
-        m.popup = track.site;
-        check(m.chartTrial() == id, "Missing course on launch map");
+        m.focusSite(track.site);
+        if (track.circuit()) {
+            input.key(SDLK_SLASH);
+            input.searchText(track.fr);
+        }
+        check(m.chartTrial() == id && m.previewSite().site == track.site, "Missing course on launch map");
+        const int item = m.popup;
         Canvas canvas(art, 1280, 800);
         View chart(m, canvas);
         chart.draw();
         auto button = std::find_if(chart.hits.begin(), chart.hits.end(), [&](const Hit &h) {
-            return h.kind == ChartTrial && h.index == track.site;
+            return h.kind == ChartTrial && h.index == item;
         });
         check(button != chart.hits.end(), "Missing trial button");
         auto row = std::find_if(chart.hits.begin(), chart.hits.end(), [&](const Hit &h) {
-            return h.kind == Pick && h.index == track.site;
+            return h.kind == Pick && h.index == item;
         });
         check(row != chart.hits.end() && button->rect.y >= row->rect.y &&
                   button->rect.y + button->rect.h <= row->rect.y + row->rect.h,
@@ -207,7 +212,7 @@ static void charts() {
                   m.s.trial == id && m.s.departure() == track.site && m.s.engine == Settings::vulkan &&
                   m.s.sportMusic(),
               "Select trial without takeoff");
-        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 14),
+        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 17),
               "Course list by city");
         View plan(m, canvas);
         plan.draw();
@@ -279,7 +284,7 @@ static void unifiedMap() {
     check(m.matches.size() == 2, "Accents and ligatures");
     c.key(SDLK_ESCAPE);
     c.key(SDLK_TAB);
-    check(m.matches.size() == 14, "Paris races only");
+    check(m.matches.size() == 17, "Paris races only");
     c.key(SDLK_SLASH);
     c.searchText("rivoli");
     check(m.matches.size() == 1 && m.chartTrial() == 0, "Search a trial name");
@@ -308,6 +313,350 @@ static void unifiedMap() {
     check(m.filter == Model::Timed && m.sector == 2, "Sector choice switches to the trial action");
     c.key(SDLK_RETURN);
     check(m.s.activity==3 && m.s.trialSector==2, "Sector choice survives confirmation");
+}
+
+static void sharedDeparture() {
+    const int pad = ik::passage_site::panoramas, sprint = ik::trialAt(0, pad);
+    check(sprint >= 0 && std::string_view(ik::cityTrials[sprint].key) == "panoramas-v1",
+          "Panoramas keeps the original sprint");
+    Settings settings;
+    settings.site = pad;
+    Controls c(settings, true);
+    auto &m = c.m;
+    c.key(SDLK_M);
+    check(m.chartTrial() == sprint, "Default timed shortcut from free flight");
+    c.key(SDLK_TAB);
+    check(m.chartTrial() == sprint, "Retain the sprint on entering the trials list");
+    c.key(SDLK_DOWN);
+    const int circuit = m.chartTrial();
+    check(circuit >= 0 && ik::cityTrials[circuit].circuit() && m.previewSite() == ik::clip::Key{0, pad},
+          "Second route at the same departure");
+    Artwork art;
+    Canvas canvas(art, 960, 540);
+    for (int zoom : {0, 3}) {
+        m.zoomBy(zoom);
+        View chart(m, canvas);
+        chart.draw();
+        auto pin = [&](int item) {
+            auto hit = std::find_if(chart.hits.begin(), chart.hits.end(), [&](const Hit &h) {
+                return h.kind == Marker && h.index == item;
+            });
+            check(hit != chart.hits.end(), "Both Panoramas courses have a clickable pin");
+            return *hit;
+        };
+        auto a = pin(pad), b = pin(m.popup);
+        check(std::abs(a.rect.x - b.rect.x) >= 30 || std::abs(a.rect.y - b.rect.y) >= 30,
+              "Shared site has distinct hit areas");
+        c.click(a, a.rect.x);
+        check(m.chartTrial() == sprint, "Reach Panoramas sprint from circuit map");
+        c.click(b, b.rect.x);
+        check(m.chartTrial() == circuit, "Reach circuit from the sprint");
+    }
+    c.key(SDLK_F);
+    c.key(SDLK_S);
+    c.key(SDLK_RETURN);
+    check(m.s.activity == 3 && m.s.trial == circuit && m.s.trialSector == 1 && m.s.starred(0, pad),
+          "Select circuit practice and share the site favorite");
+    c.key(SDLK_M);
+    check(m.chartTrial() == circuit && m.sector == 1, "Restore circuit sector on map");
+    c.key(SDLK_X);
+    check(m.s.activity == 0 && m.s.site == pad, "Free-flight shortcut uses the physical site");
+    c.key(SDLK_M);
+    c.key(SDLK_L);
+    c.key(SDLK_SLASH);
+    c.searchText("three glass roofs");
+    check(m.matches.size() == 1 && m.chartTrial() == circuit, "Search additional course by English name");
+    c.pad(SDL_GAMEPAD_BUTTON_WEST);
+    check(m.s.activity == 3 && m.s.trial == circuit && m.s.trialSector == 0, "Controller selects the circuit");
+    c.key(SDLK_M);
+    c.key(SDLK_TAB);
+    check(m.matches.size() == 1 && m.popup == pad && m.chartTrial() == sprint, "One favorite per site");
+    c.key(SDLK_X);
+    check(m.s.trial == sprint && m.s.activity == 3, "Original sprint still accessible");
+}
+
+static void hallesCircuit() {
+    Settings settings;
+    settings.map = 1;
+    settings.parisSite = 20;
+    settings.perthSite = 3;
+    settings.trialSector = 2;
+    selectCircuit(settings, "ventre-sport-v1");
+    check(settings.trial == 17 && settings.activity == 3 && !settings.map && !settings.trialSector &&
+              settings.site == 20 && settings.departure() == 57 && settings.perthSite == 3,
+          "Halles menu shortcut starts at Saint-Eustache and keeps both free-flight pads");
+    const auto &track = ik::cityTrials[settings.trial];
+    check(track.ventre() && ik::trialAt(0, 57) == 17, "Saint-Eustache trial shortcut");
+    for (auto query : {"ventre de paris", "belly of paris", "saint eustache", "les halles", "canopée",
+                       "Canopy", "patio", "chatelet"}) {
+        Controls c(settings, true);
+        auto &m = c.m;
+        c.key(SDLK_M);
+        c.key(SDLK_SLASH);
+        c.searchText(query);
+        check(m.matches.size() == 1 && m.chartTrial() == 17 && m.previewSite() == ik::clip::Key{0, 57},
+              "Halles landmarks resolve to the Sport circuit on the trial map");
+    }
+    Artwork art;
+    Canvas panel(art, 960, 540);
+    for (int sector : {0, 1, 2}) {
+        settings.language = sector == 1;
+        settings.trialSector = sector;
+        Controls c(settings, true);
+        auto &m = c.m;
+        c.key(SDLK_M);
+        check(m.zoom == 3 && m.sector == sector && m.chartTrial() == 17, "Open the remaining Halles course");
+        Chart chart({0, 72, 851, 656}, 0, m.chartAnchor, m.zoom, &m);
+        int points = 0;
+        Chart::routePoints(track, sector, [&](ik::V p) {
+            check(chart.shown(chart.project(p)), "Show the complete Halles route including all bends");
+            ++points;
+        });
+        check(points == int(ik::ventre::nodes.size()) - ik::ventre::marks[track.markForGate(sector)],
+              "Map follows all bends from the selected Halles gate");
+        View altitude(m, panel);
+        altitude.clipState = SitePreview::Missing;
+        altitude.draw();
+        check(std::none_of(altitude.hits.begin(), altitude.hits.end(),
+                           [](const Hit &h) { return h.kind == ClipArea; }),
+              "No playback controls over the Halles altitude profile");
+        c.key(SDLK_RETURN);
+        check(m.s.trial == 17 && m.s.trialSector == sector && m.s.site == 20,
+              "Return from the map without changing sector or pad");
+    }
+    selectCircuit(settings, "verrieres-sport-v1");
+    check(settings.trial == 16 && !settings.trialSector && settings.departure() == ik::passage_site::panoramas,
+          "The Trois Verrières shortcut remains available");
+}
+
+static void destinations() {
+    Settings preset;
+    preset.map = 1;
+    preset.site = preset.perthSite = 3;
+    preset.activity = 3;
+    preset.mode = 4;
+    selectNavigation(preset);
+    check(!preset.map && !preset.activity && preset.site == ik::passage_site::grandCerf &&
+              preset.parisSite == preset.site && preset.perthSite == 3 && preset.mode == 4 &&
+              ik::nav::places().at(preset.destination).name == "Rue Montorgueil",
+          "Navigation shortcut uses the named destination and preserves Perth and the flight mode");
+    Artwork art;
+    Canvas screen(art, 1220, 800);
+    for (int language : {0, 1}) {
+        Settings s;
+        s.language = language;
+        s.site = s.parisSite = 20;
+        Controls c(s, true);
+        auto &m = c.m;
+        auto dir = (fs::temp_directory_path() / "ikaros-favorites-XXXXXX").string();
+        check(mkdtemp(dir.data()), "Temporary favorites directory");
+        m.favorites.file = fs::path(dir) / "local" / "navigation-favorites.txt";
+        auto click = [&](Target k, int index = 0) {
+            View v(m, screen);
+            v.draw();
+            auto it = std::find_if(v.hits.begin(), v.hits.end(),
+                                   [&](const Hit &h) { return h.kind == k && h.index == index; });
+            check(it != v.hits.end(), "Destination action exists");
+            const auto r = it->rect;
+            const auto x = r.x + r.w / 2, y = r.y + r.h / 2;
+            auto top = std::find_if(v.hits.rbegin(), v.hits.rend(),
+                                    [&](const Hit &h) { return h.rect.contains(x, y); });
+            check(top != v.hits.rend() && top->kind == k && top->index == index,
+                  "Destination action is clickable");
+            c.click(*top, x);
+        };
+        check(!m.destination(-1) && !m.destination(int(ik::nav::places().size())), "Invalid destination IDs");
+        c.key(SDLK_N);
+        check(m.editingDestination && m.typing && m.chartOpen() && !m.previewSite().valid(),
+              "Destination opens with keyboard focus and no launch clip");
+        c.searchText("MontorgueiLé");
+        c.key(SDLK_BACKSPACE);
+        check(m.proposed() && m.proposed()->name == "Rue Montorgueil" && m.s.destination == -1,
+              "Search streets without changing the saved plan");
+        c.key(SDLK_RETURN);
+        check(!m.chartOpen() && !m.typing && !m.editingDestination && m.s.destination == preset.destination &&
+                  m.s.departure() == 20 && m.s.parisSite == 20 && c.result == Stay,
+              "Choosing a street keeps the launch pad and waits for takeoff");
+        click(OpenDestination);
+        check(m.proposed() && m.proposed()->name == "Rue Montorgueil", "Selected street comes first");
+        c.key(SDLK_DOWN);
+        check(m.suggestion == 1, "Keyboard selects the next suggestion");
+        c.key(SDLK_ESCAPE);
+        check(!m.chartOpen() && m.s.destination == preset.destination, "Cancel returns to flight plan");
+        c.key(SDLK_M);
+        click(OpenDestination);
+        c.searchText("zzzzzzzzzzzz");
+        c.key(SDLK_RETURN);
+        check(m.editingDestination && !m.proposed() && m.s.destination == preset.destination,
+              "No match cannot overwrite destination");
+        click(DestinationCancel);
+        check(m.chartOpen() && !m.editingDestination && m.s.destination == preset.destination,
+              "Cancel returns to the departure map");
+        click(OpenDestination);
+        c.searchText("Montorgueil");
+        click(DestinationReset);
+        c.searchText("Rivoli");
+        // "Rivoli" also finds landmarks. Select the street by its visible name.
+        const auto street = std::find_if(m.suggestions.begin(), m.suggestions.end(), [&](int id) {
+            const auto *place = m.destination(id);
+            return place && place->name == "Rue de Rivoli";
+        });
+        check(street != m.suggestions.end() && m.suggestions.size() > 1, "Rivoli offers several choices");
+        const int row = int(street - m.suggestions.begin()), target = *street;
+        if (m.suggestion == row)
+            c.key(SDLK_DOWN);
+        click(DestinationRow, row);
+        check(m.proposed() && m.proposed()->name == "Rue de Rivoli" && m.s.destination == preset.destination,
+              "Mouse previews the selected street without changing the saved destination");
+        click(DestinationSet);
+        check(!m.chartOpen() && m.s.destination == target && m.s.departure() == 20,
+              "Mouse confirms the new destination only");
+        click(OpenDestination);
+        click(DestinationRemove);
+        check(!m.chartOpen() && m.s.destination == -1 && m.s.site == 20, "Clear by mouse");
+        c.key(SDLK_N);
+        c.key(SDLK_RETURN);
+        c.key(SDLK_N);
+        c.key(SDLK_DELETE);
+        check(!m.chartOpen() && m.s.destination == -1 && m.s.site == 20, "Clear by keyboard");
+
+        check(!fs::exists(m.favorites.file.parent_path()), "Browsing does not create a profile");
+        c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        c.pad(SDL_GAMEPAD_BUTTON_START);
+        check(m.editingDestination && m.typing, "Start opens destinations on the free-flight map");
+        c.searchText("rue montorgueil");
+        c.pad(SDL_GAMEPAD_BUTTON_NORTH);
+        check(m.favorites.contains(preset.destination) && !m.favoriteError && m.s.destination == -1,
+              "Favorite is saved without changing the route");
+        c.pad(SDL_GAMEPAD_BUTTON_WEST);
+        check(m.favoritesOnly && m.suggestions == m.favorites.ids && m.suggestions.size() == 1,
+              "Controller filters favorites");
+        click(DestinationFavorite);
+        check(m.suggestions.empty() && !m.proposed() && !m.favoriteError, "Remove the last favorite");
+        c.key(SDLK_RETURN);
+        check(m.editingDestination && m.typing, "Cannot confirm an empty list");
+        click(DestinationFilter);
+        c.searchText("rue de rivoli");
+        c.key(SDLK_F2);
+        c.key(SDLK_F2, false, true);
+        check(!m.favoritesOnly && m.favorites.contains(target), "Repeat must not undo the keyboard shortcut");
+        c.key(SDLK_ESCAPE);
+        c.key(SDLK_ESCAPE);
+
+        // Simulate another flight writing the same file while the menu is away.
+        ik::nav::Favorites flight;
+        flight.file = m.favorites.file;
+        check(flight.load() && flight.ids == std::vector<int>{target}, "Named favorite survives a new session");
+        check(flight.toggle(preset.destination), "Add in-flight favorite");
+        for (int id = 0; id < 8; ++id)
+            check(flight.toggle(id), "Store more favorites than fit on one screen");
+        std::ofstream(flight.file, std::ios::app) << "Rue de Rivoli\r\nInvalid name\n\n";
+        c.key(SDLK_N);
+        c.key(SDLK_TAB);
+        check(m.favoritesOnly && m.suggestions == flight.ids && m.suggestions.size() == 10,
+              "Reload after flight ignores duplicate and stale entries");
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        check(m.suggestion == 9, "Up wraps to the last favorite");
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        check(m.suggestion == 2, "Left goes back one page");
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        check(m.suggestion == 9, "Right returns to the last favorite");
+        click(DestinationRow, 8);
+        check(m.suggestions.at(m.suggestion) == 6, "Scrolled favorite is visible and clickable");
+        c.searchText("montorgueil");
+        check(m.suggestions == std::vector<int>{preset.destination}, "Filter a long favorite list by name");
+        c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(!m.chartOpen() && m.s.destination == preset.destination && m.s.site == 20 && c.result == Stay,
+              "Controller selects the saved destination only");
+        c.key(SDLK_N);
+        c.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+        check(m.s.destination == -1 && m.favorites.ids == flight.ids, "Clearing guidance preserves favorites");
+        check(!flight.toggle(-1) && !flight.toggle(int(ik::nav::places().size())), "Reject invalid favorites");
+        m.favorites.file = dir;
+        c.key(SDLK_N);
+        c.key(SDLK_F2);
+        check(m.favoriteError && m.favorites.ids == flight.ids && fs::is_directory(dir),
+              "Unwritable profile keeps the current list and reports a failure");
+        fs::remove_all(dir);
+    }
+    for (int map : {0, 1, 2}) {
+        Settings s;
+        s.map = map;
+        s.activity = map ? 0 : 3;
+        Controls c(s, true);
+        c.key(SDLK_N);
+        check(!c.m.editingDestination && !c.m.chartOpen(),
+              "No destination shortcut for trials or other maps");
+    }
+}
+
+static void sentierCircuit() {
+    const int pad = ik::passage_site::grandCerf, sprint = ik::trialAt(0, pad);
+    check(sprint >= 0 && std::string_view(ik::cityTrials[sprint].key) == "grandcerf-v1",
+          "Grand-Cerf keeps the original sprint");
+    Settings settings;
+    settings.map = 1;
+    settings.parisSite = 20;
+    settings.perthSite = 3;
+    settings.trialSector = 2;
+    selectCircuit(settings, "sentier-sport-v1");
+    const int id = settings.trial;
+    const auto &track = ik::cityTrials.at(id);
+    check(id == 18 && track.sentier() && settings.activity == 3 && !settings.map && !settings.trialSector &&
+              settings.site == 20 && settings.departure() == pad && settings.perthSite == 3,
+          "Sentier shortcut preserves both free-flight pads");
+    for (auto query : {"secrets du sentier", track.en, "Grand-Cerf", "Bourg-l’Abbé", "bourg l'abbe",
+                       "passage du Caire", "Cairo", "rue Saint-Denis", "place du Caire", "rue de Palestro",
+                       "Réaumur", "Catwalks"}) {
+        Controls c(settings, true);
+        auto &m = c.m;
+        c.key(SDLK_M);
+        c.key(SDLK_SLASH);
+        c.searchText(query);
+        check(m.chartTrial() == id && std::count(m.matches.begin(), m.matches.end(), m.trialItem(id)) == 1,
+              "Find Sentier from the trial list by either name and each gallery");
+    }
+    Artwork art;
+    Canvas panel(art, 960, 540);
+    for (int sector : {0, 1, 2}) {
+        settings.language = sector == 1;
+        settings.trialSector = sector;
+        Controls c(settings, true);
+        auto &m = c.m;
+        c.key(SDLK_M);
+        check(m.zoom == 3 && m.sector == sector && m.chartTrial() == id && m.sentierProfile() &&
+                  !m.previewSite().valid(),
+              "The remaining Sentier profile replaces the sprint clip");
+        Chart chart({0, 72, 851, 656}, 0, m.chartAnchor, m.zoom, &m);
+        int node = ik::sentier::marks.at(track.markForGate(sector));
+        Chart::routePoints(track, sector, [&](ik::V p) {
+            check(p == ik::sentier::nodes.at(node++) && chart.shown(chart.project(p)),
+                  "Sentier chart follows all gallery turns");
+        });
+        check(node == int(ik::sentier::nodes.size()), "Sentier chart reaches the end of the Caire");
+        View altitude(m, panel);
+        altitude.clipState = SitePreview::Playing;
+        altitude.draw();
+        check(std::none_of(altitude.hits.begin(), altitude.hits.end(),
+                           [](const Hit &h) { return h.kind == ClipArea; }),
+              "No playback controls over the Sentier altitude profile");
+        c.key(SDLK_RETURN);
+        check(m.s.trial == id && m.s.trialSector == sector && m.s.site == 20,
+              "Return from the map without changing the route, sector or pad");
+    }
+    settings.trialSector = 0;
+    Controls c(settings, true);
+    auto &m = c.m;
+    c.key(SDLK_M);
+    c.key(SDLK_F);
+    c.key(SDLK_UP);
+    check(m.chartTrial() == sprint && m.previewSite() == ik::clip::Key{0, pad} && m.s.starred(0, pad),
+          "Sprint and Sentier share one favorite and retain separate chart entries");
+    c.key(SDLK_DOWN);
+    c.pad(SDL_GAMEPAD_BUTTON_BACK);
+    c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(m.s.activity == 3 && m.s.trial == id && m.s.trialSector == 1 && m.s.departure() == pad,
+          "Controller selects the second Sentier sector");
 }
 
 static void persistence() {
@@ -1038,6 +1387,432 @@ static void audio() {
     check(!c.m.s.track, "Reset incompatible track on switching banks");
 }
 
+static void parisMission(int id) {
+    const bool rail = id == Settings::trainFollow;
+    const auto target = rail ? ToggleTrain : TogglePhoto;
+    const auto shortcut = rail ? SDLK_T : SDLK_H;
+    const auto pad = rail ? SDL_GAMEPAD_BUTTON_RIGHT_STICK : SDL_GAMEPAD_BUTTON_BACK;
+    Artwork art;
+    Canvas canvas(art, 960, 540);
+    for (int language : {0, 1}) {
+        Settings s;
+        s.language = language;
+        s.site = s.parisSite = 16;
+        s.mode = rail ? 0 : 4;
+        s.camera = 2;
+        s.hud = 0;
+        s.weather = s.wind = 1;
+        s.light = rail ? 2 : 1;
+        s.vkQuality = rail && language ? Settings::Eco : Settings::Extreme110;
+        s.destination = 0;
+        s.track = rail ? 3 : 6;
+        Controls c(s, true);
+        auto &m = c.m;
+        auto button = [&](Target target) {
+            View v(m, canvas);
+            v.pad = v.sony = language;
+            v.draw();
+            auto it = std::find_if(v.hits.rbegin(), v.hits.rend(), [&](auto &h) { return h.kind == target; });
+            check(it != v.hits.rend(), "Mission button reachable");
+            c.click(*it, it->rect.x + 5);
+        };
+        button(target);
+        const auto flight = m.s.forFlight();
+        check(flight.activity == id && flight.engine == Settings::vulkan && !flight.map &&
+                  flight.camera == 1 && flight.hud && !flight.wind && !flight.weather &&
+                  flight.site == m.s.departure() && !flight.track && !m.canNavigate(),
+              "Fixed Paris FPV mission with clear weather, HUD and no navigation overlay");
+        if (rail) {
+            check(flight.site == 0 && flight.mode == 4 && flight.light == 1 && flight.sportMusic() &&
+                      flight.dynamicWorld() && flight.vkQuality == (language ? Settings::Balanced : Settings::Extreme110),
+                  "Saint-Lazare uses Sport, sunlight and moving trains");
+            check(std::string_view(departureName(m.s)).find("Saint-Lazare") != std::string_view::npos,
+                  "Dedicated train departure never displays the generic site name");
+            auto &quality = m.rows[field(m, &Settings::vkQuality)];
+            check(quality.choices[quality.selected(m.s)].value == flight.vkQuality,
+                  "Selected quality matches effective mission quality");
+        } else {
+            check(flight.site == 1 && !flight.mode && flight.light == 2 && flight.vkQuality == Settings::Extreme110,
+                  "Trocadero photo flight uses GPS and blue hour");
+            check(!m.rows[field(m, &Settings::site)].enabled, "Fixed photo takeoff");
+        }
+        button(OpenChart);
+        check(m.missionMap, "Expand the mission map");
+        View chart(m, canvas);
+        chart.draw();
+        check(!chart.hits.empty(), "Expanded mission map has a return control");
+        c.pad(SDL_GAMEPAD_BUTTON_EAST);
+        check(!m.missionMap && c.result == Stay, "Close mission map without quitting");
+        c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        check(m.missionMap, "Controller expands the mission map");
+        c.key(SDLK_M);
+        c.pad(pad);
+        for (auto f : Settings::fields)
+            check(m.s.*f.member == s.*f.member, "Mission exit restores the free-flight plan");
+        c.key(shortcut);
+        check(m.s.activity == id, "Keyboard mission shortcut");
+        button(target);
+        m.row = field(m, &Settings::activity);
+        c.key(SDLK_RIGHT);
+        c.key(SDLK_RIGHT);
+        if (rail)
+            c.key(SDLK_RIGHT);
+        check(m.s.activity == id, "Mission in regular activity list");
+        c.pad(SDL_GAMEPAD_BUTTON_START);
+        check(c.result == Launch, "Start launches the mission");
+    }
+    Settings preset;
+    preset.map = 1;
+    preset.site = 3;
+    preset.parisSite = 14;
+    preset.renderer = preset.engine = Settings::gl;
+    if (rail)
+        selectTrainFollow(preset);
+    else
+        selectBlueHour(preset);
+    check(preset.activity == id && !preset.map && preset.site == 14 && preset.perthSite == 3 &&
+              preset.engine == Settings::vulkan && !preset.supports(id, Settings::gl),
+          "Direct mission preset selects Paris Vulkan and retains both free-flight pads");
+    Controls missing(preset, false);
+    missing.key(SDLK_SPACE);
+    check(missing.result == Stay && !missing.m.canLaunch() && missing.m.s.activity == id,
+          "Unavailable Vulkan never silently launches free flight");
+    missing.key(shortcut);
+    check(missing.m.canLaunch() && !missing.m.s.activity && missing.m.s.engine == Settings::gl,
+          "Explicit mission exit restores automatic renderer selection");
+    for (int map : {1, 2}) {
+        preset.map = map;
+        check(!preset.supports(id), "Mission restricted to Paris");
+    }
+}
+
+static void streetTakeoff() {
+    Settings s;
+    s.site = s.parisSite = 16;
+    s.mode = 4;
+    s.destination = ik::nav::search("Rue de Rivoli", 1).front();
+    const int montorgueil = ik::nav::search("Rue Montorgueil", 1).front();
+    selectStreet(s);
+    Controls c(s, true);
+    auto &m = c.m;
+    auto &draft = m.street;
+    m.startStreet(true);
+    check(draft.id == montorgueil && draft.validation.ok && draft.point.height == 5,
+          "Montorgueil opens with a checked five-metre launch");
+    Artwork art;
+    Canvas canvas(art, 960, 540);
+    View view(m, canvas);
+    view.draw();
+    auto pin = std::find_if(view.hits.begin(), view.hits.end(), [](auto &h) { return h.kind == StreetPoint; });
+    check(pin != view.hits.end(), "Map accepts precise launch points");
+    const auto initial = draft.point;
+    c.click(*pin, pin->rect.x + pin->rect.w * .5 + 3, pin->rect.y + pin->rect.h * .5);
+    c.pad(SDL_GAMEPAD_BUTTON_NORTH);
+    c.pad(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    check(draft.point.x > initial.x && draft.point.height == 6 && draft.point.heading == initial.heading + 5,
+          "Mouse and pad adjust the same preview");
+    c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    check(m.suggestions.size() > 4000 && m.suggestion == 7, "Pad can page through the street directory");
+    c.searchText("Rivoli");
+    check(m.editingDestination && !m.suggestions.empty() &&
+              std::all_of(m.suggestions.begin(), m.suggestions.end(), ik::street_launch::validStreet),
+          "Street search excludes landmarks");
+    c.key(SDLK_RETURN);
+    check(!m.editingDestination && draft.open() && draft.id != montorgueil, "Change launch street");
+    c.key(SDLK_ESCAPE);
+    for (auto f : Settings::fields)
+        check(m.s.*f.member == s.*f.member, "Cancel leaves the whole flight plan untouched");
+    m.startStreet(true);
+    c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(m.s.streetLaunch() && m.s.streetId == montorgueil && m.s.destination == s.destination &&
+              m.s.mode == 4 && m.s.forFlight().mode == 0 && m.s.site == 16 && c.result == Stay,
+          "Street launch uses GPS without overwriting destination, mode or official pad");
+    auto dir = (fs::temp_directory_path() / "ikaros-street-XXXXXX").string();
+    check(mkdtemp(dir.data()), "Temporary street settings directory");
+    const auto path = fs::path(dir) / "street.cfg";
+    check(m.s.save(path), "Save street plan");
+    const auto saved = Settings::load(path);
+    fs::remove_all(dir);
+    for (auto f : Settings::fields)
+        check(m.s.*f.member == saved.*f.member, "Street plan survives restart");
+    Controls missing(saved, false);
+    missing.key(SDLK_SPACE);
+    check(missing.result == Stay && !missing.m.canLaunch(), "Vulkan unavailable blocks street launch");
+    c.key(SDLK_U);
+    for (int n = 0; n < 3; ++n)
+        c.key(SDLK_RIGHT, true);
+    const int fallback = draft.validation.fallback;
+    check(draft.open() && !draft.validation.ok && fallback >= 0, "Off-street point offers a fallback");
+    c.key(SDLK_RETURN);
+    c.key(SDLK_SPACE);
+    check(c.result == Stay && draft.open() && m.s.streetLaunch(), "Never launch or switch pads silently");
+    c.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    check(c.result == Stay && !draft.open() && !m.s.streetLaunch() && m.s.site == fallback &&
+              m.s.destination == s.destination,
+          "Explicit fallback only updates the plan");
+    c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    c.pad(SDL_GAMEPAD_BUTTON_START);
+    c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    check(draft.open() && draft.id == s.destination && draft.validation.ok,
+          "Controller opens the editor with the current destination");
+    c.pad(SDL_GAMEPAD_BUTTON_START);
+    check(c.result == Launch && m.s.streetLaunch() && !draft.open(), "Start flies from the approved point");
+}
+
+static void passportUI() {
+    Artwork art;
+    Canvas compact(art,960,540);
+    for (int language : {0,1}) {
+        Settings s;
+        s.language = language;
+        s.map = 1;
+        s.mysteryLevel = 2;
+        Controls c(s,true);
+        c.showHome();
+        c.pad(SDL_GAMEPAD_BUTTON_NORTH);
+        auto &m = c.m;
+        check(m.passportPage && m.passportPage->tab == PassportPage::Overview, "Open passport from home");
+        for (int i=0; i<4; ++i) {
+            check(m.passportPage->tab == i, "Passport shoulder tabs");
+            View v(m,compact);
+            v.pad = true;
+            v.sony = !language;
+            v.draw();
+            for(auto &hit:v.hits)
+                check(hit.rect.x>=0 && hit.rect.y>=0 && hit.rect.x+hit.rect.w<=compact.w+.1 &&
+                      hit.rect.y+hit.rect.h<=compact.h+.1, "Passport bounds");
+            if (i<3) c.pad(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        }
+        check(!m.passportPage->reveal, "Hide undiscovered views by default");
+        c.pad(SDL_GAMEPAD_BUTTON_WEST);
+        check(m.passportPage->pins.size()==50, "Explicitly reveal 50 locations");
+        c.pad(SDL_GAMEPAD_BUTTON_EAST);
+        check(!m.passportPage && m.home==Model::Passport && m.s.map==1 && m.s.mysteryLevel==2,
+              "Close passport without changing the flight");
+        c.key(SDLK_K);
+        c.key(SDLK_TAB);
+        for (int id=0; id<ik::passport::Profile::total; ++id) {
+            m.passportPage->record=id;
+            c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+            check(!m.passportPage && c.result==Stay && m.home<0,"Record opens a briefing");
+            if (id<50)
+                check(m.mysteryBook() && m.s.mysteryId==id,"Mystery selected from records");
+            else if(id<52)
+                check(m.s.activity==(id==50?Settings::blueHour:Settings::trainFollow),"Mission from records");
+            else
+                check(m.s.activity==3 && m.s.trial==id-52 && m.s.map==ik::cityTrials[id-52].map,
+                      "Trial selected from records");
+            c.showHome();
+            c.key(SDLK_K);
+            c.key(SDLK_RIGHT);
+        }
+    }
+}
+
+static void homeCategories() {
+    Artwork art;
+    Canvas compact(art, 960, 540);
+    for (int language : {0, 1}) {
+        Settings s;
+        s.language = language;
+        s.site = s.parisSite = 16;
+        s.destination = 7;
+        s.mode = 4;
+        s.mysteryId = 14;
+        Controls c(s, true);
+        auto &m = c.m;
+        auto hit = [&](SDL_Keycode key) {
+            View view{m, compact};
+            view.pad = view.sony = language;
+            view.draw();
+            const auto card = std::find_if(view.hits.begin(), view.hits.end(), [&](const Hit &h) {
+                return h.kind == MysteryKey && h.index == int(key);
+            });
+            check(card != view.hits.end(), "Missing home or photo button");
+            c.click(*card, card->rect.x + 5, card->rect.y + 5);
+        };
+        c.showHome();
+        hit(SDLK_D);
+        check(m.photoMenu == 0 && !m.s.activity, "Photo category only previews");
+        View grid(m, compact);
+        grid.draw();
+        int photoCount = 0;
+        for (auto &tile : grid.hits) {
+            if (tile.kind != PhotoTile)
+                continue;
+            check(tile.index == photoCount++ && tile.rect.x >= 0 && tile.rect.y >= 0 &&
+                  tile.rect.x + tile.rect.w <= compact.w && tile.rect.y + tile.rect.h <= compact.h,
+                  "All photo tiles fit the compact view");
+        }
+        check(photoCount == 25, "First page of photo challenges");
+        c.pad(SDL_GAMEPAD_BUTTON_WEST);
+        check(m.photoCursor == 39 && m.s.mysteryId == 14, "Second page without changing the mission");
+        View more(m, compact);
+        more.draw();
+        for (auto &tile : more.hits)
+            if (tile.kind == PhotoTile)
+                check(tile.index == photoCount++, "Second page in catalogue order");
+        check(photoCount == 50, "Both pages include every mystery");
+        c.key(SDLK_PAGEUP);
+        check(m.photoCursor == 14, "Return to the first page with keyboard");
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        check(m.photoCursor == 19 && m.s.mysteryId == 14, "Preview must not change the mission");
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        check(m.photoMenu == 1, "Select Blue Hour");
+        c.pad(SDL_GAMEPAD_BUTTON_EAST);
+        check(m.home == Model::Photos && m.photoMenu < 0 && !m.s.activity && m.s.site == 16,
+              "Back to home without changing the flight");
+        c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+        hit(SDLK_H);
+        check(m.home < 0 && m.photoMenu < 0 && m.s.activity == Settings::blueHour &&
+                  m.s.forFlight().light == 2 && m.s.forFlight().camera == 1 && c.result == Stay,
+              "Blue Hour opens the correct flight plan");
+        hit(SDLK_D);
+        hit(SDLK_J);
+        check(m.mysteryBook() && m.s.mysteryId == 14, "Direct switch to journal");
+        hit(SDLK_D);
+        c.key(SDLK_ESCAPE);
+        check(m.mysteryBook() && m.photoMenu < 0, "Cancel returns to journal");
+        c.key(SDLK_ESCAPE);
+        c.key(SDLK_ESCAPE);
+        check(m.home == Model::Photos && c.result == Stay, "Plan returns home");
+        hit(SDLK_V);
+        check(m.home < 0 && !m.s.activity && m.s.mode == 4 && m.s.destination == 7 && m.s.site == 16,
+              "Free flight keeps the pilot's settings");
+        c.key(SDLK_ESCAPE);
+        hit(SDLK_C);
+        check(m.chartOpen() && m.filter == Model::Timed && m.s.activity == 3 && m.hasMatch(),
+              "Time trials opens the filtered map");
+        c.key(SDLK_ESCAPE);
+        c.key(SDLK_ESCAPE);
+        hit(SDLK_T);
+        check(m.home < 0 && m.s.activity == Settings::trainFollow && m.s.forFlight().mode == 4,
+              "Train opens the Sport briefing");
+        c.key(SDLK_ESCAPE);
+        hit(SDLK_P);
+        check(m.home < 0 && m.tab == FlightPlan && m.s.activity == Settings::trainFollow, "Keep last plan");
+        c.key(SDLK_ESCAPE);
+        c.key(SDLK_D);
+        c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+        c.pad(SDL_GAMEPAD_BUTTON_START);
+        check(c.result == Launch && m.s.activity == Settings::blueHour, "Launch blue hour with the pad");
+
+        s.mysteryId = 0;
+        Controls browse(s, true);
+        browse.showHome();
+        browse.key(SDLK_D);
+        browse.pad(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        check(browse.m.photoMenu == 1, "Right shoulder selects Blue Hour");
+        browse.pad(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+        for (int col = 0; col < 5; ++col) {
+            if (col)
+                browse.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            for (int row = 0; row < 10; ++row) {
+                browse.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+                check(browse.m.mysteryBook() && browse.m.s.mysteryId == row * 5 + col,
+                      "Pad selects the highlighted photo");
+                browse.key(SDLK_D);
+                browse.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+            }
+        }
+        s.map = 1;
+        s.renderer = s.engine = Settings::gl;
+        Controls gl(s, true);
+        gl.showHome();
+        gl.key(SDLK_D);
+        gl.key(SDLK_J);
+        check(gl.m.mysteryBook() && gl.m.s.engine == Settings::vulkan && gl.m.s.map == 0,
+              "Photo entry works from Perth OpenGL");
+        Controls unavailable(s, false);
+        unavailable.showHome();
+        unavailable.key(SDLK_D);
+        unavailable.key(SDLK_H);
+        check(unavailable.m.photoMenu >= 0 && unavailable.result == Stay && !unavailable.m.s.activity &&
+                  unavailable.m.s.map == 1, "Missing Vulkan keeps photo cards visible without launching");
+        unavailable.key(SDLK_ESCAPE);
+        unavailable.key(SDLK_T);
+        check(!unavailable.notice.empty() && unavailable.m.home >= 0, "Train reports missing Vulkan");
+    }
+}
+
+static void mysteryMissions() {
+    Artwork art;
+    Canvas compact(art, 960, 540);
+    for (int language : {0, 1}) {
+        Settings s;
+        s.language = language;
+        s.site = s.parisSite = 16;
+        s.destination = 7;
+        s.mode = 4;
+        s.wind = s.weather = s.christmas = 1;
+        s.light = 2;
+        Controls c(s, true);
+        auto &m = c.m;
+        c.key(SDLK_J);
+        check(m.mysteryBook() && !m.canNavigate() && m.s.activity == Settings::parisMystery, "Open journal");
+        for (int level = 0; level < 3; ++level) {
+            for (int i = 0; i < int(ik::mystery::places.size()); ++i) {
+                check(m.s.mysteryId == i && m.s.mysteryLevel == level && !m.s.mysteryStreet, "Browse 150 challenges");
+                const auto flight = m.s.forFlight();
+                const auto &p = ik::mystery::places[i];
+                check(flight.site == p.site && !flight.mode && !flight.weather && !flight.wind &&
+                          flight.hud && flight.light == 1 && !flight.christmas && flight.destination == -1,
+                      "Mystery selects the designated site, daylight, GPS and clean guidance");
+                View v(m, compact);
+                check(level ? v.mysteryTitle(i) != p.name() : v.mysteryTitle(i) == p.name(), "Answer visibility");
+                if (i == 0 || i == 14 || i == 15 || i == 24 || i == 45 || i == 49) {
+                    v.pad = v.sony = language;
+                    v.draw();
+                    check(std::count_if(v.hits.begin(), v.hits.end(), [](auto &hit) {
+                        return hit.kind == MysteryPlace;
+                    }) == (i < 45 ? 15 : 5), "Journal page size in compact mode");
+                }
+                c.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+            }
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        }
+        c.key(SDLK_UP);
+        c.key(SDLK_LEFT);
+        check(m.s.mysteryId == 49 && m.s.mysteryLevel == 2, "Wrap around");
+        c.key(SDLK_ESCAPE);
+        check(!m.mysteryBook() && c.result == Stay && m.s.activity == Settings::parisMystery, "Back to plan");
+        c.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        check(m.mysteryBook(), "Reopen journal from plan");
+        c.pad(SDL_GAMEPAD_BUTTON_NORTH);
+        check(m.street.open() && !m.missionMap && m.street.validation.ok, "Choose a personal street");
+        c.key(SDLK_N);
+        check(m.editingDestination && m.street.open(), "Find street in Mystery");
+        c.key(SDLK_ESCAPE);
+        c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(m.s.streetLaunch() && m.s.mysteryStreet && m.mysteryBook() && m.s.destination == 7,
+              "Confirmed point keeps the flight plan");
+        const auto personal = m.s;
+        auto dir = (fs::temp_directory_path() / "ikaros-mystery-XXXXXX").string();
+        check(mkdtemp(dir.data()), "Temporary mystery settings");
+        const auto path = fs::path(dir) / "flight.cfg";
+        check(personal.save(path), "Persist mission");
+        const auto loaded = Settings::load(path);
+        fs::remove_all(dir);
+        check(loaded.streetLaunch() && loaded.forFlight().streetLaunch() && loaded.mysteryId == 49 &&
+                  loaded.mysteryLevel == 2 && loaded.streetId == personal.streetId, "Restore personal mission");
+        c.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+        check(!m.s.streetLaunch() && m.s.departure() == ik::mystery::places[49].site &&
+                  m.s.streetId == personal.streetId, "Default mystery departure preserves street profile");
+        c.pad(SDL_GAMEPAD_BUTTON_BACK);
+        check(!m.s.activity && m.s.mode == 4 && m.s.destination == 7 && m.s.site == 16 &&
+                  m.s.light == 2 && m.s.christmas && m.s.wind && m.s.weather, "Restore free-flight preferences");
+        Controls unavailable(personal, false);
+        unavailable.key(SDLK_SPACE);
+        check(unavailable.result == Stay && !unavailable.m.canLaunch(), "No OpenGL fallback for mysteries");
+        Controls ready(personal, true);
+        ready.pad(SDL_GAMEPAD_BUTTON_START);
+        check(ready.result == Launch && ready.m.s.streetLaunch(), "Start a mission from a confirmed street");
+    }
+}
+
 int main() try {
     check(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "Force dummy audio");
     check(SDL_Init(SDL_INIT_EVENTS), "SDL events");
@@ -1048,6 +1823,16 @@ int main() try {
     navigation();
     charts();
     unifiedMap();
+    sharedDeparture();
+    hallesCircuit();
+    sentierCircuit();
+    destinations();
+    streetTakeoff();
+    homeCategories();
+    passportUI();
+    mysteryMissions();
+    parisMission(Settings::blueHour);
+    parisMission(Settings::trainFollow);
     physics();
     optionLists();
     constraints();

@@ -42,9 +42,31 @@ static void shadowTest() {
     check(glm::length(cells - glm::round(cells)) < .01f, "Recenter shifted texel phase");
 }
 
+// lighting.glsl combines the two visibility maps with min(). Check
+// the shortcut on a grid and on either side of the rounding margin.
+static void shadowMinimumTest() {
+    for (int i = 0; i <= 128; ++i) {
+        float inner = float(i) / 128.f;
+        for (int j = 0; j <= 128; ++j) {
+            float outer = float(j) / 128.f;
+            const float moving = glm::mix(inner, outer, .35f);
+            auto compare = [&](float fixed) {
+                const float shortcut = fixed == 0.f || fixed < .64999f * inner
+                                           ? fixed : std::min(fixed, moving);
+                check(shortcut == std::min(fixed, moving), "Shadow minimum changed");
+            };
+            for (int k = 0; k <= 128; ++k)
+                compare(float(k) / 128.f);
+            compare(.649989f * inner);
+            compare(.649991f * inner);
+        }
+    }
+}
+
 int main(int, char **argv) {
     probeTest();
     shadowTest();
+    shadowMinimumTest();
     auto dir = std::filesystem::absolute(argv[0]).parent_path() / "gpu";
     for (auto d : {gi::paris, gi::perth, gi::lake}) {
         LightField f;

@@ -57,7 +57,11 @@ class PreparationCard {
             active = 0;
             break;
         case Preparation::Build:
-            if (p.total)
+            if (p.task==Preparation::Shaders)
+                action=en?"Building Vulkan shaders":"Compilation des shaders Vulkan";
+            else if(p.task==Preparation::Assets)
+                action=en?"Preparing map caches":"Préparation des caches de carte";
+            else if (p.total)
                 action = en ? "Building the simulator" : "Compilation du simulateur";
             else
                 action = en ? "Checking game files" : "Vérification des fichiers du jeu";

@@ -277,7 +277,27 @@ class PompidouRelay(unittest.TestCase):
     def test_chatelet_render_to_texture(self):
         self.check_trace(False, chatelet=True)
 
-    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False, canal=False, galeries=False, boulevards=False, vivienne=False, timed_screen=False):
+    def test_balanced_boulevards(self):
+        self.check_trace(False, boulevards=True, timed_screen=True, balanced=True)
+
+    def test_balanced_gares(self):
+        args = dict(sdl_gpu=True, gares="chrono")
+        for options in ({"gares": "visite"}, {"gares": False}, {"medium": True},
+                        {"gares": False, "vivienne": "chrono"}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                bridge.request(1, balanced=True, **(args | options))
+        job = bridge.request(1, balanced=True, **args)
+        self.assertEqual(reader.profile(job).arguments, ["--chrono-gares", "--balanced"])
+        self.assertIn("Équilibré", bridge.describe(job))
+        self.assertNotIn("Extrême", bridge.describe(job))
+        self.assertEqual(bridge.request(1, balanced=True, **args)["id"], job["id"])
+        bridge.check_sources(job)
+        with self.assertRaises(ValueError):
+            bridge.check_sources(job | {"balanced_sources": "invalid"})
+        with self.assertRaises(ValueError):
+            bridge.request(1, **args)
+
+    def check_trace(self, tour, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False, canal=False, galeries=False, boulevards=False, vivienne=False, timed_screen=False, balanced=False):
         extreme = canal or galeries or boulevards or vivienne
         code = "vivienne" if vivienne else "boulevards" if boulevards else "galeries" if galeries else "canal" if canal else "rivedroite" if rivedroite else "marais" if marais else "chatelet" if chatelet else "monuments" if monuments else "rives" if rives else "cite" if cite else "coeur" if coeur else "pompidou"
         texture = (coeur or cite or rives or monuments or chatelet or marais or rivedroite or extreme) and not tour and not timed_screen
@@ -285,7 +305,7 @@ class PompidouRelay(unittest.TestCase):
         legs = [leg for phases in zone_map.values() for leg in phases]
         if coeur or cite or rives or monuments or chatelet or marais or rivedroite or extreme:
             opts = {code: "visite" if tour else "chrono" if timed_screen else "rendu"}
-            job = bridge.request(1, sdl_gpu=True, medium=not extreme, **opts)
+            job = bridge.request(1, sdl_gpu=True, medium=not extreme, balanced=balanced, **opts)
             expected = (
                 [f"--visite-{code}"] if tour else [f"--benchmark-{code}"] + (["--offscreen"] if texture else [])
             )
@@ -295,6 +315,8 @@ class PompidouRelay(unittest.TestCase):
                 expected = ["--visite-boulevards" if tour else "--chrono-boulevards"]
             if galeries:
                 expected = ["--visite-passages" if tour else "--chrono-passages"]
+            if balanced:
+                expected.append("--balanced")
             self.assertEqual(reader.profile(job).seconds, 166 if vivienne else 192 if boulevards else 96 if galeries else 326 if rivedroite else 240 if marais else 120 if chatelet or canal else 690 if monuments else 295 if rives else 255 if cite else 230)
             self.assertEqual(reader.profile(job).arguments, expected)
             if timed_screen:
@@ -304,7 +326,7 @@ class PompidouRelay(unittest.TestCase):
         else:
             job = bridge.request(1, **self.args, visite=tour)
         job["debut_ns"] = time.time_ns() - 1_000_000_000
-        presentation = "texture" if texture else "ecran"
+        presentation = "equilibre" if balanced else "texture" if texture else "ecran"
         stem = f"{code}-{presentation}-{time.time_ns() // 1_000_000}"
         checks = self.runs / f"vulkan-{code}-{job['id']}.txt"
         checks.write_text(f"Contrôle Vulkan • wayland • {bench.MODEL} • radv\n" * 3)
@@ -358,7 +380,13 @@ class PompidouRelay(unittest.TestCase):
             "Frames": len(legs),
             "Mean FPS": 60,
         }
-        if extreme:
+        if balanced:
+            info.update({"Frame cap": 0, "Profile": "balanced", "Protocol": f"{code}-balanced-v1",
+                         "Timing": "host intervals including simulation and final GPU wait",
+                         "Internal": "adaptive", "Reflection": "adaptive", "Shadow": 1536,
+                         "Render scale min": 90, "Reflection scale min": 90, "Mean FPS": 80})
+            self.assertIn("Équilibré", bridge.describe(job))
+        elif extreme:
             info.update({"Frame cap": 0, "Profile": "extreme110", "Internal": "2112 x 1320",
                          "Reflection": "2112 x 1320", "Shadow": 3072})
             self.assertIn("110 %", bridge.describe(job))
@@ -380,15 +408,15 @@ class PompidouRelay(unittest.TestCase):
                 csv.writer(b).writerow(
                     [
                         *row,
-                        1000 / 60,
+                        12.5 if balanced else 1000 / 60,
                         0.1,
                         1,
                         7,
                         0 if texture else 0.2,
-                        9,
-                        2,
-                        110 if extreme else 100,
-                        110 if extreme else 100,
+                        8 if balanced else 9,
+                        1 if balanced else 2,
+                        (90 if i else 100) if balanced else 110 if extreme else 100,
+                        (90 if i else 100) if balanced else 110 if extreme else 100,
                         3,
                         1,
                     ]
@@ -397,7 +425,24 @@ class PompidouRelay(unittest.TestCase):
             data.write_bytes(reference.read_bytes())
         with patch.object(course, code.upper() + "_COUNT", len(legs)):
             text = reader.summary(self.root, bench.MODEL, job, stem)
-            if extreme and not tour:
+            if balanced:
+                self.assertIn("Équilibré", text)
+                self.assertIn("p99 12.500 ms", text)
+                self.assertIn("0 images sous 48 i/s", text)
+                saved = data.read_bytes()
+                data.write_bytes(saved.replace(b",100,100,", b",90,90,", 1))
+                with self.assertRaisesRegex(ValueError, "Trame invalide"):
+                    reader.summary(self.root, bench.MODEL, job, stem)
+                data.write_bytes(saved)
+                meta = report.read_text()
+                for bad in (meta.replace("Frame cap = 0", "Frame cap = 60"),
+                            meta.replace("Render scale min = 90", "Render scale min = 100"),
+                            meta.replace("Profile = balanced", "Profile = extreme110")):
+                    report.write_text(bad)
+                    with self.assertRaises(ValueError):
+                        reader.summary(self.root, bench.MODEL, job, stem)
+                report.write_text(meta)
+            elif extreme and not tour:
                 self.assertIn("Extrême 110 %", text)
                 saved = data.read_bytes()
                 data.write_bytes(saved.replace(b",110,110,", b",110,100,", 1))

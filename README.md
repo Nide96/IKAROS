@@ -4,7 +4,9 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**v0.40.0** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Toutes les versions](https://github.com/Nide96/IKAROS/releases)
+**[Préversion 0.50.0-rc.1](docs/v115/RELEASE.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+
+**Peux-tu retrouver le passage du Grand-Cerf à partir d’une photo ?** Ouvre **Défis photo** avec **D**, puis choisis **Paris Mystère**. Tu peux aussi partir de ta rue, suivre un train à Saint-Lazare ou courir sous les verrières de Paris. Le [passeport du pilote](#choisir-une-activité) regroupe **71 défis**, dont 50 lieux à photographier.
 
 ## Paris, entre ciel et verre · IKAROS 0.40.0
 
@@ -27,9 +29,9 @@ Vols programmés dans IKAROS · Radeon 780M · Vulkan · [Crédits](CREDITS.md)
 
 Choisis le départ **47 · Panoramas**. Longe la devanture de Stern, traverse le boulevard Montmartre et entre dans **Jouffroy**. À l’hôtel Chopin, tourne à gauche, descends au-dessus des marches puis vire à droite devant la librairie. De l’autre côté de la rue de la Grange-Batelière, file sous la verrière de **Verdeau**.
 
-Paris compte désormais **59 départs libres** sur **53,81 km²** de zone de vol et **14 défis chrono**. Les [11 nouveaux défis](#défis-chrono-à-paris-et-perth) se jouent dans les passages couverts, entre les vitrines, sous les passerelles et jusque dans le virage à angle droit du Prado.
+La 0.50 propose **59 départs prédéfinis** sur **53,81 km²** de zone de vol et **17 chronos** à Paris. Les [11 sprints sous les verrières](#défis-chrono-à-paris-et-perth) se jouent dans les passages couverts, entre les vitrines, sous les passerelles et jusque dans le virage à angle droit du Prado.
 
-- **Prépare ton vol.** Clique sur la [miniature à droite](docs/v103/plan-de-vol.png) ou appuie sur **M**. Sur la [grande carte](docs/v103/carte-de-vol.png), cherche un lieu ou un défi avec **Ctrl + F**, puis choisis le vol libre ou le chrono. **Espace** lance le vol.
+- **Prépare ton vol.** Depuis le plan de vol (**P**), clique sur la [miniature à droite](docs/v103/plan-de-vol.png) ou appuie sur **M**. Sur la [grande carte](docs/v103/carte-de-vol.png), cherche un lieu ou un défi avec **Ctrl + F**, puis choisis le vol libre ou le chrono. **Espace** lance le vol.
 - **Explore les quartiers.** Suis les écluses depuis le départ **44 · Canal Saint-Martin** ou longe les commerces depuis **56 · Montorgueil**. À partir de **21 · Les Halles**, descends sous la Canopée jusqu’au patio.
 - **Suis un train.** Douze rames effectuent des allers-retours locaux dans cinq gares parisiennes, celles du Nord, de l’Est, de Saint-Lazare, de Montparnasse et d’Austerlitz. À Saint-Lazare, les voies ont gagné jusqu’à 460 m.
 
@@ -92,7 +94,7 @@ De la place du Tertre au viaduc d’Austerlitz, découvre Paris au rythme du dro
 
 [91 124 toitures](docs/v63/toitures.md) ont été retravaillées, décor lointain compris. Le LiDAR HD de l’IGN et les photographies ont guidé le dessin des [monuments](docs/v73/sommets.md), de [22 ouvrages sur la Seine](docs/v76/README.md), des [Champs-Élysées](docs/v77/README.md) et des [onze passages du Louvre](docs/v78/README.md).
 
-À hauteur de rue, guette la [2 CV tricolore](docs/v65/trajet.md), suis les [files aux feux](docs/v69/README.md) et regarde les voyageurs monter dans le [métro et les trains](docs/v65/rail.md). Le [lanceur](#lanceur-bilingue) propose un ciel dégagé par défaut, trois profils Extrême à **110, 125 ou 150 %** et un plafond d’images indépendant. Les [16 défis urbains](#défis-chrono-à-paris-et-perth) sont aussi disponibles sous Vulkan.
+À hauteur de rue, guette la [2 CV tricolore](docs/v65/trajet.md), suis les [files aux feux](docs/v69/README.md) et regarde les voyageurs monter dans le [métro et les trains](docs/v65/rail.md). Le [lanceur](#lanceur-bilingue) propose un ciel dégagé par défaut, trois profils Extrême à **110, 125 ou 150 %** et un plafond d’images indépendant. Les [19 chronos urbains](#défis-chrono-à-paris-et-perth) sont aussi disponibles sous Vulkan.
 
 <details>
 <summary>Films et captures des versions 0.22 et 0.21</summary>
@@ -242,7 +244,7 @@ Depuis la 0.19, le lanceur permet de choisir entre [OpenGL](docs/v21/README.md) 
 | Pour… | Choisis… |
 |---|---|
 | Voler en FPV au milieu de la circulation, changer la météo ou allumer les décorations de Noël | **Vulkan · Équilibré** adapte la définition de la scène en cours de vol. |
-| Courir les [16 défis urbains](#défis-chrono-à-paris-et-perth) sur PC | **Auto** utilise Vulkan si disponible. OpenGL accepte aussi ces courses. |
+| Courir les [19 chronos urbains](#défis-chrono-à-paris-et-perth) sur PC | **Auto** utilise Vulkan si disponible. OpenGL accepte aussi ces courses. |
 | S’entraîner à l’école, parcourir le lac en contre-la-montre ou relire un vol dans la Blackbox | **OpenGL** pour le parcours du lac et les **Outils**. |
 
 - **Lanceur 0.19** · Le bouton de décollage indique le moteur et la qualité du vol. Les quatre profils sont accessibles à la souris, au clavier et à la manette.
@@ -287,17 +289,44 @@ Les options `--vulkan` et `--sdl-gpu` sont équivalentes. `--balanced` active la
 
 ### Lanceur bilingue
 
-Depuis les [sources de la 0.40.0](#compiler-le-jeu), lance **`./jouer.sh`** ou **`./jouer.sh --deck`** sur Steam Deck. Le script compile le jeu au premier démarrage. L’[AppImage et le Flatpak](#jouer-sans-compiler) incluent déjà le lanceur.
+Depuis les [sources](#compiler-le-jeu), lance **`./jouer.sh --menu`** ou **`./jouer.sh --deck`** sur Steam Deck. Le script compile le jeu au premier démarrage. L’[AppImage et le Flatpak](#jouer-sans-compiler) incluent déjà le lanceur. **L** bascule entre français et anglais.
 
-**Avant l’ouverture du lanceur**, une fenêtre indique le nombre de tâches terminées pendant la compilation, puis annonce l’ouverture du menu. Au premier démarrage, le script doit d’abord préparer cette fenêtre. Tu peux suivre cette étape dans le terminal. Fermer la fenêtre laisse la compilation se poursuivre.
+**The First Flight** accompagne les compilations longues. Au premier lancement depuis les sources, le terminal indique la construction du lecteur, puis le bandeau sous le film en 720p affiche les tâches terminées. Le menu prend la main dès qu’il est prêt. **Échap**, **Espace**, **Rond** ou **B** passent le film. Pour voir les 78 secondes en entier, utilise **F7** ou **L1 / LB** depuis l’accueil. Active ou désactive la lecture automatique avec **F8** ou **R1 / RB**.
 
-Dans le lanceur, appuie sur **L** ou clique sur **FR / EN** pour changer de langue. Le choix s’applique aussi aux instruments de vol et aux outils de pilotage.
+**Choix du moteur.** Sur PC, **Auto** privilégie **Vulkan** en qualité **Équilibré**. Le vol libre classique peut basculer sur OpenGL en cas d’échec avant la première image. Sur Steam Deck, **Auto** privilégie OpenGL. **Ma rue, les défis photo et le suivi de train nécessitent Vulkan.** Si ton profil impose OpenGL, change le moteur depuis le plan de vol.
 
-Le premier vol proposé part de **Paris, pont d’Iéna, en GPS avec la caméra FPV**. Sur PC, **Auto** privilégie **Vulkan**. Le profil initial est **Équilibré**. Si Vulkan manque ou signale un échec au démarrage avant la première image, le lanceur essaie OpenGL une fois. Les choix manuels **Vulkan** et **OpenGL** imposent le moteur. Sur Steam Deck, **Auto** privilégie OpenGL en plein écran.
+**Première sortie sous le pont d’Iéna.** Depuis l’accueil, appuie sur **V**, puis sur **Espace** pour décoller en vol libre. Au départ parisien n° 1, monte à 2 m en GPS. Vise une arche voisine de la pile qui fait face au ponton. Les quatre angles dorés indiquent le passage sous Vulkan. **G**, **L1 + Rond** ou **LB + B** affichent ou masquent le guide. Après le pont, essaie le chrono avec **F4**, **L1 + Carré** ou **LB + X**.
 
-À Paris et à Perth, clique sur la **miniature à droite du plan de vol** pour ouvrir la carte hors ligne dans toute la fenêtre. **M** ou un clic sur le stick gauche ouvre aussi la carte. Le bouton **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** permet de revenir au plan de vol sans changer de départ.
+### Choisir une activité
 
-La même carte permet de préparer un vol libre ou de rejoindre un défi. Paris propose **59 départs libres et 14 défis**. Les deux reprises de chaque défi permettent de s’entraîner sans enregistrer de record.
+Depuis l’accueil de la 0.50, clique sur une carte ou utilise la croix directionnelle, puis **Entrée**, **Croix** sur DualSense ou **A** sur Xbox. Depuis les sources, tu peux aussi ouvrir une activité directement avec `./jouer.sh --menu` suivi d’une seule option du tableau. Pour décoller depuis le plan, appuie sur **Espace**, **Options** ou **Start**.
+
+| Depuis l’accueil | Activité | Option après `--menu` |
+| --- | --- | --- |
+| **V** · Vol libre | Choisir le départ, puis chercher une destination à Paris | `--navigation` ou `--ma-rue` |
+| **C** · Contre-la-montre | [17 chronos à Paris et 2 à Perth](#défis-chrono-à-paris-et-perth) | `--verrieres`, `--ventre` ou `--sentier` |
+| **D** · Défis photo | **J** ouvre Paris Mystère, **H** sélectionne L’heure bleue | `--paris-mystere` ou `--heure-bleue` |
+| **T** · Suivi de train | Suivre une rame au départ de Saint-Lazare | `--saint-lazare` |
+| **K** · Passeport du pilote | Profil, palmarès, album et carte de Paris | `--passeport` |
+| **P** · Plan de vol et réglages | Retrouver la dernière activité et ajuster ses réglages | Depuis l’accueil |
+
+**Paris Mystère.** Choisis l’une des 50 vignettes avec les flèches. Pour changer de page, utilise **Page suivante / précédente**, **Carré** ou **X**. Appuie sur **Entrée**, puis choisis l’aide avec **← / →**. Le mode **Touriste** donne le nom et le cap, **Explorateur** propose une énigme et une distance, **Photographe** te laisse la photo seule. Un indice (**I**, **Triangle** ou **Y**) coûte une étoile d’autonomie. La note du cliché reste indépendante.
+
+Une fois en vol, **B**, **L1 + Haut** ou **LB + Haut** basculent entre GPS et Sport. Le rappel « GPS conseillé » laisse le choix au pilote. Dans la zone, garde le centre du sujet visible. L’anneau vert et « Photo prête » confirment que tu peux valider la mission. **Entrée**, **F12** ou **Croix / A** déclenchent la prise de vue. Un cadrage précis et stable rapporte davantage de points. Un cliché pris hors défi reste enregistré. **M** ou **L3** ouvre le carnet en vol. Après une réussite, choisis une nouvelle énigme avec **N** ou **R1 / RB**.
+
+**L’heure bleue.** Décolle du Trocadéro en GPS. Vise 150 m au-dessus de la Seine, garde la tour Eiffel entière dans le cadre et stabilise-toi trois secondes. Déclenche avec **Entrée**, **F12** ou **Croix / A** pour enregistrer un PNG sans interface.
+
+**Départ de Saint-Lazare.** En vol, appuie sur **Entrée** ou **Croix / A** pour déclencher le départ. Après trois secondes à quai, garde la cabine arrière dans le viseur à environ six mètres pendant 25 secondes en Sport. Le score tient compte du suivi, du cadrage, de la distance et de la fluidité.
+
+**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **71 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Tous les départs et toutes les missions sont accessibles dès le premier vol.
+
+### Préparer un départ et naviguer
+
+**Ma rue.** Essaie `./jouer.sh --menu --ma-rue` pour commencer rue Montorgueil. Appuie sur **N** pour rechercher une autre voie, choisis une position sur la carte, puis règle la hauteur entre 2 et 30 m au-dessus du sol et le cap. **Espace** lance un stationnaire GPS si la zone est libre. En cas d’obstacle, déplace le point ou accepte le départ proposé avec **F**. La recherche porte sur les noms de voie. Le choix de l’emplacement précis se fait sur la carte.
+
+**Changer de destination en vol libre.** Ouvre la carte avec **M**, puis la recherche avec **N**. Sur DualSense, utilise **L1 + Create**, puis **Carré**. Sur Xbox, utilise **LB + View**, puis **X**. Choisis parmi 4 593 voies et 46 repères parisiens. **F2** ajoute ou retire un favori et **Tab** filtre la liste. Confirme avec **Entrée** et referme la carte pour reprendre le vol. Le guidage indique une direction à vol d’oiseau.
+
+**Carte des départs.** Depuis le plan de vol à Paris ou à Perth, clique sur la miniature à droite ou appuie sur **M** ou **L3** pour agrandir la carte hors ligne. **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** revient au plan de vol. Paris propose 59 départs prédéfinis.
 
 [![Plan de vol de Paris avec la miniature cliquable à droite](docs/v103/plan-de-vol.png)](docs/v103/carte-de-vol.png)
 
@@ -329,7 +358,7 @@ Dans **Vol**, utilise les touches **1 à 4** pour préparer une **Balade** (GPS 
 
 En vol libre sous Linux, clique sur **Décoller**. L’[écran de chargement](docs/v75/README.md) indique le lieu choisi, le moteur et le profil. La barre avance par étapes jusqu’à la première image du vol. Chaque étape peut prendre plus ou moins de temps selon la carte et les shaders déjà en cache.
 
-| Dans le lanceur | Clavier | DualSense | Xbox |
+| Dans le plan de vol | Clavier | DualSense | Xbox |
 |---|---|---|---|
 | Choisir un profil de vol | 1 à 4 | Carré | X |
 | Changer d’onglet | Maj + Tab / Tab | L1 / R1 | LB / RB |
@@ -355,18 +384,18 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**IKAROS 0.40.0 · Linux x86-64**
+**Préversion IKAROS 0.50.0-rc.1 · Linux x86-64**
 
-[Fiche de la version 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archive 0.22.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1)
+[Fiche de la version 0.50.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0-rc.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
 Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 59 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-0.40.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-0.40.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -375,15 +404,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.40.0-x86_64.AppImage
-./IKAROS-0.40.0-x86_64.AppImage
+chmod +x IKAROS-0.50.0-rc.1-x86_64.AppImage
+./IKAROS-0.50.0-rc.1-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.40.0-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.50.0-rc.1-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -425,10 +454,10 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 ### Compiler le jeu
 
-Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour obtenir précisément la 0.40.0, utilise le tag de la version.
+Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour essayer la préversion, utilise son tag.
 
 ```bash
-git clone --depth 1 --branch v0.40.0 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.50.0-rc.1 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```
@@ -474,7 +503,15 @@ Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la
 
 ## Défis chrono à Paris et Perth
 
-Dans le lanceur, ouvre la carte avec **M**, choisis **Paris** ou **Perth**, puis **Défis**. Sélectionne un lieu et valide avec **Entrée** pour revenir au plan de vol. Le profil montre la hauteur et le décalage de chaque porte. Appuie sur **Espace** pour démarrer. Pour t’entraîner, choisis **Reprise 2** ou **Reprise 3** sur la carte avant de valider le défi.
+Depuis l’accueil, appuie sur **C** pour ouvrir la carte des chronos. Choisis un parcours et valide avec **Entrée**. **Espace** lance le vol. Les reprises des secteurs 2 et 3 permettent de s’entraîner hors classement. Pour préparer un tour depuis les sources, essaie `./jouer.sh --menu --verrieres`.
+
+| Circuit Sport FPV | Distance approximative | Trajet |
+| --- | ---: | --- |
+| Les Trois Verrières | 400 m | Panoramas → Jouffroy → Verdeau |
+| Le Ventre de Paris | 1 045 m | Saint-Eustache → Canopée → Ferronnerie → Châtelet |
+| Les Secrets du Sentier | 816 m | Grand-Cerf → Bourg-l’Abbé → passage du Caire |
+
+Sur ces trois circuits, franchis les huit anneaux dans l’ordre. La première porte turquoise démarre le chrono, les quatre balises bleues sont obligatoires et les trois portes dorées terminent chacune un secteur. Les sprints de Panoramas et du Grand-Cerf restent disponibles aux mêmes départs.
 
 | Ville et repère | Parcours | Distance dans l’axe | Manœuvre |
 |---|---|---:|---|
@@ -504,7 +541,9 @@ Dans le lanceur, ouvre la carte avec **M**, choisis **Paris** ou **Perth**, puis
 
 [Carte des défis à Paris](docs/v103/carte-de-vol.png) · [Profil du slalom à Perth](docs/v56/swan-v1.png)
 
-Le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte turquoise pour démarrer le chrono, puis les trois portes dorées. **R** reprend le secteur en cours. Au bilan, **Entrée** relance le parcours complet. Vulkan et OpenGL partagent ton record et tes meilleurs secteurs pour chaque défi. Seuls les vols complets sans assistance comptent. Dans la **Blackbox** d’OpenGL, compare ta trace aux portes et appuie sur **N** pour refaire le défi.
+Sur les sprints, le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte turquoise pour démarrer le chrono, puis les trois portes dorées. **R** reprend le secteur en cours. Au bilan, **Entrée** relance le parcours complet. Vulkan et OpenGL partagent ton record et tes meilleurs secteurs pour chaque défi. Seuls les vols complets sans assistance comptent. Dans la **Blackbox** d’OpenGL, compare ta trace aux portes et appuie sur **N** pour refaire le défi.
+
+**Quel secteur retravailler ?** Le bilan indique le plus gros retard par rapport à ton précédent record personnel complet, même si tu voles contre un fantôme importé. Quand un secteur est proposé, **R**, **Carré** ou **X** lancent un entraînement hors classement. **Entrée**, **Croix** ou **A** relancent le défi entier. Au premier essai, le bilan donne un conseil sans inventer d’écart.
 
 **Médailles et fantômes** · Le lanceur affiche les temps du bronze, de l’argent et de l’or. Sous **Vol → Défis chrono → Fantôme**, choisis **Désactivé**, **Record personnel** ou **Importé**. Après un vol complet sans assistance, exporte le fantôme avec **E** ou **R1 / RB** au bilan Vulkan ou dans la Blackbox OpenGL. Dépose le fichier `.ikg` de `runs/partage/` sur le lanceur. Il sélectionne le parcours et le fantôme importé, tout en conservant ton record. [Mode d’emploi et chronos](docs/v71/README.md).
 
@@ -742,6 +781,7 @@ Le jeu fonctionne hors ligne, sans compte ni accès administrateur.
 - **Polices** · Open Sans et Fira Code sont incluses.
 - **Compilation** · GCC ou Clang avec C++20, GLM, pkg-config, CMake 3.20 ou plus récent et Ninja.
 - **Vulkan en option** · SDL 3.4 ou plus récent et `glslc` à la compilation, pilote Vulkan pour jouer.
+- **Cinématique** · Pour lire le film depuis les sources, installe dav1d et Vorbisfile avec leurs en-têtes avant de compiler (`libdav1d-dev` et `libvorbis-dev` sur Debian). Si le décodage est indisponible, la préparation continue sur un écran statique.
 - **Export vidéo uniquement** · FFmpeg.
 
 ## Le premier quart d’heure
@@ -1024,7 +1064,7 @@ Avant chaque benchmark, y compris avec **F10**, IKAROS lit le moteur du contexte
 ./jouer.sh --film
 ```
 
-Le premier script compile, exécute les tests CTest disponibles et les tests Python du relais, simule une navigation SDL, dessine les galeries hors écran et relit le journal du vol témoin. Les captures d’essai restent dans `.work/qa/`. Pour reproduire les mesures de vitesse et de freinage, lancer `ctest --test-dir build -V -R '^sport$'` après compilation.
+Le premier script compile, exécute les tests CTest disponibles et les tests Python du relais, simule une navigation SDL, dessine les galeries hors écran et relit le journal du vol témoin. Pour reproduire les mesures de vitesse et de freinage, lancer `ctest --test-dir build -V -R '^sport$'` après compilation.
 
 Les options `--profile` et `--benchmark` acceptent un second nombre facultatif de 50 à 125 pour définir le pourcentage de rendu par axe. Sur un écran 1 920 × 1 200, `--profile 2 85` active les effets Élevé à 1 632 × 1 020 en plein écran, avec un HUD à la résolution de l’écran. Sans argument, le GPU et la taille de l’écran déterminent la qualité. Sur la 780M à 1 920 × 1 200, le Val d’Or ouvre en Équilibré à 85 %, Perth et Paris en Élevé à 100 %. En passant par le menu, choisir K puis modifier les deux premières lignes. Pour comparer à résolution identique, mesurer les profils 1 et 2 à 85 %, avec la même alimentation et les mêmes applications ouvertes.
 

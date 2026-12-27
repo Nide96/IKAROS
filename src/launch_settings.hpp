@@ -1,5 +1,7 @@
 #pragma once
 #include "city_trials.hpp"
+#include "navigation.hpp"
+#include "mystery_catalog.hpp"
 #include <algorithm>
 #include <charconv>
 #include <filesystem>
@@ -14,6 +16,9 @@ struct LaunchSettings {
     // The launcher resolves Auto once per flight. Both child processes read the
     // resolved engine, never infer it from their own view of the installation.
     static constexpr int gl = 0, vulkan = 1, automatic = 2;
+    static constexpr int blueHour = 10, trainFollow = 11, parisMystery = 12;
+    static constexpr bool mission(int id) { return id == blueHour || id == trainFollow || id == parisMystery; }
+    bool mission() const { return mission(activity); }
     static constexpr int startupFailure = 75;
     int renderer = automatic;
     int language = 0, engine = 1, map = 0, site = 0, activity = 0, mode = 0, camera = 1;
@@ -21,6 +26,18 @@ struct LaunchSettings {
     // Keep existing saved values. The menu presents scales in ascending order.
     enum VulkanQuality { Eco, Balanced, Standard, Extreme150, Extreme125, Extreme110 };
     int trialSector = 0;
+    int destination = -1;
+    int mysteryId = 0, mysteryLevel = 0, mysteryStreet = 0;
+    // The chosen departure is independent of the navigation target and of the last fixed pad.
+    // X and Z in decimetres, height in metres above the local surface, heading clockwise from north.
+    int streetId = -1, streetX = 0, streetZ = 0, streetHeight = 5, streetHeading = 0;
+    bool hasStreet() const {
+        return !map && engine == vulkan && streetId >= 0 &&
+               size_t(streetId) < nav::places().size() && !nav::places()[streetId].landmark;
+    }
+    bool streetLaunch() const {
+        return (!activity || (activity == parisMystery && mysteryStreet)) && hasStreet();
+    }
     // The launcher stores signed ints. Reserve 30 bits per group of stable site IDs.
     int parisStars = 0, parisStars2 = 0, perthStars = 0;
     int &starGroup(int city, int index) { return city ? perthStars : index < 30 ? parisStars : parisStars2; }
@@ -65,8 +82,17 @@ struct LaunchSettings {
                                     {"parisSite", &LaunchSettings::parisSite, 0, siteCounts[0] - 1},
                                     {"perthSite", &LaunchSettings::perthSite, 0, siteCounts[1] - 1},
                                     {"lakeSite", &LaunchSettings::lakeSite, 0, siteCounts[2] - 1},
-                                    {"activity", &LaunchSettings::activity, 0, 9},
+                                    {"activity", &LaunchSettings::activity, 0, parisMystery},
+                                    {"mysteryId", &LaunchSettings::mysteryId, 0, int(mystery::places.size()) - 1},
+                                    {"mysteryLevel", &LaunchSettings::mysteryLevel, 0, 2},
+                                    {"mysteryStreet", &LaunchSettings::mysteryStreet, 0, 1},
                                     {"trial", &LaunchSettings::trial, 0, int(cityTrials.size()) - 1},
+                                    {"streetId", &LaunchSettings::streetId, -1, 100000},
+                                    {"streetX", &LaunchSettings::streetX, -200000, 200000},
+                                    {"streetZ", &LaunchSettings::streetZ, -200000, 200000},
+                                    {"streetHeight", &LaunchSettings::streetHeight, 2, 30},
+                                    {"streetHeading", &LaunchSettings::streetHeading, 0, 359},
+                                    {"destination", &LaunchSettings::destination, -1, 100000},
                                     {"parisStars", &LaunchSettings::parisStars, 0, (1 << 30) - 1},
                                     {"parisStars2", &LaunchSettings::parisStars2, 0, (1 << 30) - 1},
                                     {"perthStars", &LaunchSettings::perthStars, 0, (1 << 30) - 1},
@@ -144,7 +170,37 @@ struct LaunchSettings {
     bool cinematic() const { return cinemaScale() != 0; }
     bool balanced() const { return engine == vulkan && vkQuality == Balanced; }
     int &lastSite() { return map == 0 ? parisSite : map == 1 ? perthSite : lakeSite; }
+    // Mission constraints belong to the flight, not the saved free-flight plan.
+    LaunchSettings forFlight() const {
+        auto copy = *this;
+        if (streetLaunch()) {
+            copy.mode = 0;
+            if (copy.track > 4)
+                copy.track = 0;
+        }
+        if (mission()) {
+            copy.site = departure();
+            copy.mode = activity == trainFollow ? 4 : 0;
+            copy.weather = copy.wind = 0;
+            copy.camera = copy.hud = 1;
+            copy.light = activity == blueHour ? 2 : 1;
+            if (activity == parisMystery) {
+                copy.christmas = 0;
+                copy.destination = -1;
+            }
+            // The moving train needs the animated city, which Eco disables.
+            if (activity == trainFollow && copy.vkQuality == Eco)
+                copy.vkQuality = Balanced;
+            if (copy.track && ((copy.track > 4) != copy.sportMusic()))
+                copy.track = 0;
+        }
+        return copy;
+    }
     int departure() const {
+        if (activity == parisMystery)
+            return mystery::places.at(mysteryId).site;
+        if (activity == blueHour)
+            return 1;
         return activity == 3 ? cityTrials[trial].site : activity == 2 ? 16 : activity ? 0 : site;
     }
     int openGLCamera() const { return camera == topDown ? 1 : camera; }
@@ -153,15 +209,27 @@ struct LaunchSettings {
         if (a == 0 || a == 1 || (a == 3 && map < 2))
             return true;
         if (backend == vulkan)
-            return a == 2 && map == 0;
+            return (a == 2 || mission(a)) && map == 0;
         return (a == 4 && map == 2) || (a >= 5 && a <= 9);
     }
-    bool sportMusic() const { return ((activity == 0 || activity == 4) && mode >= 3) || activity == 3; }
+    bool sportMusic() const {
+        return ((activity == 0 || activity == 4) && mode >= 3) || activity == 3 || activity == trainFollow;
+    }
     void normalize() {
         if (!validMaxFps(maxFps))
             maxFps = 0;
+        if (activity > parisMystery)
+            activity = 0;
         for (auto &f : fields)
             this->*f.member = std::clamp(this->*f.member, f.lo, f.hi);
+        // A confirmed personal point is also available for a Mystery. Only
+        // an explicit choice replaces the default launch for the challenge.
+        if (!hasStreet() || (activity && activity != parisMystery))
+            streetId = -1;
+        if (activity != parisMystery || streetId < 0)
+            mysteryStreet = 0;
+        if (destination >= 0 && size_t(destination) >= nav::places().size())
+            destination = -1;
         if (site >= siteCounts[map])
             site = 0;
         if (map < 2 && cityTrials[trial].map != map) {
@@ -210,7 +278,7 @@ struct LaunchSettings {
         return s;
     }
     bool rememberCamera(int choice, const std::filesystem::path &path = file) const {
-        if (!engine || choice == camera)
+        if (!engine || mission() || choice == camera)
             return true;
         if (choice < 0 || choice > topDown || !std::ifstream(path))
             return false;

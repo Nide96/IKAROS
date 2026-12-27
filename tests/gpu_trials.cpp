@@ -20,6 +20,8 @@ void key(Pilot &p, SDL_Keycode code) {
 }
 Sticks command(const Flight &f, double pitch) {
     const auto &track = f.rush.route();
+    if (track.circuit())
+        return referenceCircuit(f, pitch);
     if (track.bent())
         return referenceTurn(f, pitch);
     V delta = track.gates[f.rush.next] - f.a.p;
@@ -36,7 +38,7 @@ void isolated(int id, bool traffic) {
         Flight reference;
         reference.c = p.f.c;
         reference.launchTrial(id);
-        for (int i = 0; i < 60 * 45 && !p.trialFinished(); ++i) {
+        for (int i = 0; i < 60 * 240 && !p.trialFinished(); ++i) {
             const auto u = command(p.f, pitch);
             for (int j = 0; j < 8; ++j)
                 reference.tick(u);
@@ -54,7 +56,7 @@ void isolated(int id, bool traffic) {
               "Incorrect trial clock or wind");
         key(p, SDLK_E);
         check(p.race.assisted && !p.race.record && !p.race.saved && !p.race.exported &&
-                  p.race.medal == Medal::None && p.race.personal.best.frames.empty(),
+                  p.race.medal == Medal::None && !p.race.reward.active() && p.race.personal.best.frames.empty(),
               "Scripted input changed a record");
     }
     key(p, SDLK_F4);
@@ -121,11 +123,53 @@ struct Pad {
     }
     void fly(double pitch, int until = 4) {
         sample({}, 0.);
-        for (int i = 0; i < 60 * 45 && !p.trialFinished() && p.f.rush.next < until; ++i)
+        for (int i = 0; i < 60 * 240 && !p.trialFinished() && p.f.rush.next < until; ++i)
             sample(command(p.f, pitch));
         check(p.f.rush.next == until && !p.f.drillMiss && !p.f.crashed, "Virtual gamepad missed a gate");
     }
 };
+
+void practiceFromResult(Pad &pad) {
+    auto &p = pad.p;
+    const int id = p.f.rush.course;
+    for (int target = 0; target < 3; ++target) {
+        pad.press(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(!p.race.assisted && !p.f.rush.first && !p.race.reward.active(), "South did not start a ranked attempt");
+
+        // Lose time on just one section of the real Iéna trial. The imported
+        // ghost is slower than the personal record used for the recommendation.
+        if (target)
+            pad.fly(.94, target + 1);
+        pad.fly(.5, target + 2);
+        if (target < 2)
+            pad.fly(.94);
+        const auto best = p.race.personal.best.split, sectors = p.race.personal.sectors;
+        if (target == 1)
+            pad.press(SDL_GAMEPAD_BUTTON_WEST);
+        else
+            key(p, SDLK_R);
+        check(!p.trialFinished() && p.f.rush.first == target && p.race.userFlight() && p.race.assisted &&
+                  p.race.log.assisted && p.f.a.p == cityTrials[id].startPosition(target),
+              "Recommended sector must be unranked, including the first one");
+        key(p, SDLK_R);
+        check(p.race.assisted && p.f.rush.first == target, "Repeating practice made it ranked");
+        pad.fly(.94);
+        key(p, SDLK_E);
+        trial::Personal disk;
+        disk.load(id);
+        check(p.race.saved && !p.race.exported && !p.race.record && p.race.medal == Medal::None &&
+                  !p.race.reward.active() && disk.best.split == best && disk.sectors == sectors,
+              "A targeted practice changed the record, earned a medal or allowed export");
+    }
+    key(p, SDLK_RETURN);
+    pad.sample({}, 0.);
+    for (int i = 0; i < 180 && !p.trialFinished(); ++i)
+        pad.sample({0., 0., 0., -.75});
+    check(p.f.drillMiss && !p.race.assisted, "Expected a missed first sector");
+    pad.press(SDL_GAMEPAD_BUTTON_WEST);
+    check(p.race.assisted && p.race.log.assisted && !p.f.rush.first,
+          "Practising a missed first sector must be unranked");
+}
 
 void manual(int id) {
     const auto &track = cityTrials[id];
@@ -152,9 +196,13 @@ void manual(int id) {
     pad.press(SDL_GAMEPAD_BUTTON_START);
     pad.fly(.74);
     const auto first = p.f.rush.split;
-    check(p.race.medal == Medal::Silver && p.race.saved && p.race.stored && p.race.record &&
+    check(p.race.medal == (track.medals.bronze == 0. ? Medal::None : Medal::Silver) && p.race.saved && p.race.stored && p.race.record &&
               p.race.personal.best.split == first && !p.race.assisted && !p.race.log.assisted,
           "Unranked complete run");
+    check(p.race.reward.first && p.race.reward.medal == p.race.medal &&
+              p.race.reward.completed == id + 1 &&
+              p.race.reward.promoted == (id == 0 || id == 4 || id == 11),
+          "First ranked run did not advance the passport");
     auto logs = listLogs();
     Log log;
     check(!logs.empty() && logs.front().trial == id && trial::eligible(logs.front()) &&
@@ -209,19 +257,37 @@ void manual(int id) {
     check(!p.race.assisted && p.rival() == &p.race.imported && p.race.imported.split == first,
           "Imported opponent unavailable on next trial");
     pad.fly(.94);
-    check(p.race.record && p.race.medal == Medal::Gold && p.race.reference == first &&
+    check(p.race.reward.active() && !p.race.reward.first && !p.race.reward.promoted &&
+              p.race.reward.completed == id + 1, "Repeated course promoted twice");
+    check(p.race.record && p.race.medal == (track.medals.bronze == 0. ? Medal::None : Medal::Gold) && p.race.reference == first &&
               p.race.personal.best.split == p.f.rush.split &&
               p.race.personal.best.seconds() < trial::total(first),
           "Personal best or imported split comparison");
     trial::Personal checkDisk;
     checkDisk.load(id);
     check(checkDisk.best.split == p.f.rush.split, "Missing personal best after restart");
+    if (id == trialAt(0, 0))
+        practiceFromResult(pad);
     pad.press(SDL_GAMEPAD_BUTTON_START);
     pad.press(SDL_GAMEPAD_BUTTON_WEST, true);
     check(!p.quit && !p.paused && !p.f.rush.active && p.f.mode == GPS && p.f.env.breeze && !p.hud &&
               p.f.departure == unsigned(track.site) && p.cameraPreference() == s.camera,
           "Back to free flight");
+    if (id == trialAt(0, 0)) {
+        pad.press(SDL_GAMEPAD_BUTTON_EAST, true);
+        check(!p.ienaGuide && !p.hud && !p.paused && !p.quit,
+              "Guide toggle changed the launcher's HUD or paused free flight");
+        pad.press(SDL_GAMEPAD_BUTTON_EAST, true);
+        check(p.ienaGuide && !p.hud, "Cannot restore the Iena guide with the controller");
+        pad.press(SDL_GAMEPAD_BUTTON_START);
+        pad.press(SDL_GAMEPAD_BUTTON_EAST, true);
+        check(!p.ienaGuide && p.paused && !p.quit, "Guide shortcut exited a paused flight");
+        key(p, SDLK_G);
+        pad.press(SDL_GAMEPAD_BUTTON_START);
+        check(p.ienaGuide && !p.paused && !p.quit, "Cannot resume after toggling the guide");
+    }
     key(p, SDLK_F4);
+    check(p.f.rush.active && p.f.rush.course == id, "F4 lost the selected route at a shared pad");
     key(p, SDLK_P);
     key(p, SDLK_F4);
     check(!p.quit && !p.paused && !p.f.rush.active && p.f.mode == GPS, "F4 while paused");
@@ -263,7 +329,7 @@ void blocked() {
     pad.fly(.94);
     key(p, SDLK_E);
     check(p.f.done && !p.race.stored && !p.race.record && !p.race.saved && !p.race.exported &&
-              p.race.exportFailed,
+              p.race.exportFailed && !p.race.reward.active(),
           "Inaccessible user files reported as saved");
     key(p, SDLK_RETURN);
     check(!p.rival() && !p.trialFinished(), "A failed save became a permanent ghost");

@@ -251,6 +251,7 @@ struct Flight {
         return paris ? std::span<const LaunchSite>(parisSites) : std::span<const LaunchSite>(perthSites);
     }
     int beacon = 0;
+    IenaCrossing iena;
     Site resting = Site::None;
     int stops = 0;
     static constexpr int totalBeacons = 37;
@@ -263,6 +264,7 @@ struct Flight {
     void launchParis(unsigned index = 0) { launchCity(true, index); }
     void launchCity(bool inParis, unsigned index = 0) {
         rush = {};
+        iena = {};
         paris = inParis;
         (void)perthMap(paris);
         // Load both sets of spatial queries before the first fixed step.
@@ -1016,9 +1018,11 @@ struct Flight {
         if (!rush.active || rush.complete())
             return false;
         const auto &track = rush.route();
-        const double remaining = glm::dot(track.gates[rush.next] - a.p, track.normal(rush.next));
-        const double speed = glm::dot(a.v, track.normal(rush.next));
-        return (rush.last >= 0. && flying - rush.last <= step) ||
+        const int mark = rush.nextMark();
+        const double remaining = glm::dot(track.mark(mark) - a.p, track.markNormal(mark));
+        const double speed = glm::dot(a.v, track.markNormal(mark));
+        const double last = track.circuit() ? rush.lastMark : rush.last;
+        return (last >= 0. && flying - last <= step) ||
                (speed > 0. && remaining > 0. && remaining <= (speed + .10) * step);
     }
     void tick(Sticks u, double dt = step) {
@@ -1045,6 +1049,19 @@ struct Flight {
         flying += dt;
         dynamics(u, dt);
         contact(before, dt);
+        if (paris && !departure && !rush.active && iena.clearedAt < 0.) {
+            if (mode == GPS && !crashed && !grounded) {
+                if (!iena.braked) {
+                    iena.lifted |= a.p.y >= 1.95;
+                    iena.steady = iena.lifted && glm::dot(a.v, a.v) < .36 ? iena.steady + dt : 0.;
+                    iena.braked = iena.steady >= .55;
+                }
+                iena.sample(before, a.p, flying);
+            } else {
+                iena.entrance = 0;
+                iena.steady = 0.;
+            }
+        }
         if (rush.active && !crashed) {
             const char *miss = grounded ? (rush.inGallery() ? "Posé dans la galerie" : "Atterrissage avant l’arrivée")
                                         : rush.advance(before, a.p, flying, dt);

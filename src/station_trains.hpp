@@ -48,6 +48,20 @@ inline bool detachedRoof(const QuayVertex *triangle) {
     return true;
 }
 
+// The roof overlay preserves eleven faces from the former Saint-Lazare
+// building over the open tracks. The current glazed sheds use other materials.
+// Match all corners so adjacent roofs in these two mixed blocks survive.
+inline bool detachedLazareRoof(const QuayVertex *triangle) {
+    for (unsigned j = 0; j < 3; ++j) {
+        const auto &v = triangle[j];
+        if ((v.id != 10 && v.id != 16) || v.rgb[0] != 122 || v.rgb[1] != 121 || v.rgb[2] != 118 ||
+            v.p.x < 2520.f || v.p.x > 2612.f || v.p.z < -2406.f || v.p.z > -2315.f ||
+            (abs(v.p.y - 23.817f) > .001f && abs(v.p.y - 26.499f) > .001f))
+            return false;
+    }
+    return true;
+}
+
 // Adjust the existing concrete, sides and warning strips together. The
 // oblique Saint-Lazare tracks are spaced along the front of the hall.
 struct PlatformGrid {
@@ -111,6 +125,9 @@ inline void trimStation(std::vector<QuayVertex> &mesh, std::string_view overlay,
         return;
     auto site = Site(it - std::begin(stations));
     const bool remnant = site == Site::Est && block == 13520 && mesh.size() == 27 * 3;
+    const bool lazareRoof = site == Site::Lazare &&
+                            ((block == 14754 && mesh.size() == 12 * 3) ||
+                             (block == 14804 && mesh.size() == 663 * 3));
     const PlatformGrid grid(yards::all[size_t(site)]);
     size_t kept = 0;
     for (size_t j = 0; j < mesh.size(); j += 3) {
@@ -129,7 +146,8 @@ inline void trimStation(std::vector<QuayVertex> &mesh, std::string_view overlay,
             if (buffer(services()[8]) || buffer(services()[9]))
                 continue;
         }
-        if (oldCoach(mesh.data() + j, site) || (remnant && detachedRoof(mesh.data() + j)))
+        if (oldCoach(mesh.data() + j, site) || (remnant && detachedRoof(mesh.data() + j)) ||
+            (lazareRoof && detachedLazareRoof(mesh.data() + j)))
             continue;
         for (size_t k = j; k < j + 3; ++k)
             grid.adjust(mesh[k], site);

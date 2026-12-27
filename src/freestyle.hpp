@@ -190,7 +190,9 @@ class Course {
         move = "climb";
         pose(.76, 14, -33, 32, 19);
         cruise(2.5, 13, 32, 16, 42);
-        cruise(4.1, 21, 45, 8, 67);
+        // The bridge moved 14.6 m upstream. Recover that distance during
+        // the climb so the dive and exit stay over the same Paris street.
+        cruise(4.1, 21, 45, 4.5, 67);
         cruise(3.4, 18, 51, 10, 53);
         cruise(2.4, 15, 47, 10, 41);
         line(3.5, 224.7, 59, 7, 0);

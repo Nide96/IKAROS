@@ -51,6 +51,23 @@ int main() try {
     floor({241.635, 9.31, -250.875}, .05);
     floor({241.635, 3.75, -250.875}, .05);
     floor({233.802, 9.38, -259.162}, .1);
+    // IGN 0647/0648_6863. Repère géographique indépendant des portes du jeu.
+    auto iena = [](double s, double t, double y) {
+        return V(95.98, y, -375.43) + s * acrossIena + t * upstream;
+    };
+    for (double t : {6., 13., 17., 23.}) {
+        for (double s : {-2., -.05, .2, 9.5, 14., 75., 141., 146., 154., 155.5, 156., 157., 159., 162.})
+            floor(iena(s, t, 9.46), .21);
+    }
+    for (double s : {11., 78., 144.}) {
+        floor(iena(s, 28., 9.58), .1); // trottoir amont
+        require(!map.intersects(iena(s, -10., 8.), iena(s, -10., 11.)), "Ancien tablier", iena(s, -10., 9.));
+    }
+    passage(iena(-6., 14.5, 10.35), iena(179., 14.5, 10.35));
+    for (double s : {5., 150.8}) {
+        auto p = iena(s, 13.78 + .011 * s, 9.94);
+        require(map.intersects(p + 5. * upstream, p + 7. * upstream), "Jardinière absente", p);
+    }
     // Chemin OSM 1484355844. La sonde de terrain seule se place sur la voie inférieure.
     floor({235.822, 9.31, -257.174}, .08);
     sweep({235.109, 11.11, -257.875}, {236.535, 11.11, -256.473});

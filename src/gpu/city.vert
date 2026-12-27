@@ -1,4 +1,6 @@
 #version 450
+// Shared depth and material passes must agree at every MSAA sample.
+invariant gl_Position;
 layout(location=0) in vec3 position;
 layout(location=1) in vec4 normalId;
 layout(location=2) in vec4 albedo;

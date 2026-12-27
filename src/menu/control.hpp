@@ -74,6 +74,8 @@ struct Controls {
             return;
         }
         drag = -1;
+        m.passportPage.reset();
+        m.home = m.photoMenu = -1;
         m.switchTab(FlightPlan);
         m.chooseMap(cityTrials[id].map);
         m.displayedCourse = -1;
@@ -94,12 +96,31 @@ struct Controls {
                         "Save or discard your radio settings before takeoff.");
             return;
         }
+        if (m.street.open()) {
+            if (m.editingDestination || !m.street.validation.ok)
+                return;
+            m.closeStreet(true);
+        }
+        if (m.canLaunch() && m.s.streetLaunch() &&
+            !street_launch::inspect(m.s.streetId, StreetPlan::saved(m.s)).ok) {
+            m.switchTab(FlightPlan);
+            m.startStreet();
+            return;
+        }
         if (m.canLaunch()) {
             result = Launch;
             return;
         }
         m.switchTab(FlightPlan);
         m.row = 0;
+        if (m.s.streetLaunch()) {
+            notice = tr("Ma rue nécessite Vulkan.", "Street takeoff requires Vulkan.");
+            return;
+        }
+        if (m.s.mission()) {
+            notice = tr("Vulkan est requis pour cette mission.", "This mission requires Vulkan.");
+            return;
+        }
         notice = tr("Vulkan est indisponible. Choisis Auto ou OpenGL pour décoller.",
                     "Vulkan is unavailable. Select Auto or OpenGL to fly.");
     }
@@ -107,7 +128,25 @@ struct Controls {
         if (!m.playing && preview.stream)
             preview.stop();
     }
+    void toggleMission(int mission) {
+        if (m.tab != FlightPlan || m.s.map != 0 || m.popup >= 0)
+            return;
+        if (m.s.activity == mission)
+            m.s.activity = 0;
+        else if (!m.s.activity && m.available && m.s.engine == Settings::vulkan)
+            m.s.activity = mission;
+        else
+            return;
+        m.row = -1;
+        m.rebuild();
+        m.missionMap = m.s.activity == Settings::parisMystery;
+    }
     void openChart() {
+        if (m.tab == FlightPlan && m.s.mission() && m.popup < 0) {
+            m.compareShot = false;
+            m.missionMap = !m.missionMap;
+            return;
+        }
         if (m.tab != FlightPlan || (m.s.activity && m.s.activity != 3) || m.s.map >= 2 || m.popup >= 0)
             return;
         for (int i = 0; i < int(m.rows.size()); ++i)
@@ -118,7 +157,23 @@ struct Controls {
                 return;
             }
     }
+    void openDestination() {
+        if (!m.canNavigate())
+            return;
+        m.destinationFromPlan = !m.chartOpen();
+        if (!m.street.open() && m.destinationFromPlan)
+            openChart();
+        if (!m.street.open() && !m.chartOpen())
+            return;
+        m.editingDestination = m.typing = true;
+        m.favoritesOnly = false;
+        // The game can change this file while the launcher is suspended.
+        m.favoriteError = !m.favorites.load();
+        m.destinationQuery.clear();
+        m.suggest();
+    }
     void select() {
+        if (m.editingDestination) return m.closeDestination(true);
         if (m.popup >= 0)
             return m.choose(m.popup);
         if (m.row < 0) {
@@ -130,6 +185,8 @@ struct Controls {
             return;
         if (m.tab == RadioTab)
             return m.radioAction(r.action);
+        if (r.field == &Settings::mysteryId)
+            return openChart();
         if (r.action == PrepareAcro)
             return m.preset(2);
         if (r.action == ResetExpert) {
@@ -143,7 +200,7 @@ struct Controls {
         }
         if (r.action == Listen) {
             m.playing = !m.playing;
-            if (m.playing && !preview.start(m.s)) {
+            if (m.playing && !preview.start(m.s.forFlight())) {
                 notice = tr("Sortie audio indisponible.", "Audio output unavailable.");
                 m.playing = false;
             }
@@ -176,12 +233,345 @@ struct Controls {
         m.rebuild();
     }
     void searchText(std::string_view input) {
+        if (m.editingDestination) {
+            if (m.destinationQuery.size() + input.size() <= 96) {
+                m.destinationQuery += input;
+                m.suggest();
+            }
+            return;
+        }
         if (!m.chartOpen() || !m.typing || m.query.size() + input.size() > 56)
             return;
         m.query += input;
         m.refreshSites();
     }
+    void streetKey(SDL_Keycode k, bool shift, bool repeat) {
+        auto &street = m.street;
+        const double step = shift ? 5. : 1.;
+        switch (k) {
+        case SDLK_ESCAPE:
+            return m.closeStreet(false);
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+            if (!repeat)
+                m.closeStreet(true);
+            return;
+        case SDLK_SPACE:
+            if (!repeat)
+                fly();
+            return;
+        case SDLK_F:
+            if (!repeat)
+                m.closeStreet(false, true);
+            return;
+        case SDLK_N:
+            if (!repeat)
+                openDestination();
+            return;
+        case SDLK_R:
+            return street.select(street.id);
+        case SDLK_EQUALS:
+        case SDLK_PLUS:
+        case SDLK_KP_PLUS:
+            return street.zoomBy(1);
+        case SDLK_MINUS:
+        case SDLK_KP_MINUS:
+            return street.zoomBy(-1);
+        case SDLK_LEFT: street.point.x -= step; break;
+        case SDLK_RIGHT: street.point.x += step; break;
+        case SDLK_UP: street.point.z -= step; break;
+        case SDLK_DOWN: street.point.z += step; break;
+        case SDLK_PAGEUP: street.point.height += 1; break;
+        case SDLK_PAGEDOWN: street.point.height -= 1; break;
+        case SDLK_Q: street.point.heading -= 5; break;
+        case SDLK_E: street.point.heading += 5; break;
+        default: return;
+        }
+        street.check();
+    }
+    void mysteryKey(SDL_Keycode k, bool repeat) {
+        const auto &s = m.s;
+        if (repeat && k != SDLK_UP && k != SDLK_DOWN && k != SDLK_LEFT && k != SDLK_RIGHT)
+            return;
+        notice.clear();
+        if (m.compareShot) {
+            if (k == SDLK_ESCAPE || k == SDLK_C || k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_M)
+                m.compareShot = false;
+            return;
+        }
+        switch (k) {
+        case SDLK_PAGEUP:
+        case SDLK_PAGEDOWN: {
+            constexpr int pages = (int(mystery::places.size()) + 14) / 15;
+            int page = (s.mysteryId / 15 + (k == SDLK_PAGEUP ? pages-1 : 1)) % pages;
+            return m.browseMystery(page * 15, s.mysteryLevel);
+        }
+        case SDLK_UP: return m.browseMystery(s.mysteryId - 1, s.mysteryLevel);
+        case SDLK_DOWN: return m.browseMystery(s.mysteryId + 1, s.mysteryLevel);
+        case SDLK_LEFT: return m.browseMystery(s.mysteryId, s.mysteryLevel - 1);
+        case SDLK_RIGHT: return m.browseMystery(s.mysteryId, s.mysteryLevel + 1);
+        case SDLK_1:
+        case SDLK_2:
+        case SDLK_3: return m.browseMystery(s.mysteryId, int(k - SDLK_1));
+        case SDLK_U: return m.startStreet();
+        case SDLK_F: m.s.mysteryStreet = 0; break;
+        case SDLK_J: return toggleMission(Settings::parisMystery);
+        case SDLK_SPACE: return fly();
+        case SDLK_C:
+            m.compareShot = !m.journal().scores[s.mysteryId][s.mysteryLevel].file.empty();
+            if (!m.compareShot)
+                notice = tr("Pas encore de photo à ce niveau.", "No photo yet at this level.");
+            break;
+        case SDLK_L:
+            language(!s.language);
+            m.missionMap = true;
+            break;
+        case SDLK_M:
+        case SDLK_ESCAPE:
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+            m.missionMap = false;
+            break;
+        }
+    }
+    void showHome() {
+        m.missionMap = m.compareShot = false;
+        m.passportPage.reset();
+        m.fromHome = true;
+        m.home = m.s.activity == 3 ? Model::TimedRuns : m.s.activity == Settings::trainFollow ? Model::Train
+               : m.s.mission() ? Model::Photos : Model::Free;
+        m.photoMenu = -1;
+        notice.clear();
+    }
+    bool replayFilm=false;
+    void homeKey(SDL_Keycode k) {
+        switch (k) {
+        case SDLK_ESCAPE: result = Leave; return;
+        case SDLK_F7: replayFilm=true; return;
+        case SDLK_F8:
+            if(changeFilmAuto(!m.autoplay)) {m.autoplay=!m.autoplay;notice.clear();}
+            else notice=tr("Préférence non enregistrée.", "Could not save setting.");
+            return;
+        case SDLK_L: return language(!m.s.language);
+        case SDLK_LEFT: m.home = Model::Free; return;
+        case SDLK_RIGHT: m.home = m.home == Model::Free ? Model::TimedRuns : m.home; return;
+        case SDLK_UP: m.home = (m.home + Model::Passport) % (Model::Passport + 1); return;
+        case SDLK_DOWN:
+        case SDLK_TAB: m.home = (m.home + 1) % (Model::Passport + 1); return;
+        case SDLK_V: m.home = Model::Free; break;
+        case SDLK_C: m.home = Model::TimedRuns; break;
+        case SDLK_D: m.home = Model::Photos; break;
+        case SDLK_T: m.home = Model::Train; break;
+        case SDLK_P: m.home = Model::Plan; break;
+        case SDLK_K: m.home = Model::Passport; break;
+        case SDLK_J:
+        case SDLK_H:
+            m.home = Model::Photos;
+            openPhotos();
+            return photoKey(k);
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+        case SDLK_SPACE: break;
+        default: return;
+        }
+        const int chosen = m.home;
+        if (chosen == Model::Passport) {
+            notice.clear();
+            m.passportPage.emplace();
+            return;
+        }
+        if (chosen == Model::Photos) {
+            openPhotos();
+            return;
+        }
+        if (chosen == Model::Train && !m.available) {
+            notice = tr("Vulkan est requis pour le suivi du train.", "Train tracking requires Vulkan.");
+            return;
+        }
+        m.home = -1;
+        notice.clear();
+        if (chosen == Model::Free)
+            m.s.activity = 0;
+        else if (chosen == Model::TimedRuns) {
+            if (m.s.map >= 2)
+                m.chooseMap(0);
+            m.s.activity = 3;
+        } else if (chosen == Model::Train)
+            selectTrainFollow(m.s);
+        m.switchTab(FlightPlan);
+        if (chosen == Model::TimedRuns)
+            openChart();
+    }
+    void openPhotos() {
+        m.photoCursor = m.s.mysteryId;
+        m.photoMenu = m.s.activity == Settings::blueHour ? 1 : 0;
+    }
+    void photoKey(SDL_Keycode k) {
+        switch (k) {
+        case SDLK_D:
+        case SDLK_ESCAPE:
+            m.photoMenu = -1;
+            return;
+        case SDLK_LEFT:
+            if (m.photoMenu)
+                m.photoMenu = 0;
+            else if (m.photoCursor % 5)
+                --m.photoCursor;
+            return;
+        case SDLK_RIGHT:
+            if (m.photoCursor % 5 == 4)
+                m.photoMenu = 1;
+            else if (!m.photoMenu)
+                ++m.photoCursor;
+            return;
+        case SDLK_UP:
+        case SDLK_DOWN:
+            if (!m.photoMenu)
+                m.photoCursor = (m.photoCursor + (k == SDLK_UP ? 45 : 5)) % 50;
+            return;
+        case SDLK_PAGEUP:
+        case SDLK_PAGEDOWN:
+            m.photoMenu = 0;
+            m.photoCursor = (m.photoCursor + 25) % 50;
+            return;
+        case SDLK_TAB:
+            m.photoMenu = 1 - m.photoMenu;
+            return;
+        case SDLK_J: m.photoMenu = 0; break;
+        case SDLK_H: m.photoMenu = 1; break;
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+        case SDLK_SPACE: break;
+        default: return;
+        }
+        if (!m.available)
+            return;
+        const int mission = m.photoMenu ? Settings::blueHour : Settings::parisMystery;
+        if (mission == Settings::parisMystery)
+            m.s.mysteryId = m.photoCursor;
+        m.home = m.photoMenu = -1;
+        selectParisMission(m.s, mission);
+        m.row = -1;
+        m.rebuild();
+        m.missionMap = mission == Settings::parisMystery;
+    }
+    void passportKey(SDL_Keycode k, bool shift) {
+        auto &page = *m.passportPage;
+        switch (k) {
+        case SDLK_ESCAPE:
+        case SDLK_K: m.passportPage.reset(); return;
+        case SDLK_LEFT: page.tab = (page.tab + 3) % 4; return;
+        case SDLK_TAB: case SDLK_RIGHT: page.tab = (page.tab + (shift ? 3 : 1)) % 4; return;
+        case SDLK_PAGEDOWN: case SDLK_PAGEUP:
+            if (page.tab == PassportPage::Records)
+                page.record = std::clamp(page.record+(k==SDLK_PAGEUP?-9:9),0,page.profile.total-1);
+            return;
+        case SDLK_DOWN: page.move(1); return;
+        case SDLK_UP: page.move(-1); return;
+        case SDLK_X:
+            if (page.tab == PassportPage::Map) page.setPins(!page.reveal);
+            return;
+        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: break;
+        default: return;
+        }
+        int id = page.selected();
+        if (id < PassportPage::firstTrial && !m.available) return;
+        m.passportPage.reset();
+        if (id <= PassportPage::photos) {
+            openPhotos();
+            if (id < PassportPage::photos) m.photoCursor = id;
+            photoKey(id == PassportPage::photos ? SDLK_H : SDLK_J);
+        } else if (id == PassportPage::train)
+            homeKey(SDLK_T);
+        else {
+            int idx = id - PassportPage::firstTrial;
+            m.home = -1;
+            m.switchTab(FlightPlan);
+            m.chooseMap(cityTrials[idx].map);
+            m.s.activity = 3;
+            m.s.trial = idx;
+            m.s.trialSector = 0;
+            m.displayedCourse = -1;
+            m.rebuild();
+        }
+    }
     void key(SDL_Keycode k, bool shift = false, bool repeat = false) {
+        if (m.passportPage) {
+            if (!repeat || k == SDLK_UP || k == SDLK_DOWN) passportKey(k, shift);
+            return;
+        }
+        if (m.photoMenu >= 0) {
+            if (!repeat)
+                photoKey(k);
+            return;
+        }
+        if (m.home >= 0) {
+            if (!repeat)
+                homeKey(k);
+            return;
+        }
+        if (k == SDLK_D && !repeat && m.tab == FlightPlan && !m.editingDestination && !m.street.open() &&
+            !m.compareShot && m.popup < 0 && !m.chartOpen()) {
+            notice.clear();
+            openPhotos();
+            return;
+        }
+        if (m.mysteryBook())
+            return mysteryKey(k, repeat);
+        if (m.missionMap) {
+            if (!repeat && (k == SDLK_M || k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_KP_ENTER))
+                m.missionMap = false;
+            return;
+        }
+        if (m.editingDestination) {
+            switch (k) {
+            case SDLK_LEFT:
+            case SDLK_RIGHT:
+                if (!m.suggestions.empty()) {
+                    int count = int(m.suggestions.size());
+                    int pages = (count + 6) / 7;
+                    int page = (m.suggestion / 7 + pages + (k == SDLK_LEFT ? -1 : 1)) % pages;
+                    m.suggestion = std::min(count - 1, 7 * page + m.suggestion % 7);
+                }
+                break;
+            case SDLK_F2:
+                if (!repeat)
+                    m.toggleDestinationFavorite();
+                break;
+            case SDLK_TAB:
+                if (!repeat)
+                    m.filterFavorites();
+                break;
+            case SDLK_ESCAPE:
+                m.closeDestination(false);
+                break;
+            case SDLK_DELETE:
+                if (!repeat)
+                    m.closeDestination(true, true);
+                break;
+            case SDLK_KP_ENTER:
+            case SDLK_RETURN:
+                if (!repeat)
+                    m.closeDestination(true);
+                break;
+            case SDLK_DOWN:
+            case SDLK_UP:
+                m.moveSuggestion(k == SDLK_UP ? -1 : 1);
+                break;
+            case SDLK_BACKSPACE:
+                if (!m.destinationQuery.empty()) {
+                    auto i = m.destinationQuery.size() - 1;
+                    while (i && (m.destinationQuery[i] & 0xc0) == 0x80)
+                        --i;
+                    m.destinationQuery.resize(i);
+                    m.suggest();
+                }
+                break;
+            }
+            return;
+        }
+        if (m.street.open())
+            return streetKey(k, shift, repeat);
         if (m.chartOpen() && m.typing) {
             if (k == SDLK_BACKSPACE) {
                 if (!m.query.empty()) {
@@ -218,6 +608,8 @@ struct Controls {
                 m.rebuild();
             else if (m.tab != FlightPlan)
                 m.switchTab(FlightPlan);
+            else if (m.fromHome)
+                showHome();
             else
                 result = Leave;
             break;
@@ -232,6 +624,22 @@ struct Controls {
         case SDLK_C:
             if (m.chartOpen())
                 m.browseCity(1 - m.chartMap);
+            break;
+        case SDLK_U:
+            if (m.popup < 0 || (m.chartOpen() && m.chartMap == 0))
+                m.startStreet();
+            break;
+        case SDLK_J:
+            toggleMission(Settings::parisMystery);
+            break;
+        case SDLK_T:
+            toggleMission(Settings::trainFollow);
+            break;
+        case SDLK_H:
+            toggleMission(Settings::blueHour);
+            break;
+        case SDLK_N:
+            openDestination();
             break;
         case SDLK_M:
             if (m.chartOpen())
@@ -304,7 +712,92 @@ struct Controls {
         syncAudio();
     }
     void pad(Uint8 button) {
+        if (m.passportPage) {
+            switch (button) {
+            case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_BACK: return key(SDLK_ESCAPE);
+            case SDL_GAMEPAD_BUTTON_WEST: return key(SDLK_X);
+            case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: return key(SDLK_RETURN);
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return key(SDLK_LEFT);
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return key(SDLK_RIGHT);
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: return key(SDLK_UP);
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return key(SDLK_DOWN);
+            default: return;
+            }
+        }
+        if (m.home >= 0 && m.photoMenu < 0 && button == SDL_GAMEPAD_BUTTON_NORTH)
+            return key(SDLK_K);
+        if (m.photoMenu >= 0) {
+            if (button == SDL_GAMEPAD_BUTTON_WEST)
+                return key(SDLK_PAGEDOWN);
+            if (button == SDL_GAMEPAD_BUTTON_BACK || button == SDL_GAMEPAD_BUTTON_EAST)
+                return key(SDLK_ESCAPE);
+            if (button == SDL_GAMEPAD_BUTTON_SOUTH || button == SDL_GAMEPAD_BUTTON_START)
+                return key(SDLK_RETURN);
+            if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
+                return key(SDLK_TAB);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT) return key(SDLK_LEFT);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) return key(SDLK_RIGHT);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_UP) return key(SDLK_UP);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) return key(SDLK_DOWN);
+            return;
+        }
+        if (m.home >= 0) {
+            if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) return key(SDLK_F7);
+            if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) return key(SDLK_F8);
+            if (button == SDL_GAMEPAD_BUTTON_BACK)
+                return key(SDLK_P);
+            if (button == SDL_GAMEPAD_BUTTON_EAST)
+                return;
+        }
+        if (m.mysteryBook()) {
+            switch (button) {
+            case SDL_GAMEPAD_BUTTON_NORTH: return key(SDLK_U);
+            case SDL_GAMEPAD_BUTTON_WEST: return key(SDLK_C);
+            case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return key(SDLK_F);
+            case SDL_GAMEPAD_BUTTON_BACK: return key(SDLK_J);
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return key(SDLK_LEFT);
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return key(SDLK_RIGHT);
+            default: break;
+            }
+        }
+        if (m.editingDestination) {
+            if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK)
+                return m.startStreet();
+            if (button == SDL_GAMEPAD_BUTTON_EAST)
+                return key(SDLK_ESCAPE);
+            if (button == SDL_GAMEPAD_BUTTON_SOUTH)
+                return key(SDLK_RETURN);
+            if (button == SDL_GAMEPAD_BUTTON_WEST)
+                return key(SDLK_TAB);
+            if (button == SDL_GAMEPAD_BUTTON_NORTH)
+                return key(SDLK_F2);
+            if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)
+                return key(SDLK_DELETE);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT)
+                return key(SDLK_LEFT);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
+                return key(SDLK_RIGHT);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_UP)
+                return key(SDLK_UP);
+            if (button == SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+                return key(SDLK_DOWN);
+            return;
+        }
+        if (m.street.open()) {
+            switch (button) {
+            case SDL_GAMEPAD_BUTTON_NORTH: return key(SDLK_PAGEUP);
+            case SDL_GAMEPAD_BUTTON_WEST: return key(SDLK_PAGEDOWN);
+            case SDL_GAMEPAD_BUTTON_LEFT_STICK: return key(SDLK_N);
+            case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return key(SDLK_F);
+            case SDL_GAMEPAD_BUTTON_BACK: return key(SDLK_R);
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return key(SDLK_Q);
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return key(SDLK_E);
+            default: break;
+            }
+        }
         if (m.chartOpen()) {
+            if (button == SDL_GAMEPAD_BUTTON_START && m.canNavigate())
+                return openDestination();
             m.typing = false;
             if (button == SDL_GAMEPAD_BUTTON_NORTH)
                 return key(SDLK_TAB);
@@ -314,10 +807,12 @@ struct Controls {
                 return key(SDLK_S);
         }
         switch (button) {
+        case SDL_GAMEPAD_BUTTON_BACK:
+            return key(m.s.activity == Settings::blueHour ? SDLK_H : SDLK_D);
         case SDL_GAMEPAD_BUTTON_LEFT_STICK:
             return key(SDLK_M);
         case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-            return key(SDLK_P);
+            return key(m.popup < 0 && m.tab == FlightPlan ? SDLK_T : SDLK_P);
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
             return key(SDLK_RIGHT);
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
@@ -355,13 +850,85 @@ struct Controls {
         m.rebuild();
         syncAudio();
     }
-    void click(const Hit &h, float x) {
+    void click(const Hit &h, float x, float y = 0) {
         notice.clear();
         drag = -1;
         if (m.confirmReset && (h.kind != RowBody || h.index != m.row))
             m.rebuild();
-        m.typing = false;
+        m.typing = m.editingDestination;
         switch (h.kind) {
+        case PassportTab:
+            if (m.passportPage) m.passportPage->tab = h.index;
+            break;
+        case PassportItem:
+            if (m.passportPage) {
+                if (m.passportPage->tab == PassportPage::Records) m.passportPage->record = h.index;
+                if (m.passportPage->tab == PassportPage::Map) m.passportPage->pin = h.index;
+            }
+            break;
+        case PhotoTile:
+            if (m.photoMenu >= 0) {
+                m.photoCursor = h.index;
+                key(SDLK_J);
+            }
+            break;
+        case MysteryKey:
+            key(SDL_Keycode(h.index));
+            break;
+        case MysteryPlace:
+            if (m.mysteryBook())
+                m.browseMystery(h.index, m.s.mysteryLevel);
+            break;
+        case MysteryLevel:
+            if (m.mysteryBook())
+                m.browseMystery(m.s.mysteryId, h.index);
+            break;
+        case OpenStreet:
+            m.startStreet();
+            break;
+        case StreetPoint:
+            if (m.street.open()) {
+                auto &draft = m.street;
+                draft.point.x = draft.centreX + (x - h.rect.x - h.rect.w * .5) * draft.scale();
+                draft.point.z = draft.centreZ + (y - h.rect.y - h.rect.h * .5) * draft.scale();
+                draft.check();
+            }
+            break;
+        case StreetAdjust:
+            key(SDL_Keycode(h.index));
+            break;
+        case ToggleTrain:
+            toggleMission(Settings::trainFollow);
+            break;
+        case TogglePhoto:
+            toggleMission(Settings::blueHour);
+            break;
+        case OpenDestination:
+            openDestination();
+            break;
+        case DestinationFavorite:
+            m.toggleDestinationFavorite();
+            break;
+        case DestinationFilter:
+            m.filterFavorites();
+            break;
+        case DestinationRow:
+            if (size_t(h.index) < m.suggestions.size())
+                m.suggestion = h.index;
+            break;
+        case DestinationSet:
+            m.closeDestination(true);
+            break;
+        case DestinationCancel:
+            m.closeDestination(false);
+            break;
+        case DestinationRemove:
+            m.closeDestination(true, true);
+            break;
+        case DestinationReset:
+            m.destinationQuery.clear();
+            m.suggest();
+            break;
         case ToggleList:
             m.chartList = !m.chartList;
             break;

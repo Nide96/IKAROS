@@ -9,12 +9,17 @@ namespace ik::menu {
 struct Preparation {
     enum Step { Configure, Build, Retry, Menu } step = Configure;
     unsigned done = 0, total = 0;
+    enum Task { General, Shaders, Assets, Simulator } task = General;
     bool receive(std::string_view line) {
         if (step == Menu)
             return false;
         if (line == "menu" || line == "retry" || (step == Configure && line == "build")) {
             step = line == "menu" ? Menu : line == "retry" ? Retry : Build;
             done = total = 0;
+            return true;
+        }
+        if (step == Build && (line == "shaders" || line == "assets" || line == "simulator")) {
+            task = line == "shaders" ? Shaders : line == "assets" ? Assets : Simulator;
             return true;
         }
         if (step == Configure || line.empty())

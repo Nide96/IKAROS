@@ -13,14 +13,41 @@ struct Chart {
     static constexpr int magnification(int map, int zoom) {
         return !map && zoom ? 3 << (zoom - 1) : (1 << zoom);
     }
+    // Route and thumbnails must include intermediate bends, even when they
+    // extend past the first/last timing gate or a sector restart.
+    template<class Visit>
+    static void routePoints(const CityTrial &trial, int sector, Visit visit) {
+        const int first = trial.markForGate(sector);
+        auto follow = [&](const auto &nodes, const auto &marks) {
+            for (int i = marks.at(first); i < int(nodes.size()); ++i)
+                visit(nodes[i]);
+        };
+        if (trial.sentier())
+            follow(sentier::nodes, sentier::marks);
+        else if (trial.ventre())
+            follow(ventre::nodes, ventre::marks);
+        else if (trial.circuit())
+            follow(verrieres::nodes, verrieres::marks);
+        else
+            for (int i = first; i < trial.markCount(); ++i)
+                visit(trial.mark(i));
+    }
+    static std::pair<V, V> routeBounds(const CityTrial &trial, int sector) {
+        V lo = trial.startPosition(sector), hi = lo;
+        routePoints(trial, sector, [&](V p) {
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        });
+        return {lo, hi};
+    }
     Chart(Rect r, int map, int focus, int zoom, const Model *plan = nullptr) : frame(r) {
         auto position = [&](int i) {
             if (plan && plan->filter == Model::Timed) {
-                int id = trialAt(map, i);
+                int id = plan->chartCourse(i);
                 if (id >= 0)
                     return cityTrials[id].startPosition(i == plan->popup ? plan->sector : 0);
             }
-            return sites(map)[i].probe;
+            return sites(map)[plan ? plan->chartPad(i) : i].probe;
         };
         const auto pads = sites(map);
         V lo = pads.front().probe, hi = lo;
@@ -29,12 +56,22 @@ struct Chart {
             hi = glm::max(hi, pad.probe);
         }
         auto centre = zoom ? position(focus) : (lo + hi) * .5;
+        float fit = 0;
+        if (zoom && plan && plan->filter == Model::Timed) {
+            const int id = plan->chartCourse(focus);
+            if (id >= 0 && cityTrials[id].circuit()) {
+                auto [a, b] = routeBounds(cityTrials[id], focus == plan->popup ? plan->sector : 0);
+                centre = (a + b) * .5;
+                fit = std::max(float(b.x - a.x) / (r.w - 150), float(b.z - a.z) / (r.h - 136));
+            }
+        }
         x = centre.x;
         z = centre.z;
         // Perth's northern roof sits directly below the command hints.
         const float padding = map ? 134.f : 94.f;
         metres =
             std::max((hi.x - lo.x) / (r.w - 108), (hi.z - lo.z) / (r.h - padding)) / magnification(map, zoom);
+        metres = std::max(metres, fit);
         if (plan && zoom) {
             x += plan->panX * metres;
             z += plan->panY * metres;
@@ -42,6 +79,13 @@ struct Chart {
         constrain(map);
         for (int i = 0; i < int(pads.size()); ++i)
             pins.push_back(project(position(i)));
+        if (plan)
+            for (int item : plan->matches)
+                if (item >= int(pads.size())) {
+                    if (item >= int(pins.size()))
+                        pins.resize(item + 1);
+                    pins[item] = project(position(item));
+                }
         std::vector<bool> visible(pins.size(), !plan);
         if (plan)
             for (int i : plan->matches)
@@ -91,16 +135,29 @@ struct Chart {
                 frame.y + frame.h * .5f + float(p.z - z) / metres - 15, 30, 30};
     }
     void route(Canvas &c, const CityTrial &trial, int sector) const {
-        auto previous = project(trial.startPosition(sector));
-        for (int i = sector; i < 4; ++i) {
-            auto gate = project(trial.gates[i]);
-            if (shown(gate) && shown(previous)) {
-                c.line(previous.x + 15, previous.y + 15, gate.x + 15, gate.y + 15, 5, ink);
-                c.line(previous.x + 15, previous.y + 15, gate.x + 15, gate.y + 15, 2, amber);
+        const int first = trial.markForGate(sector);
+        // Draw the whole outline before the coloured line so short segments
+        // in the patio never cover the preceding segment's centre.
+        for (bool outline : {true, false}) {
+            auto previous = project(trial.startPosition(sector));
+            routePoints(trial, sector, [&](V point) {
+                const auto next = project(point);
+                if (shown(next) && shown(previous))
+                    c.line(previous.x + 15, previous.y + 15, next.x + 15, next.y + 15,
+                           outline ? 5 : 2, outline ? ink : amber);
+                previous = next;
+            });
+        }
+        for (int i = first; i < trial.markCount(); ++i) {
+            const auto gate = project(trial.mark(i));
+            if (!shown(gate))
+                continue;
+            if (trial.timedGate(i) < 0) {
+                c.box({gate.x + 12, gate.y + 12, 6, 6}, text, 1, 3);
+            } else {
                 c.box({gate.x + 10, gate.y + 10, 10, 10}, amber, 1, 5);
                 c.box({gate.x + 12, gate.y + 12, 6, 6}, ink, 1, 3);
             }
-            previous = gate;
         }
     }
     bool shown(Rect pin) const {

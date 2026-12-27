@@ -18,9 +18,9 @@ else:
 
 # Lighting, weather, roll, flip, moving sample time and associated city races.
 ROUTES = {
-    "rivoli": (2, 2, 44, 91, 14, ("rivoli", "grandcerf", "bourg", "vivienne", "colbert", "vero")),
+    "rivoli": (2, 2, 44, 91, 14, ("rivoli", "grandcerf", "bourg", "vivienne", "colbert", "vero", "ventre-sport", "sentier-sport")),
     "seine": (1, 0, 60, 77, 5, ("iena",)),
-    "montmartre": (1, 0, 35, 82, 9, ("etoile", "panoramas", "jouffroy", "verdeau", "brady", "caire", "prado")),
+    "montmartre": (1, 0, 35, 82, 9, ("etoile", "panoramas", "jouffroy", "verdeau", "brady", "caire", "prado", "verrieres-sport")),
     "perth": (2, 1, 32, 60, 7, ("quay", "swan")),
     "lac": (1, 0, 31, 86, 6, ()),
 }

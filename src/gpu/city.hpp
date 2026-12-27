@@ -153,7 +153,7 @@ struct Part {
     unsigned block;
     Range vertices{};
     bool inRange[2]{};
-    bool castsShadow = true, glazed = false;
+    bool castsShadow = true, glazed = false, mirrorOccluder = false;
     Range distant{};
 };
 
@@ -192,6 +192,14 @@ struct Page : Bounds {
             // blocks. Their backing quads would otherwise cast solid shadows.
             if (metro.paris && !section.empty())
                 part.castsShadow = section.front().id != 24 && section.front().id != 30;
+            // Mirror depth must match city.vert exactly. Reject whole blocks
+            // that touch the waterline, use cutouts or shift with skyline LOD.
+            part.mirrorOccluder = metro.paris && layer <= 1 && !detail && part.castsShadow &&
+                metro.blocks[part.block].lo.y > .1f && !section.empty() &&
+                std::all_of(section.begin(), section.end(), [](const QuayVertex &v) {
+                    return v.p.y > .1f && v.id != 24 && v.id != 30 &&
+                           v.id != panorama::material && v.id != panorama::blockMaterial;
+                });
             // Only independent clear panes can move to the translucent pass.
             // Mixed pages keep their opaque frames, sample masks and shadows.
             part.glazed = !part.castsShadow && Metro::arcade(metro.blocks[part.block]) &&
@@ -783,6 +791,30 @@ class City {
     bool shadowReady(F eye) { return city::shadowPages(pages, eye, upcomingShadow); }
     bool referencePanes = false; // A/B inspection only
     bool hasPanes() const { return !panes.empty(); }
+    // Prime the wide reflection's reverse-Z buffer before distant monuments
+    // are shaded. Use only the same nearby opaque spans as the colour pass.
+    // The 180 m subset is inside both full-detail reach and the shortest
+    // terrain fan threshold, regardless of streaming history or camera roll.
+    void drawMirrorOccluders(SDL_GPURenderPass *pass, const M &vp, F eye,
+                             const DistantWater &water) const {
+        const city::View view(vp, eye, true, false);
+        city::Batch batch{pass};
+        for (const auto *page : active) {
+            if (page->layer > 1 || page->detail || !page->buffer)
+                continue;
+            const F d = eye - glm::clamp(eye, page->lo, page->hi);
+            if (glm::dot(d, d) > sq(180.f) || !view.visible(*page))
+                continue;
+            for (const auto &part : page->parts) {
+                if (!part.mirrorOccluder)
+                    continue;
+                const auto &b = map.metro.blocks[part.block];
+                if (b.distance2(eye) <= sq(180.f) && view.visible(b) && water.visible(b))
+                    batch.append(page->buffer, part.vertices, page->indices);
+            }
+        }
+        batch.flush();
+    }
     void drawPanes(SDL_GPURenderPass *pass) const {
         city::Batch batch{pass};
         for (auto &pane : panes)

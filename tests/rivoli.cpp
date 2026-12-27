@@ -49,13 +49,15 @@ void fly(Session &g, bool altitude) {
 }
 // Drive the Sport controller with stick inputs. Never place the drone on a gate.
 void pilot(Session &g, int stop = 4) {
-    for (int i = 0; i < 1800 && g.page == Page::Fly && g.f.rush.next < stop; ++i) {
+    for (int i = 0; i < 14400 && g.page == Page::Fly && g.f.rush.next < stop; ++i) {
         const auto &track = g.f.rush.route();
         V delta = track.gates[g.f.rush.next] - g.f.a.p;
         double lateral = glm::dot(delta, track.right()), drift = glm::dot(g.f.a.v, track.right());
         g.u = {clamp(.38 * delta.y - .077 * g.f.a.v.y, -.75, .75), 0.,
                clamp(.12 * lateral - .035 * drift, -.65, .65), .74};
-        if (track.bent())
+        if (track.circuit())
+            g.u = referenceCircuit(g.f, .74);
+        else if (track.bent())
             g.u = referenceTurn(g.f, .74);
         g.tick(1. / 60., false);
     }
@@ -65,14 +67,14 @@ void cityCourses(Session &g) {
     for (int id = 1; id < int(cityTrials.size()); ++id) {
         const auto &track = cityTrials[id];
         const auto &map = perthMap(!track.map);
-        for (int i = 0; i < 4; ++i) {
-            V target = track.gates[i];
-            require(!map.intersects(target - 3. * track.normal(i), target, V(.25)), "Départ obstrué");
-            if (i)
+        for (int i = 0; i < track.markCount(); ++i) {
+            V target = track.mark(i);
+            require(!map.intersects(target - 3. * track.markNormal(i), target, V(.25)), "Départ obstrué");
+            if (i && !track.circuit())
                 require(!map.intersects(track.gates[i - 1], target, V(.25)), "Secteur obstrué");
             for (int k = 0; k < 16; ++k) {
                 double angle = 2. * pi * k / 16.;
-                V edge = target + track.radius * (cos(angle) * up + sin(angle) * track.right(i));
+                V edge = target + track.markRadius(i) * (cos(angle) * up + sin(angle) * glm::cross(track.markNormal(i), up));
                 require(!track.outside(edge), "Anneau hors du couloir chronométré");
                 require(edge.y > .25 && !map.intersects(target, edge, V(.25)), "Anneau obstrué");
             }
@@ -93,7 +95,11 @@ void cityCourses(Session &g) {
             g.u = {0, 0, 0, .74};
             g.tick(1. / 60., false);
         }
-        require(g.f.drillMiss && g.f.cause == "Porte manquée" && g.f.rush.next == 1, "Porte non contrôlée");
+        require(track.circuit() ? (g.f.crashed || g.f.drillMiss) :
+                g.f.drillMiss && g.f.cause == "Porte manquée" && g.f.rush.next == 1, "Porte non contrôlée");
+        if (inSequence(g.page))
+            g.key(SDLK_RETURN); // A physical crash plays the impact sequence before the result.
+        require(g.page == Page::Result, "Pas de bilan après le premier échec");
         g.key(SDLK_RETURN);
         for (int sector = 1; sector <= 2; ++sector) {
             pilot(g, sector + 1);

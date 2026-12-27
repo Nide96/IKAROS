@@ -121,14 +121,15 @@ struct TemporalHistory {
 };
 
 // One SDR resolve, two alternating histories. No GPU readback or per-frame
-// allocation. Rendering to two targets keeps the HUD and the opaque PNG
-// output independent of the encoded depth in the history texture.
+// allocation. Direct presentation needs opaque alpha for the HUD and PNG.
+// The film pass uses RGB only and can read the fresh history in place.
 class Temporal : public TemporalHistory {
     SDL_GPUDevice *dev = nullptr;
     SDL_GPUTextureFormat color{};
     SDL_GPUGraphicsPipeline *filter = nullptr;
     SDL_GPUSampler *linear = nullptr;
     SDL_GPUTexture *present = nullptr, *images[2]{};
+    bool historyOnly = false;
     Uint32 width = 0, height = 0;
 
     void releaseTargets() {
@@ -151,11 +152,12 @@ class Temporal : public TemporalHistory {
         if (filter)
             SDL_ReleaseGPUGraphicsPipeline(dev, filter);
     }
-    void init(SDL_GPUDevice *device, SDL_GPUTextureFormat format) {
+    void init(SDL_GPUDevice *device, SDL_GPUTextureFormat format, bool film = false) {
         if (filter)
             return;
         dev = device;
         color = format;
+        historyOnly = film;
         SDL_GPUSamplerCreateInfo sample{};
         sample.min_filter = sample.mag_filter = SDL_GPU_FILTER_LINEAR;
         sample.address_mode_u = sample.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -165,12 +167,12 @@ class Temporal : public TemporalHistory {
         auto release = [this](SDL_GPUShader *s) { SDL_ReleaseGPUShader(dev, s); };
         using Owned = std::unique_ptr<SDL_GPUShader, decltype(release)>;
         Owned vs(shader(dev, "temporal.vert", 0, 0), release),
-            fs(shader(dev, "temporal.frag", 2, 1), release);
+            fs(shader(dev, historyOnly ? "temporal_film.frag" : "temporal.frag", 2, 1), release);
         SDL_GPUGraphicsPipelineCreateInfo ci{};
         ci.vertex_shader = vs.get();
         ci.fragment_shader = fs.get();
         ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-        ci.target_info.num_color_targets = 2;
+        ci.target_info.num_color_targets = historyOnly ? 1 : 2;
         ci.target_info.color_target_descriptions = outputs;
         filter = requireGPU(createGraphicsPipeline(dev, &ci), "Anticrénelage temporel");
     }
@@ -197,8 +199,8 @@ class Temporal : public TemporalHistory {
     // the current depth, unchanged by the resolve.
     SDL_GPUTexture *latest() const { return active ? images[write] : nullptr; }
 
-    void resolve(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const Scene &scene, const Pilot &p,
-                 const VehicleMotion &motion, bool adaptive) {
+    SDL_GPUTexture *resolve(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const Scene &scene, const Pilot &p,
+                            const VehicleMotion &motion, bool adaptive) {
         advance({scene.vp, p.eye, p.dir, p.vertical, p.sceneTime(), p.fov, p.lighting, p.weather, p.f.paris,
                  p.demo, p.f.crashed, p.christmas, p.viewId(), motion});
         struct alignas(16) Params {
@@ -216,7 +218,8 @@ class Temporal : public TemporalHistory {
             t.load_op = SDL_GPU_LOADOP_DONT_CARE;
             t.store_op = SDL_GPU_STOREOP_STORE;
         }
-        auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, target, 2, nullptr), "Reprojection");
+        auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, historyOnly ? target + 1 : target,
+                                                       historyOnly ? 1 : 2, nullptr), "Reprojection");
         SDL_BindGPUGraphicsPipeline(pass, filter);
         SDL_PushGPUFragmentUniformData(cmd, 0, &data, sizeof data);
         SDL_GPUTextureSamplerBinding inputs[] = {{present, linear},
@@ -224,6 +227,7 @@ class Temporal : public TemporalHistory {
         SDL_BindGPUFragmentSamplers(pass, 0, inputs, 2);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         SDL_EndGPURenderPass(pass);
+        return historyOnly ? images[write] : dst;
     }
 };
 } // namespace ik::gpu

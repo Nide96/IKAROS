@@ -16,7 +16,8 @@ void main() {
         color=vec4(mix(dye,vec3(.69,1.,.98),.47*rim*rim),1.);
         return;
     }
-    vec3 led=mix(vec3(1.,.63,.085),vec3(.08,.99,.80),signal.x);
+    // Blue marks lead through turns. Gold records a split, mint starts the clock.
+    vec3 led=signal.x<0. ? vec3(.24,.74,1.) : mix(vec3(1.,.63,.085),vec3(.08,.99,.80),signal.x);
     vec3 edge=vec3(.053,.081,.115)+vec3(.075,.11,.14)*rim;
     // The inner wall and front lens share a continuous light strip.
     // Fade bevel details as the housing becomes subpixel in the FPV lens.

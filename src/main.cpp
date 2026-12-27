@@ -2,6 +2,7 @@
 #include "hardware.hpp"
 #include "launch_gl.hpp"
 #include "frame_limit.hpp"
+#include "flight_stats.hpp"
 namespace ik {
 struct Window {
     SDL_Window *window = nullptr;
@@ -324,6 +325,7 @@ void event(Session &g, Window &win, const SDL_Event &e, bool quiet) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WINDOW_MINIMIZED:
         g.audioFocused = false;
+        g.navigation.closeMap();
         if (g.sound.stream)
             g.sound.silence();
         // Wayland peut rendre le focus pendant la bascule plein écran.
@@ -337,7 +339,16 @@ void event(Session &g, Window &win, const SDL_Event &e, bool quiet) {
         if (g.testing)
             g.benchBlur = false;
         break;
+    case SDL_EVENT_TEXT_INPUT:
+        if (g.navigation.editing && e.text.text)
+            g.navigation.input(e.text.text);
+        break;
     case SDL_EVENT_KEY_DOWN:
+        if (g.navigation.expanded) {
+            if (!e.key.repeat || e.key.key == SDLK_BACKSPACE || e.key.key == SDLK_UP || e.key.key == SDLK_DOWN)
+                g.key(e.key.key);
+            break;
+        }
         if (e.key.repeat)
             break;
         if (e.key.key == SDLK_M && (e.key.mod & SDL_KMOD_SHIFT)) {
@@ -498,7 +509,7 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.40.0"
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.50.0-rc.1"
       << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
@@ -595,7 +606,7 @@ DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.40.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.50.0-rc.1 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)
@@ -700,6 +711,7 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
     int samples = 0;
     Uint64 now = SDL_GetTicksNS();
     int i = 0, w = 0, h = 0;
+    flight_stats::Recorder journal;
     while (g.run) {
         Uint64 n = SDL_GetTicksNS();
         double raw = (n - now) * 1e-9;
@@ -714,7 +726,13 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             samples = 0;
             monitor = 0;
         }
+        // OpenGL consumes the physics thread here. Replays use a separate pose
+        // and must never add their trajectory to the passport.
+        const bool manual = !smoke && !bench && !g.testing && !g.autoFly && g.page == Page::Fly;
+        const flight_stats::Recorder::Counters before(g.f);
         g.sync();
+        if (manual)
+            journal.observe(before, g.f);
         if (i > 0)
             g.pacing.sample(raw * 1000., g.page == Page::Fly && !bench, g.r.scale, g.f.perth,
                             g.r.quality == 2 && (g.r.cityLight || g.r.scale > 1.001f));
@@ -734,8 +752,12 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
             }
         }
         SDL_Event e;
-        while (!g.returningToLauncher() && SDL_PollEvent(&e))
+        while (!g.returningToLauncher() && SDL_PollEvent(&e)) {
+            const bool editing = g.navigation.editing;
             event(g, win, e, smoke);
+            if (editing != g.navigation.editing)
+                nav::mapTextInput(win.window, g.navigation.editing);
+        }
         if (!g.run || g.returningToLauncher())
             break;
         if (bench && g.benchTaken) {
@@ -809,6 +831,8 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
                 ft.push_back(raw * 1000.);
         }
         g.tick(dt, !smoke);
+        if (manual && (g.page != Page::Fly || g.autoFly || bench))
+            journal.flush();
         g.draw(w, h);
         if (g.captureRequested) {
             g.captureRequested = false;
@@ -878,9 +902,13 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
         std::cout << "SDL window, event handling, free flight and FPS toggle (F9/F3/I/R3/menu) OK\n";
     } else if (!bench) {
         g.clock.send(g.f, g.school, g.u, g.autoFly, false);
+        const flight_stats::Recorder::Counters before(g.f);
         g.sync();
+        if (!g.testing && !g.autoFly && g.page == Page::Fly)
+            journal.observe(before, g.f);
         g.record();
     }
+    journal.flush();
     g.radio.close();
     g.sound.close();
 }

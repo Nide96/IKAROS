@@ -48,7 +48,7 @@ template <class Game> void benchmarkAcro(Game &game, const std::string &stamp, c
         }
         pilot.f = begin(map, move, phase);
         pilot.lookDown(false);
-        draw.budget = {};
+        draw.budget.resetHistory();
         // Break temporal history at a cut, then seed the next segment.
         for (int i = 0; i < 5; ++i) {
             draw.taa = i != 0;

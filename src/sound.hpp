@@ -157,6 +157,29 @@ struct Sound {
             r = carrier * std::lerp(r, lowR * .71, under);
         }
     }
+    // A pair of short mechanical transients. Feed the existing 48 kHz stereo
+    // stream directly because the flight mixer stops on the result screen.
+    void shutter(double volume) {
+        if (!stream || volume <= 0.)
+            return;
+        std::array<float, 2 * 6720> pcm{};
+        uint32_t state = 0x924ea71u;
+        double low = 0.;
+        for (size_t i = 0; i < pcm.size() / 2; ++i) {
+            state = 1664525u * state + 1013904223u;
+            const double noise = (state >> 8) / 8388608. - 1.;
+            low += .32 * (noise - low);
+            const bool closing = i >= 2784;
+            const double t = (i - (closing ? 2784 : 0)) / 48000.;
+            const double envelope = std::min(1., t * 4600.) * std::exp(-t * (closing ? 93. : 147.));
+            const double body = std::sin((closing ? 2639. : 4210.) * t);
+            const float sample = float(volume * (closing ? .62 : .84) * envelope *
+                                       (.38 * (noise - low) + .36 * body));
+            pcm[2 * i] = pcm[2 * i + 1] = sample;
+        }
+        SDL_PutAudioStreamData(stream, pcm.data(), int(sizeof(pcm)));
+        SDL_FlushAudioStream(stream);
+    }
     void init() {
         track.player.shuffle(uint32_t(SDL_GetPerformanceCounter()));
         SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 48000};

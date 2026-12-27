@@ -57,9 +57,30 @@ build_dep curl-8.24.0 -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_CUR
     -DCURL_USE_LIBSSH2=OFF -DCURL_USE_GSSAPI=OFF
 export PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig"
 cd "$root"
+pkg-config --print-errors --exists dav1d vorbisfile
 cmake -S . -B "$work/game" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$work/game" --parallel "$jobs" --target all ikaros_menu
 ctest --test-dir "$work/game" --output-on-failure -j2
 sha256sum --check packaging/linux/SHA256SUMS
 packaging/linux/stage.sh "$work/game/ikaros" "$work/AppDir" "$work/deps"
+# Exercise the same F7/L1 replay path as the launcher in an empty profile.
+# Resolve codecs via the staged libs and reject a silent host fallback.
+libs="$work/AppDir/usr/lib/ikaros"
+for codec in libdav1d.so.6 libvorbisfile.so.3; do
+    LC_ALL=C grep -aFq "$codec" "$libs/ikaros_menu"
+done
+c++ -std=c++20 -Isrc docs/v116/check.cpp -o "$work/check-media" \
+    $(pkg-config --cflags --libs sdl3 epoxy egl freetype2 libpng libturbojpeg) -lz
+patchelf --force-rpath --set-rpath "$libs" "$work/check-media"
+(
+    mkdir -p "$work/media-test/local"
+    cd "$work/media-test"
+    export IKAROS_RESOURCES="$work/AppDir/usr/share/ikaros" IKAROS_PROLOGUE_TRACE=1
+    export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy
+    LD_DEBUG=libs "$work/check-media" 2>media.log || { tail -100 media.log; exit 1; }
+    grep -Fq 'FirstFlight media film.ivf 1280x720 30fps mix' media.log
+    for codec in libdav1d.so.6 libvorbisfile.so.3 libvorbis.so.0 libogg.so.0; do
+        grep -Fq "calling init: $libs/$codec" media.log || { echo "Missing staged $codec" >&2; exit 1; }
+    done
+)
 packaging/linux/package.sh "$work/AppDir" "$work/deps" dist appimage

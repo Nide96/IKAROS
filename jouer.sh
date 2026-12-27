@@ -45,6 +45,11 @@ build_target() {
             printf '%s\n' "$line"
             if [[ $line =~ ^\[([0-9]+)/([0-9]+)\] ]]; then
                 preparation_stage "${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
+                case "$line" in
+                    *.spv) preparation_stage shaders ;;
+                    *.ikb|*.ikz|*.iko|*.i7c|*.ikm) preparation_stage assets ;;
+                    *.cpp.o|*"Linking CXX"*) preparation_stage simulator ;;
+                esac
             fi
         done
 }
@@ -84,6 +89,8 @@ else
        [[ -z $meter || src/menu/prepare.cpp -nt build/ikaros_prepare ||
           src/menu/prepare.hpp -nt build/ikaros_prepare ||
           src/menu/prepare_view.hpp -nt build/ikaros_prepare ||
+          src/menu/prologue.hpp -nt build/ikaros_prepare ||
+          src/menu/cinema_choice.hpp -nt build/ikaros_prepare ||
           src/menu/canvas.hpp -nt build/ikaros_prepare ]]; then
         # A fresh checkout has no binary to display until this small
         # target is built. Failure must not stop a working launcher.

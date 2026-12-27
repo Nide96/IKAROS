@@ -289,7 +289,7 @@ inline const char *glText(const char *text) {
          "%.2f×    Space   Pause     Up / Down   Speed     C   Camera    Esc   Back"},
         {"Mesure automatique   /   B pour annuler", "Auto benchmark   /   B to cancel"},
         {"Mesure automatique   /   Échap pour annuler", "Auto benchmark   /   Esc to cancel"},
-        {"Carré   Secteur     L1 + Carré   Vol libre", "Square   Sector     L1 + Square   Free flight"},
+        {"Carré / R   Secteur     L1 + Carré / F4   Vol libre", "Square / R   Sector     L1 + Square / F4   Free flight"},
         {"R   Secteur     F4   Vol libre     Maj   Précision",
          "R   Sector     F4   Free flight     Shift   Precision"},
         {"R2   Freiner     /     L1 + Haut   GPS", "R2   Brake     /     L1 + Up   GPS"},

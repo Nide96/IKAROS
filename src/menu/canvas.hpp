@@ -50,6 +50,25 @@ struct Photo {
         }
         tjDestroy(decoder);
     }
+    void readShot(const std::string &filename) {
+        *this = {};
+        png_image p{};
+        p.version = PNG_IMAGE_VERSION;
+        if (!png_image_begin_read_from_file(&p, filename.c_str()))
+            return;
+        // Never allocate from untrusted header dimensions without a bound.
+        if (p.width && p.height && p.width <= 8192 && p.height <= 8192 &&
+            uint64_t(p.width) * p.height <= 33554432) {
+            p.format = PNG_FORMAT_RGB;
+            rgb.resize(PNG_IMAGE_SIZE(p));
+            if (png_image_finish_read(&p, nullptr, rgb.data(), 0, nullptr)) {
+                w = int(p.width);
+                h = int(p.height);
+            } else
+                rgb.clear();
+        }
+        png_image_free(&p);
+    }
     Color at(float x, float y) const {
         if (rgb.empty())
             return 0x25445d;
@@ -63,6 +82,24 @@ struct Artwork {
     FT_Library ft = nullptr;
     FT_Face faces[4]{};
     Photo photo[3];
+    // Kept only in the launcher. Each flight builds a fresh window on return.
+    Photo references, personal;
+    std::string personalPath;
+    bool attemptedReferences = false;
+    const Photo &referenceSheet() {
+        if (!attemptedReferences) {
+            references.read("docs/v115/carnet.jpg");
+            attemptedReferences = true;
+        }
+        return references;
+    }
+    const Photo &shot(const std::string &path) {
+        if (path != personalPath) {
+            personal.readShot(path);
+            personalPath = path;
+        }
+        return personal;
+    }
     // Load on first use, including the thumbnail. A missing chart must
     // not prevent using the named list in a partial installation.
     std::array<Photo, 2> charts;

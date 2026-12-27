@@ -1,4 +1,10 @@
+#include "street_route.hpp"
+#include "train_route.hpp"
+#include "blue_route.hpp"
 #include "gpu/pilot.hpp"
+#include "navigation.hpp"
+#include "navigation_favorites.hpp"
+#include <filesystem>
 #include "gpu/hud.hpp"
 #include "render.hpp" // The reference camera is CPU-only. No GL context is created here.
 
@@ -297,6 +303,130 @@ static void cameraObstacles() {
             check(!cabinContact(p.f.a.p + offset * (i / 20.)), "La caméra traverse le chalet");
     }
 }
+// Even a failing test must never write the pilot's actual favourites.
+struct NavigationProfile {
+    const std::filesystem::path root = std::filesystem::current_path();
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / ("ikaros-pilot-nav-" + std::to_string(getpid()));
+    NavigationProfile() {
+        check(std::filesystem::create_directory(dir), "Profil temporaire de navigation");
+        std::filesystem::create_directory(dir / "local");
+        std::filesystem::current_path(dir);
+    }
+    ~NavigationProfile() {
+        std::filesystem::current_path(root);
+        std::filesystem::remove_all(dir);
+    }
+};
+
+static void freeNavigation() {
+    LaunchSettings settings;
+    check(settings.destination == -1, "Destination inattendue au premier vol");
+    const auto streets = nav::search("Rue Montorgueil", 1);
+    check(!streets.empty(), "Rue Montorgueil absente de la carte");
+    settings.destination = streets.front();
+    settings.site = 16;
+    Pilot p(true, settings.site, false, false, true, false, true);
+    p.configure(settings);
+    check(p.navigation.enabled && p.navigation.destination == settings.destination &&
+              !p.navigation.expanded && !p.navigation.returning && p.f.departure == unsigned(settings.site),
+          "Destination et départ de Paris confondus");
+    check(nav::FlightMap::bearing({0,-1}) == 0 && nav::FlightMap::bearing({1,0}) == 90 &&
+              nav::FlightMap::bearing({0,1}) == 180 && nav::FlightMap::bearing({-1,0}) == 270,
+          "Orientation de la carte");
+    gpu::HudLayout map;
+    map.rasterize();
+    check(map.hasPostcards, "Chargement des 50 vignettes dans le carnet de vol");
+    NavigationProfile profile;
+    map.navigation = &p.navigation;
+    auto render = [&](int w, int h) {
+        map.layout(p.f, w, h, 1, 0, false, p.paused, true, 60.f, false, true, false);
+        check(!p.navigation.roads.empty() && p.navigation.large == p.paused &&
+                  map.vertices.size() * sizeof(gpu::HudLayout::Point) <= gpu::Hud::capacity,
+              "Carte absente ou trop lourde");
+        for (auto v : map.vertices)
+            check(v.position.x >= 0 && v.position.y >= 0 && v.position.x <= map.extent.x &&
+                      v.position.y <= map.extent.y, "Carte hors écran");
+    };
+    render(1920, 1200);
+    const auto stamp = p.navigation.stamp;
+    p.f.flying += .1;
+    render(1920, 1200);
+    check(p.navigation.stamp == stamp, "Index recalculé avant 200 ms");
+    p.f.flying += .11;
+    render(1920, 1200);
+    check(p.navigation.stamp > stamp, "Carte figée");
+    p.f.flying = 0;
+    tap(p, SDLK_M);
+    render(960, 540);
+    render(1024, 768);
+    tap(p, SDLK_N);
+    check(p.navigation.editing && p.navigation.expanded && p.paused, "N ouvre le sélecteur");
+    for (auto k : {SDLK_M, SDLK_N, SDLK_H, SDLK_P, SDLK_B, SDLK_F4, SDLK_R})
+        tap(p, k);
+    check(p.navigation.editing && p.paused && p.hud && !p.muted && !p.quit && !p.f.rush.active &&
+              p.f.departure == unsigned(settings.site),
+          "Raccourci de vol déclenché par la saisie");
+    auto type = [&](const char *name) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_TEXT_INPUT;
+        event.text.text = name;
+        p.event(event);
+    };
+    type("Place du Châ");
+    tap(p, SDLK_BACKSPACE);
+    type("âtelet");
+    render(960, 540);
+    tap(p, SDLK_F2);
+    nav::Favorites saved;
+    check(saved.load() && saved.ids.size() == 1 && nav::places()[saved.ids.front()].name == "Place du Châtelet",
+          "Saisie UTF-8 ou enregistrement du favori");
+    tap(p, SDLK_ESCAPE);
+    check(p.paused && p.navigation.expanded && !p.navigation.editing &&
+              p.navigation.destination == settings.destination,
+          "Échap doit annuler la destination sans reprendre le vol");
+    tap(p, SDLK_N);
+    tap(p, SDLK_TAB);
+    render(1024, 768);
+    tap(p, SDLK_RETURN);
+    check(p.paused && !p.demo && p.navigation.expanded && !p.navigation.editing &&
+              p.navigation.destination == saved.ids.front(),
+          "Confirmer le favori sans lancer la démonstration");
+    tap(p, SDLK_N);
+    tap(p, SDLK_DELETE);
+    check(!p.navigation.editing && p.navigation.destination == -1 && p.paused, "Retirer le guidage");
+    tap(p, SDLK_N);
+    type("rue montorgueil");
+    tap(p, SDLK_RETURN);
+    check(p.navigation.destination == settings.destination, "Retrouver la cible initiale");
+    tap(p, SDLK_M);
+    const auto pos = p.f.a.p;
+    tap(p, SDLK_HOME);
+    check(p.navigation.returning && p.f.a.p == pos, "Le retour doit guider sans déplacer le drone");
+    tap(p, SDLK_HOME);
+    check(!p.navigation.returning && p.navigation.destination == settings.destination, "Destination perdue");
+    tap(p, SDLK_H);
+    check(!p.hud, "Masquage de l’aide en navigation");
+    for (auto close : {SDLK_M, SDLK_P, SDLK_ESCAPE}) {
+        const double before = p.f.t;
+        tap(p, SDLK_M);
+        check(p.navigation.expanded && p.paused && !p.muted, "La carte doit suspendre le vol sans couper le son");
+        p.advance(.125);
+        check(p.f.t == before && p.f.a.p == pos, "La simulation avance sous la carte");
+        tap(p, close);
+        check(!p.navigation.expanded && !p.paused && !p.quit && !p.hud && !p.muted,
+              "La fermeture de la carte doit restaurer le vol et le HUD");
+    }
+    tap(p, SDLK_H);
+    tap(p, SDLK_ESCAPE);
+    tap(p, SDLK_M);
+    check(p.paused && !p.navigation.expanded && p.muted && p.hud, "M en pause doit garder la sourdine");
+    tap(p, SDLK_ESCAPE);
+    tap(p, SDLK_F4);
+    tap(p, SDLK_M);
+    check(p.f.rush.active && !p.navigation.expanded && !p.paused, "Carte de vol libre ouverte en défi");
+}
+
 static void configuredFlight() {
     LaunchSettings s;
     s.map = 2;
@@ -554,6 +684,85 @@ static void manual(bool alpine) {
     settings.map = alpine ? 2 : 0;
     settings.hud = 0;
     p.configure(settings);
+    if (!alpine) {
+        NavigationProfile profile;
+        // Let SDL translate the virtual joystick. Route the emitted gamepad events,
+        // including releases, rather than calling Pilot::button directly.
+        auto set = [&](SDL_GamepadButton b, bool down) {
+            check(SDL_SetJoystickVirtualButton(js, b, down), "Bouton virtuel de navigation");
+            SDL_UpdateJoysticks();
+            SDL_Event e{};
+            const auto type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+            bool delivered = false;
+            while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, type, type) == 1) {
+                if (e.gbutton.which == id && e.gbutton.button == b) {
+                    p.event(e);
+                    delivered = true;
+                }
+            }
+            check(delivered, "Événement SDL absent pour la manette virtuelle");
+        };
+        auto press = [&](SDL_GamepadButton b) {
+            set(b, true);
+            set(b, false);
+        };
+        axis(SDL_GAMEPAD_AXIS_LEFTY, 0);
+        p.advance(.05);
+        axis(SDL_GAMEPAD_AXIS_LEFTY, -32768);
+        p.advance(.15);
+        axis(SDL_GAMEPAD_AXIS_LEFTY, 0);
+        check(!p.f.grounded && p.f.flying > 0., "Décoller avant de changer de destination");
+        auto &map = p.navigation;
+        const auto pos = p.f.a.p;
+        const auto before = p.f.flying;
+        const auto site = p.f.departure;
+        const auto mode = p.f.mode;
+        const auto view = p.viewId();
+        const int weather = p.weather;
+        set(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true);
+        press(SDL_GAMEPAD_BUTTON_BACK);
+        set(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false);
+        check(map.expanded && p.paused && map.destination == -1, "LB + Back sans destination");
+        press(SDL_GAMEPAD_BUTTON_WEST);
+        check(map.editing && map.selected() >= 0, "X ouvre les lieux disponibles");
+        const int first = map.selected();
+        press(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        check(map.selected() != first, "Page de destinations suivante");
+        press(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        check(map.selected() == first, "Retour à la première page");
+        press(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        const int second = map.selected();
+        check(second >= 0 && second != first, "Deuxième destination");
+        press(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        check(map.selected() == first, "Retour à la première ligne");
+        press(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        press(SDL_GAMEPAD_BUTTON_NORTH);
+        nav::Favorites saved;
+        check(saved.load() && saved.ids == std::vector<int>{second}, "Y ajoute un favori persistant");
+        press(SDL_GAMEPAD_BUTTON_EAST);
+        check(!map.editing && p.paused && map.expanded && map.destination == -1, "B annule le choix");
+        press(SDL_GAMEPAD_BUTTON_WEST);
+        press(SDL_GAMEPAD_BUTTON_WEST);
+        check(map.editing && map.favoriteOnly && map.selected() == second, "X filtre les favoris");
+        press(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(!map.editing && map.expanded && map.destination == second && p.paused,
+              "A applique la destination");
+        press(SDL_GAMEPAD_BUTTON_NORTH);
+        check(map.returning, "Y guide vers le départ");
+        press(SDL_GAMEPAD_BUTTON_NORTH);
+        press(SDL_GAMEPAD_BUTTON_WEST);
+        press(SDL_GAMEPAD_BUTTON_NORTH);
+        check(saved.load() && saved.ids.empty(), "Y retire le favori sans retirer la cible");
+        press(SDL_GAMEPAD_BUTTON_EAST);
+        p.advance(.125);
+        press(SDL_GAMEPAD_BUTTON_EAST);
+        check(!map.expanded && !map.returning && map.destination == second && !p.paused && !p.quit &&
+                  !p.hud && !p.demo && p.f.flying == before && p.f.a.p == pos && p.f.departure == site &&
+                  p.f.mode == mode && p.viewId() == view && p.weather == weather,
+              "La manette a déclenché une commande de vol pendant la navigation");
+        p.advance(.05);
+        check(p.f.flying > before && !p.f.crashed, "Reprise du vol après changement de cible");
+    }
     tap(p, SDLK_B);
     check(p.f.mode == SPORT && !p.quit, "B hors pause reste le raccourci Sport");
     button(SDL_GAMEPAD_BUTTON_WEST, false);
@@ -749,6 +958,490 @@ static void predictiveCuts() {
         check(!p.upcomingCut(), "Saut de démonstration en vol libre");
     }
 }
+static void blueHourFlight() {
+    LaunchSettings s;
+    s.engine = LaunchSettings::vulkan;
+    s.activity = LaunchSettings::blueHour;
+    s.camera = 2;
+    s.mode = ACRO;
+    s.wind = s.weather = 1;
+    s.christmas = 0;
+    Pilot p(true, 1, false, false, true, false, true);
+    gpu::HudLayout hud;
+    hud.rasterize();
+    hud.photo = &p.photo;
+    auto preview = [&] {
+        for (auto size : {F2(960, 540), F2(1024, 768), F2(1920, 1200)}) {
+            hud.layout(p.f, int(size.x), int(size.y), p.lighting, p.weather, false, p.paused, true, 60.f,
+                       false, true, false);
+            check(!hud.vertices.empty() && hud.vertices.size() * sizeof(gpu::HudLayout::Point) <=
+                  gpu::Hud::capacity, "Vue photo absente");
+            for (auto v : hud.vertices)
+                check(v.position.x >= 0 && v.position.y >= 0 && v.position.x <= hud.extent.x &&
+                      v.position.y <= hud.extent.y, "Mission photo hors écran");
+        }
+    };
+    std::vector<V> reference;
+    for (int pass = 0; pass <= 1; ++pass) {
+        p.startFree(1, GPS);
+        p.configure(s);
+        if (!pass) {
+            p.photo.start(false);
+            p.photo.referenceLens = true;
+        } else {
+            for (auto k : {SDLK_F12, SDLK_RETURN, SDLK_F4, SDLK_F5, SDLK_C, SDLK_F, SDLK_L, SDLK_N})
+                tap(p, k);
+            check(!p.photo.request && !p.demo && !p.f.rush.active && p.f.departure == 1 &&
+                  p.photo.active() && !p.navigation.enabled, "Déclenchement prématuré");
+            preview();
+        }
+        check(p.f.mode == GPS && !p.f.env.breeze && p.lighting == 2 && !p.weather && p.fov == 46.f,
+              "Réglages de L’heure bleue");
+        for (int i = 0; i < 2160; ++i) {
+            p.advanceSticks(blue::input(p.f), 8);
+            check(!p.f.crashed && !p.f.grounded, "Trajectoire photo bloquée");
+            if (!pass)
+                reference.push_back(p.f.a.p);
+            else {
+                check(p.f.a.p == reference[i], "Trajectoire photo différente");
+                p.photo.mission.sample(p.f, p.eye, p.dir, p.vertical, p.fov, 1.6f);
+            }
+        }
+    }
+    preview();
+    check(p.photo.mission.ready() && p.photo.mission.score.total() >= 90, "Photo de référence non prête");
+    check(SDL_Init(SDL_INIT_GAMEPAD), "Initialisation SDL Gamepad");
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.name = "IKAROS Test SDL GPU";
+    desc.vendor_id = 0x045e;
+    desc.product_id = 0x02ea;
+    desc.naxes = 6;
+    desc.nbuttons = 16;
+    auto id = SDL_AttachVirtualJoystick(&desc);
+    check(id && p.radio.open(id), "Manette de test");
+    auto action = [&](SDL_GamepadButton b) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        e.gbutton.which = id;
+        e.gbutton.button = b;
+        p.event(e);
+    };
+    action(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(p.photo.request && !p.photo.result, "Déclencheur manette");
+    p.photo.request = false;
+    tap(p, SDLK_F12);
+    check(p.photo.request && !p.photo.result, "Pas de bilan avant écriture");
+    p.finishPhoto();
+    const auto pos = p.f.a.p;
+    p.advance(.125);
+    check(p.paused && p.photo.result && p.f.a.p == pos, "Bilan photo en mouvement");
+    preview();
+    tap(p, SDLK_RETURN);
+    check(!p.paused && !p.photo.result && !p.photo.mission.ready() && p.f.a.p == pos, "Nouvelle prise");
+    p.finishPhoto();
+    action(SDL_GAMEPAD_BUTTON_SOUTH);
+    check(!p.paused && !p.photo.result && p.f.a.p == pos, "Reprise photo à la manette");
+    p.finishPhoto();
+    action(SDL_GAMEPAD_BUTTON_WEST);
+    check(!p.paused && !p.photo.result && p.f.grounded, "Redémarrage depuis le bilan");
+    tap(p, SDLK_ESCAPE);
+    check(p.paused, "Pause photo");
+    action(SDL_GAMEPAD_BUTTON_WEST);
+    check(!p.paused && !p.quit && p.f.grounded, "Redémarrage à la manette depuis la pause");
+    check(SDL_DetachVirtualJoystick(id), "Déconnexion manette photo");
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    check(p.f.grounded && p.f.departure == 1 && p.photo.active(), "Repartir du Trocadéro");
+}
+
+static void trainFlight() {
+    LaunchSettings s;
+    s.engine = LaunchSettings::vulkan;
+    s.activity = LaunchSettings::trainFollow;
+    s.vkQuality = LaunchSettings::Extreme110;
+    s.camera = 2;
+    s.wind = s.weather = 1;
+    s.christmas = 0;
+    Pilot p(true, train::site, false, false, true, false, true);
+    gpu::HudLayout hud;
+    hud.rasterize();
+    hud.follow = &p.follow;
+    auto preview = [&] {
+        for (auto size : {F2(960, 540), F2(1024, 768), F2(1920, 1200)}) {
+            hud.layout(p.f, int(size.x), int(size.y), p.lighting, p.weather, false, p.paused, true, 60.f,
+                       false, true, false);
+            check(!hud.vertices.empty() && hud.vertices.size() * sizeof(gpu::HudLayout::Point) <=
+                  gpu::Hud::capacity, "Vue train absente");
+            for (auto v : hud.vertices)
+                check(v.position.x >= 0 && v.position.y >= 0 && v.position.x <= hud.extent.x &&
+                      v.position.y <= hud.extent.y, "Mission train hors écran");
+        }
+    };
+    check(SDL_Init(SDL_INIT_GAMEPAD), "Initialisation manette train");
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.name = "IKAROS Test Saint-Lazare";
+    desc.vendor_id = 0x045e;
+    desc.product_id = 0x02ea;
+    desc.naxes = 6;
+    desc.nbuttons = 16;
+    auto id = SDL_AttachVirtualJoystick(&desc);
+    check(id && p.radio.open(id), "Manette train");
+    auto action = [&](SDL_GamepadButton b) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        e.gbutton.which = id;
+        e.gbutton.button = b;
+        p.event(e);
+    };
+    std::vector<Pose> poses;
+    for (int pass = 0; pass <= 1; ++pass) {
+        p.configure(s);
+        p.follow.reference = !pass;
+        const auto start = p.f.a.p;
+        p.advance(.125);
+        p.advanceSticks({}, 8);
+        p.followFrame(1.6f);
+        check(p.follow.waiting && p.f.flying == 0. && p.f.a.p == start && p.f.mode == SPORT &&
+                  !p.f.grounded && p.f.liveTraffic && !p.weather && p.lighting == 1 && p.fov == 60 &&
+                  !p.navigation.enabled && !p.photo.active(), "Attente du départ train");
+        if (pass) {
+            check(p.follow.mission.visible, "Cabine invisible");
+            preview();
+            for (auto k : {SDLK_M, SDLK_F4, SDLK_F5, SDLK_C, SDLK_F, SDLK_L, SDLK_N})
+                tap(p, k);
+            action(SDL_GAMEPAD_BUTTON_SOUTH);
+        } else
+            tap(p, SDLK_RETURN);
+        check(!p.follow.waiting && !p.paused && p.f.mode == SPORT, "Départ train impossible");
+        for (int i = 0; i < train::frames; ++i) {
+            p.advanceSticks(train::input(p.f), 8);
+            p.followFrame(1.6f);
+            check(!p.f.crashed && !p.f.grounded, "Trajectoire train bloquée");
+            if (!pass)
+                poses.push_back(p.f.a);
+            else {
+                check(p.f.a.p == poses[i].p && p.f.a.q == poses[i].q, "Pose train différente");
+                if (i == 643) {
+                    preview();
+                    action(SDL_GAMEPAD_BUTTON_START);
+                    preview();
+                    const auto t = p.f.streetTime();
+                    p.advance(.125);
+                    p.followFrame(1.6f);
+                    check(p.paused && p.f.streetTime() == t, "Horloge train en pause");
+                    action(SDL_GAMEPAD_BUTTON_START);
+                }
+            }
+        }
+    }
+    const auto &m = p.follow.mission;
+    check(p.paused && m.done && m.tracked >= 24.9 && m.score.total() >= 90, "Bilan train");
+    preview();
+    action(SDL_GAMEPAD_BUTTON_WEST);
+    check(p.follow.waiting && !m.done && !p.paused && !p.quit && m.score.total() == 0 &&
+          p.f.flying == 0, "Relance train");
+    action(SDL_GAMEPAD_BUTTON_START);
+    action(SDL_GAMEPAD_BUTTON_EAST);
+    check(p.quit, "Retour au lanceur");
+    check(SDL_DetachVirtualJoystick(id), "Déconnexion manette train");
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
+static void streetFlight() {
+    auto s = street_route::settings();
+    s.destination = nav::search("Rue de Rivoli", 1).front();
+    s.mode = ACRO;
+    Pilot p(true, 0, false, false, true, false, true);
+    std::vector<Pose> poses;
+    gpu::HudLayout hud;
+    hud.rasterize();
+    auto preview = [&]() {
+        hud.navigation = &p.navigation;
+        hud.streetName = p.streetPlan->label.c_str();
+        for (auto size : {F2(960, 540), F2(1920, 1200)}) {
+            hud.layout(p.f, int(size.x), int(size.y), p.lighting, p.weather, false, p.paused, true, 60.f,
+                       false, true, false);
+            check(!hud.vertices.empty() && hud.vertices.size() * sizeof(gpu::HudLayout::Point) <=
+                      gpu::Hud::capacity, "Vue rue absente");
+        }
+    };
+    for (int pass = 0; pass <= 1; ++pass) {
+        p.configure(s);
+        const auto origin = p.f.a;
+        check(p.streetPlan && p.navigation.customHome && p.navigation.homePosition(p.f) == origin.p &&
+                  p.navigation.destination == s.destination && p.f.mode == GPS && !p.f.grounded &&
+                  p.f.liveTraffic && p.f.freeFly && p.f.flying == 0., "Départ rue Montorgueil");
+        check(glm::distance(origin.p, V(4176.8, 11.716, -833.)) < .1, "Altitude au-dessus du sol");
+        p.navigation.enabled = pass != 0;
+        for (int i = 0; i < street_route::frames; ++i) {
+            p.advanceSticks(street_route::input(i), 8);
+            check(!p.f.crashed && !p.f.grounded, "Collision sur le trajet GPS");
+            if (!pass)
+                poses.push_back(p.f.a);
+            else {
+                check(p.f.a.p == poses[i].p && p.f.a.q == poses[i].q, "Pose différente avec carte");
+                if (i == 719) {
+                    check(horiz(p.f.a.p - origin.p) > 15., "Trajet en rue trop court");
+                    tap(p, SDLK_M);
+                    tap(p, SDLK_HOME);
+                    preview();
+                    check(p.navigation.returning && p.navigation.homePosition(p.f) == origin.p && p.paused,
+                          "La carte doit pointer vers la rue de départ");
+                    tap(p, SDLK_M);
+                    check(!p.paused && p.f.a.p == poses[i].p, "Position en sortie de carte");
+                }
+            }
+        }
+        check(horiz(p.f.a.p - origin.p) < 2. && p.f.a.p.y > origin.p.y + 1., "Montée et retour GPS");
+        tap(p, SDLK_R);
+        check(p.f.a.p == origin.p && p.f.a.q == origin.q && !p.f.grounded && p.f.flying == 0. &&
+                  p.navigation.destination == s.destination, "Reprise du vol dans la rue");
+        if (pass) {
+            tap(p, SDLK_F4);
+            check(p.f.rush.active && !p.navigation.customHome, "Passage en défi");
+            tap(p, SDLK_F4);
+            check(!p.f.rush.active && p.f.a.p == origin.p && p.navigation.customHome, "Retour du défi");
+        }
+    }
+    s.streetX += 20000;
+    bool refused = false;
+    try {
+        p.configure(s);
+    } catch (const std::runtime_error &) {
+        refused = true;
+    }
+    check(refused, "Plan de vol déplacé sans validation");
+    s.streetId = -1;
+    p.startFree(1, GPS);
+    p.configure(s);
+    check(!p.streetPlan && !p.navigation.customHome && p.f.grounded, "Retour au site standard");
+}
+
+static void mysteryFlight() {
+    Pilot p(true, 1, false, false, true, false, true);
+    auto s = street_route::settings();
+    s.activity = LaunchSettings::parisMystery;
+    auto &session = p.mysteryGame;
+    auto &m = session.mission;
+    auto sample = [&] { m.sample(p.f, p.eye, p.dir, p.vertical, p.fov, 1.6f); };
+    check(SDL_Init(SDL_INIT_GAMEPAD), "Initialisation SDL Gamepad");
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.name = "IKAROS Test SDL GPU";
+    desc.vendor_id = 0x045e;
+    desc.product_id = 0x02ea;
+    desc.naxes = 6;
+    desc.nbuttons = 16;
+    auto id = SDL_AttachVirtualJoystick(&desc);
+    check(id && p.radio.open(id), "Manette de test");
+    auto action = [&](SDL_GamepadButton b) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        e.gbutton.which = id;
+        e.gbutton.button = b;
+        p.event(e);
+    };
+    auto sportChord = [&] {
+        auto *js = SDL_GetGamepadJoystick(p.radio.dev);
+        check(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true), "L1 appuyé");
+        SDL_UpdateJoysticks();
+        action(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        check(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false), "L1 relâché");
+        SDL_UpdateJoysticks();
+    };
+    struct View : gpu::HudLayout {
+        bool reminder = false;
+        void label(std::string_view text, float, float, float, glm::vec4, int, float = 0.f) {
+            reminder |= text.starts_with(tr("GPS conseillé", "GPS suggested"));
+        }
+    };
+    auto reminder = [&] {
+        View view;
+        gpu::mysteryHud(view, p.f, session, p.paused, true, false, 982, 660, false, 0);
+        return view.reminder;
+    };
+    for (int i = 0; i < session.count; ++i) {
+        const auto &place = mystery::places[i];
+        s.mysteryId = i;
+        s.mysteryLevel = 2;
+        p.configure(s);
+        check(p.f.grounded && p.f.departure == unsigned(place.site) && !p.paused && p.f.mode == GPS &&
+              !p.navigation.enabled && p.f.liveTraffic && p.hud && session.active() && m.id == i &&
+              m.effectiveLevel() == 2 && !p.photo.active(), "Départ Mystère");
+        tap(p, SDLK_B);
+        check(p.f.mode == SPORT && !reminder(), "Sport au départ");
+        action(SDL_GAMEPAD_BUTTON_EAST);
+        action(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        check(!p.quit && p.f.mode == SPORT, "Changement de mode sans combinaison");
+        sportChord();
+        check(p.f.mode == GPS, "Retour GPS à la manette");
+        tap(p, SDLK_F12);
+        check(!session.request, "Déclenchement prématuré");
+        // Keyboard shortcuts must still work while the virtual gamepad is attached.
+        if (i % 2) {
+            tap(p, SDLK_I);
+            tap(p, SDLK_R);
+        } else {
+            action(SDL_GAMEPAD_BUTTON_NORTH);
+            action(SDL_GAMEPAD_BUTTON_WEST);
+        }
+        check(m.effectiveLevel() == 1, "Indice effacé au redémarrage");
+        auto &f = p.f;
+        f.a.p = place.eye;
+        const V v = place.target - place.eye;
+        f.a.q = glm::angleAxis(std::atan2(-v.x, -v.z), up);
+        f.grounded = false;
+        f.started = f.unlimited = true;
+        f.resting = Site::None;
+        f.select(GPS);
+        f.a.rpm = f.c.maxRPM * std::sqrt(f.c.totalMass() * gravity / (4. * f.c.maxN));
+        f.rpm.fill(f.a.rpm);
+        sportChord();
+        for (double gap : {35., 25.1, 24.9, 26., 20.}) {
+            f.a.p = place.eye + up * (std::max(12., 1.5 * place.radius) + gap);
+            p.advanceSticks({}, 0);
+            sample();
+            check(reminder() == (gap <= 25.) && f.mode == SPORT, "Seuil du rappel GPS");
+        }
+        m.gap = 25.; // Check the inclusive boundary without camera float rounding.
+        check(reminder(), "Rappel à 25 m");
+        m.hints = 0;
+        check(!reminder(), "Position révélée en Photographe");
+        m.hint();
+        f.a.p = place.eye;
+        p.advanceSticks({}, 8);
+        sample();
+        check(m.ready() && m.score.stability == 0 && reminder() && f.mode == SPORT,
+              "Déclenchement immédiat en Sport");
+        tap(p, SDLK_B);
+        check(f.mode == GPS && !reminder() && m.ready(), "Retour GPS au clavier");
+        if (i == 14) {
+            sportChord();
+            tap(p, SDLK_F12);
+            tap(p, SDLK_B);
+            check(session.request && f.mode == SPORT, "Mode modifié pendant la prise");
+            p.finishPhoto();
+            sportChord();
+            check(session.credited() && !p.quit && f.mode == SPORT, "Bilan Sport");
+            tap(p, SDLK_RETURN);
+            check(f.mode == SPORT, "Mode perdu après le bilan");
+            tap(p, SDLK_B);
+            f.a.q = glm::angleAxis(std::atan2(-v.x, -v.z) + glm::radians(180.), up);
+            p.advanceSticks({}, 0);
+            sample();
+            action(SDL_GAMEPAD_BUTTON_SOUTH);
+            check(!m.ready() && session.request, "Off-target shutter blocked");
+            p.finishPhoto();
+            check(session.result && !session.credited(), "Off-target photo awarded progress");
+            tap(p, SDLK_N);
+            action(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+            check(p.paused && session.suggested < 0 && m.id == 14, "Échec traité comme une découverte");
+            tap(p, SDLK_RETURN);
+            f.a.q = glm::angleAxis(std::atan2(-v.x, -v.z), up);
+            p.advanceSticks({}, 0);
+            sample();
+        }
+        for (int j = 0; j < 125; ++j) {
+            p.advanceSticks({}, 8);
+            sample();
+        }
+        check(m.ready() && m.score.total() >= 85, "Pose indisponible");
+        tap(p, SDLK_ESCAPE);
+        tap(p, SDLK_RETURN);
+        sportChord();
+        check(!session.request && p.paused && !p.quit && f.mode == GPS, "Action en pause");
+        tap(p, SDLK_ESCAPE);
+        if (i % 3 == 0)
+            tap(p, SDLK_RETURN);
+        else if (i % 3 == 1)
+            tap(p, SDLK_F12);
+        else
+            action(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(session.request && !session.result, "Déclenchement clavier ou manette");
+        p.finishPhoto();
+        check(session.result && p.paused && !session.request, "Bilan");
+        if (i % 2)
+            tap(p, SDLK_RETURN);
+        else
+            action(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(!p.paused && !m.ready() && !session.result && m.hints == 1, "Nouvelle prise");
+
+        // A successful save updates the journal in record(). Keep this input test profile-free.
+        session.visited.fill(false);
+        session.visited[i] = true;
+        tap(p, SDLK_B);
+        sample();
+        tap(p, SDLK_RETURN);
+        tap(p, SDLK_M);
+        check(session.request && !session.browsing(), "Carnet ouvert pendant la prise");
+        p.finishPhoto();
+        const int next = (i + 1) % session.count;
+        check(session.credited() && session.suggested == next, "Ordre du carnet sans guidage");
+        const auto pos = f.a.p, speed = f.a.v;
+        const auto rotation = f.a.q;
+        const auto time = f.flying;
+        const auto score = m.score.total();
+        action(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        check(session.cursor == next && p.paused, "Carte proposée au bilan");
+        action(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        check(session.cursor == (next + 1) % session.count, "Défilement à la manette");
+        action(SDL_GAMEPAD_BUTTON_EAST);
+        check(p.paused && !p.quit && session.credited() && !session.browsing() && m.score.total() == score,
+              "Annuler doit rétablir le bilan");
+        if (i % 2)
+            tap(p, SDLK_N);
+        else
+            action(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        check(!p.paused && m.id == next && !m.hints && m.level == 2 && !session.result &&
+                  !session.request && !m.ready() && m.score.total() == 0 && m.stable == 0.,
+              "Enchaînement des missions");
+        F eye, dir, top;
+        float fov;
+        mystery::aim(f, next, eye, dir, top, fov);
+        check(p.dir == dir && p.eye == eye && p.vertical == top && f.mode == SPORT && f.a.p == pos &&
+                  f.a.v == speed && f.a.q == rotation && f.flying == time, "Vol réinitialisé entre deux lieux");
+        tap(p, SDLK_M);
+        tap(p, SDLK_LEFT);
+        p.advance(.1);
+        check(p.paused && session.cursor == i && f.flying == time && f.a.p == pos, "Carnet sans pause");
+        action(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(!p.paused && m.id == i && m.hints == 1 && session.progress() == 1 && !session.request,
+              "Indice ou progression perdu en revenant sur une carte");
+        tap(p, SDLK_P);
+        tap(p, SDLK_M);
+        tap(p, SDLK_RIGHT);
+        tap(p, SDLK_ESCAPE);
+        check(p.paused && !session.browsing() && m.id == i, "Annuler doit rétablir la pause");
+        tap(p, SDLK_P);
+        tap(p, SDLK_M);
+        tap(p, SDLK_ESCAPE);
+        check(!p.paused && m.id == i && !session.browsing(), "Retour en vol depuis le carnet");
+    }
+    s.mysteryStreet = 1;
+    p.configure(s);
+    check(p.streetPlan && p.navigation.customHome && !p.f.grounded && session.active(), "Ma rue et énigme");
+    const auto home = p.f.a.p;
+    sportChord();
+    check(p.f.mode == SPORT, "Sport depuis ma rue");
+    tap(p, SDLK_M);
+    action(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    tap(p, SDLK_RETURN);
+    check(m.id == session.count - 2 && !p.paused && p.f.mode == SPORT && p.f.a.p == home &&
+              p.navigation.customHome == home, "Origine personnalisée perdue");
+    tap(p, SDLK_I);
+    tap(p, SDLK_R);
+    check(p.f.a.p == home && m.hints == 1 && session.active() && p.f.mode == GPS, "Retour à ma rue");
+    action(SDL_GAMEPAD_BUTTON_START);
+    action(SDL_GAMEPAD_BUTTON_EAST);
+    check(p.quit, "Retour carnet");
+    check(SDL_DetachVirtualJoystick(id), "Déconnexion manette mystère");
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
 int main() {
     for (int map : {0, 1, 2}) {
         LaunchSettings settings;
@@ -762,8 +1455,13 @@ int main() {
     predictiveCuts();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+    blueHourFlight();
+    trainFlight();
+    streetFlight();
+    mysteryFlight();
     alpineFlight();
     configuredFlight();
+    freeNavigation();
     fpvPhysics();
     cameraViews();
     streetDepartures();

@@ -4,7 +4,9 @@
 
 **FPV drone simulator for Linux** · C++20 · SDL3 · OpenGL · Experimental Vulkan
 
-**v0.40.0** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [All releases](https://github.com/Nide96/IKAROS/releases)
+**[Release candidate 0.50.0-rc.1](docs/v115/RELEASE.md#english)** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [Stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+
+**Could you find Passage du Grand-Cerf from a single photo?** Press **D** for **Photo challenges**, then choose **Paris Mystery**. You can also take off from a street of your choice, follow a train out of Saint-Lazare or race under the glass roofs of Paris. The [pilot passport](#choose-an-activity) tracks **71 challenges**, including 50 locations to photograph.
 
 ## Paris, entre ciel et verre · IKAROS 0.40.0
 
@@ -27,9 +29,9 @@ Scripted flights in IKAROS · Radeon 780M · Vulkan · [Credits](CREDITS.md)
 
 Launch at **47 · Panoramas**. Fly past Stern, cross Boulevard Montmartre and enter **Jouffroy**. Turn left at the Hôtel Chopin, descend over the stairs and turn right by the bookshop. Cross Rue de la Grange-Batelière to reach **Verdeau**.
 
-Paris now has **59 free-flight sites** across **53.81 km²** and **14 time trials**. The [11 new trials](#time-trials-in-paris-and-perth) take you under glass roofs, past shop windows and around the sharp turn beneath the Prado dome.
+In 0.50, Paris has **59 preset sites** across **53.81 km²** and **17 time trials**. The [11 arcade sprints](#time-trials-in-paris-and-perth) take you under glass roofs, past shop windows and around the sharp turn beneath the Prado dome.
 
-- **Plan a flight.** Click the [map thumbnail](docs/v103/plan-de-vol.png) on the right or press **M**. On the [full map](docs/v103/carte-de-vol.png), use **Ctrl + F** to find a site or trial, then choose a free flight or a timed run. Press **Space** to take off.
+- **Plan a flight.** From the flight plan (**P**), click the [map thumbnail](docs/v103/plan-de-vol.png) on the right or press **M**. On the [full map](docs/v103/carte-de-vol.png), use **Ctrl + F** to find a site or trial, then choose a free flight or a timed run. Press **Space** to take off.
 - **Explore on your own.** Start at **44 · Canal Saint-Martin** to follow the locks or **56 · Montorgueil** to explore the shopping district. At **21 · Les Halles**, fly down into the courtyard under the Canopée.
 - **Follow a train.** Twelve trains now leave and return to platforms at Gare du Nord, Gare de l’Est, Saint-Lazare, Montparnasse and Austerlitz. Each follows a local route. At Saint-Lazare, the tracks have been extended by up to 460 m.
 
@@ -92,7 +94,7 @@ Fly from Place du Tertre to the Austerlitz viaduct. Climb above Montmartre in GP
 
 [91,124 roofs](docs/v63/toitures.md) have been reworked, including distant scenery. IGN LiDAR HD and photographs guided reconstruction of the [landmarks](docs/v73/sommets.md), [22 crossings on the Seine](docs/v76/README.md), the [Champs-Élysées](docs/v77/README.md) and [eleven passages at the Louvre](docs/v78/README.md).
 
-At street level, look for the [tricolour 2 CV](docs/v65/trajet.md), follow [traffic at the lights](docs/v69/README.md) and watch passengers board [trains and the metro](docs/v65/rail.md). The [launcher](#bilingual-launcher) defaults to clear skies and offers three Extreme presets at **110, 125 or 150%** with an independent frame rate limit. All [16 urban time trials](#time-trials-in-paris-and-perth) are also available under Vulkan.
+At street level, look for the [tricolour 2 CV](docs/v65/trajet.md), follow [traffic at the lights](docs/v69/README.md) and watch passengers board [trains and the metro](docs/v65/rail.md). The [launcher](#bilingual-launcher) defaults to clear skies and offers three Extreme presets at **110, 125 or 150%** with an independent frame rate limit. All [19 urban time trials](#time-trials-in-paris-and-perth) are also available under Vulkan.
 
 <details>
 <summary>Films and screenshots from releases 0.22 and 0.21</summary>
@@ -242,7 +244,7 @@ Since 0.19, the launcher has offered a choice between [OpenGL](docs/v21/README.m
 | What you want to do | Which renderer to choose |
 |---|---|
 | Fly FPV through traffic, change the weather or switch on the Christmas lights | **Vulkan · Balanced** adjusts the scene resolution in flight. |
-| Enter the [16 urban time trials](#time-trials-in-paris-and-perth) on desktop | **Auto** selects Vulkan when available. OpenGL also supports these races. |
+| Enter the [19 urban time trials](#time-trials-in-paris-and-perth) on desktop | **Auto** selects Vulkan when available. OpenGL also supports these races. |
 | Train in flight school, race at the lake or replay a flight in Blackbox | Choose **OpenGL** for the lake course and **Tools**. |
 
 - **Launcher 0.19** · The launch button shows the active renderer and quality. Pick a preset with the mouse, keyboard or controller.
@@ -287,15 +289,44 @@ The `--vulkan` and `--sdl-gpu` flags are equivalent. `--balanced` enables adapti
 
 ### Bilingual launcher
 
-From a [0.40.0 source checkout](#build-from-source), run **`./jouer.sh`** or **`./jouer.sh --deck`** on Steam Deck. The script builds the game on first launch. The [AppImage and Flatpak](#play-without-compiling) include the launcher.
+From a [source checkout](#build-from-source), run **`./jouer.sh --menu`** or **`./jouer.sh --deck`** on Steam Deck. The script builds the game on first launch. The [AppImage and Flatpak](#play-without-compiling) include the launcher. Press **L** to switch between English and French.
 
-**Before the launcher opens**, a window shows the number of completed build tasks and tells you when the menu is opening. On the first run, setup and compilation of this window start in the terminal. The build continues if you close the window.
+**The First Flight** plays during long builds. On a first launch from source the terminal shows the player being built, then the strip below the 720p film tracks completed tasks. The menu takes over as soon as it is ready. Skip the film with **Esc**, **Space**, **Circle** or **B**. On the home screen, replay with **F7** or **L1 / LB** and toggle autoplay with **F8** or **R1 / RB**. If the menu opens immediately, use **F7** to watch the full 78 seconds.
 
-In the launcher, press **L** or click **EN** to switch to English. Your language choice carries over to the flight displays and pilot tools.
+**Renderer.** On desktop, **Auto** prefers **Vulkan** on the **Balanced** preset. Standard free flight can fall back to OpenGL if Vulkan fails before the first frame. On Steam Deck, **Auto** prefers OpenGL. **My street, photo challenges and train tracking require Vulkan.** If your profile forces OpenGL, change the renderer on the flight plan.
 
-The initial plan is **Paris, Pont d’Iéna, GPS, FPV**. On desktop, **Auto** prefers **Vulkan**. The initial preset is **Balanced**. If Vulkan is missing or reports a startup failure before the first frame, the launcher tries OpenGL once. Selecting **Vulkan** or **OpenGL** manually locks the renderer. On Steam Deck, **Auto** prefers fullscreen OpenGL.
+**First flight under Pont d’Iéna.** Press **V** on the home screen and **Space** on the flight plan to start free flight. At Paris site 1, climb to 2 m in GPS mode. Aim for an arch on either side of the pier facing the pontoon. In Vulkan, four amber corners mark the opening. Toggle the guide with **G**, **L1 + Circle** or **LB + B**. Once through, press **F4**, **L1 + Square** or **LB + X** to try the time trial.
 
-In Paris or Perth, click the **map thumbnail on the right** to expand the offline map across the launcher window. You can also press **M** or click the left stick. **List** hides or shows the sites and FPV preview. Press **M** or **Esc** to return without changing your departure.
+### Choose an activity
+
+Click a card on the 0.50 home screen or use the D-pad and confirm with **Enter**, **Cross** on DualSense or **A** on Xbox. From a source checkout, run `./jouer.sh --menu` followed by one option from the table to open a preset. Press **Space**, **Options** or **Start** on the flight plan to fly.
+
+| Home screen | Activity | Option after `--menu` |
+| --- | --- | --- |
+| **V** · Free flight | Pick a launch site and a destination in Paris | `--navigation` or `--ma-rue` |
+| **C** · Time trials | [17 in Paris and 2 in Perth](#time-trials-in-paris-and-perth) | `--verrieres`, `--ventre` or `--sentier` |
+| **D** · Photo challenges | **J** opens Paris Mystery, **H** selects Blue Hour | `--paris-mystere` or `--heure-bleue` |
+| **T** · Train tracking | Follow a train leaving Saint-Lazare | `--saint-lazare` |
+| **K** · Pilot passport | Profile, records, album and Paris map | `--passeport` |
+| **P** · Flight plan and settings | Revisit your last activity and adjust settings | From home |
+
+**Paris Mystery.** Use the arrow keys to select one of 50 thumbnails. **Page Up / Down**, **Square** or **X** changes pages. Press **Enter**, then choose the guidance level with **← / →**. **Tourist** gives you the name and a heading, **Explorer** a riddle and distance, and **Photographer** just the reference photo. A hint (**I**, **Triangle** or **Y**) costs one star. Photo scores are independent of hints.
+
+In flight, **B**, **L1 + Up** or **LB + Up** switches between GPS and Sport. Switching back to GPS near the target is optional. Fly into the target area and keep the center of the subject visible. A green ring and “Ready to shoot” confirm the shot can count. Use **Enter**, **F12** or **Cross / A** to take the picture. Steady, accurate framing earns more points. You can also save a picture outside the challenge area. Press **M** or click the left stick to open the journal in flight. After a successful shot, try another unsolved location with **N** or **R1 / RB**.
+
+**Blue Hour.** Take off from Trocadéro in GPS mode. Aim for 150 m above the Seine, fit the whole Eiffel Tower in frame and hold steady for three seconds. Press **Enter**, **F12** or **Cross / A** to save a PNG without the HUD.
+
+**Leaving Saint-Lazare.** In flight, press **Enter** or **Cross / A** to cue the train. After three seconds at the platform, keep the rear cab in frame from about six meters away for 25 seconds in Sport. The score reflects tracking, framing, distance and smoothness.
+
+**Pilot passport.** Press **K**, **Triangle** or **Y** on the home screen. Switch tabs with **Tab** or **L1 / R1** (**LB / RB** on Xbox). In Records, select one of **71 challenges** and press **Enter** or **Cross / A** to set it up. Completing the same location on multiple difficulty levels counts as one discovery. All launch sites and missions are available from the start. Progress is stored offline.
+
+### Set a launch point and navigate
+
+**My street.** Try `./jouer.sh --menu --ma-rue` to start on Rue Montorgueil. Press **N** to find another street, pick a spot on the map, then choose a heading and a height between 2 and 30 m above the ground. Press **Space** to start in a GPS hover if the spot is clear. If blocked, move the pin or accept the suggested site with **F**. Search by street name and use the map to pinpoint the exact location.
+
+**Changing destinations during free flight.** Open the map with **M**, then search with **N**. On DualSense, use **L1 + Create**, then **Square**. On Xbox, use **LB + View**, then **X**. Paris has 4,593 streets and 46 landmarks to choose from. **F2** toggles a favorite and **Tab** filters the list. Confirm with **Enter**, then close the map to resume flight. The indicator points directly at your target.
+
+**Launch map.** From the Paris or Perth flight plan, click the thumbnail on the right, press **M** or click the left stick to expand the offline map. **List** toggles the sites and FPV preview. **M** or **Esc** returns to the flight plan. Paris has 59 preset launch sites.
 
 Search for a site, number or trial with **Ctrl + F**. Press **C** to change cities, **Tab** to filter sites and **F** to save favorites. Zoom with the wheel and drag to pan. Hover over a pin to [preview the flight](docs/v73/README.md). Click the video, press **P** or click the right stick **R3** to pause, resume or replay. Select a pin, then choose **Free flight** or the trial in orange. Press **Space** on the flight plan to take off. At Val d’Or, use the **Launch site** list.
 
@@ -324,7 +355,7 @@ In **Flight**, use **1 to 4** for **Explore** (GPS and FPV), **Sport** (Chase), 
 
 **When you’re ready to fly**, choose **Fly now** in free flight. On Linux, the [loading screen](docs/v75/README.md) shows the selected site, renderer and preset. The progress bar tracks completed stages up to the first frame of the flight. The time each stage takes depends on the map and the shaders already in the driver cache.
 
-| Launcher action | Keyboard | DualSense | Xbox |
+| Flight plan action | Keyboard | DualSense | Xbox |
 |---|---|---|---|
 | Choose flight preset | 1 to 4 | Square | X |
 | Switch tabs | Shift + Tab / Tab | L1 / R1 | LB / RB |
@@ -350,18 +381,18 @@ For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`.
 
 ### Play without compiling
 
-**IKAROS 0.40.0 · Linux x86-64**
+**IKAROS release candidate 0.50.0-rc.1 · Linux x86-64**
 
-[0.40.0 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [0.22.0-rc.1 archive](https://github.com/Nide96/IKAROS/releases/tag/v0.22.0-rc.1)
+[0.50.0-rc.1 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0-rc.1) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Stable 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
 
 Choose **one package**. Both include the bilingual launcher, all three maps, 59 launch sites in Paris and both renderers. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
 
 | Download | Requirements |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-0.40.0-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/IKAROS-0.40.0-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/IKAROS-0.50.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
 
-Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.40.0/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -370,15 +401,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Make the file executable and open the launcher.
 
 ```bash
-chmod +x IKAROS-0.40.0-x86_64.AppImage
-./IKAROS-0.40.0-x86_64.AppImage
+chmod +x IKAROS-0.50.0-rc.1-x86_64.AppImage
+./IKAROS-0.50.0-rc.1-x86_64.AppImage
 ```
 Without FUSE, add `--appimage-extract-and-run` after the AppImage filename.
 
 **Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.40.0-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.50.0-rc.1-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -420,10 +451,10 @@ On first launch, the Deck profile targets 1280 × 800 in fullscreen with the **B
 
 ### Build from source
 
-Install the [build dependencies](#running-the-game) on x86-64 Linux. If you already have the repository, check `packaging/linux/VERSION` and run `./jouer.sh` at its root. To build exactly 0.40.0, use the release tag.
+Install the [build dependencies](#running-the-game) on x86-64 Linux. If you already have the repository, check `packaging/linux/VERSION` and run `./jouer.sh` at its root. Use the release candidate’s tag to try this build.
 
 ```bash
-git clone --depth 1 --branch v0.40.0 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.50.0-rc.1 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```
@@ -469,7 +500,15 @@ The drone brakes as it approaches the map boundary or altitude limit. You can fl
 
 ## Time trials in Paris and Perth
 
-In the launcher, open the map with **M**, select **Paris** or **Perth**, then choose **Trials**. Select a site and press **Enter** to return to the flight plan. The profile shows each gate’s height and lateral offset. Press **Space** to start. For practice, choose **Sector 2** or **Sector 3** on the map before confirming the trial.
+Press **C** on the home screen to open the time trial map. Select a course and confirm with **Enter**. Press **Space** to fly. You can practice sectors 2 and 3 without affecting your record. From source, try `./jouer.sh --menu --verrieres` to set up a full run.
+
+| Sport FPV circuit | Approximate length | Route |
+| --- | ---: | --- |
+| Three Glass Roofs | 400 m | Panoramas → Jouffroy → Verdeau |
+| The Belly of Paris | 1,045 m | Saint-Eustache → Canopée → Ferronnerie → Châtelet |
+| Secrets of the Sentier | 816 m | Grand-Cerf → Bourg-l’Abbé → Passage du Caire |
+
+On these three circuits, fly through all eight rings in order. The turquoise gate starts the clock, the four blue markers are mandatory and each gold gate ends a sector. The Panoramas and Grand-Cerf sprints are still available at the same sites.
 
 | City and site | Course | Axial distance | Flight line |
 |---|---|---:|---|
@@ -499,7 +538,9 @@ In the launcher, open the map with **M**, select **Paris** or **Perth**, then ch
 
 [Paris trial map (FR)](docs/v103/carte-de-vol.png) · [Perth slalom profile (FR)](docs/v56/swan-v1.png)
 
-The drone starts in a steady hover in **Sport FPV with no wind**. Cross the turquoise gate to start the clock, then clear three gold gates. **R** restarts the current sector. On the results screen **Enter** restarts the full course. Vulkan and OpenGL share your personal best and best sector times for each course. Only complete, unassisted flights qualify. In the OpenGL **Blackbox**, compare your flight path with the gates and press **N** to try again.
+On sprints, the drone starts in a steady hover in **Sport FPV with no wind**. Cross the turquoise gate to start the clock, then clear three gold gates. **R** restarts the current sector. On the results screen **Enter** restarts the full course. Vulkan and OpenGL share your personal best and best sector times for each course. Only complete, unassisted flights qualify. In the OpenGL **Blackbox**, compare your flight path with the gates and press **N** to try again.
+
+**Which sector should I practice?** The results show where you lost the most time against your previous complete personal best, even when racing an imported ghost. If a sector is suggested, press **R**, **Square** or **X** for unranked practice. **Enter**, **Cross** or **A** restart the whole trial. Your first run gets a tip without a made-up time difference.
 
 **Medals and ghosts** · The launcher shows the bronze, silver and gold thresholds. Under **Flight → Time trials → Ghost**, select **Off**, **Personal best** or **Imported**. After an unassisted full run, export the ghost with **E** or **R1 / RB** on the Vulkan results screen or in the OpenGL Blackbox. Drop the `.ikg` file from `runs/partage/` onto the launcher. This selects the course and imported ghost while preserving your personal best. [Times and controls (FR)](docs/v71/README.md).
 
@@ -734,6 +775,7 @@ IKAROS runs offline without an account or administrator privileges.
 - **Fonts** · Open Sans and Fira Code are bundled.
 - **Build** · GCC or Clang with C++20 support, GLM, pkg-config, CMake 3.20 or later and Ninja.
 - **Optional Vulkan** · SDL 3.4 or newer and `glslc` at build time, a Vulkan driver at runtime.
+- **Opening film** · To play the film from source, install dav1d and Vorbisfile with their headers before building (`libdav1d-dev` and `libvorbis-dev` on Debian). If decoding is unavailable, the build continues with a static progress screen.
 - **Video export only** · FFmpeg.
 
 ## Your first 15 minutes
@@ -1016,7 +1058,7 @@ Before each benchmark, including **F10**, IKAROS checks the active OpenGL contex
 ./jouer.sh --film
 ```
 
-`./verifier.sh` builds the project, runs the available CTest suites and Python relay tests, simulates menu navigation through SDL, renders the galleries offscreen, and checks the reference flight log. Test captures stay in `.work/qa/`. To reproduce the speed and braking measurements after building, run `ctest --test-dir build -V -R '^sport$'`.
+`./verifier.sh` builds the project, runs the available CTest suites and Python relay tests, simulates menu navigation through SDL, renders the galleries offscreen, and checks the reference flight log. To reproduce the speed and braking measurements after building, run `ctest --test-dir build -V -R '^sport$'`.
 
 **Render scale.** Both `--profile` and `--benchmark` accept an optional second number from 50 to 125 for the render scale on each axis. On a 1920 × 1200 display in fullscreen mode, `--profile 2 85` renders High (Élevé) effects at 1632 × 1020 while keeping the HUD at native resolution. The GPU and display size determine the default preset. On the 780M at 1920 × 1200, Val d’Or uses Balanced at 85% and both cities open on High at 100%. Press **K** in the main menu to adjust the first two settings. For a fair comparison, run profiles 1 and 2 at 85% on the same power source with the same applications open.
 

@@ -22,6 +22,9 @@ struct Budget {
         }
         return q;
     }
+    // Clear the adaptation counters between benchmark sequences without
+    // discarding the selected cap or the fixed cinematic resolution.
+    void resetHistory() { *this = preset(profile); }
     constexpr bool cinematic() const {
         return profile == Extreme110 || profile == Extreme125 || profile == Extreme150;
     }

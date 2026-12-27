@@ -24,14 +24,16 @@ Run lap(int id, double pitch, const Params &settings) {
     const auto &track = f.rush.route();
     Sticks u{};
     Run run;
-    for (int i = 0; i < 60 * 480 && !f.done && !f.crashed && !f.drillMiss; ++i) {
+    for (int i = 0; i < 240 * 480 && !f.done && !f.crashed && !f.drillMiss; ++i) {
         if (i % 8 == 0) {
             V delta = track.gates[f.rush.next] - f.a.p;
             double lateral = glm::dot(delta, track.right()), drift = glm::dot(f.a.v, track.right());
             u = id == 0 ? Sticks{clamp(.24 * delta.y - .074 * f.a.v.y, -.32, .32), 0., 0., pitch}
                         : Sticks{clamp(.38 * delta.y - .077 * f.a.v.y, -.75, .75), 0.,
                                  clamp(.12 * lateral - .035 * drift, -.65, .65), pitch};
-            if (track.bent())
+            if (track.circuit())
+                u = referenceCircuit(f, pitch);
+            else if (track.bent())
                 u = referenceTurn(f, pitch);
         }
         f.tick(u);
@@ -109,10 +111,66 @@ void corrupt(const fs::path &file, const trial::Ghost &clean) {
     require(!trial::read(file, previous) && previous.split == clean.split, "Oversize import passed");
 }
 
+void checkDebrief() {
+    TrialClock clock;
+    trial::Personal p;
+    require(trial::debrief(clock, p, false).text.empty(), "Free flight showed trial advice");
+    const int id = trialAt(0, 0);
+    clock.begin(id);
+    clock.next = 4;
+    clock.split = {3.04, 3.42, 2.85};
+    p.best.course = id;
+    p.previous = {3., 3., 2.91};
+    p.sectors = {2., 2.99, 2.8}; // Using these would incorrectly flag sector 1.
+    auto advice = trial::debrief(clock, p, false);
+    require(advice.compared && advice.sector == 1 && advice.delta == trial::Splits{.04, .42, -.06} &&
+                advice.text.starts_with("S2") && advice.text.find("+0.420") != std::string::npos,
+            "Debrief must compare against one complete personal flight");
+    bool wasEnglish = english;
+    english = true;
+    auto en = trial::debrief(clock, p, false);
+    english = false;
+    auto fr = trial::debrief(clock, p, false);
+    english = wasEnglish;
+    require(en.text.find("arch") != std::string::npos && fr.text.find("arche") != std::string::npos &&
+                en.text != fr.text && en.sector == fr.sector && en.delta == fr.delta,
+            "Debrief lost its localized flying advice");
+
+    clock.split = {2.65, 3.1, 2.49}; // New overall record with room for improvement in sector 2.
+    p.best.split = clock.split;
+    require(trial::debrief(clock, p, false).sector == 1, "New record compared to itself");
+    clock.split = {2.65, 3.0004, 2.9096};
+    advice = trial::debrief(clock, p, false);
+    require(advice.compared && advice.sector == -1 && advice.delta == trial::Splits{-.35, 0., 0.} &&
+                !std::signbit(advice.delta[2]) && !advice.text.empty(),
+            "A sub-millisecond fluctuation triggered a retry");
+    clock.split = {3.2, 3.2, 2.8};
+    require(trial::debrief(clock, p, false).sector == 0, "Equal delays should target the first sector");
+    require(!trial::debrief(clock, p, true).compared, "Assisted full flight was ranked");
+    clock.first = 1;
+    require(!trial::debrief(clock, p, false).compared, "Partial practice was ranked");
+    clock.first = 0;
+    for (int next = 0; next < 4; ++next) {
+        clock.next = next;
+        advice = trial::debrief(clock, p, false);
+        require(!advice.compared && advice.sector == clock.cleared() && !advice.text.empty(),
+                "Interrupted flight should target its current sector");
+        require(!advice.checkpoint.empty() && (!next ||
+                    advice.checkpoint.ends_with(std::to_string(next) + " / 4")),
+                "Incorrect last gate on an interrupted flight");
+    }
+    clock.begin(id, 2);
+    require(trial::debrief(clock, p, true).checkpoint == tr("Aucune porte franchie", "No gate cleared"),
+            "Practice counted skipped gates");
+    clock.next = 4;
+    require(trial::debrief(clock, p, true).checkpoint.empty(), "Last gate on completed practice");
+}
+
 void exercise(int id, const Params &settings, const fs::path &root) {
     const auto &track = cityTrials[id];
     auto times = track.medals;
-    require(times.award(times.gold) == Medal::Gold && times.award(times.silver) == Medal::Silver &&
+    require(times.bronze == 0. ? times.award(40.) == Medal::None :
+                times.award(times.gold) == Medal::Gold && times.award(times.silver) == Medal::Silver &&
                 times.award(times.bronze) == Medal::Bronze &&
                 times.award(times.bronze + .001) == Medal::None &&
                 times.award(times.gold + .001) == Medal::Silver && times.award(0.) == Medal::None &&
@@ -123,7 +181,7 @@ void exercise(int id, const Params &settings, const fs::path &root) {
     for (const auto &[ref, limit] : {std::pair{bronze.race.raceSeconds, times.bronze},
                                      {silver.race.raceSeconds, times.silver},
                                      {gold.race.raceSeconds, times.gold}})
-        require(std::ceil(ref * 10.) / 10. == limit, "Medals do not match the calibration flights");
+        require(times.bronze == 0. ? times.award(ref) == Medal::None : std::ceil(ref * 10.) / 10. == limit, "Medals do not match the calibration flights");
     auto &r = gold.race;
     auto &log = gold.log;
     r.assisted = true;
@@ -180,14 +238,29 @@ void exercise(int id, const Params &settings, const fs::path &root) {
     trial::Personal p;
     auto local = trial::fromLog(silver.log, id, silver.race.split);
     require(local && p.consider(*local, true), "Cannot save local time");
+    TrialClock clock;
+    clock.begin(id);
+    clock.next = 4;
+    clock.split = local->split;
+    auto first = trial::debrief(clock, p, false);
+    require(!first.compared && first.sector == -1 && !first.text.empty() && p.previous == trial::Splits{},
+            "First personal finish compared to itself or an imported ghost");
     auto slow = trial::fromLog(bronze.log, id, bronze.race.split);
     require(slow && p.consider(*slow, true) && p.best.seconds() == local->seconds(), "Slower record");
+    clock.split = slow->split;
+    require(p.previous == local->split && trial::debrief(clock, p, false).sector >= 0,
+            "Slower flight lost its reference");
     controls.dropGhost(shared);
     corrupt("incorrect.ikg", clean);
     p.load(id);
     require(p.best.seconds() == local->seconds() && p.best.split == silver.race.split &&
-                p.sectors == silver.race.split && controls.m.recordTime == local->seconds(),
+                p.previous == silver.race.split && p.sectors == silver.race.split &&
+                controls.m.recordTime == local->seconds(),
             "Visitor displaced the personal best");
+    require(p.consider(clean, false) && p.best.split == clean.split && p.previous == local->split,
+            "New record overwrote the previous reference in the result screen");
+    clock.split = clean.split;
+    require(trial::debrief(clock, p, false).compared, "New personal record not compared");
     require(!trial::read(trial::name(id, true), away), "Personal file accepted as an imported ghost");
     std::cout << track.key << " • " << bronze.race.raceSeconds << " / " << silver.race.raceSeconds << " / "
               << gold.race.raceSeconds << " s, " << clean.frames.size() << " poses\n";
@@ -195,6 +268,7 @@ void exercise(int id, const Params &settings, const fs::path &root) {
 } // namespace
 
 int main(int argc, char **argv) {
+    checkDebrief();
     Params settings;
     std::ifstream cfg("flight.cfg");
     require(cfg && settings.load(cfg), "flight.cfg");

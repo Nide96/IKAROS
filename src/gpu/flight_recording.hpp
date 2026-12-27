@@ -18,6 +18,7 @@ class FlightMovie {
     bool ok = false;
     std::jthread writer;
     const std::string sound, movie;
+    bool sport = false;
     void finish() {
         if (!writer.joinable())
             return;
@@ -33,8 +34,9 @@ class FlightMovie {
     // Silent visual inspection only. No desktop stream, input device or
     // audio track. The file cadence is independent of the host's clock.
     static constexpr int inspectionHz = 30;
-    explicit FlightMovie(const std::string &stem) : movie("captures/" + stem + ".mp4") {
-        if (!stem.starts_with("inspection-") ||
+    explicit FlightMovie(const std::string &stem) : movie("captures/" + stem + ".mp4"),
+                                                   sport(stem.starts_with("verrieres-sport-")) {
+        if ((!sport && !stem.starts_with("inspection-")) ||
             stem.find_first_not_of("abcdefghijklmnopqrstuvwxyz-0123456789") != std::string::npos ||
             std::filesystem::exists(movie))
             throw std::runtime_error("Nom du contrôle visuel invalide");
@@ -72,14 +74,15 @@ class FlightMovie {
     }
     void start(bool bgra) {
         if (sound.empty()) {
-            if (!bgra)
+            if (!bgra && !sport)
                 throw std::runtime_error("Format de contrôle incorrect");
-            encode("ffmpeg -v error -nostdin -n -filter_threads 2 -f rawvideo -pix_fmt bgra "
-                   "-s 1920x1200 -framerate " +
-                   std::to_string(inspectionHz) +
+            encode(std::string("ffmpeg -v error -nostdin -n -filter_threads 2 -f rawvideo -pix_fmt ") +
+                   (bgra ? "bgra" : "rgba") + " -s 1920x1200 -framerate " +
+                   std::to_string(sport ? 60 : inspectionHz) +
                    " -i pipe:0 -an -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p "
                    "-colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:v libx264 "
-                   "-threads:v 6 -preset veryfast -crf 16 -g 60 -movflags +faststart " +
+                   "-threads:v 6 -preset veryfast -crf " + (sport ? "14" : "16") +
+                   " -g 60 -movflags +faststart " +
                    movie);
             return;
         }

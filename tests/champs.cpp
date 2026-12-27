@@ -50,6 +50,34 @@ void passage(const Perth &city) {
             check(city.intersects(a, at(p.s, p.t + offset, a.y)), "Paroi absente", p.s, p.t + offset);
     }
 }
+void etoile(const Perth &city) {
+    // Surface-height samples above the two lower returns on the Arc apron.
+    // Probe across each boundary and include exact vertices and shared edges.
+    int supports = 0;
+    for (int x = 360; x <= 384; ++x)
+        for (int z = -1918; z <= -1896; ++z) {
+            V p(x, 32.2, z);
+            auto hit = city.below(p, 1.2);
+            check(hit && hit.kind == Site::Terrain && hit.supports(), "Raccord du parvis nord", x, z);
+            supports += hit.supports();
+        }
+    for (int x = 352; x <= 360; ++x)
+        for (int z = -1892; z <= -1878; ++z) {
+            V p(x, 32.2, z);
+            auto hit = city.below(p, 1.2);
+            check(hit && hit.kind == Site::Terrain && hit.supports(), "Raccord du parvis ouest", x, z);
+            supports += hit.supports();
+        }
+    for (V p : {V(374.1, 31.63, -1904.3), V(356.1, 31.51, -1886.1)}) {
+        auto deck = city.below(p + .4 * up, 1.);
+        check(deck && abs(deck.point.y - p.y) < .07 && city.clearToLand(deck, deck.tilt(), .084),
+              "Atterrissage sur le parvis", p.x, p.z);
+        check(city.intersects(p + .42 * up, p - .32 * up) &&
+                  !city.intersects(p - .32 * up, p - 3. * up),
+              "Collision du parvis", p.x, p.z);
+    }
+    std::cout << supports << " appuis au pied de l'Arc\n";
+}
 void centre(const Perth &city) {
     struct Pair {
         double s, t;
@@ -121,6 +149,7 @@ void checkRefuges() {
 
 int main() {
     const auto &city = perthMap(true);
+    etoile(city);
     passage(city);
     centre(city);
     checkRefuges();

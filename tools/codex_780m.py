@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from typing import NamedTuple
 from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,102 @@ def sdl_source_id():
     for name in ("tools/gpu_materials.cmake", "tools/mesurer_sdlgpu.py"):
         digest.update(hashlib.sha256((ROOT / name).read_bytes()).digest())
     return digest.hexdigest()
+
+
+class SportFlight(NamedTuple):
+    app: str
+    trace: str
+    sources: str
+
+
+# The navigation benchmark reuses the Sentier poses, but has its own build,
+# signature and output namespace. Older dispatchers must not see a race flag.
+SPORT_FLIGHTS = {
+    "verrieres_sport": SportFlight(".work/042/app", "verrieres", "verrieres_sources"),
+    "ventre_sport": SportFlight(".work/043/app", "ventre", "verrieres_sources"),
+    "sentier_sport": SportFlight(".work/044/app", "sentier", "sentier_sources"),
+    "prologue": SportFlight(".work/050/app", "mystery", "prologue_sources"),
+    "anneaux": SportFlight(".work/050/app", "mystery", "anneaux_sources"),
+    "passeport": SportFlight(".work/050/app", "mystery", "passeport_sources"),
+    "paris_mystere": SportFlight(".work/049/app", "mystery", "paris_mystere_sources"),
+    "ma_rue": SportFlight(".work/048/app", "street_launch", "ma_rue_sources"),
+    "saint_lazare": SportFlight(".work/047/app", "train_follow", "saint_lazare_sources"),
+    "heure_bleue": SportFlight(".work/046/app", "blue_hour", "heure_bleue_sources"),
+    "navigation_paris": SportFlight(".work/045/app", "sentier", "navigation_sources"),
+}
+
+
+def verrieres_source_id(halles=False, sentier=False):
+    return sport_source_id("sentier_sport" if sentier else "ventre_sport" if halles else "verrieres_sport")
+
+
+def sport_source_id(route):
+    """Keep the relay's common signatures intact and pin the selected Sport build."""
+    flight = SPORT_FLIGHTS[route]
+    app = ROOT / flight.app
+    if app.resolve() != app or (app / "assets").resolve() != (ROOT / "assets").resolve():
+        raise ValueError("Le prototype Sport doit utiliser les cartes du projet.")
+    digest = hashlib.sha256((route.replace("_", "-") + "-v1\0").encode())
+    files = [app / name for name in (
+        "CMakeLists.txt", "flight.cfg", f"tests/{flight.trace}.cpp", "tools/maps.cmake",
+        "tools/gpu_materials.cmake",
+    )]
+    if route == "prologue":
+        files += [app/"jouer.sh", app/"tools/local_light.cmake"]
+        for name in ("film.ivf", "film.ogg", "ambiances.ogg"):
+            digest.update(hashlib.sha256((ROOT/"docs/v116"/name).read_bytes()).digest())
+    if route == "anneaux":
+        for name in ("lac", "perth", "paris"):
+            digest.update(hashlib.sha256((ROOT/"docs/v116"/(name+".camera")).read_bytes()).digest())
+    for path in files + sorted((app / "src").rglob("*")):
+        if path.resolve() != path:
+            raise ValueError("Lien inattendu dans les sources du circuit Sport.")
+        if path.is_dir() and path not in files:
+            continue
+        digest.update(path.relative_to(app).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return {
+        "outil": hashlib.sha256((ROOT / "tools/mesurer_verrieres.py").read_bytes()).hexdigest(),
+        "prototype": digest.hexdigest(),
+    }
+
+
+def valid_verrieres(job):
+    routes = [k for k in SPORT_FLIGHTS if k in job]
+    fields = {flight.sources for flight in SPORT_FLIGHTS.values() if flight.sources in job}
+    if "guide_passeport" in job and (job["guide_passeport"] is not True or routes != ["passeport"]):
+        return False
+    if "paris_mystere_version" in job and (
+        routes != ["paris_mystere"] or type(job["paris_mystere_version"]) is not int
+        or job["paris_mystere_version"] != 2
+    ):
+        return False
+    if "suite_manette" in job and (job["suite_manette"] is not True or
+                                    not job.get("manette") or routes != ["ma_rue"]):
+        return False
+    if "manette" in job and (job["manette"] is not True or routes not in (["navigation_paris"], ["ma_rue"])):
+        return False
+    if not routes:
+        return not fields and "film_verrieres" not in job
+    if len(routes) != 1 or job[routes[0]] is not True:
+        return False
+    if "film_verrieres" in job and routes[0] != "verrieres_sport":
+        return False
+    field = SPORT_FLIGHTS[routes[0]].sources
+    if fields != {field}:
+        return False
+    sources = job[field]
+    return (
+        job.get("backend") == "sdlgpu"
+        and ("film_verrieres" not in job or job["film_verrieres"] is True)
+        and job["passes"] == 1 and job.get("taa") is True
+        and not any(job.get(k) for k in (
+            *DISTRICTS, "medium", "balanced", "offscreen", "acro", "freestyle", "record",
+            "visite", "mondes", "pompidou", "profiles", "validation", "startup",
+        ))
+        and isinstance(sources, dict) and sources.keys() == {"outil", "prototype"}
+        and all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in sources.values())
+    )
 
 
 VALIDATION = {
@@ -181,7 +278,13 @@ def load(key=None):
         or job.get("backend", "opengl") not in ("opengl", "sdlgpu")
         or (job.get("backend") == "sdlgpu") != ("sdl_sources" in job)
         or type(job.get("taa", False)) is not bool
+        or not valid_verrieres(job)
         or type(job.get("medium", False)) is not bool
+        or type(job.get("balanced", False)) is not bool
+        or job.get("balanced", False) != ("balanced_sources" in job)
+        or (job.get("balanced") and not any(
+            job.get(code) == "chrono" for code in ("gares", "boulevards")
+        ))
         or type(job.get("mondes", False)) is not bool
         or type(job.get("acro", False)) is not bool
         or type(job.get("freestyle", False)) is not bool
@@ -293,6 +396,22 @@ def request(
     sdl_gpu=False,
     taa=False,
     medium=False,
+    balanced=False,
+    verrieres_sport=False,
+    ventre_sport=False,
+    sentier_sport=False,
+    heure_bleue=False,
+    saint_lazare=False,
+    ma_rue=False,
+    prologue=False,
+    anneaux=False,
+    passeport=False,
+    guide_passeport=False,
+    paris_mystere=False,
+    navigation_paris=False,
+    manette=False,
+    suite_manette=False,
+    film_verrieres=False,
     mondes=False,
     acro=False,
     freestyle=False,
@@ -323,6 +442,28 @@ def request(
                  "marais": marais, "rivedroite": rivedroite, "canal": canal, "galeries": galeries,
                  "boulevards": boulevards, "vivienne": vivienne, "gares": gares}
     selected = [(k, v) for k, v in districts.items() if v is not None]
+    if type(guide_passeport) is not bool or (guide_passeport and not passeport):
+        raise ValueError("--guide-passeport nécessite --passeport.")
+    if type(suite_manette) is not bool or (suite_manette and not (ma_rue and manette)):
+        raise ValueError("--suite-manette nécessite --ma-rue et --manette.")
+    if type(manette) is not bool or (manette and not (navigation_paris or ma_rue)):
+        raise ValueError("--manette nécessite --navigation-paris ou --ma-rue avec --sdl-gpu --passes 1.")
+    if type(film_verrieres) is not bool or (film_verrieres and not verrieres_sport):
+        raise ValueError("--film-verrieres nécessite --verrieres-sport --sdl-gpu --passes 1.")
+    circuits = {"verrieres_sport": verrieres_sport, "ventre_sport": ventre_sport,
+                "sentier_sport": sentier_sport, "navigation_paris": navigation_paris,
+                "heure_bleue": heure_bleue, "saint_lazare": saint_lazare, "ma_rue": ma_rue,
+                "paris_mystere": paris_mystere, "passeport": passeport, "anneaux": anneaux, "prologue": prologue}
+    if any(type(flag) is not bool for flag in circuits.values()) or sum(circuits.values()) > 1:
+        raise ValueError("Sélectionner un seul scénario de vol.")
+    route = next((k for k, active in circuits.items() if active), None)
+    sport = route is not None
+    if sport and (
+        not sdl_gpu or passes != 1 or selected or validation is not None
+        or any((medium, balanced, mondes, acro, freestyle, pompidou, visite, record, offscreen,
+                profiles, extremes, extremes110, quartiers, startup))
+    ):
+        raise ValueError("Ce vol nécessite --sdl-gpu --passes 1, sans autre parcours ni profil.")
     if type(startup) is not bool or (startup and (
         not sdl_gpu or passes != 1 or selected or profiles or validation is not None
         or any((medium, mondes, acro, freestyle, pompidou, visite, record, offscreen))
@@ -349,6 +490,10 @@ def request(
     if len(selected) > 1:
         raise ValueError("Choisir un seul parcours.")
     mode = selected[0][1] if selected else None
+    if type(balanced) is not bool or (balanced and not (
+        (gares == "chrono" or boulevards == "chrono") and sdl_gpu and passes == 1 and not medium
+    )):
+        raise ValueError("--balanced nécessite --chrono-gares ou --chrono-boulevards, --sdl-gpu --passes 1, sans --medium.")
     extreme = canal is not None or galeries is not None or boulevards is not None or vivienne is not None or gares is not None
     if mode is not None and (
         mode not in district_modes(selected[0][0])
@@ -382,7 +527,7 @@ def request(
         raise ValueError("--medium nécessite --sdl-gpu.")
     if type(taa) is not bool or (taa and not sdl_gpu):
         raise ValueError("--taa nécessite --sdl-gpu.")
-    taa = taa or medium or acro or profiles or startup or validation is not None or extreme
+    taa = taa or medium or acro or profiles or startup or sport or validation is not None or extreme
     if type(passes) is not int or passes not in (1, 3):
         raise ValueError("Choisir 1 ou 3 passages par trajet.")
     with lock("etat"):
@@ -393,12 +538,21 @@ def request(
         comparison = profiles_source_id() if profiles else None
         check = validation_source_id() if validation else None
         startup_id = startup_source_id() if startup else None
+        # A separate fingerprint keeps older dispatchers compatible. The
+        # measurement process checks the course before and after the lap.
+        verrieres_id = sport_source_id(route) if sport else None
         flight = freestyle_source_id() if freestyle else None
         beaubourg = pompidou_source_id() if pompidou else None
         district = {}
         for code, presentation in selected:
             district[code] = presentation
             district[code + "_sources"] = district_source_id(code, presentation)
+            if balanced:
+                # The relay can already dispatch timed full-screen district
+                # requests. Bind the optional quality profile independently,
+                # leaving the historical route fingerprint verifiable as-is.
+                district["balanced"] = True
+                district["balanced_sources"] = district_source_id(code, "chrono-balanced")
         if last and last["etat"] in ACTIVE:
             if (
                 last["sources"] == signature
@@ -406,6 +560,7 @@ def request(
                 and last.get("sdl_sources") == extra
                 and last.get("taa", False) == taa
                 and last.get("medium", False) == medium
+                and last.get("balanced", False) == balanced
                 and last.get("mondes", False) == mondes
                 and last.get("acro_sources") == course
                 and last.get("profiles_sources") == comparison
@@ -413,6 +568,12 @@ def request(
                 and last.get("validation") == validation
                 and last.get("validation_sources") == check
                 and last.get("startup_sources") == startup_id
+                and all(last.get(k, False) == active for k, active in circuits.items())
+                and (not sport or last.get(SPORT_FLIGHTS[route].sources) == verrieres_id)
+                and last.get("guide_passeport", False) == guide_passeport
+                and last.get("manette", False) == manette
+                and last.get("suite_manette", False) == suite_manette
+                and last.get("film_verrieres", False) == film_verrieres
                 and last.get("extremes", False) == extremes
                 and last.get("extremes110", False) == extremes110
                 and last.get("freestyle_sources") == flight
@@ -437,6 +598,19 @@ def request(
         if sdl_gpu:
             job.update(backend="sdlgpu", sdl_sources=extra)
             job.update(district)
+            if sport:
+                job[route] = True
+                job[SPORT_FLIGHTS[route].sources] = verrieres_id
+                if guide_passeport:
+                    job["guide_passeport"] = True
+                if paris_mystere:
+                    job["paris_mystere_version"] = 2
+                if manette:
+                    job["manette"] = True
+                if suite_manette:
+                    job["suite_manette"] = True
+                if film_verrieres:
+                    job["film_verrieres"] = True
             if startup:
                 job.update(startup=True, startup_sources=startup_id)
             if validation:
@@ -491,11 +665,16 @@ def check_sources(job):
         or (job.get("acro") and job["acro_sources"] != acro_source_id())
         or (job.get("profiles") and job["profiles_sources"] != profiles_source_id())
         or (job.get("startup") and job["startup_sources"] != startup_source_id())
+        or any(job.get(route) and job[flight.sources] != sport_source_id(route)
+               for route, flight in SPORT_FLIGHTS.items())
         or (job.get("validation") and job["validation_sources"] != validation_source_id())
         or (job.get("freestyle") and job["freestyle_sources"] != freestyle_source_id())
         or (job.get("pompidou") and job["pompidou_sources"] != pompidou_source_id())
         or any(
-            job.get(code) and job[code + "_sources"] != district_source_id(code, job[code])
+            job.get(code) and (
+                job[code + "_sources"] != district_source_id(code, job[code])
+                or (job.get("balanced") and job.get("balanced_sources") != district_source_id(code, "chrono-balanced"))
+            )
             for code in DISTRICTS
         )
     ):
@@ -659,10 +838,36 @@ def relay(thread):
 def describe(job):
     if not job:
         return "Aucune demande."
+    if job.get("suite_manette"):
+        return f"{job['id']} • {job['etat']} • 0.48 • Ma rue • lanceur Vulkan • manette 6 à 10 • sans vol"
+    quality = "Équilibré sans limiteur" if job.get("balanced") else "Extrême 110 %"
     return (
         f"{job['id']} • {job['etat']} • {job['passes']} passage(s) par trajet "
         + ("• SDL GPU / Vulkan " if job.get("backend") == "sdlgpu" else "")
         + ("• TAA actif " if job.get("taa") else "")
+        + ("• Mesure du démarrage • 4 compilations isolées et 16 ouvertures rapides du menu en fenêtre Vulkan " if job.get("prologue") else "")
+        + ("• Prologue • lac, Perth et Paris • tournage hors écran, sans chronométrage " if job.get("anneaux") else "")
+        + ("• 0.50 • Passeport • 50 photos • GPS • Extrême 110 % en plein écran " if job.get("passeport") else "")
+        + ("• Guide manette 8 commandes " if job.get("guide_passeport") else "")
+        + (f"• 0.49 • Les Secrets de Paris • {25 if job.get('paris_mystere_version') == 2 else 15} photos "
+           "• GPS • Extrême 110 % en plein écran "
+           if job.get("paris_mystere") else "")
+        + ("• 0.48 • Rue Montorgueil • GPS avec / sans / sans / avec mini-carte • Extrême 110 % en plein écran "
+           if job.get("ma_rue") else "")
+        + ("• 0.47 • Départ de Saint-Lazare • Sport • Extrême 110 % en plein écran • sans capture "
+           if job.get("saint_lazare") else "")
+        + ("• 0.46 • L’heure bleue • GPS photo • Extrême 110 % en plein écran • sans capture "
+           if job.get("heure_bleue") else "")
+        + ("• 0.45 • Vol libre à Paris • carte active vers Rue Montorgueil • Sport FPV • Extrême 110 % en plein écran "
+           if job.get("navigation_paris") else "")
+        + ("• 0.44 • Les Secrets du Sentier • Sport FPV • Extrême 110 % en plein écran "
+           if job.get("sentier_sport") else "")
+        + ("• 0.43 • Le Ventre de Paris • Sport FPV • Extrême 110 % en plein écran "
+           if job.get("ventre_sport") else "")
+        + ("• 0.42 • Les Trois Verrières • Sport FPV • Extrême 110 % en plein écran "
+           if job.get("verrieres_sport") else "")
+        + ("• Essai interactif à la manette " if job.get("manette") else "")
+        + ("• Enregistrement à 60 i/s " if job.get("film_verrieres") else "")
         + ("• Démarrages à froid puis à chaud, trois cartes hors écran, Extrême 110 % " if job.get("startup") else "")
         + ("• Aperçus de Paris, quartiers et rotations sous verrières, hors écran " if job.get("quartiers")
            else "• " + VALIDATION[job["validation"]] + " " if job.get("validation") else "")
@@ -683,7 +888,7 @@ def describe(job):
         + ("• Le Marais FPV 240 s • visite en plein écran sans chronométrage "
            if job.get("marais") == "visite" else "")
         + ("• Le Marais FPV 240 s • rendu hors écran " if job.get("marais") == "rendu" else "")
-        + ("• Cinq gares FPV 5 × 18 s • Extrême 110 % • mesure en plein écran "
+        + (f"• Cinq gares FPV 5 × 18 s • {quality} • mesure en plein écran "
            if job.get("gares") == "chrono" else "")
         + ("• Vivienne et Colbert FPV 166 s • Extrême 110 % • visite en plein écran sans chronométrage "
            if job.get("vivienne") == "visite" else "")
@@ -691,7 +896,7 @@ def describe(job):
            if job.get("vivienne") == "chrono" else "")
         + ("• Panoramas, Jouffroy et Verdeau FPV 192 s • Extrême 110 % • visite en plein écran sans chronométrage "
            if job.get("boulevards") == "visite" else "")
-        + ("• Panoramas, Jouffroy et Verdeau FPV 192 s • Extrême 110 % • mesure en plein écran "
+        + (f"• Panoramas, Jouffroy et Verdeau FPV 192 s • {quality} • mesure en plein écran "
            if job.get("boulevards") == "chrono" else "")
         + ("• Grand-Cerf et Bourg-l’Abbé FPV 96 s • Extrême 110 % • visite en plein écran sans chronométrage "
            if job.get("galeries") == "visite" else "")
@@ -774,6 +979,34 @@ def main():
     ask = sub.add_parser("demander", help="demander les deux parcours")
     ask.add_argument("--passes", type=int, choices=(1, 3), default=3)
     checks = ask.add_mutually_exclusive_group()
+    checks.add_argument("--prologue", action="store_true", help="comparer les démarrages du lanceur en fenêtre avec et sans vidéo")
+    checks.add_argument("--anneaux", action="store_true", help="filmer le prologue hors écran sur la Radeon 780M")
+    checks.add_argument("--passeport", action="store_true",
+                        help="0.50, passeport et 50 photos, Vulkan Extrême 110 %% plein écran")
+    ask.add_argument("--guide-passeport", action="store_true",
+                     help="avec --passeport, vérifier les huit commandes sur manette physique")
+    checks.add_argument("--paris-mystere", action="store_true",
+                        help="photographier les 25 vues et contrôler les deux sorties du pont d’Iéna en plein écran Vulkan")
+    checks.add_argument("--ma-rue", action="store_true",
+                        help="0.48, départ rue Montorgueil, GPS avec / sans / sans / avec mini-carte en plein écran")
+    checks.add_argument("--saint-lazare", action="store_true",
+                        help="0.47, suivi du train en Sport, comparaison sans puis avec mission en plein écran")
+    checks.add_argument("--heure-bleue", action="store_true",
+                        help="L’heure bleue, GPS photo, comparaison sans puis avec mission en plein écran")
+    checks.add_argument("--navigation-paris", action="store_true",
+                        help="0.45, vol libre à Paris avec carte active, Extrême 110 %% plein écran, --sdl-gpu --passes 1")
+    checks.add_argument("--sentier-sport", action="store_true",
+                        help="0.44, Les Secrets du Sentier en Sport FPV, Extrême 110 %% plein écran, --sdl-gpu --passes 1")
+    checks.add_argument("--ventre-sport", action="store_true",
+                        help="0.43, Le Ventre de Paris en Sport FPV, Extrême 110 %% plein écran")
+    checks.add_argument("--verrieres-sport", action="store_true",
+                        help="0.42, Les Trois Verrières en Sport FPV, Extrême 110 %% plein écran, --sdl-gpu --passes 1")
+    ask.add_argument("--suite-manette", action="store_true",
+                     help="avec --ma-rue --manette, vérifier les cinq derniers boutons sans vol")
+    ask.add_argument("--manette", action="store_true",
+                     help="test guidé avant --ma-rue ou après --navigation-paris")
+    ask.add_argument("--film-verrieres", action="store_true",
+                     help="avec --verrieres-sport, enregistrer le tour complet à 60 i/s")
     checks.add_argument("--demarrage", action="store_true",
                         help="trois paires à froid puis à chaud, cache isolé par carte, hors écran")
     checks.add_argument("--vols-longs", action="store_const", const="vols", dest="validation",
@@ -789,6 +1022,8 @@ def main():
                       help="avec --profils, comparer Extrême 125 %% et 150 %%")
     pair.add_argument("--extremes-110", action="store_true", dest="extremes110",
                       help="avec --profils, comparer Extrême 110 %% et 125 %%")
+    ask.add_argument("--balanced", action="store_true",
+                     help="avec --chrono-gares ou --chrono-boulevards, mesurer Équilibré sans limiteur")
     ask.add_argument("--profils", action="store_true",
                      help="Équilibré / Extrême sur trois cartes sans limiteur, avec --sdl-gpu --passes 1")
     ask.add_argument(
@@ -962,6 +1197,21 @@ def main():
                 sdl_gpu=opt.sdl_gpu,
                 taa=opt.taa,
                 medium=opt.medium,
+                balanced=opt.balanced,
+                verrieres_sport=opt.verrieres_sport,
+                ventre_sport=opt.ventre_sport,
+                sentier_sport=opt.sentier_sport,
+                heure_bleue=opt.heure_bleue,
+                saint_lazare=opt.saint_lazare,
+                ma_rue=opt.ma_rue,
+                prologue=opt.prologue,
+                anneaux=opt.anneaux,
+                passeport=opt.passeport, guide_passeport=opt.guide_passeport,
+                paris_mystere=opt.paris_mystere,
+                navigation_paris=opt.navigation_paris,
+                manette=opt.manette,
+                suite_manette=opt.suite_manette,
+                film_verrieres=opt.film_verrieres,
                 mondes=opt.mondes,
                 acro=opt.acro,
                 profiles=opt.profils,
@@ -989,7 +1239,8 @@ def main():
                 offscreen=opt.hors_ecran,
             )
             if opt.attendre:
-                wait_for(job["id"], 1200 if job.get("monuments") or job.get("validation") else 600)
+                lengthy = any(job.get(k) for k in ("monuments", "validation", "film_verrieres"))
+                wait_for(job["id"], 1200 if lengthy else 600)
                 return
         elif opt.action in ("annuler", "refuser"):
             job = cancel(opt.id, refused=opt.action == "refuser")

@@ -1,5 +1,11 @@
 #pragma once
+#include "flight_map.hpp"
+#include "gpu/train_session.hpp"
+#include "gpu/blue_session.hpp"
+#include "gpu/mystery_session.hpp"
+#include "flight_map_controls.hpp"
 #include "city_routes.hpp"
+#include "street_launch.hpp"
 #include "street_pads.hpp"
 #include "camera.hpp"
 #include "radio.hpp"
@@ -16,10 +22,22 @@ struct Pilot {
     // Named Vulkan shortcuts are independent of the saved launcher sites
     // and their preview films. Flight::departure stays a valid menu index.
     static constexpr auto &streetPads = street_pads::pads;
+    struct StreetPlan {
+        int id;
+        street_launch::Request point;
+        std::string label;
+    };
+    std::optional<StreetPlan> streetPlan;
     std::optional<unsigned> streetPad;
     unsigned currentSite() const { return streetPad ? parisSites.size() + *streetPad : f.departure; }
     Flight f;
+    TrainSession follow;
+    PhotoSession photo;
+    MysterySession mysteryGame;
+    mutable nav::FlightMap navigation;
+    std::string padGuide; // Nonempty only during the untimed gamepad check.
     TrialSession race;
+    int lastTrial = -1; // Several routes may share a free-flight launch pad.
     Radio radio;
     Pose body;
     F eye{}, dir{}, vertical{};
@@ -33,6 +51,7 @@ struct Pilot {
     float fov = 79.f;
     int lighting = 1, weather = 0;
     bool paused = false, demo = false, quit = false, hud = true, muted = false;
+    bool ienaGuide = true;
     bool traffic, christmas = true, downView = false;
     double volume = .72;
     Music music() const { return sound.track.music; }
@@ -88,8 +107,18 @@ struct Pilot {
 
     // Keep launch preferences separate from the scripted route. On returning
     // to manual controls restore the selected mode and Acro camera immediately.
-    void configure(const LaunchSettings &s) {
+    void configure(const LaunchSettings &settings) {
+        const auto s = settings.forFlight();
+        streetPlan.reset();
+        if (s.streetLaunch())
+            streetPlan = StreetPlan{s.streetId,
+                                    {s.streetX * .1, s.streetZ * .1, double(s.streetHeight), double(s.streetHeading)},
+                                    nav::FlightMap::shorten(nav::places()[s.streetId].name, 24)};
+        follow.start(s.activity == LaunchSettings::trainFollow);
+        photo.start(s.activity == LaunchSettings::blueHour);
+        mysteryGame.start(s.activity == LaunchSettings::parisMystery ? s.mysteryId : -1, s.mysteryLevel);
         fromLauncher = true;
+        navigation.configure(s.map == 0 && s.activity == 0, s.destination);
         f.launchAcro = launchFpv(s, f.c);
         startMode = Mode(s.mode);
         preferredView = s.camera;
@@ -115,6 +144,18 @@ struct Pilot {
         adaptive = s.adaptive;
         radio.adaptive = adaptive && radio.sony;
         race.ghost = s.trialGhost;
+        if (streetPlan) {
+            startStreet();
+            return;
+        }
+        if (mysteryGame.active()) {
+            launch(s.departure(), false);
+            return;
+        }
+        if (follow.enabled) {
+            launch(train::site, false);
+            return;
+        }
         if (s.activity == 3)
             startTrial(s.trial, s.trialSector, true);
         else if (demo)
@@ -123,11 +164,29 @@ struct Pilot {
             setupManual();
     }
 
+    void followFrame(float aspect) {
+        if (follow.enabled && !paused && !follow.reference) {
+            follow.mission.sample(f, eye, dir, vertical, fov, aspect);
+            if (follow.mission.done)
+                pause(true);
+        }
+    }
+
+    void finishPhoto() {
+        pause(true);
+        if (mysteryGame.active()) {
+            mysteryGame.finish(f.a.p);
+            // pause() empties the audio queue, so enqueue only after a successful write and pause.
+            if (!muted)
+                sound.shutter(volume);
+        } else
+            photo.result = true;
+    }
     bool trialFinished() const { return f.rush.active && (f.done || f.crashed || f.drillMiss); }
     const trial::Ghost *rival() const { return race.rival(f); }
     std::optional<trial::Frame> ghostPose() const { return race.pose(f); }
 
-    void startTrial(int course, int sector = 0, bool manual = false) {
+    void startTrial(int course, int sector = 0, bool manual = false, bool practice = false) {
         const auto &track = cityTrials.at(course);
         if (alpine() || (path == CityRoute::Quay) != (track.map == 1))
             throw std::invalid_argument("Wrong map for city trial");
@@ -137,8 +196,9 @@ struct Pilot {
             freeHud = hud;
         resetView(false);
         f.launchTrial(course, sector);
+        lastTrial = course;
         environment();
-        race.begin(f, manual && !offline);
+        race.begin(f, manual && !offline, practice);
         if (radio.active())
             radio.needCentre = true;
         camera = 1;
@@ -161,7 +221,7 @@ struct Pilot {
     void advanceSticks(const Sticks &input, int ticks) {
         if (demo || ticks < 0)
             throw std::invalid_argument("Invalid stick sequence");
-        if (paused)
+        if (paused || follow.waiting)
             return;
         if (ticks && f.rush.active && !trialFinished())
             race.scripted();
@@ -236,7 +296,16 @@ struct Pilot {
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             pause(true);
             break;
+        case SDL_EVENT_TEXT_INPUT:
+            if (navigation.editing && e.text.text)
+                navigation.input(e.text.text);
+            break;
         case SDL_EVENT_KEY_DOWN:
+            if (navigation.expanded) {
+                if (!e.key.repeat || e.key.key == SDLK_BACKSPACE || e.key.key == SDLK_UP || e.key.key == SDLK_DOWN)
+                    key(e.key.key);
+                break;
+            }
             if (!e.key.repeat) {
                 if (e.key.key == SDLK_M && (e.key.mod & SDL_KMOD_SHIFT))
                     return changeMusic();
@@ -281,7 +350,7 @@ struct Pilot {
             else if (action == rc::Action::Mode)
                 key(SDLK_F);
         }
-        if (paused)
+        if (paused || photo.request || mysteryGame.request || follow.waiting)
             return;
         if (demo) {
             elapsed += dt;
@@ -336,6 +405,8 @@ struct Pilot {
             f.actorWeather = weather;
             f.actorLight = lighting;
             for (int i = 0; i < ticks; ++i) {
+                if (follow.enabled && f.flying >= train::duration - 1.e-8)
+                    break;
                 f.tick(input);
                 if (f.rush.active)
                     race.sample(f, input);
@@ -374,6 +445,10 @@ struct Pilot {
         aim(f.a, F2(0));
     }
     void resetView(bool automatic) {
+        navigation.reset();
+        follow.start(follow.enabled);
+        photo.start(photo.active());
+        mysteryGame.retry();
         streetPad.reset();
         paused = false;
         demo = automatic;
@@ -398,6 +473,18 @@ struct Pilot {
         f.actorLight = lighting;
         f.actorWeather = weather;
     }
+    void startStreet() {
+        // Validate the saved coordinates against the same scene that will fly.
+        // Never substitute the legacy site used for race selection as a home.
+        resetView(false);
+        environment();
+        const auto start = street_launch::launch(f, streetPlan->id, streetPlan->point);
+        if (!start.ok)
+            throw std::runtime_error(streetPlan->label + " • " + start.reason());
+        navigation.customHome = start.position;
+        startMode = GPS;
+        setupManual();
+    }
     void launch(unsigned site, bool automatic) {
         resetView(automatic);
         f.reset();
@@ -416,6 +503,8 @@ struct Pilot {
             street_pads::launch(f, *streetPad);
         } else
             f.launchCity(path != CityRoute::Quay, site);
+        if (follow.enabled)
+            train::launch(f);
         environment();
         if (demo)
             route(0.);
@@ -425,14 +514,124 @@ struct Pilot {
     void pause(bool wanted) {
         if (paused && !wanted)
             radio.discardSwitches();
+        navigation.closeMap();
         paused = wanted;
+        if (wanted)
+            mysteryGame.request = photo.request = false;
         radio.keyboard = {};
         if (radio.active())
             radio.needCentre = true;
         if (wanted)
             sound.silence();
     }
+    void changeMystery(int id) {
+        // Only the camera pitch and objective change. Keep the aircraft and home intact.
+        mysteryGame.select(id);
+        aim(f.a, F2(0));
+        pause(false);
+    }
+    void toggleSport() {
+        f.select(f.mode == SPORT ? GPS : SPORT);
+    }
     void key(SDL_Keycode k) {
+        if (follow.enabled) {
+            if (k == SDLK_R)
+                launch(train::site, false);
+            else if (paused && k == SDLK_B)
+                quit = true;
+            else if (follow.mission.done)
+                return;
+            else if (k == SDLK_ESCAPE || k == SDLK_P)
+                pause(!paused);
+            else if (!paused && (k == SDLK_RETURN || k == SDLK_KP_ENTER))
+                follow.waiting = false;
+            return;
+        }
+        if (mysteryGame.active()) {
+            auto &m = mysteryGame;
+            const bool enter = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+            if (m.browsing()) {
+                if (k == SDLK_LEFT || k == SDLK_RIGHT)
+                    m.move(k == SDLK_LEFT ? -1 : 1);
+                else if (enter && m.cursor != m.mission.id)
+                    changeMystery(m.cursor);
+                else if (enter || k == SDLK_ESCAPE || k == SDLK_M || k == SDLK_P || k == SDLK_B) {
+                    m.cursor = -1;
+                    pause(m.restorePause);
+                }
+                return;
+            }
+            if (k == SDLK_M && !f.crashed && !m.request) {
+                m.browse(paused);
+                pause(true);
+            } else if (k == SDLK_R) {
+                if (streetPlan)
+                    startStreet();
+                else
+                    launch(mystery::places[m.mission.id].site, false);
+            } else if (paused && k == SDLK_B)
+                quit = true;
+            else if (m.result) {
+                if (k == SDLK_N && m.suggested >= 0 && m.credited())
+                    changeMystery(m.suggested);
+                else if (enter || k == SDLK_ESCAPE || k == SDLK_P) {
+                    m.retry();
+                    pause(false);
+                }
+            } else if (k == SDLK_ESCAPE || k == SDLK_P)
+                pause(!paused);
+            else if (k == SDLK_B && !f.crashed && !m.request)
+                toggleSport();
+            else if (k == SDLK_I && !f.crashed)
+                m.mission.hint();
+            else if (!paused && !f.crashed && (enter || k == SDLK_F12) && !f.grounded)
+                m.request = true;
+            return;
+        }
+        if (photo.active()) {
+            if (photo.result) {
+                if (k == SDLK_B)
+                    quit = true;
+                else if (k == SDLK_R)
+                    launch(1, false);
+                else if (k == SDLK_ESCAPE || k == SDLK_P || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+                    photo.start(true);
+                    pause(false);
+                }
+                return;
+            }
+            if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_F12) {
+                if (!paused && !f.crashed && photo.mission.ready())
+                    photo.request = true;
+                return;
+            }
+            if (k == SDLK_R) {
+                launch(1, false);
+                return;
+            }
+            if (k != SDLK_M && k != SDLK_ESCAPE && k != SDLK_P && !(paused && k == SDLK_B))
+                return;
+        }
+        if (navigation.expanded) {
+            if (navigation.key(k))
+                return;
+            if (k == SDLK_HOME)
+                navigation.toggleHome();
+            if (k == SDLK_M || k == SDLK_ESCAPE || k == SDLK_P)
+                pause(false);
+            return;
+        }
+        if (!paused && navigation.available(f, demo)) {
+            if (k == SDLK_HOME)
+                return navigation.toggleHome();
+            if (k == SDLK_M) {
+                pause(true);
+                navigation.nearX = f.a.p.x;
+                navigation.nearZ = f.a.p.z;
+                navigation.openMap();
+                return;
+            }
+        }
         // From the launcher, Esc must never destroy the Vulkan window or
         // discard a flight. Match the classic OpenGL pause and return keys.
         if (fromLauncher && k == SDLK_ESCAPE)
@@ -445,9 +644,14 @@ struct Pilot {
         else if (k == SDLK_F4 && !demo && (!paused || f.rush.active) && !alpine()) {
             if (f.rush.active) {
                 race.finish(f);
-                startFree(f.rush.route().site, GPS);
+                if (streetPlan) {
+                    hud = freeHud;
+                    camera = preferredView == LaunchSettings::topDown ? 1 : preferredView;
+                    startStreet();
+                } else
+                    startFree(f.rush.route().site, GPS);
             } else {
-                const int map = f.paris ? 0 : 1, course = trialAt(map, f.departure);
+                const int map = f.paris ? 0 : 1, course = trial::atPad(map, f.departure, lastTrial);
                 startTrial(course >= 0 ? course : defaultTrial(map), 0, true);
             }
         } else if (f.rush.active && paused && (k == SDLK_RETURN || k == SDLK_KP_ENTER))
@@ -455,11 +659,15 @@ struct Pilot {
         else if (f.rush.active && k == SDLK_E && f.done && !paused)
             race.share(f);
         else if (f.rush.active && (k == SDLK_R || k == SDLK_RETURN || k == SDLK_KP_ENTER)) {
-            const int sector = k == SDLK_R && !f.done ? f.rush.cleared() : 0;
-            startTrial(f.rush.course, sector, race.userFlight());
-        } else if (k == SDLK_R)
+            const bool atResult = trialFinished() && !paused;
+            const auto next =
+                k == SDLK_R ? trial::retry(f.rush, race.personal, race.assisted, atResult) : trial::Retry{};
+            startTrial(f.rush.course, next.sector, race.userFlight(), next.practice);
+        } else if (k == SDLK_R && streetPlan)
+            startStreet();
+        else if (k == SDLK_R)
             launch(currentSite(), false);
-        else if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
+        else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !streetPlan)
             launch(currentSite(), !demo);
         else if (k == SDLK_V && !paused && !f.crashed)
             selectCamera(downView ? camera : LaunchSettings::topDown);
@@ -467,6 +675,8 @@ struct Pilot {
             selectCamera(downView ? camera : (camera + 1) % 3);
         else if (k == SDLK_H && !f.rush.active)
             hud = !hud;
+        else if (k == SDLK_G && f.paris && !f.departure && !f.rush.active && !demo)
+            ienaGuide = !ienaGuide;
         else if (k == SDLK_M) {
             muted = !muted;
             if (muted)
@@ -483,15 +693,55 @@ struct Pilot {
             lighting = lighting == 1 ? 2 : 1;
         else if (!demo && !paused && !f.crashed && !f.rush.active) {
             if (k == SDLK_N && f.grounded && !f.started) {
+                streetPlan.reset();
                 const auto count = alpine() ? alpineSites.size() : f.sites().size();
                 launch((currentSite() + 1) % (count + (streetPad ? streetPads.size() : 0)), false);
             } else if (k == SDLK_B)
-                f.select(f.mode == SPORT ? GPS : SPORT);
+                toggleSport();
             else if (k == SDLK_F)
                 f.select(Mode((f.mode + 1) % modeCount));
         }
     }
     void button(SDL_GamepadButton b) {
+        if (mysteryGame.active()) {
+            switch (b) {
+            case SDL_GAMEPAD_BUTTON_LEFT_STICK: return key(SDLK_M);
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return key(SDLK_N);
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return key(SDLK_LEFT);
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return key(SDLK_RIGHT);
+            case SDL_GAMEPAD_BUTTON_WEST: return key(SDLK_R);
+            case SDL_GAMEPAD_BUTTON_NORTH: return key(SDLK_I);
+            case SDL_GAMEPAD_BUTTON_SOUTH: return key(SDLK_RETURN);
+            case SDL_GAMEPAD_BUTTON_START: return key(SDLK_ESCAPE);
+            case SDL_GAMEPAD_BUTTON_EAST:
+                if (paused)
+                    key(SDLK_B);
+                return;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP:
+                if (!paused && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))
+                    key(SDLK_B);
+                return;
+            default: return;
+            }
+        }
+        if (follow.enabled && b == SDL_GAMEPAD_BUTTON_WEST)
+            return key(SDLK_R);
+        if (photo.active() && paused && b == SDL_GAMEPAD_BUTTON_WEST)
+            return key(SDLK_R);
+        if (photo.result) {
+            if (b == SDL_GAMEPAD_BUTTON_EAST)
+                key(SDLK_B);
+            if (b == SDL_GAMEPAD_BUTTON_WEST)
+                key(SDLK_R);
+            if (b == SDL_GAMEPAD_BUTTON_SOUTH || b == SDL_GAMEPAD_BUTTON_START)
+                key(SDLK_RETURN);
+            return;
+        }
+        if (navigation.expanded)
+            return key(nav::mapKey(b, navigation.editing));
+        if (b == SDL_GAMEPAD_BUTTON_BACK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+            !paused && navigation.available(f, demo))
+            return key(SDLK_M);
         bool shift = radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
         switch (b) {
         case SDL_GAMEPAD_BUTTON_LEFT_STICK:
@@ -505,6 +755,10 @@ struct Pilot {
         case SDL_GAMEPAD_BUTTON_START:
             return key(SDLK_P);
         case SDL_GAMEPAD_BUTTON_EAST:
+            // The pause card advertises this chord. Handle it before East
+            // alone, which exits a paused flight.
+            if (shift && f.paris && !f.departure && !f.rush.active && !demo)
+                return key(SDLK_G);
             if (fromLauncher && f.rush.active)
                 return key(SDLK_ESCAPE);
             if (paused) {
@@ -546,6 +800,23 @@ struct Pilot {
     }
     void aim(const Pose &pose, F2 look, WaterView wet = {}, ImpactView hit = {}) {
         body = pose;
+        if (follow.enabled && !f.crashed) {
+            train::aim(f, eye, dir, vertical, fov);
+            return;
+        }
+        if (mysteryGame.active() && !f.crashed) {
+            mystery::aim(f, mysteryGame.mission.id, eye, dir, vertical, fov);
+            return;
+        }
+        if ((photo.active() || photo.referenceLens) && !f.crashed) {
+            // Fixed gimbal elevation, with the aircraft's yaw and roll.
+            eye = F(pose.p);
+            dir = glm::normalize(F(Flight::flatForward(pose.q)) + F(up) * std::tan(glm::radians(2.f)));
+            F top = F(pose.q * up);
+            vertical = glm::normalize(top - dir * glm::dot(top, dir));
+            fov = 46.f;
+            return;
+        }
         if (downView) {
             // A stabilised camera at the airframe, never above a ceiling.
             eye = F(pose.p);

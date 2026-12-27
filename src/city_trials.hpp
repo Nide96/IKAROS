@@ -1,6 +1,9 @@
 #pragma once
 #include "i18n.hpp"
 #include "perth.hpp"
+#include "verrieres.hpp"
+#include "ventre.hpp"
+#include "sentier.hpp"
 
 namespace ik {
 namespace trial {
@@ -24,7 +27,7 @@ inline const char *medalName(Medal medal) {
 struct MedalTimes {
     double bronze, silver, gold;
     Medal award(double t) const {
-        if (!(t > 0. && t <= 1200.))
+        if (!(bronze > 0. && t > 0. && t <= 1200.))
             return Medal::None;
         const double seconds = std::round(t * 1000.) / 1000.;
         return seconds <= gold     ? Medal::Gold
@@ -48,15 +51,80 @@ struct CityTrial {
     // When present the turn lies between gates 2 and 3. Each half-line
     // has its own timing normal. The corridor follows the two legs.
     V corner{}, exitAxis{};
+    enum class Route { Sprint, Verrieres, Halles, Sentier };
+    Route layout = Route::Sprint;
+    bool circuit() const { return layout != Route::Sprint; }
+    bool ventre() const { return layout == Route::Halles; }
+    bool sentier() const { return layout == Route::Sentier; }
+
+    // One dispatch table keeps HUD, physics, restarts and map on the same line.
+    struct Line {
+        double (*station)(int);
+        V (*point)(double);
+        V (*mark)(int);
+        V (*normal)(int);
+        const char *(*name)(int);
+        V (*guidance)(V, int);
+        const std::array<int, 4> &timing;
+        int count;
+    };
+    const Line &line() const {
+        static constexpr Line lines[]{
+            {verrieres::station, verrieres::point, verrieres::mark, verrieres::normal, verrieres::name,
+             verrieres::guidance, verrieres::timing, int(verrieres::marks.size())},
+            {ventre::station, ventre::point, ventre::mark, ventre::normal, ventre::name,
+             ventre::guidance, ventre::timing, int(ventre::marks.size())},
+            {sentier::station, sentier::point, sentier::mark, sentier::normal, sentier::name,
+             sentier::guidance, sentier::timing, int(sentier::marks.size())},
+        };
+        return lines[sentier() ? 2 : ventre() ? 1 : 0];
+    }
+    double markStation(int i) const { return line().station(i); }
+    V circuitPoint(double s) const { return line().point(s); }
+    struct Projection { double station; bool outside; };
+    Projection projection(V p) const {
+        auto check = [&](auto v) -> Projection { return {v.station, v.outside(halfWidth)}; };
+        if (sentier()) return check(sentier::project(p));
+        if (ventre()) return check(ventre::project(p));
+        return check(verrieres::project(p));
+    }
+    int markCount() const { return circuit() ? line().count : int(gates.size()); }
+    V mark(int i) const { return circuit() ? line().mark(i) : gates.at(i); }
+    V markNormal(int i) const { return circuit() ? line().normal(i) : normal(i); }
+    double markRadius(int i) const {
+        if (layout != Route::Verrieres) return radius;
+        // Leave the central handrail and the Verdeau lintel outside the hoop.
+        return i == 3 ? .88 : i == 5 ? .76 : radius;
+    }
+    int markForGate(int gate) const { return circuit() ? line().timing.at(gate) : gate; }
+    int timedGate(int i) const {
+        if (!circuit())
+            return i;
+        for (int gate = 0; gate < int(gates.size()); ++gate)
+            if (markForGate(gate) == i)
+                return gate;
+        return -1;
+    }
+    const char *markName(int i) const { return circuit() ? line().name(i) : name(); }
+    V circuitGuidance(V p, int i) const { return circuit() ? line().guidance(p, i) : mark(i); }
     bool bent() const { return exitAxis != V(0.); }
-    V normal(int gate) const { return gate >= 2 && bent() ? exitAxis : forward; }
+    V normal(int gate) const {
+        if (circuit())
+            return markNormal(markForGate(gate));
+        return gate >= 2 && bent() ? exitAxis : forward;
+    }
     double station(V p) const {
+        if (circuit())
+            return projection(p).station;
         if (!bent())
             return glm::dot(p - gates.front(), forward);
         const double a = glm::dot(p - corner, forward), b = glm::dot(p - corner, exitAxis);
         return glm::dot(corner - gates.front(), forward) + (-a > b ? std::min(a, 0.) : std::max(b, 0.));
     }
     bool outside(V p) const {
+        if (circuit()) {
+            return projection(p).outside;
+        }
         if (bent()) {
             V d = p - corner;
             d.y = 0.;
@@ -69,9 +137,39 @@ struct CityTrial {
         return std::abs(glm::dot(p - gates.front(), right()) + startLateral) > halfWidth;
     }
     const char *name() const { return tr(fr, en); }
-    const char *hint() const { return tr(hintFr, hintEn); }
+    const char *hint(int sector = 0) const {
+        if (sentier()) {
+            if (sector == 1)
+                return tr("Traverse Bourg-l’Abbé et prépare la remontée vers le Caire.",
+                          "Fly through Bourg-l’Abbé and line up for the ride to Passage du Caire.");
+            if (sector == 2)
+                return tr("Aligne-toi sous la verrière et vise la place du Caire.",
+                          "Line up under the glass roof and head for Place du Caire.");
+            return tr(hintFr, hintEn);
+        }
+        if (ventre()) {
+            if (sector == 1)
+                return tr("Passe sous la passerelle, puis remonte vers Pierre-Lescot.",
+                          "Fly under the footbridge, then climb towards Pierre-Lescot.");
+            if (sector == 2)
+                return tr("Suis Sainte-Opportune, traverse Rivoli et rejoins le Châtelet.",
+                          "Follow Sainte-Opportune, cross Rivoli and reach Châtelet.");
+            return tr(hintFr, hintEn);
+        }
+        if (circuit() && sector == 1)
+            return tr("Freine à l’hôtel, tourne à gauche puis descends l’escalier de Jouffroy.",
+                      "Brake at the hotel, turn left and descend the Jouffroy stairs.");
+        if (circuit() && sector == 2)
+            return tr("Suis la verrière de Verdeau et tourne à droite au dernier coude.",
+                      "Follow the glass roof of Verdeau and turn right at the final bend.");
+        return tr(hintFr, hintEn);
+    }
     V right(int gate = 0) const { return glm::cross(normal(gate), up); }
-    V startPosition(int first = 0) const { return gates.at(first) - 3. * normal(first); }
+    V startPosition(int first = 0) const {
+        if (circuit())
+            return circuitPoint(markStation(markForGate(first)) - 3.);
+        return gates.at(first) - 3. * normal(first);
+    }
     double length(int first = 0) const { return station(gates.back()) - station(gates[first]); }
 };
 inline const auto cityTrials = [] {
@@ -220,6 +318,25 @@ inline const auto cityTrials = [] {
                   {boulevard + 3. * inbound + 11.53 * up, dome - 4.5 * inbound + 10.38 * up,
                    dome + 4.5 * outbound + 11.19 * up, faubourg - 3. * outbound + 9.93 * up},
                   0., dome, outbound},
+        // Append only: previous saved profiles and Blackbox keys keep their meaning.
+        CityTrial{"verrieres-sport-v1", 0, passage_site::panoramas, "Les Trois Verrières", "Three Glass Roofs",
+                  "PARIS / PANORAMAS", "Traverse le boulevard, descends l’escalier de Jouffroy puis vise Verdeau.",
+                  "Cross the boulevard, descend the Jouffroy stairs, then aim for Verdeau.",
+                  verrieres::normal(0), 1.05, 1.95, {48.2, 42.3, 39.2},
+                  {verrieres::mark(0), verrieres::mark(2), verrieres::mark(5), verrieres::mark(7)},
+                  0., {}, {}, CityTrial::Route::Verrieres},
+        CityTrial{"ventre-sport-v1", 0, 57, "Le Ventre de Paris", "The Belly of Paris",
+                  "PARIS / SAINT-EUSTACHE", "Descends vers le jardin Nelson-Mandela et vise la Canopée.",
+                  "Descend towards the Nelson Mandela garden and aim for the Canopy.",
+                  ventre::normal(0), 1.60, 5., {139.5, 129.1, 123.8},
+                  {ventre::mark(0), ventre::mark(2), ventre::mark(5), ventre::mark(7)},
+                  0., {}, {}, CityTrial::Route::Halles},
+        CityTrial{"sentier-sport-v1", 0, passage_site::grandCerf, "Les Secrets du Sentier", "Secrets of the Sentier",
+                  "PARIS / GRAND-CERF", "Passe sous les passerelles du Grand-Cerf et anticipe la chicane.",
+                  "Fly under the Grand-Cerf walkways and prepare for the chicane.",
+                  sentier::normal(0), .74, 3.6, {106., 94.6, 88.5},
+                  {sentier::mark(0), sentier::mark(2), sentier::mark(5), sentier::mark(7)},
+                  0., {}, {}, CityTrial::Route::Sentier},
     };
 }();
 inline int trialAt(int map, int site) {
@@ -238,7 +355,11 @@ struct TrialClock {
     const CityTrial &route() const { return cityTrials[course]; }
     bool inGallery() const { return active && course == 0; }
 
-    int first = 0, next = 0;
+    // first/next/split remain timing indices for old logs, ghosts and sector
+    // restarts. An untimed marker cannot award a split or advance a sector.
+    int first = 0, next = 0, checkpoint = 0;
+    int nextMark() const { return route().circuit() ? checkpoint : next; }
+    double lastMark = -1.;
     double start = -1., last = -1.;
     std::array<double, 3> split{};
     bool complete() const { return next == 4; }
@@ -249,6 +370,7 @@ struct TrialClock {
         course = index;
         active = true;
         first = next = std::clamp(sector, 0, 2);
+        checkpoint = route().markForGate(first);
     }
     // Called after physical contact resolution, at 480 Hz. Interpolate the
     // intersection, not the HUD clock or the 30 Hz Blackbox samples.
@@ -256,17 +378,37 @@ struct TrialClock {
         if (complete())
             return nullptr;
         const auto &track = route();
-        if (track.station(now) - track.station(track.gates[first]) < -3.8 || track.outside(now))
+        const int i = nextMark();
+        if (track.circuit()) {
+            // A plane extended through the wall can intersect a different
+            // nave. Only judge it locally. Neither jumping over it nor
+            // retreating into an already validated nave is a legal route.
+            const auto pose = track.projection(now);
+            const int origin = track.markForGate(first);
+            const double floor =
+                i == origin ? track.markStation(origin) - 3.8 : track.markStation(i - 1) - 1.5;
+            if (pose.outside || pose.station < floor || glm::distance(before, now) > 3.)
+                return "Sortie du parcours";
+            const double ahead = track.markStation(i) - pose.station;
+            if (ahead < -2.)
+                return "Porte manquée";
+            if (ahead > 3.)
+                return nullptr;
+        } else if (track.station(now) - track.station(track.gates[first]) < -3.8 || track.outside(now))
             return inGallery() ? "Sortie de la galerie" : "Sortie du parcours";
-        V target = track.gates[next];
-        double from = glm::dot(before - target, track.normal(next)), to = glm::dot(now - target, track.normal(next));
+        const V target = track.mark(i), axis = track.markNormal(i);
+        double from = glm::dot(before - target, axis), to = glm::dot(now - target, axis);
         if (from >= 0. || to < 0.)
             return nullptr;
         double part = -from / (to - from);
         V miss = glm::mix(before, now, part) - target;
-        if (glm::dot(miss, miss) > track.radius * track.radius)
+        if (glm::dot(miss, miss) > sq(track.markRadius(i)))
             return "Porte manquée";
         double crossing = time - (1. - part) * dt;
+        lastMark = crossing;
+        ++checkpoint;
+        if (track.timedGate(i) < 0)
+            return nullptr;
         if (next == first)
             start = crossing;
         else

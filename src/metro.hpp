@@ -128,6 +128,45 @@ struct Car {
 };
 static_assert(sizeof(Car) == 36);
 class Metro {
+    // At the NW corner of the Arc, IGN class 2 returns include a second
+    // level below the paving. Fit only the upper surface of the two patches
+    // in the original IKS3 tile, before collision, lighting or either upload.
+    // The ramps and the separate cycling tunnel mesh must stay untouched.
+    static void gradeEtoile(std::span<QuayVertex> vertices) {
+        if (vertices.size() != 702 * 3 ||
+            crc32(0, reinterpret_cast<const Bytef *>(vertices.data()), vertices.size_bytes()) != 0xd2678746u)
+            return;
+        for (size_t i = 0; i < vertices.size(); i += 3) {
+            auto face = vertices.subspan(i, 3);
+            bool graded = false;
+            for (auto &v : face) {
+                float x = v.p.x, z = v.p.z;
+                F normal;
+                if (x >= 362 && x <= 382 && z >= -1916 && z <= -1898) {
+                    x -= 372;
+                    z += 1907;
+                    v.p.y = 31.61652f + .01607f * x + .00519f * z +
+                            .0004614f * x * z - .0002095f * x * x - .0005965f * z * z;
+                    normal = {-.01607f - .0004614f * z + .000419f * x, 1.f,
+                              -.00519f - .0004614f * x + .001193f * z};
+                } else if (x >= 352 && x <= 360 && z >= -1890 && z <= -1880) {
+                    v.p.y = 31.50635f + .0176f * (x - 356) + .00675f * (z + 1886);
+                    normal = {-.0176f, 1.f, -.00675f};
+                } else
+                    continue;
+                normal = glm::normalize(normal) * 127.f;
+                for (int j = 0; j < 3; ++j)
+                    v.n[j] = int8_t(std::lround(normal[j]));
+                graded = true;
+            }
+            // The steep triangles of the old pit used the quay-wall material,
+            // which would still reject a landing even after lifting the ground.
+            if (graded)
+                for (auto &v : face)
+                    v.id = 5;
+        }
+    }
+
     // In the existing IKS3 archive some party walls inherit the height of
     // a low courtyard eave. Trim only transverse gables in the open Meurice
     // passage. Apply before building either the BVH or a GPU batch.
@@ -163,6 +202,8 @@ class Metro {
         vertices.resize(out);
     }
     rivoli_gallery::Galleries galleries;
+    std::vector<QuayVertex> ienaAprons;
+    unsigned ienaBlock = ~0u;
     // Rendering (including the camera probe) and the 480 Hz flight thread
     // share the block index. Only the short seek/read pair holds the file lock.
     mutable std::mutex cacheGuard, fileGuard;
@@ -430,6 +471,8 @@ class Metro {
     struct Local {
         unsigned index;
         std::unique_ptr<CollisionMesh> mesh;
+        // Scoped to one immutable block and accessed only under cacheGuard.
+        CollisionMesh::Neighborhood near{};
     };
     mutable std::vector<Local> nearby;
     mutable std::vector<unsigned> traffic;
@@ -477,9 +520,10 @@ class Metro {
     }
     // Keep an overlap on every side of the active cell. Use actual triangle
     // bounds, never the block's centre, for roofs crossing a seam.
-    void focus(F p) const {
+    bool focus(F p) const {
         if (glm::all(glm::lessThan(glm::abs(p - anchor), F(48.f))))
-            return;
+            return false;
+        const bool jump = glm::any(glm::greaterThan(glm::abs(p - anchor), F(176.f)));
         anchor = p;
         std::vector<Local> next;
         Bounds box{p - F(88, 2000, 88), p + F(88, 2000, 88)};
@@ -501,6 +545,28 @@ class Metro {
             if (horiz(V(c.center - p)) < c.period + 100.)
                 traffic.push_back(i);
         }
+        return jump;
+    }
+    // A long camera cut can invalidate every mesh under the rotors at once.
+    // Decode the exact blocks that lower() must visit. The ordered triangle
+    // queries still run on the calling thread under cacheGuard.
+    void prepareJump(const Bounds &ray) const {
+        std::vector<Local *> pending;
+        for (auto &s : nearby)
+            if (blocks[s.index].overlaps(ray))
+                pending.push_back(&s);
+        if (pending.size() < 4)
+            return;
+        const unsigned n = std::min(3u, map_startup::lanes());
+        auto load = [&](unsigned lane) {
+            for (size_t j = lane; j < pending.size(); j += n)
+                physics(*pending[j]);
+        };
+        map_startup::Task one(n > 1, [&] { if (n > 1) load(1); });
+        map_startup::Task two(n > 2, [&] { if (n > 2) load(2); });
+        load(0);
+        one.wait();
+        two.wait();
     }
     const CollisionMesh &physics(Local &s) const {
         if (auto slot = blocks[s.index].contactSlot)
@@ -512,6 +578,18 @@ class Metro {
 
   public:
     bool paris = false;
+    // A small generated district shares the same spatial bounds, streaming
+    // and contact generation as the packaged masonry. Append only after
+    // reading all overlays, whose indices must remain stable.
+    void addIenaAprons(std::vector<QuayVertex> mesh) {
+        ienaBlock = unsigned(blocks.size());
+        auto &b = blocks.emplace_back();
+        b.layer = 1;
+        b.count = unsigned(mesh.size() / 3);
+        for (const auto &v : mesh)
+            b.add(v.p);
+        ienaAprons = std::move(mesh);
+    }
     const auto &rivoliGalleries() const { return galleries; }
     static bool arcade(const District &block) {
         if (!block.overlayArea)
@@ -649,12 +727,16 @@ class Metro {
     std::vector<QuayVertex> load(unsigned i, std::vector<Tree> *renderTrees = nullptr) const {
         const auto &b = blocks.at(i);
 
+        if (i == ienaBlock)
+            return ienaAprons;
         if (b.layer != 3) {
             if (paris && b.layer == 1)
                 if (auto fix = galleries.corrected.find(i); fix != galleries.corrected.end())
                     return fix->second;
             std::vector<QuayVertex> vertices(b.count * 3);
             inflateBlock(vertices.data(), vertices.size() * sizeof(QuayVertex), b.bytes, b.offset, b.part);
+            if (paris && !b.layer && i == 1106)
+                gradeEtoile(vertices);
             if (paris && !b.detail && b.overlaps({{2763, 10, -927}, {2898, 13.06f, -854}}))
                 trimGallery(vertices);
             if (paris && b.layer == 1 && b.overlaps(Richelieu::pavilion))
@@ -687,17 +769,19 @@ class Metro {
     }
     void lower(V p, double &bottom, Surface &out) const {
         std::lock_guard lock(cacheGuard);
-        focus(F(p));
+        const bool jump = focus(F(p));
         Bounds ray{F(p.x, bottom, p.z), F(p)};
+        if (jump && paris)
+            prepareJump(ray);
         for (auto &s : nearby)
             if (blocks[s.index].overlaps(ray))
-                physics(s).lower(p, bottom, out);
+                physics(s).lower(p, bottom, out, &s.near);
     }
     bool hit(const Bounds &box, V p, V inv, const Surface *floor, Surface *impact = nullptr) const {
         std::lock_guard lock(cacheGuard);
         focus(F(p));
         for (auto &s : nearby)
-            if (blocks[s.index].overlaps(box) && physics(s).hit(box, p, inv, floor, impact))
+            if (blocks[s.index].overlaps(box) && physics(s).hit(box, p, inv, floor, impact, &s.near))
                 return true;
         return false;
     }

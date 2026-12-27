@@ -196,10 +196,12 @@ def summary(rows):
     }
 
 
-def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False, canal=False, galeries=False, boulevards=False, vivienne=False, gares=False):
+def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite=False, rives=False, monuments=False, chatelet=False, marais=False, rivedroite=False, canal=False, galeries=False, boulevards=False, vivienne=False, gares=False, balanced=False):
     if sum((pompidou, coeur, cite, rives, monuments, chatelet, marais, rivedroite, canal, galeries, boulevards, vivienne, gares)) > 1:
         raise ValueError("Choisir un seul parcours")
-    extreme = canal or galeries or boulevards or vivienne or gares
+    if type(balanced) is not bool or (balanced and (visite or not (gares or boulevards))):
+        raise ValueError("Équilibré réservé au chronométrage des gares ou des boulevards")
+    extreme = not balanced and (canal or galeries or boulevards or vivienne or gares)
     if gares:
         if visite:
             raise ValueError("Mesure des cinq gares uniquement")
@@ -288,6 +290,10 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         for zone in zones:
             if not 0 < int(meta.get("Train frames " + zone, 0)) <= 1080:
                 raise ValueError(f"Rames absentes ou décompte invalide • {zone}")
+    if balanced:
+        expected.update({"Protocol": f"{code}-balanced-v1", "Profile": "balanced", "Frame cap": "0",
+                         "Internal": "adaptive", "Reflection": "adaptive", "Shadow": "1536",
+                         "Timing": "host intervals including simulation and final GPU wait"})
     if extreme:
         expected.update({"Profile": "extreme110", "Frame cap": "0", "Internal": "2112 x 1320",
                          "Reflection": "2112 x 1320", "Shadow": "3072"})
@@ -346,7 +352,10 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         if (
             abs(r["seconds"] - (i + 1) / 60) > 1.0e-6
             or r["ms"] <= 0
-            or (not extreme and r["ms"] < 1000 / 60 - 0.05)
+            or (not (extreme or balanced) and r["ms"] < 1000 / 60 - 0.05)
+            or (balanced and abs(r["record_ms"] + r["wait_ms"] - r["work_ms"]) > 0.0001)
+            or (balanced and (i == 0 or (gares and i % 1080 == 0))
+                and (r["quality"], r["scale_pct"], r["reflection_pct"]) != (1, 100, 100))
             or r["quality"] not in ((2,) if extreme else (0, 1, 2))
             or (r["scale_pct"], r["reflection_pct"]) not in (
                 ((110, 110),) if extreme else ((100, 100), (100, 90), (90, 90), (70, 70))
@@ -365,6 +374,11 @@ def verify(report, reference, *, pompidou=False, visite=False, coeur=False, cite
         < 1.0e-5
     ):
         raise ValueError("Moyenne incohérente")
+    if balanced and (
+        meta.get("Render scale min") != str(min(r["scale_pct"] for r in frames))
+        or meta.get("Reflection scale min") != str(min(r["reflection_pct"] for r in frames))
+    ):
+        raise ValueError("Échelles adaptatives incompatibles avec la trace")
     groups = {
         k: summary([r for r in frames if r["move"] in parts])
         for k, parts in zones.items()
@@ -385,6 +399,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("reference", type=Path)
+    parser.add_argument("--balanced", action="store_true")
     district = parser.add_mutually_exclusive_group()
     district.add_argument("--pompidou", action="store_true")
     district.add_argument("--visite-pompidou", action="store_true")
@@ -422,6 +437,7 @@ if __name__ == "__main__":
                 cite=args.cite or args.visite_cite,
                 canal=args.canal or args.visite_canal,
                 gares=args.chrono_gares,
+                balanced=args.balanced,
                 vivienne=args.chrono_vivienne or args.visite_vivienne,
                 boulevards=args.chrono_boulevards or args.visite_boulevards,
                 galeries=args.chrono_passages or args.visite_passages,

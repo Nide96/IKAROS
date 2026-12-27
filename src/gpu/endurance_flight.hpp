@@ -44,6 +44,8 @@ struct Runner {
 // entirely in memory. There is no import from or save to the player folder.
 inline Sticks raceSticks(const Flight &f, double pitch) {
     const auto &track = f.rush.route();
+    if (track.circuit())
+        return referenceCircuit(f, pitch);
     if (track.bent())
         return referenceTurn(f, pitch);
     const V delta = track.gates[f.rush.next] - f.a.p;
@@ -55,7 +57,7 @@ inline Sticks raceSticks(const Flight &f, double pitch) {
 // Match the inspection runs to their city, independently of the order of the
 // time trials in saved profiles. Each challenge is inspected exactly once.
 inline std::span<const int> trialsFor(endurance::Site site) {
-    static constexpr int rivoli[]{0, 5, 6, 10, 11, 14}, seine[]{1}, north[]{2, 7, 8, 9, 12, 13, 15}, perth[]{3, 4};
+    static constexpr int rivoli[]{0, 5, 6, 10, 11, 14, 17, 18}, seine[]{1}, north[]{2, 7, 8, 9, 12, 13, 15, 16}, perth[]{3, 4};
     switch (site) {
     case endurance::RivoliStreet:
         return rivoli;
@@ -76,7 +78,7 @@ inline void race(Pilot &p, int id, const auto &capture) {
     opponent.launchTrial(id);
     Log log;
     Sticks input{};
-    for (int i = 0; i < 45 * 480 && !opponent.done && !opponent.crashed && !opponent.drillMiss; ++i) {
+    for (int i = 0; i < 240 * 480 && !opponent.done && !opponent.crashed && !opponent.drillMiss; ++i) {
         if (!(i % 8))
             input = raceSticks(opponent, .94);
         opponent.tick(input);
@@ -93,7 +95,7 @@ inline void race(Pilot &p, int id, const auto &capture) {
     p.race.reference = p.race.imported.split;
     capture(0);
     bool seen = false;
-    for (int i = 0; i < 45 * 60 && !p.trialFinished(); ++i) {
+    for (int i = 0; i < 240 * 60 && !p.trialFinished(); ++i) {
         p.advanceTrial(raceSticks(p.f, .74), 8);
         if (!seen && p.f.rush.next == 2 && p.ghostPose()) {
             capture(1);

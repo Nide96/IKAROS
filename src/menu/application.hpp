@@ -3,6 +3,7 @@
 #include "gamepad_identity.hpp"
 #include "startup.hpp"
 #include "prepare_pipe.hpp"
+#include "prologue.hpp"
 #include <iostream>
 #include <optional>
 
@@ -54,7 +55,7 @@ inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int act
         return returned(Outcome::Normal);
     // 126/127 are executable and loader failures. Never retry a signal,
     // a wait error, a tool or a game error after the first image.
-    if (presented || !gpu || config.renderer != Settings::automatic ||
+    if (presented || !gpu || config.mission() || config.streetLaunch() || config.renderer != Settings::automatic ||
         (code != Settings::startupFailure && code != 126 && code != 127))
         return returned(Outcome::Failed);
     std::cerr << tr("IKAROS • Vulkan indisponible, démarrage avec OpenGL.",
@@ -137,6 +138,8 @@ struct Window : Controls {
         for (auto &photo : art.photo)
             photo = {};
         art.charts = {};
+        art.references = {};
+        art.personal = {};
         film.select({}, 0);
         std::vector<uint8_t>().swap(film.pixels);
     }
@@ -172,10 +175,11 @@ struct Window : Controls {
         syncSwitches();
         dirty = true;
     }
+    std::string guide;
     int paintedCity = -1;
     void paint(StartupView *startup = nullptr) {
         dirty = false;
-        const bool search = !startup && m.chartOpen() && m.typing;
+        const bool search = !startup && (m.chartOpen() || m.editingDestination) && m.typing;
         if (search != SDL_TextInputActive(window)) {
             if (search)
                 SDL_StartTextInput(window);
@@ -216,6 +220,11 @@ struct Window : Controls {
         if (preview.player)
             v.previewName = preview.player->name();
         v.draw();
+        if (!guide.empty()) {
+            c.box({0, 0, c.w, 74}, ink);
+            c.box({0, 70, c.w, 4}, mint);
+            c.label(guide, c.w / 2, 45, 24, mint, Bold, .5f, 0, c.w - 32);
+        }
         paintedCity = m.chartOpen() ? m.chartMap : -1;
         hits = std::move(v.hits);
         screen = {};
@@ -302,6 +311,22 @@ struct Window : Controls {
         if (drag >= 0)
             slide(mouseX);
         const int over = hover(mouseX, mouseY);
+        if (over >= 0 && m.photoMenu >= 0 && hits[over].kind == PhotoTile) {
+            m.photoCursor = hits[over].index;
+            m.photoMenu = 0;
+        }
+        if (over >= 0 && hits[over].kind == MysteryKey) {
+            const int key = hits[over].index;
+            if (m.photoMenu >= 0) {
+                if (key == SDLK_J || key == SDLK_H)
+                    m.photoMenu = key == SDLK_H ? 1 : 0;
+            } else if (m.home >= 0 && !m.passportPage) {
+                constexpr int keys[] = {SDLK_V, SDLK_C, SDLK_D, SDLK_T, SDLK_P, SDLK_K};
+                for (int i = 0; i <= Model::Passport; ++i)
+                    if (key == keys[i])
+                        m.home = i;
+            }
+        }
         // Keep Enter/A in sync with what the user sees. Moving across a pin
         // should never slide the map out from under the pointer.
         if (m.hasMatch() && !m.pinned && !m.typing && paintedCity == m.chartMap && over >= 0 &&
@@ -375,7 +400,7 @@ struct Window : Controls {
             int i = hover(mouseX, mouseY);
             panning = m.chartOpen() && m.zoom && i >= 0 && hits[i].kind == ChartArea;
             if (i >= 0)
-                click(hits[i], mouseX);
+                click(hits[i], mouseX, mouseY);
             break;
         }
         case SDL_EVENT_MOUSE_WHEEL: {
@@ -391,7 +416,21 @@ struct Window : Controls {
             int delta = e.wheel.y < 0 ? 1 : -1;
             if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
                 delta = -delta;
-            if (m.chartOpen()) {
+            if (m.passportPage) {
+                m.passportPage->move(delta);
+                break;
+            }
+            if (m.photoMenu >= 0)
+                break;
+            if (m.mysteryBook()) {
+                if (!m.compareShot)
+                    m.browseMystery(m.s.mysteryId + delta, m.s.mysteryLevel);
+            } else if (m.street.open()) {
+                if (m.editingDestination)
+                    m.moveSuggestion(delta);
+                else
+                    m.street.zoomBy(-delta);
+            } else if (m.chartOpen()) {
                 const int i = hover(mouseX, mouseY);
                 if (i >= 0 && (hits[i].kind == ChartArea || hits[i].kind == Marker || hits[i].kind == Zoom)) {
                     m.zoomBy(-delta);
@@ -512,8 +551,34 @@ struct Window : Controls {
             padHints = false;
         dirty = true;
     }
+    void watch() {
+        replayFilm=false;
+        preview.stop();
+        m.playing=false;
+        notice.clear();
+        dirty=true;
+        cinema::Player show;
+        bool ok=show.open(renderer,m.s);
+        bool leave=false;
+        while(ok && !leave){
+            auto state=show.tick(renderer,m.s,false);
+            if(state==cinema::End)break;
+            if(state==cinema::Failed || (state==cinema::Frame && (!show.paint(renderer)||!SDL_RenderPresent(renderer)))){ok=false;break;}
+            SDL_Event e{};
+            if(SDL_WaitEventTimeout(&e,show.delay()))do{
+                if(e.type==SDL_EVENT_QUIT || e.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED){result=Leave;return;}
+                if(cinema::skip(e))leave=true;
+                if(e.type==SDL_EVENT_GAMEPAD_ADDED || e.type==SDL_EVENT_GAMEPAD_REMOVED ||
+                   e.type==SDL_EVENT_RENDER_DEVICE_RESET)event(e);
+                if(e.type==SDL_EVENT_RENDER_DEVICE_RESET)ok=false;
+            }while(SDL_PollEvent(&e));
+        }
+        show.hush();
+        if(!ok)notice=tr("Film indisponible sur cette installation.","Film unavailable on this installation.");
+    }
     int run() {
         while (result == Stay) {
+            if(replayFilm){watch(); if(result!=Stay)break;}
             animate(SDL_GetTicks());
             if (dirty)
                 paint();

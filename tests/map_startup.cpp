@@ -56,6 +56,24 @@ static void indexSplits() {
             mesh.vertices.push_back(v);
         }
         mesh.buildIndex({}, 6);
+        CollisionMesh::Neighborhood cache;
+        // Share the leaf list between a short ground probe and the hull.
+        // Alternate continuous motion, a jump, and an empty part of the block.
+        for (double x : {12.14, 12.22, 12.32, 87.18, 87.27, -3., 12.08}) {
+            const V p(x, 1.04 + int(x) % 17, .25), radius(.21, .06, .21);
+            const Bounds box{F(p - radius), F(p + radius)};
+            double a = p.y - .35, b = a;
+            Surface floor, cached, impact, other;
+            mesh.lower(p, a, floor);
+            mesh.lower(p, b, cached, &cache);
+            auto same = [](const Surface &s, const Surface &t) {
+                return s.kind == t.kind && s.point == t.point && s.normal == t.normal;
+            };
+            check(a == b && same(floor, cached), "Cached ground probe changed the support");
+            bool hit = mesh.hit(box, p, 1. / radius, nullptr, &impact);
+            bool otherHit = mesh.hit(box, p, 1. / radius, nullptr, &other, &cache);
+            check(hit == otherHit && same(impact, other), "Cached hull probe changed the impact");
+        }
         // The small final iteration also verifies that rebuilding discards
         // the old root and the previous right subtree.
         for (unsigned i = 0; i <= count; ++i) {

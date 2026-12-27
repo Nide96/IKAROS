@@ -92,7 +92,7 @@ struct StartupView {
         c.label(tr("PRÉPARATION DU VOL", "FLIGHT PREPARATION"), x, y + 271, 16, mint, Mono, 0, 2.2f);
         c.label(city(s.map), x - 5, y + 378, 98, text, Bold, 0, -3);
         c.box({x, y + 419, 8, 8}, amber, 1, 4);
-        c.label(s.activity == 3 ? cityTrials[s.trial].name() : siteText(sites(s.map)[s.departure()].name),
+        c.label(departureName(s),
                 x + 21, y + 430, 20, text, Mono, 0, 1, 534);
         if (retry)
             c.label(

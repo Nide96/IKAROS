@@ -1,9 +1,16 @@
 #pragma once
 #include "sim.hpp"
+#include "verrieres_reference.hpp"
+#include "ventre_reference.hpp"
+#include "sentier_reference.hpp"
 
 // Stick inputs only for unranked inspections and CPU calibration. Turning
 // under the rotunda requires braking while the target is still ahead.
 namespace ik {
+inline Sticks referenceCircuit(const Flight &f, double pitch) {
+    if (f.rush.route().sentier()) return referenceSentier(f, pitch);
+    return f.rush.route().ventre() ? referenceVentre(f, pitch) : referenceVerrieres(f, pitch);
+}
 inline Sticks referenceTurn(const Flight &f, double pitch) {
     const auto &track = f.rush.route();
     const auto &body = f.a;

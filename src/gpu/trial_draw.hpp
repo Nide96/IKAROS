@@ -60,9 +60,10 @@ struct TrialGeometry {
             }
     }
     static M hoop(const CityTrial &track, int gate, F eye) {
-        const float radius = float(track.radius);
-        return M(glm::vec4(F(track.right(gate)) * radius, 0), glm::vec4(U * radius, 0),
-                 glm::vec4(-F(track.normal(gate)) * radius, 0), glm::vec4(F(track.gates[gate] - V(eye)), 1));
+        const float radius = float(track.markRadius(gate));
+        const V axis = track.markNormal(gate);
+        return M(glm::vec4(F(glm::cross(axis, up)) * radius, 0), glm::vec4(U * radius, 0),
+                 glm::vec4(-F(axis) * radius, 0), glm::vec4(F(track.mark(gate) - V(eye)), 1));
     }
     static M phantom(const trial::Frame &pose, float arm, F eye) {
         M matrix = glm::scale(glm::mat4_cast(glm::quat(pose.q)), F(arm));
@@ -157,10 +158,14 @@ class TrialDraw {
         SDL_BindGPUGraphicsPipeline(pass, opaque);
         SDL_BindGPUVertexBuffers(pass, 0, &v, 1);
         SDL_BindGPUIndexBuffer(pass, &i, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        for (int g = clock.next; g < 4; ++g) {
+        const auto &track = clock.route();
+        const int next = clock.nextMark();
+        for (int g = next; g < track.markCount(); ++g) {
             data.model = TrialGeometry::hoop(clock.route(), g, eye);
-            bool active = g == clock.next;
-            data.mark = {float(g == clock.first), float(active), mirror ? 2.f : s.effects.z, eye.y};
+            bool active = g == next;
+            const int gate = track.timedGate(g);
+            const float color = gate < 0 ? -1.f : float(gate == clock.first);
+            data.mark = {color, float(active), mirror ? 2.f : s.effects.z, eye.y};
             SDL_PushGPUVertexUniformData(cmd, 0, &data, sizeof data);
             SDL_DrawGPUIndexedPrimitives(pass, active ? pointerEnd : hoopCount, 1, 0, 0, 0);
         }

@@ -12,8 +12,12 @@ layout(std140,set=3,binding=0) uniform TemporalFrame {
     vec4 waterPlane;
     VehicleSample vehicles[6];
 };
+#ifdef IK_HISTORY_ONLY
+layout(location=0) out vec4 history;
+#else
 layout(location=0) out vec4 displayed;
 layout(location=1) out vec4 history;
+#endif
 
 // Only tracked body pixels take this path. The estimate is valid near the
 // projected centre and only when the old pixel belonged to the matching
@@ -130,6 +134,8 @@ vec3 resolve(vec2 uv, vec4 now) {
 void main() {
     vec4 now=texelFetch(presentImage,ivec2(gl_FragCoord.xy),0);
     vec3 rgb=resolve(gl_FragCoord.xy*extent.zw,now);
+#ifndef IK_HISTORY_ONLY
     displayed=vec4(rgb,1.);
+#endif
     history=vec4(rgb,now.a);
 }

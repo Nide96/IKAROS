@@ -4,15 +4,21 @@
 #include "gpu/street_views.hpp"
 #include "gpu/acro_benchmark.hpp"
 #include "gpu/halles_benchmark.hpp"
+#include "gpu/verrieres_benchmark.hpp"
+#include "gpu/mission_benchmark.hpp"
+#include "gpu/mystery_benchmark.hpp"
 #include "gpu/profile_benchmark.hpp"
 #include "gpu/endurance_benchmark.hpp"
 #include "gpu/startup_benchmark.hpp"
 #include "gpu/launch_previews.hpp"
+#include "gpu/iena_inspection.hpp"
 #include "gpu/survey_flight.hpp"
 #include "gpu/freestyle.hpp"
 #include "hardware.hpp"
 #include "launch_settings.hpp"
 #include "frame_limit.hpp"
+#include "flight_stats.hpp"
+#include "passport.hpp"
 #include <charconv>
 #include <numeric>
 #include <iomanip>
@@ -20,9 +26,9 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.40.0";
-constexpr auto usage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..55] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto version = "0.50.0-rc.1";
+constexpr auto usage = R"(IKAROS 0.50.0-rc.1 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..59] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            vol libre vers le Sentier
   --rue-montmartre         vol libre vers les Grands Boulevards
   --grand-cerf             vol libre depuis Dussoubs vers le passage du Grand-Cerf
@@ -55,7 +61,14 @@ constexpr auto usage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
   --benchmark-marais       même vol chronométré, option --offscreen pour le rendu seul
   --visite-vivienne      Vivienne et Colbert aller-retour, FPV Extrême 110 %, 166 s
   --visite-boulevards      Panoramas, Jouffroy et Verdeau aller-retour, FPV Extrême 110 %, 192 s
+  --navigation-paris       Vol libre guidé sur la trace du Sentier, sans capture
+    --manette              Test guidé après la mesure
+  --sentier-sport          Les Secrets du Sentier, Sport FPV, Extrême 110 % plein écran
+  --ventre-sport           Le Ventre de Paris, Sport FPV, Extrême 110 % plein écran
+  --verrieres-sport        Les Trois Verrières, Sport FPV, Extrême 110 % plein écran
+    --film-verrieres       Enregistrer aussi le tour, HUD compris, à 60 i/s
   --chrono-gares           cinq passages FPV de 18 s, plein écran Extrême 110 %
+  --balanced               aussi après --chrono-gares ou --chrono-boulevards pour tester Équilibré
   --chrono-vivienne / --chrono-boulevards   même vol chronométré en plein écran
   --visite-passages        Grand-Cerf et Bourg-l’Abbé aller-retour en FPV, Extrême 110 %, 96 s
   --chrono-passages        même vol chronométré en plein écran
@@ -78,14 +91,15 @@ constexpr auto usage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
                            Équilibré / 150 %, 125 / 150 % ou 110 / 125 %
   --benchmark-perth --medium     Elizabeth Quay et Swan River
   --benchmark-alpine --medium    lac alpin et parcours
+G  guide d’Iéna    F4  défi / vol libre
 F  modes   B  Sport   N  départ   R  repartir   L  lumière
 C  caméra (poursuite / FPV / cinéma)   V  vue verticale / retour
 F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..55] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.50.0-rc.1 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..59] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            free flight towards Sentier
   --rue-montmartre         free flight towards the Grands Boulevards
   --grand-cerf             free flight from Dussoubs towards Passage du Grand-Cerf
@@ -118,7 +132,14 @@ constexpr auto englishUsage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
   --benchmark-marais       timed flight, add --offscreen for a render to texture
   --visite-vivienne      Vivienne and Colbert FPV round trip, Extreme 110%, 166 s
   --visite-boulevards      Panoramas, Jouffroy and Verdeau FPV round trip, Extreme 110%, 192 s
+  --navigation-paris       Free flight HUD along the Sentier trace, no snapshots
+    --manette              Guided controller check after timing
+  --sentier-sport          Secrets of the Sentier, Sport FPV, fullscreen Extreme 110%
+  --ventre-sport           The Belly of Paris, Sport FPV, fullscreen Extreme 110%
+  --verrieres-sport        Three Glass Roofs, Sport FPV, fullscreen Extreme 110%
+    --film-verrieres       Also record the lap with the HUD at 60 fps
   --chrono-gares           five 18 s station flybys, fullscreen Extreme 110%
+  --balanced               also after --chrono-gares or --chrono-boulevards for an uncapped adaptive run
   --chrono-vivienne / --chrono-boulevards   same timed flight in fullscreen
   --visite-passages        Grand-Cerf and Bourg-l’Abbé FPV round trip, Extreme 110%, 96 s
   --chrono-passages        same timed flight in fullscreen
@@ -141,6 +162,7 @@ constexpr auto englishUsage = R"(IKAROS 0.40.0 • SDL GPU / Vulkan
                            Balanced / 150%, 125 / 150% or 110 / 125%
   --benchmark-perth --medium     Elizabeth Quay and the Swan River
   --benchmark-alpine --medium    alpine lake and course
+G  Iéna guide    F4  trial / free flight
 F  modes   B  Sport   N  site   R  restart   L  lighting
 C  camera (chase / FPV / cinema)   V  top-down / return
 F5  weather   F6  Christmas lights (Medium and Standard)
@@ -151,6 +173,9 @@ struct Options {
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
     bool freestyle = false, record = false, districtBench = false, districtTour = false;
+    bool blueTest = false, trainTest = false, streetTest = false, mysteryTest = false;
+    bool padCheck = false;
+    bool navigationParis = false, verrieresSport = false, verrieresFilm = false, hallesSport = false, sentierSport = false;
     bool gares = false, galeries = false, boulevards = false, vivienne = false;
     bool canal = false, rivedroite = false, marais = false, chatelet = false, monuments = false, surveyTour = false, profiles = false;
     const ik::endurance::Route *longFlight = nullptr;
@@ -173,6 +198,43 @@ struct Options {
     }
     Options(int argc, char **argv) {
         const std::string_view routeName = argc >= 2 ? argv[1] : "";
+        if (argc == 2 && routeName == "--paris-mystere-test") {
+            mysteryTest = bench = medium = taa = true;
+            cinemaScale = 110;
+            site = 0;
+            return;
+        }
+        if (argc == 2 && routeName == "--ma-rue-test") {
+            streetTest = bench = medium = taa = true;
+            cinemaScale = 110;
+            site = 0;
+            return;
+        }
+        if (argc == 2 && routeName == "--saint-lazare-test") {
+            trainTest = bench = medium = taa = true;
+            cinemaScale = 110;
+            site = train::site;
+            return;
+        }
+        if (argc == 2 && routeName == "--heure-bleue-test") {
+            blueTest = bench = medium = taa = true;
+            cinemaScale = 110;
+            site = 1;
+            return;
+        }
+        navigationParis = routeName == "--navigation-paris";
+        sentierSport = navigationParis || routeName == "--sentier-sport";
+        hallesSport = routeName == "--ventre-sport";
+        if (routeName == "--verrieres-sport" || hallesSport || sentierSport) {
+            verrieresFilm = !hallesSport && !sentierSport && argc == 3 && std::string_view(argv[2]) == "--film-verrieres";
+            padCheck = navigationParis && argc == 3 && std::string_view(argv[2]) == "--manette";
+            if (argc != 2 && !verrieresFilm && !padCheck)
+                throw std::invalid_argument(usage);
+            verrieresSport = bench = medium = taa = true;
+            cinemaScale = 110;
+            site = sentierSport ? passage_site::grandCerf : hallesSport ? 57 : passage_site::panoramas;
+            return;
+        }
         if (argc == 2 && (routeName == "--apercus-paris" || routeName == "--apercus-perth" ||
                           routeName == "--apercus-lac" || routeName == "--quartiers-paris")) {
             districtsOnly = routeName == "--quartiers-paris";
@@ -254,12 +316,15 @@ struct Options {
         const bool pompidou = routeName == "--benchmark-pompidou" || routeName == "--visite-pompidou";
         if (surveyTour || gares || vivienne || boulevards || galeries || canal || rivedroite || marais || chatelet || pompidou || rives || cite || coeur || monuments ||
             routeName == "--benchmark-halles") {
-            if (argc != 2 && (districtTour || gares || vivienne || boulevards || galeries || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
+            balanced = argc == 3 && !districtTour && (gares || boulevards) &&
+                       std::string_view(argv[2]) == "--balanced";
+            if (!balanced && argc != 2 && (districtTour || gares || vivienne || boulevards ||
+                                           galeries || argc != 3 || std::string_view(argv[2]) != "--offscreen"))
                 throw std::invalid_argument(usage);
             districtBench = bench = medium = taa = true;
-            if (gares || canal || galeries || boulevards || vivienne)
+            if (!balanced && (gares || canal || galeries || boulevards || vivienne))
                 cinemaScale = 110;
-            offscreen = argc == 3;
+            offscreen = !balanced && argc == 3;
             site = surveyTour  ? int(survey::Route::site)
                    : gares ? int(gares_course::Course::site)
                    : vivienne ? int(vivienne_course::Course::site)
@@ -285,7 +350,7 @@ struct Options {
             return;
         }
         if (argc == 2 && std::string_view(argv[1]) == "--configured") {
-            const auto &s = configured.emplace(LaunchSettings::load());
+            const auto &s = configured.emplace(LaunchSettings::load().forFlight());
             english = s.language == 1;
             if (!s.engine)
                 throw std::runtime_error(tr("Configuration Vulkan invalide", "Invalid Vulkan configuration"));
@@ -592,12 +657,12 @@ struct Game {
         draw.init();
         startup::signal(startup::Stage::Terrain);
         return Pilot(options.paris, options.site, options.demo, options.rivoli, options.dynamicWorld(),
-                     options.alpine, options.longFlight != nullptr || options.makePreviews);
+                     options.alpine, options.longFlight != nullptr || options.makePreviews || options.verrieresSport || options.blueTest || options.trainTest || options.streetTest || options.mysteryTest);
     }
     Game(Display &display, const Options &options)
         : d(display), draw(d.dev, options.paris, d.color, options.eco, options.alpine),
           pilot(loadPilot(draw, options)) {
-        HudLayout::fromLauncher = options.configured.has_value();
+        HudLayout::fromLauncher = options.configured.has_value() || options.verrieresSport;
         if (options.configured) {
             const auto &s = *options.configured;
             pilot.configure(s);
@@ -613,7 +678,7 @@ struct Game {
         std::cout << "IKZ1 • " << draw.localZones() << " • " << draw.localBytes() << " B" << std::endl;
         // A missing or stale optional volume must never prevent manual play.
         // Evidence for these workloads must use the complete light set.
-        if (options.longFlight || options.makePreviews || options.gares || options.canal || options.galeries || options.boulevards || options.vivienne) {
+        if (options.mysteryTest || options.streetTest || options.trainTest || options.blueTest || options.verrieresSport || options.longFlight || options.makePreviews || options.gares || options.canal || options.galeries || options.boulevards || options.vivienne) {
             const unsigned map = options.alpine ? 3 : options.paris ? 1 : 2;
             size_t expected = 0;
             for (const auto &volume : ik::gpu::local::volumes)
@@ -644,6 +709,8 @@ struct Game {
 
     // Only screenshots and untimed stability checks read back. The
     // swapchain is write-only, so use a separate colour target.
+    bool photoWritten = false;
+    std::string photoFile;
     void capture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32 w, Uint32 h, const std::string &file,
                  bool clean, std::vector<Uint8> *water, stability::Frame *probe) {
         SDL_GPUTextureCreateInfo ci{};
@@ -724,6 +791,11 @@ struct Game {
         bool written = png_image_write_to_file(&img, file.c_str(), false, bytes, 0, nullptr);
         SDL_UnmapGPUTransferBuffer(d.dev, download.buffer);
         png_image_free(&img);
+        if (pilot.photo.active() || pilot.mysteryGame.active()) {
+            photoWritten = written;
+            if (!written)
+                return;
+        }
         if (!written)
             throw std::runtime_error(tr("Impossible d’écrire ", "Could not write ") + file);
         std::cout << tr("Capture • ", "Screenshot • ") << file << std::endl;
@@ -768,9 +840,47 @@ struct Game {
             throw std::runtime_error("Le test demande 1920 × 1200, reçu " + std::to_string(w) + " × " +
                                      std::to_string(h));
         }
-        if (!shot.empty() || water || probe)
+        const bool finished = pilot.follow.mission.done;
+        pilot.followFrame(float(w) / h);
+        const auto &tracking = pilot.follow.mission;
+        if (!bench && !pilot.demo && pilot.follow.enabled && !pilot.follow.reference && !finished &&
+            tracking.done && !tracking.interrupted() &&
+            !passport::saveTrain(tracking.score.total(), &pilot.follow.reward))
+            std::cerr << "IKAROS • Saint-Lazare • Écriture du record impossible\n";
+        auto &photo = pilot.photo;
+        if (photo.active() && !pilot.paused && !pilot.f.crashed)
+            photo.mission.sample(pilot.f, pilot.eye, pilot.dir, pilot.vertical, pilot.fov, float(w) / h);
+        auto &session = pilot.mysteryGame;
+        auto &m = session.mission;
+        if (session.active() && !pilot.paused && !pilot.f.crashed)
+            m.sample(pilot.f, pilot.eye, pilot.dir, pilot.vertical, pilot.fov, float(w) / h, session.request);
+        if (std::exchange(session.request, false) && session.active() && !pilot.paused &&
+            !pilot.f.crashed && !pilot.f.grounded) {
+            photoWritten = false;
+            photoFile = "captures/paris-mystere-" + stamp() + ".png";
+            capture(cmd, swap, w, h, photoFile, true, nullptr, nullptr);
+            session.error = !photoWritten;
+            if (photoWritten) {
+                if (!bench && !pilot.demo)
+                    session.record(photoFile);
+                pilot.finishPhoto();
+            }
+        } else if (photo.request && !pilot.paused && photo.mission.ready()) {
+            photoWritten = false;
+            photo.request = false;
+            photoFile = "captures/heure-bleue-" + stamp() + ".png";
+            capture(cmd, swap, w, h, photoFile, true, nullptr, nullptr);
+            photo.error = !photoWritten;
+            if (photoWritten) {
+                if (!bench && !pilot.demo && !photo.referenceLens &&
+                    !passport::saveBlue(photo.mission.score.total(), photoFile, &photo.reward))
+                    std::cerr << "IKAROS • Heure bleue • Écriture du record impossible\n";
+                pilot.finishPhoto();
+            }
+        } else if (!shot.empty() || water || probe)
             capture(cmd, swap, w, h, shot, bench && !withHud, water, probe);
         else {
+            photo.request = false;
             draw.draw(cmd, record ? record->image : swap, w, h, pilot, bench && !withHud, showFps, fps,
                       trace);
             if (record)
@@ -822,11 +932,14 @@ struct Game {
         double period = 0;
         int n = 0;
         std::string file;
+        flight_stats::Recorder journal;
         while (!pilot.quit) {
+            const bool wasFlying = !pilot.paused && !pilot.demo;
             const Uint64 frameStart = maxFps ? SDL_GetTicksNS() : 0;
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
-                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+                const bool editing = pilot.navigation.editing;
+                if (!pilot.navigation.expanded && e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                     if (e.key.key == SDLK_T) {
                         draw.taa = !draw.taa;
                         SDL_SetWindowTitle(d.window, draw.taa ? "IKAROS • SDL GPU / Vulkan • TAA"
@@ -837,17 +950,25 @@ struct Game {
                                                 !(SDL_GetWindowFlags(d.window) & SDL_WINDOW_FULLSCREEN));
                     if (e.key.key == SDLK_F9)
                         showFps = !showFps;
-                    if (e.key.key == SDLK_F12)
+                    if (e.key.key == SDLK_F12 && !pilot.photo.active() && !pilot.mysteryGame.active())
                         file = "captures/sdlgpu-vol-" + stamp() + ".png";
                 }
                 pilot.event(e);
+                if (editing != pilot.navigation.editing)
+                    nav::mapTextInput(d.window, pilot.navigation.editing);
             }
             if (pilot.quit)
                 break;
             Uint64 now = SDL_GetTicksNS();
             double dt = double(now - prev) * 1.e-9;
             prev = now;
+            const bool editing = pilot.navigation.editing;
+            const flight_stats::Recorder::Counters before(pilot.f);
             pilot.advance(dt);
+            if (!pilot.demo)
+                journal.observe(before, pilot.f);
+            if (editing != pilot.navigation.editing)
+                nav::mapTextInput(d.window, pilot.navigation.editing);
             if (frame(false, file, false, now)) {
                 starting = false;
                 if (first) {
@@ -866,7 +987,10 @@ struct Game {
                 limiterNs += limitFrame(maxFps, frameStart);
             } else
                 SDL_Delay(20);
+            if (wasFlying && (pilot.paused || pilot.demo))
+                journal.flush();
         }
+        journal.flush();
     }
 
     // Matched animation times at a fixed camera, outside every timed interval.
@@ -958,7 +1082,7 @@ struct Game {
                 if (!frame(true))
                     throw std::runtime_error("Survol de l’eau indisponible");
             requireGPU(SDL_WaitForGPUIdle(d.dev), "Préparation du survol");
-            draw.budget = {};
+            draw.budget.resetHistory();
             Uint64 prev = SDL_GetTicksNS();
             size_t i = 0;
             while (i < points.size() && active()) {
@@ -1014,7 +1138,7 @@ struct Game {
                     SDL_Delay(80);
                 for (unsigned i = 0; i < 10; ++i) {
                     draw.taa = i != 0;
-                    draw.budget = {};
+                    draw.budget.resetHistory();
                     pilot.route(22. + i / 60.);
                     if (!frame(true))
                         throw std::runtime_error("Préparation du reflet impossible");
@@ -1023,7 +1147,7 @@ struct Game {
                 auto prev = SDL_GetTicksNS();
                 unsigned n = 0;
                 while (n < rows.size() && active()) {
-                    draw.budget = {};
+                    draw.budget.resetHistory();
                     pilot.route(22. + (10 + n) / 60.);
                     if (!frame(true, {}, false, prev))
                         break;
@@ -1100,7 +1224,7 @@ struct Game {
             }
         };
         for (bool adaptive : {false, true}) {
-            draw.budget = {};
+            draw.budget.resetHistory();
             draw.adaptiveDetail = adaptive;
             draw.taa = false;
             pose(start - 9. / 60.);
@@ -1184,7 +1308,7 @@ struct Game {
                         throw std::runtime_error("Préparation de la caméra indisponible");
                 }
                 requireGPU(SDL_WaitForGPUIdle(d.dev), "Préparation des caméras");
-                draw.budget = {};
+                draw.budget.resetHistory();
                 Uint64 prev = SDL_GetTicksNS();
                 size_t i = 0;
                 while (i < samples.size()) {
@@ -1225,7 +1349,7 @@ struct Game {
         // Exercise the fallback even on a fast device. This fixed-pose check
         // is deliberately outside both the timed lap and the camera CSV.
         pilot.route(t);
-        draw.budget = {};
+        draw.budget.resetHistory();
         for (int stage : {1, 2, 0}) {
             draw.budget.resolution.stage = stage;
             const auto suffix = stage == 1 ? "-reflet90" : stage == 2 ? "-scene90" : "-scene100";
@@ -1244,7 +1368,7 @@ struct Game {
         const auto budget = draw.budget;
         const bool taa = draw.taa;
         draw.taa = false;
-        draw.budget = {};
+        draw.budget.resetHistory();
         draw.budget.level = 2;
         pilot.selectCamera(1);
         pilot.lighting = 1;
@@ -1313,7 +1437,9 @@ struct Game {
         };
         std::vector<Sample> samples;
         samples.reserve(2000);
-        std::vector<FrameTrace> spans(draw.medium ? 2000 : 0);
+        std::vector<FrameTrace> spans;
+        if (draw.medium)
+            spans.reserve(2000);
         auto active = [&] {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
@@ -1346,13 +1472,14 @@ struct Game {
                 warm(28.);
             warm(0.);
             requireGPU(SDL_WaitForGPUIdle(d.dev), "Fin de la chauffe");
-            draw.budget = {};
+            draw.budget.resetHistory();
             times.clear();
             samples.clear();
+            spans.clear();
             beforeTemporal = draw.temporalCount();
             Uint64 start = SDL_GetTicksNS(), prev = start;
             while (prev - start < 30000000000ull) {
-                auto *span = draw.medium ? &spans.at(times.size()) : nullptr;
+                auto *span = draw.medium ? &spans.emplace_back() : nullptr;
                 if (span)
                     span->begin();
                 if (!active())
@@ -1604,7 +1731,7 @@ struct Game {
                             if (!frame(true))
                                 throw std::runtime_error("Vue de contrôle indisponible");
                         requireGPU(SDL_WaitForGPUIdle(d.dev), "Préparation de la vue de contrôle");
-                        draw.budget = {};
+                        draw.budget.resetHistory();
                         Uint64 begin = SDL_GetTicksNS(), prev = begin;
                         while (prev - begin < 4000000000ull && active()) {
                             poseAt(float(double(prev - begin) * 1.e-9));
@@ -1740,6 +1867,26 @@ struct Game {
                                                 : street::Pass::Seine,
                                path, active);
         }
+        // The guide is hidden on automated camera routes. Capture its actual
+        // projections after the last timed interval, before the final device check.
+        if (draw.medium && paris && !pilot.rivoli()) {
+            auto guideShot = [&](const char *name) {
+                draw.taa = false;
+                for (int i = 0; i < 5; ++i) {
+                    if (!frame(true))
+                        throw std::runtime_error("Surface de contrôle indisponible");
+                    draw.taa = withTaa;
+                }
+                if (!frame(true, "captures/" + id + "-guide-" + name + ".png", true))
+                    throw std::runtime_error("Capture du guide indisponible");
+            };
+            inspectIena(pilot, guideShot);
+            // A missed start illustrates the debrief on the actual scene.
+            // Non-interactive trials never load or save a player's records.
+            pilot.startTrial(trialAt(0, 0));
+            pilot.advanceTrial({0., 0., 0., -.75}, 480 * 3);
+            guideShot("bilan");
+        }
         d.verify(true);
         std::vector<double> sorted = times;
         std::sort(sorted.begin(), sorted.end());
@@ -1864,7 +2011,7 @@ int main(int argc, char **argv) try {
         if (options.record)
             movie.emplace(flightId, course);
         Display d;
-        const bool fullscreen = (options.longFlight && !options.offscreen) ||
+        const bool fullscreen = options.mysteryTest || options.streetTest || options.trainTest || options.blueTest || options.verrieresSport || (options.longFlight && !options.offscreen) ||
                                 (options.configured && options.configured->fullscreen);
         const bool loading = options.configured && !options.bench && ik::startup::active();
         if (loading)
@@ -1876,7 +2023,8 @@ int main(int argc, char **argv) try {
         const auto start = startup_test::Clock::now();
         d.init(options.bench, options.medium, fullscreen, options.offscreen, loading);
         const auto deviceReady = startup_test::Clock::now();
-        if (options.paris && !options.bench && !options.demo && !options.districtTour)
+        if (options.paris && !options.bench && !options.demo && !options.districtTour &&
+            !(options.configured && options.configured->streetLaunch()))
             ik::parisTraffic(SDL_GetPerformanceCounter() / 1009);
         Game game(d, options);
         if (options.freestyle) {
@@ -1884,7 +2032,15 @@ int main(int argc, char **argv) try {
             next.paris = false;
             auto perth = std::make_unique<Game>(d, next);
             flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
-        } else if (options.makePreviews)
+        } else if (options.mysteryTest)
+            mysteryBenchmark(game, stamp(), version);
+        else if (options.streetTest)
+            missionBenchmark<false, true>(game, stamp(), version);
+        else if (options.trainTest)
+            missionBenchmark<true>(game, stamp(), version);
+        else if (options.blueTest)
+            missionBenchmark<false>(game, stamp(), version);
+        else if (options.makePreviews)
             previews::capture(game, stamp(), options.districtsOnly);
         else if (options.startupTest)
             startup_test::measure(game, *options.longFlight, options.warmCache, start, deviceReady, stamp(),
@@ -1897,12 +2053,14 @@ int main(int argc, char **argv) try {
             profiles::compare(game, stamp(), options.comparison);
         else if (options.surveyTour)
             flySurvey(game, stamp(), version);
+        else if (options.verrieresSport)
+            flyVerrieres(game, stamp(), version, options.verrieresFilm, options.hallesSport, options.sentierSport, options.navigationParis, options.padCheck);
         else if (options.gares)
-            flyDistrict<ik::gares_course::Course>(game, stamp(), version, false);
+            flyDistrict<ik::gares_course::Course>(game, stamp(), version, false, options.balanced);
         else if (options.vivienne)
             flyDistrict<ik::vivienne_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.boulevards)
-            flyDistrict<ik::boulevards_course::Course>(game, stamp(), version, options.districtTour);
+            flyDistrict<ik::boulevards_course::Course>(game, stamp(), version, options.districtTour, options.balanced);
         else if (options.galeries)
             flyDistrict<ik::galeries_course::Course>(game, stamp(), version, options.districtTour);
         else if (options.canal)
@@ -1932,6 +2090,7 @@ int main(int argc, char **argv) try {
         else {
             game.play(starting);
             if (options.configured && options.configured->activity != 3 &&
+                !options.configured->mission() &&
                 !options.configured->rememberCamera(game.pilot.cameraPreference()))
                 std::cerr << "IKAROS • " << ik::tr("Impossible de mémoriser la caméra", "Could not save camera")
                           << '\n';
