@@ -6,7 +6,8 @@
 #include "city_routes.hpp"
 #include "flight_music.hpp"
 #include "site_clip.hpp"
-#include "radio_setup.hpp"
+#include "radio_monitor.hpp"
+#include "usb_access.hpp"
 #include "street_plan.hpp"
 #include "mystery_records.hpp"
 #include "passport_page.hpp"
@@ -87,7 +88,16 @@ enum Action {
     RadioReset,
     RadioBack,
     RadioSave,
-    RadioCancel
+    RadioCancel,
+    RadioDiagnostic,
+    RadioDji,
+    RadioDjiModel,
+    RadioProbe,
+    RadioChannels,
+    RadioClear,
+    RadioAccess,
+    RadioInstall,
+    RadioCheck
 };
 inline int switchIndex(Action action) {
     return action >= RadioArm && action <= RadioReset ? action - RadioArm : -1;
@@ -363,6 +373,11 @@ struct Model {
     int tab = FlightPlan, row = -1, popup = -1;
     std::vector<Row> rows;
     RadioSetup radio;
+    std::optional<RadioMonitor> monitor;
+    UsbAccess usb;
+    rcn3::State djiState = rcn3::State::Disabled;
+    rcn3::Model djiModel = rcn3::Model::Auto;
+    std::optional<bool> requestDji;
     bool switchPage = false;
     int displayedCourse = -1;
     double recordTime = 0., importedTime = 0.;
@@ -729,7 +744,43 @@ struct Model {
             rebuild();
         }
     }
+    bool pendingSerialEdit() const {
+        return radio.editing() && radio.available() && rcn3::ours(SDL_GetJoystickFromID(radio.list[radio.index].id));
+    }
     void radioOptions() {
+        if (monitor) {
+            if (usb.open) {
+                if (usb.canInstall())
+                    command(tr("Installer la règle USB", "Install USB rule"), RadioInstall);
+                else if (usb.busy())
+                    command(usb.state == UsbAccess::State::Checking ? tr("Vérification…", "Checking…")
+                                                                  : tr("Autorisation en cours…", "Authorizing…"),
+                            RadioCheck, false);
+                else
+                    command(tr("Vérifier à nouveau", "Check again"), RadioCheck);
+                command(tr("Retour au diagnostic", "Back to diagnostics"), RadioBack);
+                return;
+            }
+            auto &p = *monitor;
+            command(djiState == rcn3::State::Disabled ? tr("Activer les RC-N", "Enable RC-N")
+                                                      : tr("Désactiver les RC-N", "Disable RC-N"),
+                    RadioDji, !pendingSerialEdit());
+            constexpr const char *models[]{"Auto", "RC-N1", "RC-N2", "RC-N3"};
+            rows.push_back({tr("Modèle RC-N", "RC-N model"), nullptr, {{0, models[int(djiModel)]}},
+                            !pendingSerialEdit(), RadioDjiModel});
+            const auto source = p.automatic() ? "Auto" : std::to_string(p.index + 1) + " / " +
+                                                        std::to_string(radio.list.size());
+            rows.push_back({tr("Source du test", "Test input"), nullptr, {{0, source}},
+                            !radio.list.empty(), RadioProbe});
+            if (p.pages() > 1) {
+                const auto value = std::to_string(p.page + 1) + " / " + std::to_string(p.pages());
+                rows.push_back({tr("Canaux", "Channels"), nullptr, {{0, value}}, true, RadioChannels});
+            }
+            command(tr("Effacer les mesures", "Clear readings"), RadioClear, p.index >= 0);
+            command(tr("Accès USB des RC-N", "RC-N USB access"), RadioAccess);
+            command(tr("Retour aux manches", "Back to sticks"), RadioBack);
+            return;
+        }
         const bool learning = radio.step >= 0;
         const bool selected = radio.index >= 0 && radio.available();
         if (switchPage) {
@@ -774,10 +825,49 @@ struct Model {
         command(learning ? tr("Annuler l’étalonnage", "Cancel calibration")
                          : tr("Annuler les changements", "Discard changes"),
                 RadioCancel, editingRadio());
+        command(tr("Diagnostic USB", "USB diagnostics"), RadioDiagnostic, !learning);
     }
     void radioAction(Action action, int direction = 0) {
         const int d = direction ? direction : 1;
+        const Action back = usb.open ? RadioAccess : monitor ? RadioDiagnostic : RadioSwitches;
         switch (action) {
+        case RadioAccess:
+            if (!monitor)
+                return;
+            usb.open = true;
+            usb.check();
+            // Always start on Back. A second press cannot authorize a change.
+            row = 1;
+            break;
+        case RadioCheck:
+            if (usb.open)
+                usb.check();
+            break;
+        case RadioInstall:
+            usb.install();
+            row = 1;
+            break;
+        case RadioDiagnostic:
+            monitor.emplace().select(radio.list);
+            row = 0;
+            break;
+        case RadioDji:
+            requestDji = !requestDji.value_or(djiState != rcn3::State::Disabled);
+            break;
+        case RadioDjiModel:
+            djiModel = rcn3::Model((int(djiModel) + d + 4) % 4);
+            if (requestDji.value_or(djiState != rcn3::State::Disabled))
+                requestDji = true;
+            break;
+        case RadioProbe:
+            monitor->cycle(radio.list, d);
+            break;
+        case RadioChannels:
+            monitor->page = (monitor->page + d + monitor->pages()) % monitor->pages();
+            break;
+        case RadioClear:
+            monitor->clear();
+            break;
         case RadioDevice:
             radio.cycle(d);
             break;
@@ -806,6 +896,11 @@ struct Model {
                 radio.cancel();
             break;
         case RadioBack:
+            if (usb.open) {
+                usb.open = false;
+                break;
+            }
+            monitor.reset();
             switchPage = false;
             break;
         case RadioSave:
@@ -820,7 +915,7 @@ struct Model {
         rebuild();
         if ((action == RadioLearn && radio.step < 0 && radio.mapped) || action == RadioBack)
             for (int i = 0; i < int(rows.size()); ++i)
-                if (rows[i].action == (action == RadioBack ? RadioSwitches : RadioSave) && rows[i].enabled)
+                if (rows[i].action == (action == RadioBack ? back : RadioSave) && rows[i].enabled)
                     row = i;
     }
     Model(Settings config, bool vk) : s(config), available(vk) {
@@ -1143,12 +1238,16 @@ struct Model {
         }
         if (row >= int(rows.size()) || (row >= 0 && !rows[row].enabled))
             row = tab == RadioTab ? 0 : -1;
+        if (monitor && row == 0 && !rows[0].enabled)
+            row = usb.open ? 1 : 2;
     }
     void switchTab(int n) {
         const int next = (n + TabCount) % TabCount;
         if (tab == RadioTab) {
             if (next == tab)
                 return;
+            usb.open = false;
+            monitor.reset();
             radio.leave();
             switchPage = false;
         }
@@ -1180,7 +1279,7 @@ struct Model {
                 row = -1;
             if (row < -1)
                 row = int(rows.size()) - 1;
-        } while (row < 0 ? editingRadio() : !rows[row].enabled);
+        } while (row < 0 ? (monitor || editingRadio()) : !rows[row].enabled);
     }
     void chooseMap(int n) {
         // Changing scenery may also cancel a Sport time trial and switch playlists.

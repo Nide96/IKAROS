@@ -184,7 +184,7 @@ struct Site {
     void signs(auto visit) const {
         if (footOnly)
             return;
-        if (!closedA)
+        if (!closedA && (rule != Rule::GiveWay || !closedB))
             visit(a);
         if (paired() && !closedB && rule != Rule::GiveWay)
             visit(b);

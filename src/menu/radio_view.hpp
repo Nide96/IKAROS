@@ -132,6 +132,7 @@ inline void drawRadioPanel(Canvas &c, const RadioSetup &r, Rect b, bool switches
     const char *status = r.listening >= 0 ? tr("AFFECTATION EN COURS", "ASSIGNING SWITCH")
                          : r.missing || (selected && !r.available()) ? tr("INDISPONIBLE", "UNAVAILABLE")
                          : !r.active                                 ? tr("NON ENREGISTRÉ", "UNSAVED")
+                         : selected && r.automaticRCN ? tr("RC-N • SÉLECTION AUTO", "RC-N • AUTO SELECT")
                          : selected ? tr("PROFIL ENREGISTRÉ", "SAVED PROFILE")
                                     : tr("SÉLECTION AUTOMATIQUE", "AUTO SELECT");
     c.box({x, y + 444, 8, 8}, tone, 1, 4);
@@ -148,6 +149,8 @@ inline void drawRadioPanel(Canvas &c, const RadioSetup &r, Rect b, bool switches
     const char *hint = r.missing || (selected && !r.available())
                            ? tr("Rebranche ta radio ou repasse en mode Auto.",
                                 "Reconnect your radio or switch back to Auto.")
+                       : r.list.empty() ? tr("Pour une DJI, ouvre Diagnostic USB.",
+                                             "For a DJI controller, open USB diagnostics.")
                        : !selected ? tr("Choisis un périphérique avec les flèches pour régler les manches.",
                                         "Use the device arrows to select and configure a controller.")
                        : !r.mapped ? tr("L’assistant identifie les quatre axes et leur sens.",

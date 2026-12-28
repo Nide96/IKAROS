@@ -65,7 +65,7 @@ namespace passage_site {
 inline constexpr int grandCerf = 44, bourg = 45, panoramas = 46, jouffroy = 47, verdeau = 48,
                      vivienne = 49, colbert = 50, brady = 51, caire = 52, vero = 53, prado = 54;
 }
-constexpr std::array<LaunchSite, 59> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
+constexpr std::array<LaunchSite, 94> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
                                                  {"TROCADÉRO", {-116, 390, -602}, eiffel},
                                                  {"TOUR EIFFEL", {337, 44, -156}, ienaPier},
                                                  {"BIR-HAKEIM", {-202, 12, 72}, eiffel},
@@ -124,6 +124,13 @@ constexpr std::array<LaunchSite, 59> parisSites{{{"PONT D’IÉNA", seinePad, ei
                                                  {"RUE MONTMARTRE", {4035.65, 390, -914.86}, {4030.93, 10, -944.62}},
                                                  {"SAINT-EUSTACHE", {4145, 390, -681}, {4126, 10.3, -657}},
                                                  {"PORTE DU LOUVRE", {3919, 390, -598}, {3917, 11., -582}},
+                                                 {"PORT DES INVALIDES", {1634, 6, -685.4}, {1660, 3.2, -687.6}},
+                                                 {"PORT DU LOUVRE", {2940, 5, -408.2}, {2964.9, 3.1, -395.16}},
+                                                 {"PORT DE SOLFÉRINO", {2471, 7, -502.3}, {2497, 3, -487.9}},
+                                                 {"PONT ALEXANDRE III", {1824, 6, -690.0}, {1834, 2.8, -706.5}},
+                                                 {"RUE RAMBUTEAU", {4413.7, 12, -539.5}, {4382, 8.95, -550.58}},
+#include "quais_departs.inc"
+#include "quais_departs_nord_sud.inc"
 }};
 // One lap around the pier separating spans two and three. The wide turns
 // clear the masonry noses and give the pilot a view of the next opening.

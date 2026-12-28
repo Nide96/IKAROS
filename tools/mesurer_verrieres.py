@@ -633,7 +633,7 @@ def run(root, model, job):
     street = route == "ma_rue"
     passport = route == "passeport"
     if passport:
-        require(job.get("passeport_version") == "0.50.0", "nouvelle demande passeport 0.50 stable requise")
+        require(job.get("passeport_version") == "0.54.0", "nouvelle demande passeport 0.54 stable requise")
     mystery = route == "paris_mystere" or passport
     paired = train or blue or street or mystery
     title = ("Les Secrets de Paris" if mystery else "Rue Montorgueil" if street else "Départ de Saint-Lazare" if train else "L’heure bleue" if blue else "Paris en vol libre vers Rue Montorgueil" if navigation else

@@ -40,6 +40,11 @@ int main() {
     // lanterns (warm glass, material 14) instead of generic closed bulbs.
     const std::array<F, 2> arletty = {F(5430.5342f, 15.9092f, -1768.3025f),
                                       F(5449.1890f, 15.9092f, -1777.7551f)};
+    // A conical lantern and two bowls in the 14th also replace stock bulbs.
+    const std::array<F, 3> custom = {F(2267.0188f, 40.9975f, 2519.0743f),
+                                     F(2028.56f, 41.8505f, 2252.58f),
+                                     F(2024.26f, 41.8505f, 2248.90f)};
+    std::array<size_t, 3> shades{};
     std::array<size_t, 2> glass{};
     std::array<size_t, 5> spray{};
     std::array<size_t, 10> highRise{};
@@ -50,6 +55,10 @@ int main() {
     std::array<size_t, 18> roofs{}, slopes{};
     size_t pools = 0, lawns = 0;
     std::array<size_t, 4> relief{};
+    const auto passageArea = metro.blocks.at(54334).overlayArea;
+    verify(passageArea && passageArea != metro.blocks.at(4107).overlayArea, "Traversées du sixième absentes");
+    std::array<size_t, 3> passages{};
+    size_t cardinet = 0;
     // The first legacy crossing is replaced in place by ponts.ikh.
     const auto bridgeArea = metro.blocks.at(4107).overlayArea;
     verify(bridgeArea != 0, "Secteur des ponts absent");
@@ -76,8 +85,13 @@ int main() {
             verify(b.layer == 2 && b.count <= 7000 && b.count * 3 == vertices.size() + 3 * retired,
                    "Taille du relief architectural");
             const bool bridge = b.detail == 90 && b.overlayArea == bridgeArea;
-            verify(b.detail == 58 || b.detail == 132 || b.detail == 232 || bridge, "Portée du relief");
-            relief[b.detail == 58 ? 0 : b.detail == 132 ? 1 : bridge ? 3 : 2] += vertices.size() / 3;
+            if (b.overlayArea == passageArea && i >= 54334 && i <= 54356) {
+                verify(b.detail == 68 || b.detail == 95 || b.detail == 122, "Portée des traversées");
+                passages[b.detail == 68 ? 0 : b.detail == 95 ? 1 : 2] += vertices.size() / 3;
+            } else {
+                verify(b.detail == 58 || b.detail == 132 || b.detail == 232 || bridge, "Portée du relief");
+                relief[b.detail == 58 ? 0 : b.detail == 132 ? 1 : bridge ? 3 : 2] += vertices.size() / 3;
+            }
             for (size_t j = 0; j < vertices.size(); j += 3) {
                 auto v = &vertices[j];
                 F normal(v->n[0], v->n[1], v->n[2]);
@@ -104,6 +118,15 @@ int main() {
                     }
                 }
                 railing += v->id == 32;
+            }
+        }
+        if (i == 16761 || i == 16762) {
+            for (size_t t = i == 16761 ? 1492 : 1104; t <= (i == 16761 ? 1497u : 1104u); ++t) {
+                const auto &v = vertices.at(3 * t);
+                auto n = glm::cross(vertices.at(3 * t + 1).p - v.p, vertices.at(3 * t + 2).p - v.p);
+                verify(v.id == 10 && (v.params & 128) && v.n[1] > 125 && n.y > 0,
+                       "Couverture de Pont-Cardinet retournée");
+                ++cardinet;
             }
         }
         // Each dry edge on an interior 128 m boundary must have an exact
@@ -174,11 +197,18 @@ int main() {
             awnings += v.id == 28;
             rails += v.id == 24;
             bulbs += v.id == 7;
+            if (i == 54406 && v.id == 14)
+                shades[0] += glm::distance(v.p, custom[0]) < .38f;
+            if (i == 54414 && v.id == 0)
+                for (int j : {1, 2})
+                    shades[j] += glm::distance(v.p, custom[j]) < .38f;
             if (v.id == 14)
                 for (size_t j = 0; j < arletty.size(); ++j)
                     glass[j] += glm::distance(v.p, arletty[j]) < .34f;
         }
     }
+    verify(cardinet == 7, "Couverture de Pont-Cardinet manquante");
+    verify(passages == std::array<size_t, 3>{3238, 672, 21360}, "Détails des traversées incomplets");
     verify(oldCoaches.empty(), "Bloc de gare absent");
     verify(relief[0] && relief[1] && relief[2] && relief[3], "Couche d’architecture absente");
     for (auto count : carvings)
@@ -212,7 +242,13 @@ int main() {
                    std::count_if(metro.lampPositions.begin(), metro.lampPositions.end(), centered) == 1,
                "Lanterne de la passerelle Arletty incomplète ou désaxée");
     }
-    verify(bulbs == 36 * (metro.lampPositions.size() - arletty.size()),
+    for (size_t j = 0; j < custom.size(); ++j) {
+        auto centered = [&](auto p) { return glm::distance(F(p), custom[j]) < .01f; };
+        verify(shades[j] == (j ? 90u : 72u) &&
+                   std::count_if(metro.lampPositions.begin(), metro.lampPositions.end(), centered) == 1,
+               "Lanterne du quatorzième incomplète ou désaxée");
+    }
+    verify(bulbs == 36 * (metro.lampPositions.size() - arletty.size() - custom.size()),
            "Décalage entre lampes et sources lumineuses");
     for (auto p : metro.lampPositions)
         verify(abs(p.x - parisCenter.x) < 4096 && abs(p.z) < 4096 && p.y > 1 && p.y < 155,

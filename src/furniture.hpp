@@ -22,7 +22,7 @@ inline unsigned draw(bool paris, F eye, F view, int quality, std::vector<Actor> 
             return;
         const bool fine = distance < (tall ? 41.f : 27.f) + quality * (tall ? 16.f : 9.f);
         const auto fade = -float(sm(end * .77f, end, distance));
-        groups[2 * int(i.kind) + int(fine)].push_back({glm::vec4(i.position, fade), glm::vec4(i.axis, -1.f)});
+        groups[2 * int(i.modelKind()) + int(fine)].push_back({glm::vec4(i.position, fade), glm::vec4(i.axis, -1.f)});
         if (signage && i.stop && distance < visible.back().distance && glm::dot(i.axis, d) < -.15f) {
             Board next{&i, distance};
             for (auto &b : visible)
@@ -70,12 +70,17 @@ inline bool touches(const Item &item, ActorProbe &b) {
     case Steel:
         return line({0, .015, 0}, {0, .898, 0}, item.kind == Steel ? .105 : .084) ||
                line({0, 0, 0}, {0, .091, 0}, .129);
+    case Tulipe:
     case Bin:
+        if (item.modelKind() == Tulipe)
+            return line({0, .202, 0}, {0, .725, 0}, .198) ||
+                   box({0, .915, 0}, {.414, .059, .414});
         return line({0, 0, -.214}, {0, 1.173, -.214}, .039) || line({0, .329, .024}, {0, .766, .024}, .19) ||
                box({0, 1.067, -.18}, {.176, .181, .019});
     case Recycle:
         return box({0, .523, 0}, {.566, 1.069, .495});
     case Rack:
+    case Courier:
     case Cycle:
         for (double x : {-.789, 0., .789}) {
             for (double s : {-.366, .366})
@@ -84,7 +89,9 @@ inline bool touches(const Item &item, ActorProbe &b) {
             if (line({x, .809, -.33}, {x, .809, .33}, .026) || line({x, .348, -.362}, {x, .348, .362}, .014))
                 return true;
         }
-        if (item.kind == Cycle) {
+        if (item.kind == Cycle || item.kind == Courier) {
+            if (item.modelKind() == Courier && box({.124, .875, .572}, {.37, .231, .316}))
+                return true;
             for (double z : {-.544, .544}) {
                 V hub(.124, .337, z), d = b.point - hub;
                 d.x = 0;

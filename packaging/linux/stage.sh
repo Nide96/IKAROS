@@ -34,7 +34,7 @@ if [[ -x "$build/ikaros_gpu" ]]; then
     apps+=("$libs/ikaros_gpu")
     mkdir "$libs/gpu"
     install -m644 "$build"/gpu/*.spv "$build"/gpu/*.ikb "$libs/gpu/"
-    install -m644 "$build/gpu/paris.i7c" "$build/gpu/paris.iko" "$build/gpu/rivoli.ikm" "$libs/gpu/"
+    install -m644 "$build/gpu/paris.i7c" "$build/gpu/paris.iko" "$build/gpu/paris.ikl2" "$build/gpu/rivoli.ikm" "$libs/gpu/"
     # Match the checked-in volumes, excluding any stale outputs from an older build.
     for volume in assets/light/*.ikz; do
         install -m644 "$build/gpu/${volume##*/}" "$libs/gpu/"
@@ -58,6 +58,9 @@ for exe in "${apps[@]}"; do
         exit 1
     fi
 done
+# SDL_GetBasePath points to usr/lib/ikaros in the native bundle.
+install -d "$app/usr/lib/docs/rc-n3"
+install -m644 docs/rc-n3/usb.py docs/rc-n3/70-ikaros-rc-n3.rules "$app/usr/lib/docs/rc-n3/"
 install -m644 flight.cfg LICENSE CREDITS.md "$game/"
 mkdir -p "$game/src" "$game/tools"
 install -m644 src/{furniture_data,storefront_data}.inc "$game/src/"

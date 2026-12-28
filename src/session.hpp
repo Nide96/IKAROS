@@ -1647,7 +1647,7 @@ struct Session {
             int currentWeather = r.weather;
             if (!replayWeatherOverride && (page == Page::Replay || (page == Page::Photo && photoFrom == Page::Replay)))
                 r.weather = a.actorWeather;
-            r.render(w, h, a, time, menu, view, look, wet, hit);
+            r.render(w, h, a, time, menu, view, look, wet, hit, !autoFly && !testing);
             r.weather = currentWeather;
             r.quality = originalQuality;
             r.scale = originalScale;

@@ -220,8 +220,8 @@ struct Camera : CameraRig {
     M vp, skyRays;
     void aim(const Pose &a, float t, float aspect, bool title, int cam, F2 look = F2(0), WaterView wet = {},
              bool city = false, Mode mode = GPS, bool paris = false, bool reverseZ = false,
-             ImpactView hit = {}, const AcroProfile &acro = {}) {
-        place(a, t, aspect, title, cam, look, wet, city, mode, paris, hit, acro);
+             ImpactView hit = {}, const AcroProfile &acro = {}, const Params *gps = nullptr) {
+        place(a, t, aspect, title, cam, look, wet, city, mode, paris, hit, acro, gps);
         float nearZ = fpv ? .038f : .075f, farZ = city ? 5900.f : 3100.f;
         // Maps (reflectedDepth - waterDepth) to the difference in reciprocal distances.
         depthDifferenceScale = (reverseZ ? -1.f : 1.f) * (1.f / nearZ - 1.f / farZ);
@@ -420,7 +420,7 @@ struct Renderer {
         scale = percent ? clamp(percent, 50, 125) / 100.f : q == 0 ? .67f : q == 1 ? .85f : 1.f;
     }
     void render(int w, int h, const Flight &f, float t, int menu, int camera, F2 look = F2(0),
-                WaterView wet = {}, ImpactView hit = {}) {
+                WaterView wet = {}, ImpactView hit = {}, bool gpsMount = false) {
         auto &city = f.paris ? parisCity : this->city;
         city.paris = f.paris;
         const int light = lighting(f.perth);
@@ -438,7 +438,7 @@ struct Renderer {
             camera = 0;
         bool reverseZ = f.perth && clipControl;
         cam.aim(f.a, t, float(w) / h, menu == 1, camera, look, wet, f.perth, f.mode, f.paris, reverseZ, hit,
-                f.acro);
+                f.acro, gpsMount ? &f.c : nullptr);
         double elapsed = f.streetTime() + (hit ? hit.time : 0.);
         F2 climate = f.paris ? parisForecast(weather, elapsed) : F2(0);
         if (f.perth) {
@@ -588,6 +588,7 @@ struct Renderer {
             world.set("spruce", 6);
             world.set("grade", quality);
             world.set("river", premium ? 2 : int(f.perth));
+            world.set("seine", int(f.paris));
             world.set("climate",climate);
             if (!pass) {
                 const bool blowing = !wet && !hit && (!still || droneVisible);

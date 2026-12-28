@@ -2,6 +2,8 @@
 
 [Français](README.md) · [Flight controls](../../README.en.md#controls)
 
+**DJI RC-N or FPV controller?** [Check the model and USB setup](../after-050/README.en.md#flying-with-a-dji-controller-on-linux) before calibrating. An RC-N uses an opt-in serial connection. Linux must expose FPV 2 and 3 as joysticks.
+
 **Radio** sets up the physical sticks. **Flight** selects the flight mode and camera. Fly GPS in first person, switch to Sport and then Acro, all with the same stick layout.
 
 ![Launcher showing a virtual eight-axis radio in Mode 3](radio-profile-en.png)

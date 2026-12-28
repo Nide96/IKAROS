@@ -4,7 +4,17 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Version stable 0.50.0](docs/v119/RELEASE.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version précédente 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+**[Version stable 0.54.0](docs/after-050/README.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version précédente 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0)
+
+## Paris à hauteur de quai · Les nouveautés de la 0.54
+
+Paris passe à **94 départs**. Choisis **60 · Port des Invalides** pour frôler les péniches, **73 · Pont Neuf** pour emprunter le chemin bas ou **92 · Pont Cardinet** pour suivre une rame. La caméra FPV oscille moins en GPS et les reflets restent plus lisibles sous les ponts.
+
+[![Promenades, bateaux, tunnels et oiseaux sur la Seine dans IKAROS](docs/after-050/quais.webp)](docs/after-050/README.md)
+
+[Les 35 nouveaux départs, les corrections de la carte et les mesures](docs/after-050/README.md) · [Configurer une radio DJI](docs/after-050/README.md#piloter-avec-une-radio-dji-sous-linux) · [Crédits](CREDITS.md#paris-et-radiocommandes-051-à-054)
+
+**Tu pilotes avec une DJI RC-N3 ?** Ouvre **Radio → Diagnostic USB** dans le lanceur. Le premier vol a été validé avec une RC-N3 physique sous Linux depuis les sources. Les RC-N1, RC-N2 et FPV 2/3 restent expérimentales. Le Flatpak ne donne pas accès aux ports série RC-N par défaut.
 
 ## Cinématique d’ouverture · 1 min 18 s
 
@@ -37,7 +47,7 @@ Vols programmés dans IKAROS · Radeon 780M · Vulkan · [Crédits](CREDITS.md)
 
 Choisis le départ **47 · Panoramas**. Longe la devanture de Stern, traverse le boulevard Montmartre et entre dans **Jouffroy**. À l’hôtel Chopin, tourne à gauche, descends au-dessus des marches puis vire à droite devant la librairie. De l’autre côté de la rue de la Grange-Batelière, file sous la verrière de **Verdeau**.
 
-La 0.50 propose **59 départs prédéfinis** sur **53,81 km²** de zone de vol et **17 chronos** à Paris. Les [11 sprints sous les verrières](#défis-chrono-à-paris-et-perth) se jouent dans les passages couverts, entre les vitrines, sous les passerelles et jusque dans le virage à angle droit du Prado.
+La 0.54 propose **94 départs prédéfinis** sur **53,81 km²** de zone de vol et **17 chronos** à Paris. Les [11 sprints sous les verrières](#défis-chrono-à-paris-et-perth) se jouent dans les passages couverts, entre les vitrines, sous les passerelles et jusque dans le virage à angle droit du Prado.
 
 - **Prépare ton vol.** Depuis le plan de vol (**P**), clique sur la [miniature à droite](docs/v103/plan-de-vol.png) ou appuie sur **M**. Sur la [grande carte](docs/v103/carte-de-vol.png), cherche un lieu ou un défi avec **Ctrl + F**, puis choisis le vol libre ou le chrono. **Espace** lance le vol.
 - **Explore les quartiers.** Suis les écluses depuis le départ **44 · Canal Saint-Martin** ou longe les commerces depuis **56 · Montorgueil**. À partir de **21 · Les Halles**, descends sous la Canopée jusqu’au patio.
@@ -94,7 +104,7 @@ De la place du Tertre au viaduc d’Austerlitz, découvre Paris au rythme du dro
 
 ### Où décoller
 
-- **[Paris](#voler-à-paris)** · 59 départs et environ **53,81 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
+- **[Paris](#voler-à-paris)** · 94 départs et environ **53,81 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
 - **[Perth](#voler-à-perth)** · Pars d’Elizabeth Quay, passe sous la [passerelle reconstruite](docs/v76/README.md) et suis les promeneurs jusqu’au front de mer.
 - **[Val d’Or](#vol-libre)** · Retrouve le lac, les pontons et les trois anneaux. Le [chargement](docs/v75/README.md) a été revu sur les trois cartes.
 
@@ -307,7 +317,7 @@ Depuis les [sources](#compiler-le-jeu), lance **`./jouer.sh --menu`** ou **`./jo
 
 ### Choisir une activité
 
-Depuis l’accueil de la 0.50, clique sur une carte ou utilise la croix directionnelle, puis **Entrée**, **Croix** sur DualSense ou **A** sur Xbox. Depuis les sources, tu peux aussi ouvrir une activité directement avec `./jouer.sh --menu` suivi d’une seule option du tableau. Pour décoller depuis le plan, appuie sur **Espace**, **Options** ou **Start**.
+Depuis l’accueil de la 0.54, clique sur une carte ou utilise la croix directionnelle, puis **Entrée**, **Croix** sur DualSense ou **A** sur Xbox. Depuis les sources, tu peux aussi ouvrir une activité directement avec `./jouer.sh --menu` suivi d’une seule option du tableau. Pour décoller depuis le plan, appuie sur **Espace**, **Options** ou **Start**.
 
 | Depuis l’accueil | Activité | Option après `--menu` |
 | --- | --- | --- |
@@ -338,7 +348,7 @@ Ouvre directement le profil avec `./jouer.sh --passeport`. Si une mission réser
 
 **Changer de destination en vol libre.** Ouvre la carte avec **M**, puis la recherche avec **N**. Sur DualSense, utilise **L1 + Create**, puis **Carré**. Sur Xbox, utilise **LB + View**, puis **X**. Choisis parmi 4 593 voies et 46 repères parisiens. **F2** ajoute ou retire un favori et **Tab** filtre la liste. Confirme avec **Entrée** et referme la carte pour reprendre le vol. Le guidage indique une direction à vol d’oiseau.
 
-**Carte des départs.** Depuis le plan de vol à Paris ou à Perth, clique sur la miniature à droite ou appuie sur **M** ou **L3** pour agrandir la carte hors ligne. **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** revient au plan de vol. Paris propose 59 départs prédéfinis.
+**Carte des départs.** Depuis le plan de vol à Paris ou à Perth, clique sur la miniature à droite ou appuie sur **M** ou **L3** pour agrandir la carte hors ligne. **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** revient au plan de vol. Paris propose 94 départs prédéfinis.
 
 [![Plan de vol de Paris avec la miniature cliquable à droite](docs/v103/plan-de-vol.png)](docs/v103/carte-de-vol.png)
 
@@ -396,18 +406,18 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**IKAROS 0.50.0 stable · Linux x86-64**
+**IKAROS 0.54.0 stable · Linux x86-64**
 
-[Fiche de la version 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+[Fiche de la version 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0)
 
-Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 59 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
+Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 94 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/IKAROS-0.54.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/IKAROS-0.54.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -416,15 +426,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.50.0-x86_64.AppImage
-./IKAROS-0.50.0-x86_64.AppImage
+chmod +x IKAROS-0.54.0-x86_64.AppImage
+./IKAROS-0.54.0-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.50.0-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.54.0-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -469,7 +479,7 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour compiler la version stable, utilise son tag.
 
 ```bash
-git clone --depth 1 --branch v0.50.0 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.54.0 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```
@@ -577,7 +587,7 @@ Sur les sprints, le drone attend en stationnaire, en **Sport FPV sans vent**. Fr
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **59 départs** sur environ **53,81 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **94 départs** sur environ **53,81 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
 
 **Où passer en FPV** · Choisis un repère sur la carte. Les départs 21 à 30 datent de la 0.22. La 0.40.0 ajoute les départs 44 à 59. Les sites 56 à 59 affichent un plan rapproché à la place de l’aperçu vidéo.
 
@@ -622,6 +632,13 @@ Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler
 | 57 · Rue Montmartre | Longe les devantures vers les Grands Boulevards. |
 | 58 · Saint-Eustache | Contourne l’église en direction du jardin Nelson-Mandela. |
 | 59 · Porte du Louvre | Descends vers le Forum des Halles. |
+| 60 à 64 · Seine et Rambuteau | Rase l’eau aux Invalides ou survole les terrasses de la rue Rambuteau. |
+| 65 à 68 · Rive gauche | Traverse Dauphine, Nevers et la cour du Commerce, puis remonte la rue de Seine. |
+| 69 et 70 · Montmartre | Franchis la voûte des Abbesses ou fais demi-tour dans la cité Germain-Pilon. |
+| 71 à 74 · Pont Neuf | Compare les deux trottoirs hauts avec les deux chemins au bord de l’eau. |
+| 75 à 82 · Ternes et Batignolles | Explore les cours, les grilles et les marches des Tapisseries. |
+| 83 à 86 · 14ᵉ | Passe devant la mosaïque des Portiques d’Orléans et sous les baies de la rue Vercingétorix. |
+| 87 à 94 · Ponts ferroviaires | Retrouve les Batignolles aux départs 87, 88 et 90 à 92. Essaie la Petite Ceinture aux départs 89, 93 et 94. |
 
 Pour voir les cinq entrées de Vivienne et Colbert dans les deux sens, lance `./jouer.sh --vulkan --visite-vivienne`.
 

@@ -4,6 +4,7 @@
 #include "paris_horizon.hpp"
 #include "gpu/indexed.hpp"
 #include "gpu/draw_order.hpp"
+#include "gpu/relief_lod.hpp"
 #include "gpu/surfaces.hpp"
 #include "gpu/prefetch.hpp"
 #include "gpu/reflection.hpp"
@@ -51,6 +52,18 @@ inline float perthResidentReach(float summit, float altitude, bool mirror) {
     if (summit >= 15.f)
         return far;
     return glm::mix(mirror ? 430.f : 680.f, far, glm::smoothstep(.26f, .64f, t));
+}
+
+// Large, nearby resident monuments can cover the same samples many
+// times (for example the roof, nave, towers and flying buttresses).
+// The IKP2 stream is opaque. Within 72 m neither LOD history nor camera
+// motion can switch to a proxy, even in the reflected view (193 m).
+inline bool nearLandmark(const Sector &cell, F eye) {
+    if (cell.surface || cell.lo.y <= .1f || cell.hi.y - cell.lo.y < 55.f ||
+        cell.levels[3] < 3 * 20000)
+        return false;
+    const F offset = eye - glm::clamp(eye, cell.lo, cell.hi);
+    return glm::dot(offset, offset) <= sq(72.f);
 }
 
 struct View {
@@ -127,6 +140,124 @@ struct View {
     }
 };
 
+// Recover only complete, opaque rectangular portions of vertical walls
+// from the cleaned full resolution vertex stream. No cadastral volumes.
+struct LandmarkWall {
+    F a, b;
+    size_t cell;
+
+    static std::vector<LandmarkWall> collect(const std::vector<QuayVertex> &vertices,
+                                             const std::vector<Sector> &cells) {
+        std::vector<LandmarkWall> out;
+        for (size_t i = 0; i < cells.size(); ++i) {
+            const auto &s = cells[i];
+            if (!nearLandmark(s, s.lo))
+                continue;
+            for (unsigned j = s.first; j + 6 <= s.first + s.levels.back(); j += 3) {
+                const auto *v = vertices.data() + j;
+                F a = v[0].p, b = v[1].p, c = v[2].p;
+                if (glm::length(glm::cross(b - a, c - a)) < 350.f)
+                    continue;
+                if (!std::all_of(v, v + 6, [](const auto &u) {
+                        const int id = u.id & 63;
+                        return id != 24 && id != 30 && id != panorama::material &&
+                               id != panorama::blockMaterial;
+                    }))
+                    continue;
+                // Two shared endpoints must form a diagonal. The remaining
+                // two corners must be directly above and below its ends.
+                auto matches = [&](F p) { return p == v[3].p || p == v[4].p || p == v[5].p; };
+                if (!matches(a))
+                    std::swap(a, c);
+                else if (!matches(b))
+                    std::swap(b, c);
+                if (!matches(a) || !matches(b) || matches(c))
+                    continue;
+                F d = v[3].p;
+                if (d == a || d == b)
+                    d = v[4].p;
+                if (d == a || d == b)
+                    d = v[5].p;
+                if (a.y > b.y)
+                    std::swap(a, b);
+                if (c.y < d.y)
+                    std::swap(c, d);
+                if (a.x != c.x || a.z != c.z || b.x != d.x || b.z != d.z)
+                    continue;
+                a.y = max(a.y, d.y);
+                b.y = min(b.y, c.y);
+                if (b.y - a.y < 8.f || glm::length(F2(b.x - a.x, b.z - a.z)) < 8.f)
+                    continue;
+                out.push_back({a, b, i});
+                j += 3;
+            }
+        }
+        return out;
+    }
+};
+
+// Reject a box only when a single solid wall hides all eight corners.
+// Independent of lens, bank and jitter. An inset at the wall and a
+// second margin at the box keep tangencies and the edges of openings.
+struct WallCones {
+    struct Plane {
+        F n;
+        float d;
+    };
+    using Cone = std::array<Plane, 5>;
+    std::array<Cone, 16> cones;
+    unsigned count = 0;
+    F eye;
+
+    WallCones(const View &view, const std::vector<Sector> &cells, const std::vector<LandmarkWall> &walls)
+        : eye(view.eye) {
+        if (view.mirror || view.depth)
+            return;
+        for (const auto &w : walls) {
+            if (count == cones.size())
+                break;
+            const auto &s = cells[w.cell];
+            if (!nearLandmark(s, eye) || !view.visible(s))
+                continue;
+            F a = w.a - eye, b = w.b - eye;
+            float low = a.y + .10f, high = b.y - .10f;
+            a.y = b.y = 0.f;
+            const F inset = glm::normalize(b - a) * .10f;
+            a += inset;
+            b -= inset;
+            const F up(0, 1, 0);
+            F n = glm::normalize(glm::cross(b - a, up));
+            if (glm::dot(n, a) < 0) {
+                std::swap(a, b);
+                n = -n;
+            }
+            const float d = glm::dot(n, a);
+            if (d < 3.f || d > 85.f)
+                continue;
+            auto edge = [](F axis) { return Plane{glm::normalize(axis), .45f}; };
+            cones[count++] = {Plane{n, d + .45f}, edge(glm::cross(up, a)), edge(glm::cross(b, up)),
+                              edge(up * d - n * low), edge(n * high - up * d)};
+        }
+    }
+
+    bool hidden(const Bounds &b) const {
+        const F lo = b.lo - eye, hi = b.hi - eye;
+        for (unsigned i = 0; i < count; ++i) {
+            bool inside = true;
+            for (const auto &p : cones[i]) {
+                const F v = glm::min(lo * p.n, hi * p.n);
+                if (v.x + v.z + v.y < p.d) {
+                    inside = false;
+                    break;
+                }
+            }
+            if (inside)
+                return true;
+        }
+        return false;
+    }
+};
+
 // Keep QuayVertex packed. Only the GPU copy gets the monument bit. The
 // normal's fourth signed byte contains the material id, which must fit in 7 bits.
 inline void markMonuments(std::vector<QuayVertex> &vertices) {
@@ -153,7 +284,9 @@ struct Part {
     unsigned block;
     Range vertices{};
     bool inRange[2]{};
-    bool castsShadow = true, glazed = false, mirrorOccluder = false;
+    bool castsShadow = true, glazed = false, mirrorOccluder = false, trim = false;
+    bool haussmann = false;
+    int8_t reliefHistory[2]{-1, -1};
     Range distant{};
 };
 
@@ -161,8 +294,9 @@ struct Page : Bounds {
     unsigned layer = 0, capacity = 0, detail = 0;
     unsigned reordered = 0;
     std::vector<Part> parts;
+    const ReliefLod *reliefs = nullptr; // Optional immutable cache owned by City.
     SDL_GPUBuffer *buffer = nullptr, *indices = nullptr;
-    bool loaded = false, cutouts = false, counted = false;
+    bool loaded = false, cutouts = false, counted = false, trim = false;
     surfaces::Audit audit;
 
     float radius(F eye) const { return detail ? float(detail) : reach(layer, abs(eye.y)); }
@@ -175,6 +309,7 @@ struct Page : Bounds {
         surfaces::Filter filter;
         for (auto &part : parts) {
             part.distant = {};
+            part.reliefHistory[0] = part.reliefHistory[1] = -1;
             auto section = metro.load(part.block);
             if (layer != 3)
                 section.resize(filter.triangles(section.data(), unsigned(section.size())));
@@ -192,6 +327,24 @@ struct Page : Bounds {
             // blocks. Their backing quads would otherwise cast solid shadows.
             if (metro.paris && !section.empty())
                 part.castsShadow = section.front().id != 24 && section.front().id != 30;
+            // The new opaque trim sits in front of a costly procedural wall.
+            // Use the identical mesh in the depth and colour passes. Exclude
+            // all other details, especially masks and displaced skyline tiles.
+            // The final IKA1 archive follows the overlays. Unlike Iéna's
+            // in-memory apron it has a nonzero file part. No coordinate guess.
+            const auto &bounds = metro.blocks[part.block];
+            part.trim = metro.paris && layer == 2 && (detail == 58 || detail == 132) &&
+                        !bounds.overlayArea && part.castsShadow && !section.empty() &&
+                        metro.blocks.size() >= 2 && bounds.part != 0 &&
+                        bounds.part == metro.blocks[metro.blocks.size() - 2].part &&
+                        std::all_of(section.begin(), section.end(), [](const QuayVertex &v) {
+                            return !v.params && (v.id == 0 || v.id == 8 || v.id == 32);
+                        });
+            // Restrict specialization to the full extent of 17-19 boulevard
+            // Haussmann. Rivoli's small photo trims keep the generic pipeline.
+            part.haussmann = part.trim && bounds.lo.x > 3265.f && bounds.hi.x < 3329.f &&
+                             bounds.lo.z > -1735.f && bounds.hi.z < -1718.f;
+            trim |= part.trim;
             // Mirror depth must match city.vert exactly. Reject whole blocks
             // that touch the waterline, use cutouts or shift with skyline LOD.
             part.mirrorOccluder = metro.paris && layer <= 1 && !detail && part.castsShadow &&
@@ -271,7 +424,24 @@ struct Page : Bounds {
     }
 
     void pack(const Metro &metro, std::vector<QuayVertex> &data, IndexCache &cache) {
+        // Only the landmark pages pay the signature check. Source
+        // indices must correspond to this exact triangle order (IKO1).
+        std::vector<uint32_t> signatures;
+        if (reliefs && metro.paris && detail == 232 && reliefs->count())
+            for (const auto &part : parts)
+                signatures.push_back(
+                    ReliefLod::signature(std::span(data).subspan(part.vertices.first, part.vertices.count)));
         cache.pack(data);
+        if (!signatures.empty() && !cache.indices.empty()) {
+            cache.indices.reserve(2 * cache.indices.size());
+            for (size_t i = 0; i < parts.size(); ++i) {
+                auto &part = parts[i];
+                auto first = unsigned(cache.indices.size());
+                unsigned count = reliefs->append(part.block, signatures[i], part.vertices.first,
+                                                 part.vertices.count, cache.indices);
+                part.distant = count ? Range{first, count} : Range{};
+            }
+        }
         if (metro.paris && layer == 0 && !cache.indices.empty())
             for (auto &part : parts)
                 part.distant = groundFan(metro.blocks[part.block], part.vertices, data, cache.indices);
@@ -554,6 +724,7 @@ inline surfaces::Audit cleanCore(std::vector<QuayVertex> &vertices, std::vector<
 class City {
     const Perth &map;
     std::vector<Sector> cells;
+    std::vector<city::LandmarkWall> walls;
     unsigned treeBegin = 0, treeEnd = 0;
     std::vector<city::Page> pages;
     SDL_GPUDevice *device = nullptr;
@@ -569,6 +740,8 @@ class City {
     };
     std::vector<Pane> panes;
     city::DrawOrder order; // Outlives both workers.
+    city::ReliefLod reliefs;
+    uint64_t savedReliefTriangles = 0, trimSubmitted = 0;
     std::array<city::Decoder, 2> decoders;
     std::vector<std::array<int8_t, 2>> lod;
     unsigned primed = 0;
@@ -648,8 +821,10 @@ class City {
                     worker.submit(page);
                 }
                 if (jump && page.loaded)
-                    for (auto &part : page.parts)
+                    for (auto &part : page.parts) {
                         part.inRange[0] = part.inRange[1] = false;
+                        part.reliefHistory[0] = part.reliefHistory[1] = -1;
+                    }
                 active.push_back(&page);
             } else if (forecast.retain(page, gap, map.metro.paris)) {
                 if (!page.loaded && decoders[0].current() != &page && decoders[1].current() != &page) {
@@ -689,11 +864,19 @@ class City {
     surfaces::Audit audit;
     unsigned concurrent = 0, nextWorker = 0, reordered = 0;
     size_t cachedBlocks() const { return order.count(); }
+    size_t reliefBlocks() const { return reliefs.count(); }
+    uint64_t reliefSavings() const { return savedReliefTriangles; }
+    uint64_t trimTriangles() const { return trimSubmitted; }
     explicit City(bool paris, bool instanced = false, const std::filesystem::path &cache = {})
         : map(perthMap(paris)), cells(map.cells), pages(city::layout(map.metro, instanced)),
           decoders{city::Decoder(map.metro, &order), city::Decoder(map.metro, &order)} {
-        if (paris && !cache.empty())
+        if (paris && !cache.empty()) {
             order.load(cache, map.metro);
+            if (reliefs.load(cache.parent_path() / "paris.ikl2", map.metro))
+                for (auto &page : pages)
+                    if (page.detail == 232)
+                        page.reliefs = &reliefs;
+        }
         if (instanced && !paris) {
             std::unique_ptr<gzFile_s, decltype(&gzclose)> f(
                 gzopen(resource("assets/perth/groves.ikg").c_str(), "rb"), gzclose);
@@ -734,6 +917,8 @@ class City {
         audit = cleanCore(vertices, cells, map.metro.paris);
         if (map.metro.paris)
             city::markMonuments(vertices);
+        if (map.metro.paris)
+            walls = city::LandmarkWall::collect(vertices, cells);
         storefront::paint(vertices, shops, map.metro.paris);
         return vertices;
     }
@@ -799,6 +984,12 @@ class City {
                              const DistantWater &water) const {
         const city::View view(vp, eye, true, false);
         city::Batch batch{pass};
+        for (const auto &cell : cells)
+            if (city::nearLandmark(cell, eye) && water.visible(cell)) {
+                const auto span = view.resident(cell, true, true);
+                if (span.count)
+                    batch.append(core, span);
+            }
         for (const auto *page : active) {
             if (page->layer > 1 || page->detail || !page->buffer)
                 continue;
@@ -823,28 +1014,32 @@ class City {
     }
     enum class Draw { Opaque, Cutout, Occluders, Shadow, FutureShadow, Mirror };
     void draw(SDL_GPURenderPass *pass, const M &vp, F eye, Draw mode, float sweep = 0.f,
-              const DistantWater &water = {}, const std::function<void(bool)> &mirrorPipeline = {}) {
+              const DistantWater &water = {}, const std::function<void(bool)> &selectPipeline = {}) {
         const bool mirror = mode == Draw::Mirror, depth = mode == Draw::Shadow || mode == Draw::FutureShadow;
         const bool mask = mode == Draw::Cutout, prepass = mode == Draw::Occluders;
         if (mask)
             panes.clear();
         city::View view(vp, eye, mirror, depth);
+        const city::WallCones hiddenBy(view, cells, walls);
         city::Batch batch{pass};
         // Keep coplanar ties in archive order. Ground intersecting the
         // water must keep the original per-pixel waterline discard. Moving
         // it to a geometric clip changes MSAA coverage on the banks.
-        const bool split = mirror && map.metro.paris && mirrorPipeline;
-        bool elevated = false;
+        const bool split = mirror && map.metro.paris && selectPipeline;
+        const bool specialize = (prepass || mode == Draw::Opaque) && map.metro.paris && selectPipeline;
+        bool alternate = false;
         auto select = [&](bool next) {
-            if (next != elevated) {
+            if (next != alternate) {
                 batch.flush();
-                elevated = next;
-                mirrorPipeline(elevated);
+                alternate = next;
+                selectPipeline(alternate);
             }
         };
-        if (!mask && (!prepass || !map.metro.paris))
+        if (!mask)
             for (size_t i = 0; i < cells.size(); ++i) {
                 const auto &cell = cells[i];
+                if (prepass && map.metro.paris && !city::nearLandmark(cell, eye))
+                    continue;
                 auto span = view.resident(cell, map.metro.paris, prepass, depth ? nullptr : &lod[i][mirror]);
                 if (!span.count || (mirror && !water.visible(cell)))
                     continue;
@@ -860,7 +1055,7 @@ class City {
                     batch.append(core, {g.first, n});
                 }
         for (auto *page : mode == Draw::FutureShadow ? upcomingShadow : active) {
-            if (!page->buffer || (mask && !page->cutouts) || (prepass && page->layer > 1) ||
+            if (!page->buffer || (mask && !page->cutouts) || (prepass && page->layer > 1 && !page->trim) ||
                 !view.visible(*page))
                 continue;
             float radius = page->radius(eye);
@@ -870,7 +1065,12 @@ class City {
                 const auto &b = map.metro.blocks[part.block];
                 if (!mirror && part.castsShadow == mask)
                     continue;
-                if (depth || prepass) {
+                if (prepass && page->layer > 1) {
+                    // Match the exact hysteresis decision of the opaque pass
+                    // without changing it: a depth-only ghost would punch a hole.
+                    if (!part.trim || b.distance2(eye) > sq(radius + (part.inRange[0] ? 8.f : 0.f)))
+                        continue;
+                } else if (depth || prepass) {
                     if (b.distance2(eye) > sq(b.detail ? radius + 8.f : depth ? 1250.f : 180.f))
                         continue;
                 } else {
@@ -882,10 +1082,29 @@ class City {
                 if (view.visible(b) && (!mirror || water.visible(b))) {
                     if (split && part.vertices.count)
                         select(part.castsShadow && b.lo.y > .1f);
-                    const bool distant = sweep > 0 && part.distant.count &&
-                                         b.distance2(eye) > sq(3250.f - 2350.f * sweep);
+                    // A solid can straddle two archive blocks. Keep the two-sided
+                    // pipeline near the streaming limit and outside the main view.
+                    if (specialize) {
+                        const bool trim = part.haussmann && b.distance2(eye) <= sq(page->detail == 58 ? 27.f : 80.f);
+                        select(trim);
+                        if (trim && !prepass)
+                            trimSubmitted += part.vertices.count / 3;
+                    }
+                    // Preserve the full shadow map, including a prefetched one.
+                    // Neither light nor reflection can change the camera history.
+                    const bool distant =
+                        part.distant.count &&
+                        (page->detail == 232
+                             ? !depth && city::ReliefLod::coarse(b.distance2(eye), part.reliefHistory[mirror])
+                             : sweep > 0 && b.distance2(eye) > sq(3250.f - 2350.f * sweep));
+                    if (distant && mode == Draw::Opaque && page->detail == 232)
+                        savedReliefTriangles += (part.vertices.count - part.distant.count) / 3;
                     // Reuse visibility and archive order. Never sort by eye distance:
                     // a change of side at a ridge must not swap overlapping sheets.
+                    // Preserve visibility history before skipping a hidden draw.
+                    // Exclude the skyline and moving foliage from this test.
+                    if (hiddenBy.count && b.layer <= 2 && hiddenBy.hidden(b))
+                        continue;
                     if (mask && part.glazed && !referencePanes)
                         panes.push_back({page->buffer, page->indices, part.vertices});
                     else
@@ -893,6 +1112,8 @@ class City {
                 }
             }
         }
+        if (specialize)
+            select(false);
         // Draw the far field last. Early depth rejects the part hidden
         // behind nearby roofs, and no background tile casts local shadows.
         if (!skylineTiles.empty() && (mode == Draw::Opaque || mirror)) {

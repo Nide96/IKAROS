@@ -1,5 +1,7 @@
 #pragma once
+#include "first_flight_study.hpp"
 #include "control.hpp"
+#include "rcn3/bridge.hpp"
 #include "gamepad_identity.hpp"
 #include "startup.hpp"
 #include "prepare_pipe.hpp"
@@ -77,6 +79,7 @@ struct Desktop {
 };
 struct Window : Controls {
     Desktop desktop;
+    rcn3::Bridge dji{rcn3::Bridge::requested()};
     Artwork art;
     SDL_Window *window = nullptr;
     SDL_Renderer *renderer = nullptr;
@@ -96,6 +99,9 @@ struct Window : Controls {
     bool dirty = true, padHints = false, deckHost;
     GamepadIdentity identity{};
     Window(Settings config, bool vk, bool deck = false) : Controls(config, vk), deckHost(deck) {
+        m.djiState = dji.state();
+        if (m.djiState != rcn3::State::Disabled)
+            m.djiModel = rcn3::model();
         SDL_Rect area{};
         float size = 1;
         if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area))
@@ -115,12 +121,15 @@ struct Window : Controls {
     }
     void releaseInput() {
         preview.stop();
+        m.usb.open = false;
+        m.monitor.reset();
         if (m.tab == RadioTab)
             m.radio.leave();
         if (controller) {
             SDL_CloseGamepad(controller);
             controller = nullptr;
         }
+        dji.stop();
         if (const auto systems = SDL_WasInit(SDL_INIT_GAMEPAD | SDL_INIT_AUDIO))
             SDL_QuitSubSystem(systems);
     }
@@ -235,6 +244,12 @@ struct Window : Controls {
                           float(c.px(b.y + b.h) - c.px(b.y))};
             }
         uploadCanvas(c);
+        // Only a successfully presented, usable home starts the clock.
+        static bool firstHome = true;
+        if (!startup && m.home >= 0 && firstHome) {
+            firstHome = false;
+            study::note("home");
+        }
     }
     void uploadCanvas(Canvas &c) {
         c.makeOpaque();
@@ -272,11 +287,37 @@ struct Window : Controls {
     void animate(uint64_t now) {
         const auto hidden =
             SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED);
+        if (m.usb.poll() && m.monitor) {
+            m.rebuild();
+            dirty = true;
+        }
+        if (m.requestDji) {
+            if (!*m.requestDji)
+                dji.enable(false);
+            else if (!dji.select(m.djiModel)) {
+                notice = tr("Impossible d’activer ce modèle.", "Could not enable this model.");
+                m.djiModel = dji.state() == rcn3::State::Disabled ? rcn3::Model::Auto : rcn3::model();
+                m.rebuild();
+            }
+            m.requestDji.reset();
+            nextRadioPoll = 0;
+        }
+        if (m.tab != RadioTab)
+            dji.stop();
         if (m.tab == RadioTab && now >= nextRadioPoll) {
             nextRadioPoll = now + (hidden ? 250 : 25);
-            if (!hidden && m.radio.tick()) {
-                m.rebuild();
-                dirty = true;
+            dji.tick();
+            if (!hidden) {
+                const auto state = dji.state();
+                if (m.radio.tick() || m.djiState != state) {
+                    m.djiState = state;
+                    if (m.monitor)
+                        m.monitor->select(m.radio.list);
+                    m.rebuild();
+                    dirty = true;
+                }
+                if (m.monitor)
+                    dirty |= m.monitor->sample();
             }
         }
         const auto old = film.state;
@@ -476,6 +517,8 @@ struct Window : Controls {
         case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
         case SDL_EVENT_JOYSTICK_BUTTON_UP:
             // Momentary buttons may be released between two live panel refreshes.
+            if (m.monitor)
+                dirty |= m.monitor->press(e.jbutton);
             if (m.tab == RadioTab && m.radio.captureButton(e.jbutton)) {
                 m.rebuild();
                 dirty = true;
@@ -503,8 +546,14 @@ struct Window : Controls {
             break;
         }
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
-            if (!controller || e.gbutton.which != SDL_GetGamepadID(controller))
+            // A tested pad must not also toggle RC-N, leave diagnostics or navigate.
+            if (m.monitor && m.monitor->testing(e.gbutton.which))
                 return;
+            if (!controller || e.gbutton.which != SDL_GetGamepadID(controller)) {
+                if (m.monitor && controller && m.monitor->testing(SDL_GetGamepadID(controller)))
+                    pad(e.gbutton.button);
+                break;
+            }
             // A learned flight switch (including Start or a D-pad button)
             // must not double as a launcher shortcut during setup.
             const auto button = SDL_GamepadButton(e.gbutton.button);
@@ -589,6 +638,8 @@ struct Window : Controls {
                 const int next = nextRadioPoll > now ? int(nextRadioPoll - now) : 0;
                 delay = delay < 0 ? next : std::min(delay, next);
             }
+            if (m.usb.busy() && (delay < 0 || delay > 100))
+                delay = 100;
             if (m.playing && (delay < 0 || delay > 12))
                 delay = 12;
             if (delay < 0 ? SDL_WaitEvent(&e) : SDL_WaitEventTimeout(&e, delay)) {

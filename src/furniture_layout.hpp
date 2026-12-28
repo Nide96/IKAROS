@@ -22,13 +22,24 @@ enum class Kind : unsigned char {
     Steel,
     Rack,
     Cycle,
+    Courier,
+    Tulipe,
     Count
 };
 constexpr int models = int(Kind::Count);
+enum class Finish : unsigned char { Standard, Courier, Tulipe };
 struct Item {
     F position, axis;
     Kind kind;
     unsigned char stop = 0;
+    Finish finish = Finish::Standard;
+    constexpr Kind modelKind() const {
+        if (finish == Finish::Courier && kind == Kind::Cycle)
+            return Kind::Courier;
+        if (finish == Finish::Tulipe && kind == Kind::Bin)
+            return Kind::Tulipe;
+        return kind;
+    }
     bool bench() const { return kind <= Kind::Seat; }
     F right() const { return {axis.z, 0, -axis.x}; }
     F at(float x, float y, float z) const { return position + right() * x + F(0, y, 0) + axis * z; }
@@ -40,7 +51,7 @@ struct Item {
     // siting probe, the map regression test and each local physics query.
     constexpr F extent() const {
         using enum Kind;
-        switch (kind) {
+        switch (modelKind()) {
         case Bench:
         case QuayBench:
             return {1.01, 1.01, .315};
@@ -53,6 +64,8 @@ struct Item {
             return {1.895, 3.03, .84};
         case Kiosk:
             return {1.51, 3.56, 1.135};
+        case Tulipe:
+            return {.225, .94, .225};
         case Bin:
             return {.232, 1.205, .26};
         case Recycle:
@@ -62,6 +75,7 @@ struct Item {
             return {.15, 1.01, .15};
         case Rack:
             return {.89, .854, .422};
+        case Courier:
         case Cycle:
             return {.89, 1.17, .951};
         default:

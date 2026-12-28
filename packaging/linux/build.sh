@@ -60,17 +60,22 @@ cd "$root"
 pkg-config --print-errors --exists dav1d vorbisfile
 cmake -S . -B "$work/game" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$work/game" --parallel "$jobs" --target all ikaros_menu
+python3 -B docs/rc-n3/usb_test.py
 ctest --test-dir "$work/game" --output-on-failure -j2
 sha256sum --check packaging/linux/SHA256SUMS
 packaging/linux/stage.sh "$work/game/ikaros" "$work/AppDir" "$work/deps"
 # Exercise the same F7/L1 replay path as the launcher in an empty profile.
 # Resolve codecs via the staged libs and reject a silent host fallback.
 libs="$work/AppDir/usr/lib/ikaros"
+cmp "$work/game/gpu/paris.ikl2" "$libs/gpu/paris.ikl2"
+for helper in usb.py 70-ikaros-rc-n3.rules; do
+    cmp "docs/rc-n3/$helper" "$libs/../docs/rc-n3/$helper"
+done
 for codec in libdav1d.so.6 libvorbisfile.so.3; do
     LC_ALL=C grep -aFq "$codec" "$libs/ikaros_menu"
 done
 c++ -std=c++20 -Isrc docs/v116/check.cpp -o "$work/check-media" \
-    $(pkg-config --cflags --libs sdl3 epoxy egl freetype2 libpng libturbojpeg) -lz
+    $(pkg-config --cflags --libs sdl3 epoxy egl freetype2 libpng libturbojpeg) "$work/game/librcn3.a" -pthread -lz
 patchelf --force-rpath --set-rpath "$libs" "$work/check-media"
 (
     mkdir -p "$work/media-test/local"

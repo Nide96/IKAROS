@@ -27,15 +27,16 @@ int main() {
     check(!map.intersects(centre + .25 * up, centre + .70 * up, V(.08)), "Blocked west approach");
 
     const auto &net = roadTraffic(true);
-    constexpr unsigned deliveries[] = {435, 519, 814};
-    F previous[3]{};
+    check(net.headway(369) == 0 && net.headway(519) == 0, "Rambuteau reopened");
+    constexpr unsigned deliveries[] = {435, 814};
+    F previous[2]{};
     unsigned samples = 0;
     for (int k = 0; k < 120 * 16; ++k) {
         double seconds = k / 16.;
-        unsigned count[3]{};
+        unsigned count[2]{};
         net.visit(F(4210, 9, -335), seconds, 395.f, [&](const ParisTraffic::Pose &car, float) {
-            check(car.route != 411, "Through traffic still orbiting the Palmier");
-            for (int j = 0; j < 3; ++j) {
+            check(car.route != 411 && car.route != 519 && car.route != 369, "Through traffic on pedestrian street");
+            for (int j = 0; j < 2; ++j) {
                 if (car.route != deliveries[j])
                     continue;
                 check(!car.parked && car.driver == 0 && car.variant == 15, "Wrong delivery driver or model");

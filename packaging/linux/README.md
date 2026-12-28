@@ -6,6 +6,12 @@ The source script and newly built packages open the same French/English launcher
 
 For a source checkout, run `./packaging/linux/raccourci.sh` once to add IKAROS to your own applications menu. The shortcut launches the checkout’s `jouer.sh`. Rerun the script after moving the checkout, or run `./packaging/linux/raccourci.sh --remove` to remove that entry. It uses a different desktop ID from Flatpak.
 
+## DJI radio support
+
+A source build or AppImage accepts `--rc-n3`, `--rc-n1`, `--rc-n2` or `--dji` as its first argument. The launcher can also enable the bridge in **Radio → USB diagnostics**. Both methods opt in for this session. The [radio guide](../../docs/after-050/README.en.md#flying-with-a-dji-controller-on-linux) lists the hardware actually tested.
+
+The launcher resolves its optional USB helper relative to the installed binary. The host needs Python 3, Polkit and udev for assisted rule installation. Flatpak retains its existing device permissions. It can use SDL input devices but does not grant access to RC-N serial ports by default. Package startup checks do not exercise physical radio hardware.
+
 ## Local lighting
 
 The Vulkan package includes 25 precomputed light volumes beside the shaders. Paris uses 23 volumes covering Rivoli, Les Halles, the Marais, the Louvre and the [covered passages](../../docs/v86/README.md). Perth loads Elizabeth Quay and Val d’Or loads the east chalet. If a file is missing, damaged or out of date, the renderer uses the map’s general lighting in that area. Embree 4 is only needed to [regenerate the volumes](../../docs/v67/cuisson.md). Include the new files and their checksums in the package after changing the baked geometry.

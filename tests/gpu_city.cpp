@@ -178,7 +178,8 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
     const ParisEssences old("assets/paris/absent.ike");
     check(old.model(F(0), 6) == 6 && old.radius(F(0), .25f) == .25f, "IKS fallback");
     unsigned matched = 0, measured = 0;
-    for (unsigned k = 0; k < 3; ++k) {
+    std::array<unsigned, canopy::shapes> matchedByShape{};
+    for (unsigned k = 0; k < canopy::shapes; ++k) {
         unsigned begin = k ? f.params.span[k - 1].x : 0;
         const auto span = f.params.span[k];
         for (auto i = begin; i < span.x; ++i) {
@@ -187,7 +188,9 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
             int kind = inventory.model(p, 0);
             if (kind) {
                 ++matched;
-                check(kind == int(k + 5), "Wrong Paris Data genus");
+                ++matchedByShape[k];
+                check(kind == int(canopy::genus(k) + 5) && canopy::shape(kind - 5, p) == k,
+                      "Wrong Paris Data genus");
             }
             float radius = inventory.radius(p, 0.f);
             if (radius > 0)
@@ -195,9 +198,12 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
             float ratio = radius > 0 ? clamp(radius / (.22f * t.base.w), .48f, 1.58f) : 1.f;
             check(abs(t.rotationTint.w - ratio) < 1.e-5f, "Invalid individual trunk girth");
         }
-        check(span.z != k && span.z < f.commands.size(), "Missing distant tree");
+        check(span.z == k + canopy::shapes && span.z < f.commands.size(), "Missing distant tree");
+        check(f.params.span[span.z].w == span.x - begin, "Paris tree LOD capacity");
+        check(canopy::forms[k].mask < 3, "Tree mask outside foliage atlas");
         auto close = f.commands[k], far = f.commands[span.z];
-        check(close.num_vertices > far.num_vertices && close.num_vertices <= 3000 && far.num_vertices <= 1100,
+        check(close.num_vertices > far.num_vertices && close.num_vertices <= 826 * 3 &&
+                  far.num_vertices <= 338 * 3,
               "Tree mesh budget");
         std::vector<QuayVertex> sprays;
         for (auto draw : {close, far}) {
@@ -207,12 +213,12 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
                 auto v = f.vertices.at(draw.first_vertex + j);
                 check(glm::length(v.p - F(0, 5, 0)) <= f.radius && v.p.y >= -.5f, "Tree bounds");
                 top = max(top, v.p.y);
-                if (v.id == canopy::firstSpray + k) {
+                if (v.id == canopy::firstSpray + canopy::forms[k].mask) {
                     check((!v.uv[0] || v.uv[0] == 0x3c00) && (!v.uv[1] || v.uv[1] == 0x3c00),
                           "Invalid tree UV");
                     foliage.push_back(v);
                 } else
-                    check(v.id == k && v.params > 0, "Missing branch radius");
+                    check(v.id == canopy::genus(k) && v.params > 0, "Missing branch radius");
             }
             check(top >= 9.5f && top <= 10.6f && foliage.size() >= 180, "Incomplete crown");
             if (sprays.empty())
@@ -223,8 +229,14 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
                       "Foliage jumps on LOD change");
         }
     }
-    if (std::filesystem::exists(resource("assets/paris/essences.ike")))
-        check(matched > 50000 && measured > 100000, "Paris Data coordinates misaligned");
+    if (std::filesystem::exists(resource("assets/paris/essences.ike"))) {
+        check(matched > 70000 && measured > 100000, "Paris Data coordinates misaligned");
+        check(matchedByShape[3] > 8200 && matchedByShape[4] > 6300 && matchedByShape[5] > 4400 &&
+                  matchedByShape[6] > 11000,
+              "Missing municipal tree families");
+        std::cout << matched << " Paris Data trees matched, including " << matchedByShape[3] << " Acer, "
+                  << matchedByShape[4] << " Styphnolobium, " << matchedByShape[5] << " Prunus\n";
+    }
 }
 
 static void checkPerthTrees(const gpu::forest::Forest &f) {
@@ -400,7 +412,8 @@ static void vegetation(bool paris) {
     for (const auto &block : metro.blocks)
         if (block.layer == 3)
             outer += block.count;
-    check(f.params.span[2].x == outer && f.instances.size() == outer + (paris ? 0u : 7045u),
+    check(f.params.span[paris ? canopy::shapes - 1 : 2].x == outer &&
+              f.instances.size() == outer + (paris ? 0u : 7045u),
           "Missing tree placements");
     check(f.districts.size() >= outer && f.districts.size() % 4 == 0, "Tree district alignment");
     for (size_t i = 0; i < outer; i++) {
@@ -676,7 +689,13 @@ static void archive(bool paris) {
     decoder.submit(pages.front()); // Exit during a prefetch, with no pending GPU work.
 }
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--vegetation") {
+        alpineVegetation();
+        vegetation(true);
+        vegetation(false);
+        return 0;
+    }
     prediction();
     visibility();
     alpineVegetation();

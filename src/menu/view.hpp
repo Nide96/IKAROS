@@ -7,6 +7,7 @@
 #include "train_follow.hpp"
 #include "site_preview.hpp"
 #include "radio_view.hpp"
+#include "radio_monitor_view.hpp"
 
 namespace ik::menu {
 enum Target {
@@ -1004,7 +1005,7 @@ struct View {
         const float y = top;
         c.emblem(left + 22, y + 56);
         c.label("IKAROS", left + 62, y + 65, 26, text, Bold, 0, 4);
-        c.label("0.50", left + 213, y + 62, 15, muted, Mono);
+        c.label("0.54.0", left + 213, y + 62, 15, muted, Mono);
         const auto pill=[&](float x,float width,SDL_Keycode key,const std::string& msg,Color color){
             Rect r{x,y+34,width,42};
             bool hot=button(r,MysteryKey,key);
@@ -1765,7 +1766,12 @@ struct View {
     void places() {
         if (m.tab == RadioTab) {
             const float x = left + width + 43;
-            return drawRadioPanel(c, m.radio, {x, top + 124, right - x, 572}, m.switchPage);
+            const Rect panel{x, top + 124, right - x, 572};
+            if (m.usb.open)
+                return drawUsbAccess(c, panel, m.usb, m.djiState);
+            if (m.monitor)
+                return drawRadioMonitor(c, *m.monitor, panel, m.djiState, m.usb.state);
+            return drawRadioPanel(c, m.radio, panel, m.switchPage);
         }
         const float base = left + width + 87, block = (right - base - 24) / 3;
         if (m.tab == FlightPlan)
@@ -1943,6 +1949,25 @@ struct View {
     }
     std::string radioHint() const {
         const auto &r = m.radio;
+        if (m.monitor) {
+            if (m.usb.open)
+                return tr("Les radios FPV 2 et 3 utilisent le joystick USB.",
+                          "FPV 2 and 3 use the USB joystick.");
+            if (m.djiState == rcn3::State::Permission)
+                return tr("Laisse la radio allumée et le drone éteint.",
+                          "Keep the controller on and the drone off.");
+            if (m.pendingSerialEdit())
+                return tr("Enregistre ou annule avant de changer de modèle.",
+                          "Save or cancel before changing models.");
+            if (m.monitor->index >= 0 && r.list[m.monitor->index].gamepad)
+                return tr("Manette en test. Retour avec Échap ou la souris.",
+                          "Testing gamepad. Use Esc or the mouse to go back.");
+            if (m.monitor->fpv != rcn3::fpv::Model::Unknown)
+                return rcn3::fpv::hint(m.monitor->fpv, english);
+            return m.monitor->index < 0 ? tr("Le test démarre dès la connexion.", "Testing begins on connection.")
+                : tr("Les barres pâles indiquent le débattement mesuré.",
+                     "Pale bars indicate the measured range.");
+        }
         if (m.switchPage) {
             if (r.listening >= 0)
                 return tr("Échap annule l’affectation en cours.", "Esc cancels this assignment.");
@@ -1961,8 +1986,8 @@ struct View {
         if (r.missing)
             return tr("Les réglages restent enregistrés.", "Your saved settings are preserved.");
         if (r.index < 0)
-            return tr("Sur une radio USB, active le mode joystick.",
-                      "For a USB radio, enable joystick mode.");
+            return tr("RC-N ou FPV ? Ouvre le diagnostic USB.",
+                      "RC-N or FPV? Open USB diagnostics.");
         if (m.row >= 0) {
             switch (m.rows[m.row].action) {
             case RadioLayout:
@@ -1990,7 +2015,10 @@ struct View {
                              "Choose your stick layout before calibration.");
     }
     void options() {
-        c.label(m.switchPage ? tr("Interrupteurs", "Switches") : heading(m.tab), left, top + 169, 38, text,
+        c.label(m.usb.open ? tr("Accès USB des RC-N", "RC-N USB access")
+                          : m.monitor ? tr("Diagnostic USB", "USB diagnostics")
+                          : m.switchPage ? tr("Interrupteurs", "Switches") : heading(m.tab),
+                left, top + 169, 38, text,
                 Bold, 0, -.8);
         if (m.tab == FlightPlan)
             photoShortcut({left + width - 244, top + 126, 244, 51}, m.s.activity != Settings::blueHour);
@@ -2150,6 +2178,13 @@ struct View {
         else
             c.label(notice, left + 2, top + 582, 16, amber, Bold, 0, 0, width);
         Rect b{left, top + 623, width, 73};
+        if (m.monitor) {
+            c.box(b, ink, .85f, 7);
+            c.label(tr("Test sans décollage", "Takeoff disabled"), left + 20, b.y + 31, 17, mint, Bold);
+            c.label(tr("Tes profils et ton étalonnage sont préservés.", "Profiles and calibration stay unchanged."),
+                    left + 20, b.y + 55, 15, muted, Regular, 0, 0, width - 40);
+            return;
+        }
         if (m.editingRadio()) {
             c.box(b, ink, .85f, 7);
             c.label(m.radio.listening >= 0 ? tr("Affectation en cours", "Assigning switch")
@@ -2190,10 +2225,10 @@ struct View {
         if (m.switchPage && m.radio.listening < 0)
             pair(!pad ? tr("Suppr", "Del") : sony ? tr("Carré/Suppr", "Square/Del") : tr("X/Suppr", "X/Del"),
                  tr("Effacer", "Clear"));
-        else if (!m.editingRadio())
+        else if (!m.monitor && !m.editingRadio())
             pair(launchKey(), launchLabel());
         pair(pad ? (sony ? "Triangle/L" : "Y/L") : "L", tr("Langue", "Language"));
-        const bool cancel = m.editingRadio() && (!m.switchPage || m.radio.listening >= 0);
+        const bool cancel = !m.monitor && m.editingRadio() && (!m.switchPage || m.radio.listening >= 0);
         pair(backKey(), cancel ? tr("Annuler", "Cancel") : m.tab == FlightPlan ? (m.fromHome ? tr("Accueil", "Home") : tr("Quitter", "Quit")) : tr("Retour", "Back"));
     }
     void dropdown() {

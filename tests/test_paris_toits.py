@@ -117,7 +117,8 @@ class PublishedRoofs(unittest.TestCase):
              "gares", "quais", "sentier", "marais",
              "caire", "portlouvre", "parvis", "follereau",
              "centrepieton", "berges", "sentierbis", "garesnouveau",
-             "vero", "prado", "saint", "vincentbis", "louvrebis", "innocentsbis", "verdunbis", "neuf", "cinq", "sept", "ruesfin", "faisceaux"],
+             "vero", "prado", "saint", "vincentbis", "louvrebis", "innocentsbis", "verdunbis", "neuf", "cinq", "sept", "ruesfin", "faisceaux",
+             "tunnelrive", "traversees", "porches", "patrimoine"],
         )
         blocks = {}
         for name in names[: names.index("toits")]:
@@ -215,6 +216,14 @@ class PublishedRoofs(unittest.TestCase):
             "sept.ikh",
             "ruesfin.ikh",
             "faisceaux.ikh",
+            "tunnelrive.ikh",
+            "traversees.ikh",
+            "porches.ikh",
+            "patrimoine.ikh",
+            "raccords.ikd",
+            "modenatures.ikd",
+            "lamps.ikl",
+            "hiver.ikx",
         ):
             path = PARIS / part
             self.assertLessEqual(path.stat().st_size, 80 * 1024**2)

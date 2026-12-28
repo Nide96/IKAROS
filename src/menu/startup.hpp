@@ -29,29 +29,34 @@ struct StartupChannel {
     }
 #endif
     SDL_Process *spawn(const char **args, bool show) {
-#ifdef __linux__
-        if (show) {
-            auto env = SDL_CreateEnvironment(true);
-            auto props = SDL_CreateProperties();
-            const bool available =
-                env && props && prepare(env) &&
-                SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) &&
-                SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env);
-            auto *game = available ? SDL_CreateProcessWithProperties(props) : nullptr;
-            if (props)
-                SDL_DestroyProperties(props);
-            if (env)
-                SDL_DestroyEnvironment(env);
-            // Never launch the game twice if spawning failed.
-            if (available) {
-                enabled = game != nullptr;
-                return game;
-            }
+        // A fresh environment copies libc, not SDL's launcher-only choices.
+        // Transfer these two keys even on the OpenGL retry and when disabled.
+        auto *env = SDL_CreateEnvironment(true);
+        if (!env)
+            return nullptr;
+        bool copied = true;
+        for (auto *key : {"IKAROS_RC_NX", "IKAROS_RC_N3"}) {
+            if (const char *value = SDL_getenv(key))
+                copied &= SDL_SetEnvironmentVariable(env, key, value, true);
+            else if (SDL_GetEnvironmentVariable(env, key))
+                copied &= SDL_UnsetEnvironmentVariable(env, key);
         }
+#ifdef __linux__
+        const bool progress = show && prepare(env);
 #else
+        const bool progress = false;
         (void)show;
 #endif
-        return SDL_CreateProcess(args, false);
+        auto props = SDL_CreateProperties();
+        const bool ready = copied && props &&
+                           SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) &&
+                           SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env);
+        auto *game = ready ? SDL_CreateProcessWithProperties(props) : nullptr;
+        if (props)
+            SDL_DestroyProperties(props);
+        SDL_DestroyEnvironment(env);
+        enabled = progress && game;
+        return game;
     }
     // Work may finish in parallel. Ignore stale stages and only repaint the
     // latest milestone when several arrive in a single event loop iteration.

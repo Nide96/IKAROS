@@ -4,7 +4,17 @@
 
 **FPV drone simulator for Linux** · C++20 · SDL3 · OpenGL · Experimental Vulkan
 
-**[Stable release 0.50.0](docs/v119/RELEASE.md#english)** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [Previous release 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+**[Stable release 0.54.0](docs/after-050/README.en.md)** · Linux x86-64 · [AppImage and Flatpak](#play-without-compiling) · [Build from source](#build-from-source) · [Previous release 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0)
+
+## Along the Seine · What’s new in 0.54
+
+Paris now has **94 launch sites**. Start at **60 · Port des Invalides** to skim past the barges, **73 · Pont Neuf** for the lower path or **92 · Pont Cardinet** to chase a train. The first-person camera is steadier in GPS and reflections hold their shape under bridges.
+
+[![Riverside walks, boats, tunnels and birds on the Seine](docs/after-050/quais.webp)](docs/after-050/README.en.md)
+
+[All 35 new launch sites, map fixes and performance notes](docs/after-050/README.en.md) · [DJI controller setup](docs/after-050/README.en.md#flying-with-a-dji-controller-on-linux) · [Credits](CREDITS.md#paris-et-radiocommandes-051-à-054)
+
+**Flying with a DJI RC-N3?** Open **Radio → USB diagnostics** in the launcher. The first flight was verified with a physical RC-N3 on Linux from a source build. RC-N1, RC-N2 and FPV 2/3 support is experimental. Flatpak does not expose RC-N serial ports by default.
 
 ## Opening cinematic · 1 min 18 s
 
@@ -37,7 +47,7 @@ Scripted flights in IKAROS · Radeon 780M · Vulkan · [Credits](CREDITS.md)
 
 Launch at **47 · Panoramas**. Fly past Stern, cross Boulevard Montmartre and enter **Jouffroy**. Turn left at the Hôtel Chopin, descend over the stairs and turn right by the bookshop. Cross Rue de la Grange-Batelière to reach **Verdeau**.
 
-In 0.50, Paris has **59 preset sites** across **53.81 km²** and **17 time trials**. The [11 arcade sprints](#time-trials-in-paris-and-perth) take you under glass roofs, past shop windows and around the sharp turn beneath the Prado dome.
+In 0.54, Paris has **94 preset sites** across **53.81 km²** and **17 time trials**. The [11 arcade sprints](#time-trials-in-paris-and-perth) take you under glass roofs, past shop windows and around the sharp turn beneath the Prado dome.
 
 - **Plan a flight.** From the flight plan (**P**), click the [map thumbnail](docs/v103/plan-de-vol.png) on the right or press **M**. On the [full map](docs/v103/carte-de-vol.png), use **Ctrl + F** to find a site or trial, then choose a free flight or a timed run. Press **Space** to take off.
 - **Explore on your own.** Start at **44 · Canal Saint-Martin** to follow the locks or **56 · Montorgueil** to explore the shopping district. At **21 · Les Halles**, fly down into the courtyard under the Canopée.
@@ -94,7 +104,7 @@ Fly from Place du Tertre to the Austerlitz viaduct. Climb above Montmartre in GP
 
 ### Where to take off
 
-- **[Paris](#flying-in-paris)** · 59 launch sites and about **53.81 km²** of free flight. Start at **42 · Sacré-Cœur** for the skyline, **43 · Place du Tertre** for sidewalk cafés or **40 · Nation** to explore the [extension from Bastille](docs/v63/paris-est.md).
+- **[Paris](#flying-in-paris)** · 94 launch sites and about **53.81 km²** of free flight. Start at **42 · Sacré-Cœur** for the skyline, **43 · Place du Tertre** for sidewalk cafés or **40 · Nation** to explore the [extension from Bastille](docs/v63/paris-est.md).
 - **[Perth](#flying-in-perth)** · Take off at Elizabeth Quay, fly under the [rebuilt pedestrian bridge](docs/v76/README.md) and follow walkers along the waterfront.
 - **[Val d’Or](#free-flight)** · Return to the lake, both docks and the three rings. [Start-up](docs/v75/README.md) has been improved on all three maps.
 
@@ -307,7 +317,7 @@ From a [source checkout](#build-from-source), run **`./jouer.sh --menu`** or **`
 
 ### Choose an activity
 
-Click a card on the 0.50 home screen or use the D-pad and confirm with **Enter**, **Cross** on DualSense or **A** on Xbox. From a source checkout, run `./jouer.sh --menu` followed by one option from the table to open a preset. Press **Space**, **Options** or **Start** on the flight plan to fly.
+Click a card on the 0.54 home screen or use the D-pad and confirm with **Enter**, **Cross** on DualSense or **A** on Xbox. From a source checkout, run `./jouer.sh --menu` followed by one option from the table to open a preset. Press **Space**, **Options** or **Start** on the flight plan to fly.
 
 | Home screen | Activity | Option after `--menu` |
 | --- | --- | --- |
@@ -338,7 +348,7 @@ Use `./jouer.sh --passeport` to open your profile directly. If a Vulkan-only mis
 
 **Changing destinations during free flight.** Open the map with **M**, then search with **N**. On DualSense, use **L1 + Create**, then **Square**. On Xbox, use **LB + View**, then **X**. Paris has 4,593 streets and 46 landmarks to choose from. **F2** toggles a favorite and **Tab** filters the list. Confirm with **Enter**, then close the map to resume flight. The indicator points directly at your target.
 
-**Launch map.** From the Paris or Perth flight plan, click the thumbnail on the right, press **M** or click the left stick to expand the offline map. **List** toggles the sites and FPV preview. **M** or **Esc** returns to the flight plan. Paris has 59 preset launch sites.
+**Launch map.** From the Paris or Perth flight plan, click the thumbnail on the right, press **M** or click the left stick to expand the offline map. **List** toggles the sites and FPV preview. **M** or **Esc** returns to the flight plan. Paris has 94 preset launch sites.
 
 Search for a site, number or trial with **Ctrl + F**. Press **C** to change cities, **Tab** to filter sites and **F** to save favorites. Zoom with the wheel and drag to pan. Hover over a pin to [preview the flight](docs/v73/README.md). Click the video, press **P** or click the right stick **R3** to pause, resume or replay. Select a pin, then choose **Free flight** or the trial in orange. Press **Space** on the flight plan to take off. At Val d’Or, use the **Launch site** list.
 
@@ -393,18 +403,18 @@ For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`.
 
 ### Play without compiling
 
-**IKAROS 0.50.0 stable · Linux x86-64**
+**IKAROS 0.54.0 stable · Linux x86-64**
 
-[0.50.0 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Previous release 0.40.0](https://github.com/Nide96/IKAROS/releases/tag/v0.40.0)
+[0.54.0 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Previous release 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0)
 
-Choose **one package**. Both include the bilingual launcher, all three maps, 59 launch sites in Paris and both renderers. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
+Choose **one package**. Both include the bilingual launcher, all three maps, 94 launch sites in Paris and both renderers. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
 
 | Download | Requirements |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/IKAROS-0.50.0-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/IKAROS-0.54.0-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/IKAROS-0.54.0-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
 
-Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.50.0/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -413,15 +423,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Make the file executable and open the launcher.
 
 ```bash
-chmod +x IKAROS-0.50.0-x86_64.AppImage
-./IKAROS-0.50.0-x86_64.AppImage
+chmod +x IKAROS-0.54.0-x86_64.AppImage
+./IKAROS-0.54.0-x86_64.AppImage
 ```
 Without FUSE, add `--appimage-extract-and-run` after the AppImage filename.
 
 **Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.50.0-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.54.0-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -466,7 +476,7 @@ On first launch, the Deck profile targets 1280 × 800 in fullscreen with the **B
 Install the [build dependencies](#running-the-game) on x86-64 Linux. If you already have the repository, check `packaging/linux/VERSION` and run `./jouer.sh` at its root. Use the stable release tag to build this version.
 
 ```bash
-git clone --depth 1 --branch v0.50.0 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.54.0 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```
@@ -574,7 +584,7 @@ On a controller, **Square** (Xbox **X**) switches between the trial and free fli
 
 [Compare the terrain, bridges and underpasses](docs/v18/relief.html) · [LiDAR checks and limitations (in French)](docs/v18/README.md)
 
-Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to fly directly in OpenGL. The offline map offers **59 launch sites** across about **53.81 km²** of flight area. Sites **10**, **11** and **14** put you near the Louvre, the Conciergerie and the Palais Garnier. The first 30 launch sites keep their numbers from 0.22. For a view over Paris from the Sacré-Cœur forecourt, start at site **42** with `./jouer.sh --vulkan --balanced --paris 42`. Site **15** still faces the basilica.
+Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to fly directly in OpenGL. The offline map offers **94 launch sites** across about **53.81 km²** of flight area. Sites **10**, **11** and **14** put you near the Louvre, the Conciergerie and the Palais Garnier. The first 30 launch sites keep their numbers from 0.22. For a view over Paris from the Sacré-Cœur forecourt, start at site **42** with `./jouer.sh --vulkan --balanced --paris 42`. Site **15** still faces the basilica.
 
 **Where to fly in FPV** · Pick a marker on the map. Sites 21 to 30 were introduced in 0.22. Sites 44 to 59 are new in 0.40.0. Sites 56 to 59 show a close-up map instead of a video preview.
 
@@ -619,6 +629,13 @@ Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to fly d
 | 57 · Rue Montmartre | Head towards the Grands Boulevards past the shop windows. |
 | 58 · Saint-Eustache | Fly around the church towards the Jardin Nelson-Mandela. |
 | 59 · Porte du Louvre | Descend towards the Forum des Halles. |
+| 60–64 · Seine and Rambuteau | Skim the water at Les Invalides or fly over the café tables on Rue Rambuteau. |
+| 65–68 · Left Bank | Fly through Passage Dauphine, Rue de Nevers and Cour du Commerce, then follow Rue de Seine. |
+| 69–70 · Montmartre | Enter the Abbesses arch or turn around in Cité Germain-Pilon. |
+| 71–74 · Pont Neuf | Compare both upper pavements with the two riverside paths. |
+| 75–82 · Ternes and Batignolles | Explore courtyards, gates and the Tapisseries steps. |
+| 83–86 · 14th | Fly past the mosaic at Portiques d’Orléans and through the openings on Rue Vercingétorix. |
+| 87–94 · Rail bridges | Follow the Batignolles tracks at 87, 88 and 90–92. Try the Petite Ceinture at 89, 93 and 94. |
 
 For a round trip through all five entrances to Vivienne and Colbert, run `./jouer.sh --vulkan --visite-vivienne`.
 

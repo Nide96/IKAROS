@@ -1,4 +1,7 @@
+#include "first_flight_study.hpp"
 #include "screens.hpp"
+#include "rcn3/bridge.hpp"
+#include "ponts_test.hpp"
 #include "hardware.hpp"
 #include "launch_gl.hpp"
 #include "frame_limit.hpp"
@@ -509,7 +512,7 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.50.0"
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.54.0"
       << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
@@ -600,13 +603,14 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
 } // namespace ik
 #include "paris_run.hpp"
 #include "perth_run.hpp"
+#include "ponts_gl.hpp"
 namespace ik {
 DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *screen = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.50.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.54.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)
@@ -650,6 +654,8 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
     win.init(smoke || diagnostic, launch && launch->fullscreen, loading);
     if (bench || (launch && std::filesystem::exists("local/benchmark-gpu.txt")))
         win.requireBenchmarkGpu();
+    if (launch)
+        study::note("opengl");
     const auto plan = devicePlan(deck, quality, percent);
     if (diagnostic)
         return;
@@ -712,7 +718,9 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
     Uint64 now = SDL_GetTicksNS();
     int i = 0, w = 0, h = 0;
     flight_stats::Recorder journal;
+    rcn3::Bridge dji(!smoke && !bench && rcn3::Bridge::requested());
     while (g.run) {
+        dji.tick();
         Uint64 n = SDL_GetTicksNS();
         double raw = (n - now) * 1e-9;
         now = n;
@@ -921,6 +929,10 @@ int main(int argc, char **argv) {
             --argc;
         }
         std::string cmd = argc > 1 ? argv[1] : "";
+        if (cmd == "--ponts-test" && !deck && argc == 2) {
+            ik::bridgeOpenGL();
+            return 0;
+        }
         if (cmd == "--configured" || cmd == "--fallback-gl") {
             auto s = ik::LaunchSettings::load();
             ik::english = s.language == 1;

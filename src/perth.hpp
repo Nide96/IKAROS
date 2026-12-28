@@ -413,6 +413,22 @@ class ResidentCity : public CollisionMesh {
   protected:
     bool parisFormat = false, ienaFitted = false;
     unsigned residentCount = 0;
+    // The west wing of the Institut and two sections of the Pont Neuf
+    // parapets live in IKP2. Read the corrected, size-preserving sectors
+    // before contact indexing, then the matching low-poly sectors after it.
+    void applyCrossings(gzFile stream, bool far) {
+        for (unsigned i : {12u, 25u}) {
+            uint32_t h[5]{};
+            const auto &s = cells.at(i);
+            const unsigned count = s.levels[far ? 0 : 3];
+            const unsigned size = count * sizeof(QuayVertex);
+            auto *data = reinterpret_cast<Bytef *>(&vertices[far ? s.proxy : s.first]);
+            if (gzread(stream, h, sizeof h) != int(sizeof h) || h[0] != i || h[1] != unsigned(far) ||
+                h[2] != count || h[3] != crc32(0, data, size) ||
+                gzread(stream, data, size) != int(size) || h[4] != crc32(0, data, size))
+                throw std::runtime_error("Paris • géométrie des traversées incompatible");
+        }
+    }
     void decode(const std::filesystem::path &file, unsigned lanes) {
         std::unique_ptr<gzFile_s, decltype(&gzclose)> f(gzopen(file.c_str(), "rb"), gzclose);
         auto read = [&](void *data, size_t n) {
@@ -454,6 +470,14 @@ class ResidentCity : public CollisionMesh {
             atlas.resize(3072 * 3072 * 3);
         sky.resize(2048 * 512 * 3);
         read(vertices.data(), nv * sizeof(QuayVertex));
+        std::unique_ptr<gzFile_s, decltype(&gzclose)> crossings(nullptr, gzclose);
+        if (paris) {
+            crossings.reset(gzopen((file.parent_path() / "raccords.ikd").c_str(), "rb"));
+            char header[4];
+            if (!crossings || gzread(crossings.get(), header, 4) != 4 || memcmp(header, "IKR1", 4))
+                throw std::runtime_error("Paris • raccords des traversées absents");
+            applyCrossings(crossings.get(), false);
+        }
         bool alexandre = false, maine = false, julyRebuilt = false;
         if (!paris) {
             perth_bridge::apply(file.parent_path(), vertices);
@@ -502,6 +526,9 @@ class ResidentCity : public CollisionMesh {
         map_startup::Task contacts(lanes > 1, [this, lanes] { buildIndex(cells, max(1u, lanes - 1)); });
         if (paris) {
             read(vertices.data() + nv, (cursor - nv) * sizeof(QuayVertex));
+            applyCrossings(crossings.get(), true);
+            if (gzgetc(crossings.get()) != -1 || !gzeof(crossings.get()))
+                throw std::runtime_error("Paris • raccords des traversées tronqués");
             // The new column is streamed once for both LODs. Filter the old
             // silhouette out of the verified draw-only proxy too, otherwise
             // both statues would appear in reflections and on approach.

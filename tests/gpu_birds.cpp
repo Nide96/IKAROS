@@ -78,9 +78,21 @@ static void checkGeometry() {
     ParisMoment frame{site.origin, X, 2., F2(0), 2, false};
     ParisActivity scene;
     scene.update(frame, {});
-    auto base = scene.people.v.size();
+    const auto still = scene.people.v.size();
     frame.dynamic = true;
+    // At Iéna both flocks are in range. Compare every pigeon first, then
+    // verify every swimming bird against the independent geometry pass.
+    const auto pigeons = near.v.size();
+    unsigned swimmers = quais_oiseaux::append(near, frame.eye, frame.elapsed, frame.weather(), frame.quality,
+                                             frame.drone);
+    check(swimmers > 0 && near.v.size() > pigeons, "Colverts absents à Iéna");
+    const auto water = near.v.size() - pigeons;
+    check(scene.stats.birds == swimmers && still >= water, "Colverts absents sans réseau routier");
+    const auto base = still - water;
+    for (size_t j = 0; j < water; ++j)
+        check(scene.people.v[base + j].p == near.v[pigeons + j].p, "Position en mode sans trafic");
     scene.update(frame, {});
+    check(scene.stats.birds == swimmers, "Nombre de nageurs de la scène animée");
     check(scene.people.v.size() == base + near.v.size(), "Groupe absent de la scène animée");
     frame.paris = false;
     // Keep the new neighbourhood layer separate. Inspect all vertices and

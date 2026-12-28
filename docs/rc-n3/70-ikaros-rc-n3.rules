@@ -1,0 +1,2 @@
+# DJI RC-N1/N2/N3. Active local seat only, never a composite HID controller.
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", ATTRS{idVendor}=="2ca3", ATTRS{idProduct}=="1020", ATTRS{product}=="C5", ENV{ID_USB_INTERFACES}=="*:02????:*", ENV{ID_USB_INTERFACES}!="*:03????:*", TAG+="uaccess"

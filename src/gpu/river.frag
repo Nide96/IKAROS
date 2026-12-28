@@ -49,6 +49,7 @@ void main(){
     float metres=pixelSpan*2./(velocityViewport.w*length(rows[1])*gl_FragCoord.w);
     float footprint=waterFootprint(right,up,v,metres);
     bool lake=options.x>1.5;
+    bool seine=options.x==1.;
     bool dynamicWater=effects.x>.5;
     float storm=clamp(options.z+options.w,0.,1.);
     // Long waves and wind patches in world space, independent of the camera.
@@ -62,7 +63,8 @@ void main(){
     float middle=1.-smoothstep(.26,.82,span);
     float broad=1.-smoothstep(.75,3.6,footprint);
     vec2 wave=(.40*swell+.17*swell.yx)*broad;
-    wave+=(.22+.26*options.z)*noise*middle;
+    vec2 windRipple=(.22+.26*options.z)*noise*middle;
+    wave+=windRipple;
     if(lake) wave*=.55;
     float foam=0.;
     if(dynamicWater) {
@@ -115,6 +117,16 @@ void main(){
     // Reflected rays move in screen space as the drone banks. Project the
     // change in direction onto the camera axes instead of warping fixed UVs.
     vec2 mirrorSlope=.061*wave+chop*(.13+.25*fine)+.68*rotor.xy;
+    float unresolved=0.;
+    if(seine) {
+        vec3 keep=riverCoherence(footprint*velocityViewport.w/pixelSpan);
+        // Swell, small wind waves and capillaries carry different amounts
+        // of coherent displacement. Keep the full signal in the lighting
+        // normal above, as well as local boat and rotor wakes here.
+        vec2 surface=(background-windRipple)*keep.x+windRipple*keep.y;
+        mirrorSlope=.061*(surface+(wave-background))+chop*(.13+.25*fine)*keep.z+.68*rotor.xy;
+        unresolved=(1.-keep.y)*fade;
+    }
     vec3 mirrorNormal=normalize(vec3(mirrorSlope.x,1.,mirrorSlope.y));
     vec3 bend=reflect(-v,mirrorNormal)-vec3(-v.x,v.y,-v.z);
     bend.y=-bend.y; // reflection.vp mirrors world Y before projecting.
@@ -141,7 +153,13 @@ void main(){
     vec2 dy=(vec2(0.,1./velocityViewport.w)+bendGradient(bendY,axis,damping))*extent*pixelSpan;
     float span2=majorSpan2(dx,dy);
     float shore=smoothstep(.0,.08,gap);
-    float lod=clamp(.5*log2(max(1.,span2))+.20+.24*(1.-smoothstep(.02,.17,abs(v.y))),.0,3.)*shore;
+    // Let unresolved waves spread the specular image instead of jumping
+    // across the reflected arch. The existing mip pyramid integrates it
+    // without more fetches. Keep the waterline in contact with stone.
+    // Match the OpenGL spread in screen space. A wider blur erased
+    // the window mullions before the silhouettes reached the waterline.
+    float scatter=unresolved*(1.25/1200.)*extent.y;
+    float lod=clamp(.5*log2(max(1.,span2+scatter*scatter))+.20+.24*(1.-smoothstep(.02,.17,abs(v.y))),.0,3.)*shore;
     vec3 reflectedLight=textureLod(reflected,center,lod).rgb;
     // Integrate over both axes continuously. Picking one axis per frame
     // would cause jumps at equally long derivatives while rolling. Offset

@@ -28,6 +28,23 @@ static void charts() {
         settings.map = city;
         Controls c(settings, true);
         auto &m = c.m;
+        // Saussure used to disappear above the atlas after the two
+        // Batignolles bridge departures were added. Exercise both layouts.
+        for (auto [w, h] : {std::pair{960, 540}, {1920, 1200}, {1280, 1024}, {3440, 1440}}) {
+            const float scale = std::min(w / 1220.f, h / 800.f);
+            for (float sidebar : {0.f, 369.f}) {
+                Chart chart({0, 72, w / scale - sidebar, h / scale - 144}, city, 0, 0);
+                for (size_t i = 0; i < pads.size(); ++i) {
+                    auto p = chart.pins.at(i);
+                    check(chart.shown(p), "Overview keeps every launch site visible");
+                    for (size_t j = 0; j < i; ++j) {
+                        auto q = chart.pins[j];
+                        check(std::abs(p.x - q.x) >= p.w || std::abs(p.y - q.y) >= p.h,
+                              "Distinct marker targets in overview");
+                    }
+                }
+            }
+        }
         Canvas canvas(art, 960, 540);
         for (int n = 0; n < int(pads.size()); ++n) {
             c.key(SDLK_M);
@@ -264,7 +281,15 @@ static void unifiedMap() {
     Controls c({}, true);
     auto &m = c.m;
     c.key(SDLK_M);
-    check(m.matches.size() == 59, "All Paris departures");
+    check(m.matches.size() == ik::parisSites.size(), "All Paris departures");
+    static_assert(ik::parisSites.size() <= 30 * std::size(ik::LaunchSettings::parisGroups));
+    for (int pad = 60; pad < int(ik::parisSites.size()); ++pad) {
+        m.s.starGroup(0, pad) ^= 1 << (pad % 30);
+        check(m.s.starred(0, pad) && !m.s.starred(0, pad-30) && !m.s.starred(0, pad-60) &&
+                  (pad < 90 || !m.s.starred(0, pad-90)),
+              "Quays and passages have independent favorites");
+        m.s.starGroup(0, pad) ^= 1 << (pad % 30);
+    }
     c.key(SDLK_SLASH);
     c.searchText("rue Montorgueil");
     check(m.matches.size() == 1 && m.popup == 55, "Street alias");
@@ -1035,7 +1060,17 @@ static void navigation() {
     c.key(SDLK_KP_ENTER);
     c.key(SDLK_RIGHT);
     check(m.chartOpen() && m.zoom == 1 && m.popup == 0, "Zoom keeps the departure in focus");
-    for (auto name : {"PORTE DU LOUVRE", "SAINT-EUSTACHE", "RUE MONTMARTRE", "MONTORGUEIL", "PASSAGE DU PRADO", "GALERIE VÉRO-DODAT", "PASSAGE DU CAIRE", "PASSAGE BRADY", "GALERIE COLBERT", "GALERIE VIVIENNE", "PASSAGE VERDEAU", "PASSAGE JOUFFROY", "PASSAGE DES PANORAMAS",
+    for (auto name : {"RUE DIDOT", "RUE DES PLANTES", "PONT CARDINET", "PONT DE LA RUE LEGENDRE",
+                      "BOULEVARD DES BATIGNOLLES", "PETITE CEINTURE • JEAN-MOULIN",
+                      "PONT DE LA RUE LA CONDAMINE", "PONT DE LA RUE DES DAMES",
+                      "RUE VERCINGÉTORIX", "PORTIQUES D’ORLÉANS", "RUE DU MOULIN-DES-LAPINS",
+                      "RUE FERNAND-HOLWECK", "RUE CHRISTINE-DE-PISAN", "RUE DE SABLONVILLE",
+                      "TAPISSERIES • SAUSSURE", "RUE DES TAPISSERIES", "PASSAGE PONCELET",
+                      "PASSAGE DOISY", "GEFFROY-DIDELOT • DAMES", "GEFFROY-DIDELOT • BATIGNOLLES",
+                      "PONT NEUF • BAS SUD", "PONT NEUF • BAS NORD", "QUAI DES ORFÈVRES", "QUAI DE L’HORLOGE",
+                      "CITÉ GERMAIN-PILON", "PASSAGE DES ABBESSES", "RUE DE SEINE", "COUR DU COMMERCE", "RUE DE NEVERS",
+                      "PASSAGE DAUPHINE", "RUE RAMBUTEAU", "PONT ALEXANDRE III", "PORT DE SOLFÉRINO", "PORT DU LOUVRE",
+                      "PORT DES INVALIDES", "PORTE DU LOUVRE", "SAINT-EUSTACHE", "RUE MONTMARTRE", "MONTORGUEIL", "PASSAGE DU PRADO", "GALERIE VÉRO-DODAT", "PASSAGE DU CAIRE", "PASSAGE BRADY", "GALERIE COLBERT", "GALERIE VIVIENNE", "PASSAGE VERDEAU", "PASSAGE JOUFFROY", "PASSAGE DES PANORAMAS",
                       "PASSAGE DU BOURG-L’ABBÉ", "PASSAGE DU GRAND-CERF", "CANAL SAINT-MARTIN", "PLACE DU TERTRE", "PARVIS DU SACRÉ-CŒUR",
                       "PLACE DE LA BASTILLE", "PLACE DE LA NATION", "ARÈNES DE LUTÈCE", "SAINT-ÉTIENNE-DU-MONT", "CHAPELLE DE LA SORBONNE", "VAL-DE-GRÂCE", "SAINT-GERMAIN-DES-PRÉS", "TOUR JEAN-SANS-PEUR", "SAINT-SULPICE", "SAINT-GERVAIS", "PALAIS D’ANTIN",
                       "JARDIN DU LUXEMBOURG", "PALAIS-ROYAL · BASSIN", "PALAIS-ROYAL · COLONNES",

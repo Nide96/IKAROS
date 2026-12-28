@@ -1,4 +1,5 @@
 #pragma once
+#include "first_flight_study.hpp"
 #include "flight_map.hpp"
 #include "gpu/train_session.hpp"
 #include "gpu/blue_session.hpp"
@@ -186,6 +187,38 @@ struct Pilot {
     const trial::Ghost *rival() const { return race.rival(f); }
     std::optional<trial::Frame> ghostPose() const { return race.pose(f); }
 
+    bool observedGps = false, observedArch = false, observedTrial = false, observedResult = false;
+    bool fullRetry = false, observedTimer = false;
+    void studyFrame() {
+        if (offline || demo || paused)
+            return;
+        if (!f.rush.active) {
+            if (f.paris && !f.departure && !streetPlan && f.mode == GPS && !observedGps) {
+                observedGps = true;
+                study::note("gps");
+            }
+            if (observedGps && !observedArch && f.paris && !f.departure && !streetPlan &&
+                f.mode == GPS && f.iena.clearedAt >= 0.) {
+                observedArch = true;
+                study::note("arch");
+            }
+        } else if (race.userFlight()) {
+            if (!observedTrial) {
+                observedTrial = true;
+                study::note(race.assisted ? "sector" : fullRetry ? "retry" : "course");
+            }
+            // Selecting a circuit does not start the clock until gate one.
+            if (!observedTimer && !race.assisted && f.rush.start >= 0.) {
+                observedTimer = true;
+                study::note("chrono");
+            }
+            if (trialFinished() && !observedResult) {
+                observedResult = true;
+                study::note("result");
+            }
+        }
+    }
+
     void startTrial(int course, int sector = 0, bool manual = false, bool practice = false) {
         const auto &track = cityTrials.at(course);
         if (alpine() || (path == CityRoute::Quay) != (track.map == 1))
@@ -199,6 +232,7 @@ struct Pilot {
         lastTrial = course;
         environment();
         race.begin(f, manual && !offline, practice);
+        observedTrial = observedResult = fullRetry = observedTimer = false;
         if (radio.active())
             radio.needCentre = true;
         camera = 1;
@@ -243,13 +277,13 @@ struct Pilot {
     }
     // Sample all four regular camera rigs from the same observation
     // course. Nothing is written to the pilot's input or preferences.
-    void observePose(const Pose &pose, double seconds) {
+    void observePose(const Pose &pose, double seconds, bool gpsMount = false) {
         f.flying = seconds;
         f.started = true;
         f.grounded = false;
         f.a = pose;
         f.rpm.fill(f.a.rpm);
-        aim(f.a, F2(0));
+        aim(f.a, F2(0), {}, {}, gpsMount);
     }
     // Route cuts jump farther than a velocity prediction can reach. Sample
     // the real route, including the 30 s loop, without touching live physics.
@@ -280,7 +314,7 @@ struct Pilot {
             return;
         downView = enabled;
         rig.last = -10;
-        aim(f.a, demo ? F2(0) : radio.head);
+        aim(f.a, demo ? F2(0) : radio.head, {}, {}, !demo);
     }
     M vp(float aspect) const { return projection(aspect, false); }
     M vpReverse(float aspect) const { return projection(aspect, true); }
@@ -431,7 +465,7 @@ struct Pilot {
         const Pose pose = wet ? wet.pose() : contact ? contact.pose() : f.a;
         if (f.crashed)
             downView = false;
-        aim(pose, live ? radio.head : F2(0), wet, contact);
+        aim(pose, live ? radio.head : F2(0), wet, contact, true);
         if (live) {
             sound.followImpact(contact);
             sound.follow(wet);
@@ -442,7 +476,7 @@ struct Pilot {
     void setupManual() {
         f.select(startMode);
         f.acro = f.pilotProfile(radio.acro());
-        aim(f.a, F2(0));
+        aim(f.a, F2(0), {}, {}, true);
     }
     void resetView(bool automatic) {
         navigation.reset();
@@ -662,7 +696,9 @@ struct Pilot {
             const bool atResult = trialFinished() && !paused;
             const auto next =
                 k == SDLK_R ? trial::retry(f.rush, race.personal, race.assisted, atResult) : trial::Retry{};
+            const bool fromCard = atResult && observedResult && race.userFlight();
             startTrial(f.rush.course, next.sector, race.userFlight(), next.practice);
+            fullRetry = fromCard && !next.sector && !next.practice;
         } else if (k == SDLK_R && streetPlan)
             startStreet();
         else if (k == SDLK_R)
@@ -798,7 +834,7 @@ struct Pilot {
             break;
         }
     }
-    void aim(const Pose &pose, F2 look, WaterView wet = {}, ImpactView hit = {}) {
+    void aim(const Pose &pose, F2 look, WaterView wet = {}, ImpactView hit = {}, bool gpsMount = false) {
         body = pose;
         if (follow.enabled && !f.crashed) {
             train::aim(f, eye, dir, vertical, fov);
@@ -828,7 +864,7 @@ struct Pilot {
         // Aspect only affects the OpenGL title shot. Projection is built
         // separately at the actual swapchain aspect ratio.
         rig.place(pose, float(sceneTime()), 1.f, false, camera, look, wet, f.perth, f.mode, f.paris, hit,
-                  f.acro);
+                  f.acro, gpsMount ? &f.c : nullptr);
         eye = rig.eye;
         dir = rig.dir;
         vertical = rig.vertical;

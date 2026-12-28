@@ -297,14 +297,15 @@ inline PadResult physical(Window &app) {
     return r;
 }
 
-inline int run(bool manual) {
+inline int run(bool manual, bool discovery = false) {
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     std::ifstream pin("local/benchmark-gpu.txt");
     std::string expected;
     check(std::getline(pin, expected) && expected == "AMD Radeon 780M Graphics",
           "Modèle de référence incorrect");
-    Profile tmp;
-    tmp.start();
+    std::optional<Profile> tmp;
+    if (!discovery)
+        tmp.emplace().start();
     SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "gpu", SDL_HINT_OVERRIDE);
     SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, "vulkan", SDL_HINT_OVERRIDE);
     Settings s;
@@ -312,6 +313,11 @@ inline int run(bool manual) {
     s.language = 0;
     s.engine = Settings::vulkan;
     s.vkQuality = Settings::Extreme110;
+    if (discovery) {
+        s = Settings::load();
+        check(s.fullscreen && s.balanced() && !s.map && !s.site && !s.activity && !s.mode && s.hud,
+              "Le profil découverte a été modifié");
+    }
     Window app(s, true);
     auto renderer = [&] {
         auto device = SDL_GetGPURendererDevice(app.renderer);
@@ -324,7 +330,8 @@ inline int run(bool manual) {
     check(gpu.starts_with(expected), "Mauvais GPU pour le passeport");
     std::cout << "Menu Vulkan = " << gpu << std::endl;
     app.showHome();
-    app.guide = "PASSEPORT    Contrôle automatique du lanceur";
+    if (!discovery)
+        app.guide = "PASSEPORT    Contrôle automatique du lanceur";
     SDL_RaiseWindow(app.window);
     auto ready = [&] {
         const auto flags = SDL_GetWindowFlags(app.window);
@@ -343,6 +350,29 @@ inline int run(bool manual) {
         check(SDL_GetTicks() < until, "Lanceur invisible ou hors 1920 × 1200");
         SDL_Delay(25);
     } while (true);
+    if (discovery) {
+        check(std::string_view(SDL_GetCurrentVideoDriver()) == "wayland" && app.m.home == Model::Free,
+              "Accueil de découverte indisponible");
+        auto snapshot = [&](const char *name) {
+            Canvas c(app.art, 1920, 1200);
+            View view{app.m, c};
+            view.pad = app.padHints;
+            view.draw();
+            c.save(name);
+        };
+        snapshot("captures/accueil.png");
+        app.key(SDLK_V);
+        app.paint();
+        check(app.m.home < 0 && app.m.tab == FlightPlan && app.m.canLaunch() && app.result == Stay,
+              "Le vol libre ne prépare pas Iéna");
+        snapshot("captures/plan.png");
+        app.key(SDLK_SPACE);
+        check(ready() && renderer() == gpu && app.result == Launch && app.m.s.save(),
+              "Échec de transmission du plan de vol");
+        std::cout << "Menu fullscreen = 1920x1200\nMenu video = wayland\nMenu route = home,free,gps\n"
+                  << std::flush;
+        return 0;
+    }
     simulate(app);
     auto result = manual ? physical(app) : PadResult{};
     app.paint();
@@ -353,6 +383,7 @@ inline int run(bool manual) {
     return 0;
 #else
     (void)manual;
+    (void)discovery;
     throw std::runtime_error("SDL 3.4 requis pour vérifier le GPU du passeport");
 #endif
 }

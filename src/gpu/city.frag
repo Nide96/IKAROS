@@ -15,15 +15,22 @@ layout(location=3) in vec2 st;
 layout(location=4) flat in int kind;
 layout(location=0) out vec4 color;
 
-layout(set=2,binding=0) uniform sampler2DShadow shade;
+// Shaders are compiled with dead resources stripped. SDL requires a
+// dense descriptor set for the surviving samplers (Renderer::trimSlots).
+#ifdef IK_TRIM
+#define IK_SLOT(full,compact) compact
+#else
+#define IK_SLOT(full,compact) full
+#endif
+layout(set=2,binding=IK_SLOT(0,0)) uniform sampler2DShadow shade;
 layout(set=2,binding=1) uniform sampler2D regional;
 layout(set=2,binding=2) uniform sampler2D land;
 layout(set=2,binding=3) uniform sampler2D streets;
-layout(set=2,binding=4) uniform sampler2DArray materials;
+layout(set=2,binding=IK_SLOT(4,1)) uniform sampler2DArray materials;
 layout(set=2,binding=5) uniform sampler2DArray facadePhotos;
 #define IK_FACADE_PHOTOS facadePhotos
 layout(set=2,binding=6) uniform sampler2DArray monumentMaps;
-layout(set=2,binding=7) uniform sampler2D roofs;
+layout(set=2,binding=IK_SLOT(7,2)) uniform sampler2D roofs;
 layout(std140,set=3,binding=0) uniform Scene {
     mat4 vp;
     vec4 eyeTime;
@@ -33,12 +40,13 @@ layout(std140,set=3,binding=0) uniform Scene {
     vec4 tiles;
     vec4 effects;
 };
-layout(set=2,binding=8) uniform sampler2DShadow nearShade;
-layout(set=2,binding=9) uniform sampler2DArray bounceMap;
-layout(set=2,binding=10) uniform sampler2DShadow movingShade;
+layout(set=2,binding=IK_SLOT(8,3)) uniform sampler2DShadow nearShade;
+layout(set=2,binding=IK_SLOT(9,4)) uniform sampler2DArray bounceMap;
+layout(set=2,binding=IK_SLOT(10,5)) uniform sampler2DShadow movingShade;
 layout(set=2,binding=11) uniform sampler2DArray elevations;
-layout(set=2,binding=12) uniform sampler2DArray rivoliMaps;
-layout(set=2,binding=13) uniform sampler3D localLight;
+layout(set=2,binding=IK_SLOT(12,6)) uniform sampler2DArray rivoliMaps;
+layout(set=2,binding=IK_SLOT(13,7)) uniform sampler3D localLight;
+#undef IK_SLOT
 #include "lighting.glsl"
 #include "airlight.glsl"
 #include "district_pbr.glsl"
@@ -107,6 +115,8 @@ vec3 groundColor(vec3 ray,float dist,float vis,inout float gloss) {
     if(paris==1 && dist<410.) {
         c=parisPaving(c,p,dist,gloss);
         c=rivoliStreet(c,p,dist,gloss);
+        c=quaisPaving(c,pos,dist,gloss);
+        c=rambuteauPaving(c,pos,dist,gloss);
     }
     return c;
 }
@@ -266,13 +276,22 @@ void main() {
     if(mirror && pos.y<-.005) discard;
     gl_SampleMask[0]=15;
 #endif
+#ifdef IK_TRIM
+    // CPU checks the three opaque materials and the zero parameter byte.
+    // Share stone, lighting, weather and logarithmic TAA depth verbatim.
+    int mat=kind;
+    const int tag=0;
+    const bool resident=false;
+#else
     int mat=kind&63;
     int tag=int(round(tint.a*255.));
     bool resident=(kind&64)!=0;
+#endif
     vec3 n=normalize(normal+vec3(.00001));
     vec3 delta=pos-eyeTime.xyz;
     float dist=length(delta);
     vec3 ray=delta/max(.001,dist);
+#ifndef IK_TRIM
     if(mat==57 || mat==58) {
         float a=1.;
         if(mirror) a=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
@@ -282,15 +301,18 @@ void main() {
                               .5*(pos.y+abs(eyeTime.y))),a);
         return;
     }
+#endif
     if(dot(ray,n)>0.&&mat!=5) n=-n;
     float vis=sceneVisibility(pos,n,dist);
     vec3 fillTransfer=skyTransfer(pos,n,dist);
     vec3 c=tint.rgb;
+#ifndef IK_TRIM
     if(paris==1 && mat>=39 && mat<=41) beaubourgSurvey(mat,tag,st,dist,c,n);
     if(paris==1 && mat==33) parisArc(pos,st,tag,dist,c,n);
     if(paris==1 && (mat==38 || (mat==35 && tag==2) || (mat==37 && tag==1)))
         hallesSurvey(mat,tag,st,dist,c,n);
     if(resident && tag==9 && abs(n.y)<.52 && dist<210.) parisArc(pos,st,12,dist,c,n);
+#endif
     float storm=options.z+options.w;
     float gloss=0.;
     float coverage=1.;
@@ -306,6 +328,7 @@ void main() {
     }
     vec3 direct=sunlight*max(0.,dot(n,solar))*vis;
     float pier=0., woodPanel=0.;
+#ifndef IK_TRIM
     if(mat==5) {
         c=groundColor(ray,dist,vis,gloss);
     } else if(mat==6) {
@@ -325,7 +348,9 @@ void main() {
         vec4 wood=layer(vec2(pos.x+pos.z*.71,-pos.y)*.61,7.);
         vec3 grain=mix(c,wood.rgb,.39)*(.94+1.48*(wood.a-.51));
         c=mix(grain,c,smoothstep(104.,150.,dist));
-    } else if((mat==0||mat==8||mat==12) && !resident && dist<150.) {
+    } else
+#endif
+    if((mat==0||mat==8||mat==12) && !resident && dist<150.) {
         vec2 wall=abs(n.y)>.68 ? pos.xz : vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
         if(paris==1 && mat==8 && dist<55.) pier=rvMask(rvLocal(pos.xz),dist);
         if(paris==1 && mat==0 && tag>=251 && tag<=254 && dist<55.)
@@ -347,6 +372,11 @@ void main() {
     // Keep the glass, illuminated signs and survey textures on their own
     // paths. Fade to the original broad lighting before losing detail.
     vec3 incident=sunEnergy(sunlight)*vis*(1.-.88*storm)*(lighting==2?.48:1.);
+#ifdef IK_TRIM
+    const bool pitch=false, hardware=false;
+    if(dist<75. && mat!=32) {
+        bool horizontal=abs(n.y)>.68;
+#else
     bool pitch=paris==1 && mat==10 && (tag&128)!=0;
     bool hardware=paris==0 && (mat==9 || mat==13);
     if(!mirror && dist<75. && (mat==0 || mat==4 || mat==5 || mat==8 || mat==10 ||
@@ -374,19 +404,25 @@ void main() {
             surfaceDetail.b=.46;
             surfaceMetal=.64;
         }
+#endif
         vec3 N=pitch ? pitchNormal(n,surfaceDetail) : surfaceNormal(n,surfaceDetail,horizontal);
         vec3 physical=pbrLight(c,N,-ray,ambient,incident,surfaceDetail.b,surfaceMetal,surfaceDetail.a);
         float blend=districtWeight(dist,mirror);
+#ifndef IK_TRIM
         if(hardware && mat==13) {
             float rim=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
             vec3 sky=atmosphere(reflect(ray,n))*(lighting==2?.39:1.);
             physical=mix(physical,sky,.09+.18*rim);
         }
+#endif
         rgb=mix(rgb,physical,blend);
+#ifndef IK_TRIM
         // Surveyed facades replace the base colour with their own albedo.
         if(mat==26) light=mix(light,pbrLight(vec3(1.),N,-ray,ambient,incident,
                                              surfaceDetail.b,0.,surfaceDetail.a),blend);
+#endif
     }
+#ifndef IK_TRIM
     if(mat==1 || mat==2 || (paris==0 && mat==3))
         rgb=office(rgb,n,ray,light,dist,vis,mat,tag,ambient,incident);
     if(mat>=45 && mat<=49 && !mirror)
@@ -400,12 +436,18 @@ void main() {
         if(mat==3) rgb=parisTower(st,tag,c,pos,ray,n,light,vis,dist,gloss);
         if(mat==26) rgb=surveyedWall(st,float(tag),pos,ray,n,light,vis,dist,gloss);
         if(mat==27 && dist<220.) rgb=parisGable(rgb,pos,n,dist);
+#else
+    {
+#endif
         if(mat==32) rgb=parisRailing(c,light,ray,dist);
+#ifndef IK_TRIM
         if((mat>=39 && mat<=44) || (mat==24 && (tag==241 || tag==242)))
             rgb=beaubourgFinish(mat,tag,st,pos,c,rgb,n,ray,vis,dist,gloss);
         if(mat>=34 && mat<=37) rgb=parisHalles(mat,tag,st,c,rgb,light,n,ray,vis);
+#endif
         if(!resident && lighting==2 && (mat==21 || mat==38 || mat==0))
             rgb=coeurNight(pos,n,c,rgb,rgb);
+#ifndef IK_TRIM
         if(mat==33 && lighting==2) rgb+=c*vec3(.244,.146,.071)*
             (.54+.46*cos(dot(pos.xz,vec2(.59,.43))))*(1.-smoothstep(50.,110.,pos.y));
         if(mat==10 || mat==22) rgb=parisRoof(rgb,pos,n,ray,dist,vis,mat==10?tag:0,st);
@@ -442,14 +484,17 @@ void main() {
             float rim=pow(1.-clamp(-dot(ray,n),0.,1.),3.);
             rgb=mix(rgb*.69,atmosphere(r)*vec3(.67,.83,.97),.16+.28*smoothstep(-.06,.37,r.y)+.34*rim);
         }
+#endif
         if(!resident && (mat==8||mat==20||(mat==21 && tag!=250)) && dist<220.) {
             if(pier<.999)rgb=mix(parisStone(rgb,pos,n,dist),rgb,pier);
             if(mat==8 && dist<85.) rgb=galleryStone(rgb,pos,n,dist);
         }
+#ifndef IK_TRIM
         if(resident && mat<39 && mat!=25 && mat!=29) {
             rgb=monumentFinish(rgb,pos,n,ray,st,tag,dist,vis,gloss);
             if(effects.w>.5 && tag>0 && mat!=17 && mat!=14) rgb=festiveStone(rgb,tag,n);
         }
+#endif
     }
 #ifdef IK_REFLECTED
     // The refraction filter needs the projected height, even for an
@@ -487,10 +532,12 @@ void main() {
 #endif
     vec3 bare=rgb;
     if(storm>0.) rgb=weather(rgb,n,ray,vis,mat,gloss);
+#ifndef IK_TRIM
     if(effects.x>.5 && (mat==5 || (paris==1 && mat==20)) && n.y>.55 && dist<174.)
         rgb+=roadLights(pos,ray,dist,gloss,rgb,bare);
     if(paris==1 && ((mat==20 && tag==226) || (mat==43 && (tag==227 || tag==228))))
         rgb=etoileBore(tag,st,tint.rgb,rgb);
+#endif
     // Apply the same display transform as the near pass before adding
     // sky radiance. Otherwise contrast and the shoulder wash out proxies.
     rgb=ikAir(displayColor(rgb),ray,solar,lighting==2,options.zw,paris,dist,

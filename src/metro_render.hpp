@@ -247,9 +247,10 @@ struct MetroRenderer {
                     grove->district(t, eye, mirror);
                 continue;
             }
-            if (grove && !gpu.trees.empty() && b.distance2(eye) < sq(166.f)) {
+            const float leavesRange = mirror && paris ? 84.f : 162.f;
+            if (grove && !gpu.trees.empty() && b.distance2(eye) < sq(leavesRange + 4.f)) {
                 for (auto &t : gpu.trees)
-                    if (glm::distance(eye, t.pos + U * (5.f * t.scale)) < 162.f)
+                    if (glm::distance(eye, t.pos + U * (5.f * t.scale)) < leavesRange)
                         grove->models[int(t.model)].fringe.push_back(
                             {glm::vec4(t.pos, t.scale), glm::vec4(t.angle, t.tint)});
             }

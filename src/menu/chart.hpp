@@ -116,6 +116,21 @@ struct Chart {
                         b.y -= (1.f - weight) * shift;
                     }
                 }
+            // A dense cluster at the edge can push a neighbour off the
+            // overview. Keep its hit box inside, then resolve the remaining
+            // overlap on the next pass. Zoomed views may pan past a marker.
+            if (!zoom) {
+                for (size_t i = 0; i < pins.size(); ++i) {
+                    if (!visible[i])
+                        continue;
+                    auto &p = pins[i];
+                    float px = std::clamp(p.x, frame.x, frame.x + std::max(0.f, frame.w - p.w));
+                    float py = std::clamp(p.y, frame.y, frame.y + std::max(0.f, frame.h - p.h));
+                    moved |= px != p.x || py != p.y;
+                    p.x = px;
+                    p.y = py;
+                }
+            }
             if (!moved)
                 break;
         }

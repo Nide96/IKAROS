@@ -143,6 +143,17 @@ void main(){
         rgb+=.135*spec+.06*rim;
         rgb=mix(rgb,vec3(.8,.87,.94),climate.y*.45*smoothstep(.82,.99,h.y));
     }
+    if(surface==12) {
+        // Grain fixed to the stone. Fade the detail before undersampling.
+        vec2 st=(pos.xz+pos.y*vec2(.781,.869))*45.;
+        vec2 w=fwidth(st);
+        float fine=1.-smoothstep(.26,1.27,max(w.x,w.y));
+        vec2 cell=floor(st);
+        vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yzx+33.33);
+        float speck=fract((p.x+p.y)*p.z);
+        rgb*=1.+fine*(speck-.5)*.216;
+    }
     rgb*=mix(vec3(.72,.79,1.),vec3(1.),day)*day;
     float fog=1.-exp(-dist*(.00068+weather*.00165));
     color=vec4(mix(rgb,distantAir(v),fog),1.);

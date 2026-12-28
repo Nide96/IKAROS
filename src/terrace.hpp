@@ -2,6 +2,7 @@
 #include "street_motion.hpp"
 #include "champs_lanes.hpp"
 #include "actor_probe.hpp"
+#include "quais_ports.hpp"
 #include "storefront.hpp"
 #include "terrace_arrivals.hpp"
 #include <optional>
@@ -92,6 +93,27 @@ constexpr Table butte[]{
     {{3687.41182f, 96.11413f, -3325.70611f}, {.9682215f, 0, .2500941f}, 18405, false, .0043f},
     {{3692.25292f, 96.31585f, -3324.45564f}, {.9682215f, 0, .2500941f}, 18542, false, .0342f},
 };
+// Fixed footprints on three decks. The same row feeds seating, movement and impacts.
+inline const auto &riverside() {
+    static const auto tables=[]{
+        std::array<Table,14> group{};
+        unsigned i=0;
+        auto pair=[&](int site,float x,float z,bool canopy,unsigned seed) {
+            const auto &s=quais_ports::sites[site];
+            group.at(i++)={s.at({x,s.deck,z}),s.axis(),seed,canopy};
+        };
+        for(int i=0;i<2;++i){
+            pair(0,8.1f+3.45f*i,-2.36f,true,30140+548*i);
+            pair(0,12.1f+3.46f*i,1.78f,false,31236+548*i);
+            pair(2,8.9f+3.52f*i,-3.04f,true,32469+548*i);
+            pair(2,12.08f+3.49f*i,2.26f,true,33565+548*i);
+        }
+        for(int j=0;j<2;++j) for(int i=0;i<3;++i)
+            pair(3,.72f+3.70f*i,j?1.66f:-1.64f,!(i==1&&j),34250+548*(i+3*j));
+        return group;
+    }();
+    return tables;
+}
 template <const auto &fronts> inline std::span<const Table> streetTables() {
     static const auto tables = [] {
         std::array<Table, std::count_if(std::begin(fronts), std::end(fronts),
@@ -108,6 +130,8 @@ template <const auto &fronts> inline std::span<const Table> streetTables() {
     }();
     return tables;
 }
+#include "quais_rambuteau_tables.inc"
+
 inline void conversation(paris_walk::Manner &m, const Table &t, unsigned i, double time, float weight = 1.f) {
     // Each pair alternates talking and listening. A drink interrupts
     // the hand gesture and briefly brings the gaze back to the cup.
@@ -125,7 +149,13 @@ inline void conversation(paris_walk::Manner &m, const Table &t, unsigned i, doub
     m.lookUp = -.13f * m.sip + free * .055f * float(sin(3.2 * phase));
 }
 inline void visit(bool paris, F eye, float range, double time, auto table, auto guest, int weather = 0,
-                  int light = 1, bool variableWeather = false) {
+                  int light = 1, bool variableWeather = false, bool pedestrianOnly = false) {
+    const bool nearBerths = paris && std::abs(eye.x - 1770.f) < range + 145.f &&
+                            std::abs(eye.z + 690.f) < range + 27.f;
+    const bool nearRambuteau = paris && std::abs(eye.x - 4435.f) < range + 246.f &&
+                               std::abs(eye.z + 532.f - (eye.x - 4435.f) * .351f) < 11.f + 1.07f * range;
+    if (pedestrianOnly && !nearBerths && !nearRambuteau)
+        return;
     const Table *row = paris ? coeur : quay;
     const auto first = approach(paris);
     // The person can be several metres outside the furniture query. Cull
@@ -139,6 +169,9 @@ inline void visit(bool paris, F eye, float range, double time, auto table, auto 
          {std::span<const Table>(paris ? rivoli : quay, std::size(quay)),
           paris ? streetTables<storefront::paris>() : streetTables<storefront::perth>(),
           avenueTables(paris, eye, range),
+          nearRambuteau ? std::span<const Table>(rambuteauTables) : std::span<const Table>{},
+          nearBerths
+              ? std::span<const Table>(riverside()) : std::span<const Table>{},
           std::span<const Table>(stravinsky, paris ? std::size(stravinsky) : 0),
           std::span<const Table>(coeur, paris ? std::size(coeur) : 0),
           std::span<const Table>(butte, paris && std::abs(eye.x - 3683.f) < range + 11.f &&
@@ -149,6 +182,8 @@ inline void visit(bool paris, F eye, float range, double time, auto table, auto 
                                                  std::abs(eye.z + 3267.57f) < range + 25.f
                                              ? std::size(tertre)
                                              : 0)}) {
+        if (pedestrianOnly && tables.data() != riverside().data() && tables.data() != rambuteauTables)
+            continue;
         for (auto &t : tables) {
             F delta = t.center - eye;
             if (glm::dot(delta, delta) > range * range)

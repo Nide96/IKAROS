@@ -1,5 +1,7 @@
 #pragma once
 #include "i18n.hpp"
+#include "rcn3/bridge.hpp"
+#include "rcn3/fpv.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
@@ -109,6 +111,11 @@ inline std::vector<Device> devices(const std::vector<SDL_JoystickID> &connected 
         if (n >= 4) {
             const char *name = SDL_GetJoystickName(js);
             Device device{id, identity(js), name && *name ? name : "Joystick", n};
+            const auto model = rcn3::fpv::identify(js);
+            if (model == rcn3::fpv::Model::Generic)
+                device.name = std::string(rcn3::fpv::name(model)) + " / " + device.name;
+            else if (model != rcn3::fpv::Model::Unknown)
+                device.name = rcn3::fpv::name(model);
             device.buttons = std::max(0, SDL_GetNumJoystickButtons(js));
             device.link = connection(js);
             device.gamepad = SDL_IsGamepad(id);
@@ -259,11 +266,11 @@ inline std::string profilePath(const std::string &key) {
     return validKey(key) ? "local/rc-" + key + ".cfg" : "";
 }
 inline constexpr auto selector = "local/rc-selected.cfg";
-inline std::string selected() {
+inline std::string selected(const char *fallback = "") {
     std::ifstream in(selector);
     if (!in) {
         std::error_code ec;
-        return std::filesystem::exists(selector, ec) || ec ? "invalid" : "";
+        return std::filesystem::exists(selector, ec) || ec ? "invalid" : fallback;
     }
     std::string key, extra;
     if (!(in >> key) || in >> extra)
@@ -294,6 +301,42 @@ inline bool load(const Device &d, Profile &profile) {
     if (in >> extra || !p.valid(count) || !p.validSwitches(d))
         return false;
     profile = p;
+    return true;
+}
+// Only a fresh installation with an explicitly enabled RC-N may use the
+// bridge by default. A saved "auto" still means ordinary SDL gamepads.
+inline constexpr auto pendingRCN = "pending-rc-n";
+inline std::string flightChoice() {
+    return selected(rcn3::Bridge::requested() ? pendingRCN : "");
+}
+inline std::string resolve(const std::string &key, const std::vector<Device> &devices) {
+    if (key != pendingRCN)
+        return key;
+    const Device *match = nullptr;
+    for (const auto &d : devices) {
+        if (!rcn3::ours(SDL_GetJoystickFromID(d.id)))
+            continue;
+        if (match || d.ambiguous)
+            return pendingRCN;
+        match = &d;
+    }
+    return match ? match->key : pendingRCN;
+}
+inline bool flightProfile(const Device &d, Profile &profile) {
+    if (load(d, profile))
+        return true;
+    if (d.ambiguous || !validKey(d.key) || !rcn3::ours(SDL_GetJoystickFromID(d.id)) ||
+        flightChoice() != pendingRCN)
+        return false;
+    std::error_code ec;
+    if (std::filesystem::exists(profilePath(d.key), ec) || ec)
+        return false; // Never silently replace a broken calibration or arming switch.
+    // The bridge already normalizes LX, LY, RX, RY with SDL signs. Use
+    // spring-centred Mode 2 in memory, without writing any pilot preferences.
+    Profile defaults;
+    for (int i = 0; i < 4; ++i)
+        defaults.axis[i].channel = i;
+    profile = defaults;
     return true;
 }
 inline bool writeConfig(const std::string &path, const std::string &data) {

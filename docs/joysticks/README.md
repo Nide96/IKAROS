@@ -2,6 +2,8 @@
 
 [English](README.en.md) · [Guide du jeu](../../README.md#commandes)
 
+**Radio DJI RC-N ou FPV ?** [Vérifie le modèle et la connexion USB](../after-050/README.md#piloter-avec-une-radio-dji-sous-linux) avant l’étalonnage. La liaison série des RC-N se lance sur demande. Linux doit présenter les FPV 2 et 3 comme joysticks.
+
 Dans le lanceur, **Radio** règle les manches. **Vol** choisit le mode de pilotage et la caméra. Tu peux donc voler en GPS avec la caméra FPV, passer en Sport, puis en Acro sans changer la disposition de ta radio.
 
 ![Exemple du lanceur avec une radio SDL virtuelle à huit axes, en mode 3](radio-profile-fr.png)

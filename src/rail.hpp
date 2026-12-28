@@ -1,6 +1,7 @@
 #pragma once
 #include "actor_probe.hpp"
 #include <span>
+#include <vector>
 
 namespace ik::rail {
 // Distances in metres along the actual pairs of rails in the IKH overlays.
@@ -106,6 +107,38 @@ struct Viaduct {
     }
 };
 
+// Exact surveyed polyline in game coordinates. Distance is horizontal, as
+// in Viaduct. Each rigid carriage uses two separate points on this path.
+struct Track {
+    std::vector<V> points;
+    std::vector<double> length{0.};
+    explicit Track(std::initializer_list<V> p) : points(p) {
+        for (size_t i = 1; i < points.size(); ++i) {
+            V d = points[i] - points[i - 1];
+            length.push_back(length.back() + std::hypot(d.x, d.z));
+        }
+    }
+    V at(double s) const {
+        auto i = std::lower_bound(length.begin()+1, length.end()-1, s) - length.begin();
+        return glm::mix(points[i - 1], points[i], sat((s - length[i - 1]) / (length[i] - length[i - 1])));
+    }
+    double station(V at) const {
+        double best = 1.e20, along = 0.;
+        for (size_t i = 1; i < points.size(); ++i) {
+            V d = points[i] - points[i - 1];
+            d.y = 0.;
+            double t = sat(glm::dot(at - points[i - 1], d) / glm::dot(d, d));
+            V offset = at - (points[i - 1] + t * d);
+            double distance = sq(offset.x) + sq(offset.z);
+            if (distance < best) {
+                best = distance;
+                along = std::lerp(length[i - 1], length[i], t);
+            }
+        }
+        return along;
+    }
+};
+
 struct Service {
     Site site;
     Stock stock;
@@ -118,6 +151,7 @@ struct Service {
 
     double approach = 0.; // metres beyond the original rail bed
 
+    const Track *track = nullptr;
     double length() const { return profile(stock).pitch * count; }
     double travel() const { return strip - length(); }
     double period() const { return dwell + 2. * run + 6.; }
@@ -155,6 +189,8 @@ struct Service {
         return {travel() * u * u * u * (10. + u * (6. * u - 15.)), depart ? v : -v, 0., depart ? 1 : -1};
     }
     V point(double s) const {
+        if (track)
+            return track->at(s);
         if (viaduct)
             return viaduct->at(s);
         if (site != Site::Bastille) {
@@ -283,6 +319,19 @@ inline const auto &fleet() {
                        length, 0.,    phase, run, 10.,         V(0.),
                        &path};
     };
+#include "quais_lignes.inc"
+    auto regional = [](const Track &path, int cars, V crossing, bool north) {
+        const double length = path.length.back();
+        Service s{Lazare, Regional, cars, 0, path.at(0.), glm::normalize(path.at(1.) - path.at(0.)),
+                  length, 0., 0., 0., 14., V(0.), nullptr, length, &path};
+        s.run = s.travel() / Service::cruise + Service::ramp;
+        // The two cabs reach different bridges ten seconds into a flight.
+        // On return the same consist brakes, waits and reverses in place.
+        const double start = path.station(crossing) - (north ? s.length() : 0.);
+        const double leg = start / Service::cruise + .5 * Service::ramp;
+        s.phase = (north ? s.dwell + leg : s.period() - leg) - 10.;
+        return s;
+    };
     constexpr Yard canal{Bastille, 5808.974, 456.467, .300, 7.7905, 133.3505, 1.473 / .315, 0., 43.61};
     static const std::array lines{
         nord.departure(4, -1, Express, 4, 8., 140.),
@@ -299,6 +348,8 @@ inline const auto &fleet() {
         auster.departure(2, 1, Express, 4, -18., 440.),
         line5(west, 30.), line5(east, -30.),
         canal.line(0, -1, Metro, 3, 0.), canal.line(0, 1, Metro, 3, -9.),
+        regional(cardinet, 5, {1842., 10., -3413.}, true),
+        regional(legendre, 6, {2015., 10., -3224.}, false),
         // The last fourteen rakes replace the grey boxes authored by
         // paris_quais.bed. Keep their originals for the geometry filter.
         nord.parkedAt(1), nord.parkedAt(3), nord.parkedAt(7), est.parkedAt(1), est.parkedAt(4),
@@ -312,7 +363,7 @@ inline auto parked() {
     return std::span(fleet()).last<14>();
 }
 inline auto services() {
-    return std::span(fleet()).first<16>();
+    return std::span(fleet()).first<18>();
 }
 
 // Door offsets and moving step are shared with the mesh and the probe.

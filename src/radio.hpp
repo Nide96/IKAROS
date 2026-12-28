@@ -2,6 +2,7 @@
 #include "gamepad_identity.hpp"
 #include "i18n.hpp"
 #include "rc_profile.hpp"
+#include "rcn3/bridge.hpp"
 #include "sim.hpp"
 #include <SDL3/SDL.h>
 #include <optional>
@@ -148,6 +149,8 @@ struct Radio {
     bool throttleLeft() const { return rc::slot(layout(), 1) == 1; }
     bool yawLeft() const { return rc::slot(layout(), 0) == 0; }
     const char *notice() const {
+        if (missing() && *preferred == rc::pendingRCN)
+            return tr("En attente de la RC-N   /   Clavier actif", "Waiting for RC-N   /   Keyboard active");
         if (missing())
             return tr("Radio choisie indisponible   /   Clavier actif",
                       "Selected controller unavailable   /   Keyboard active");
@@ -350,10 +353,14 @@ struct Radio {
         if (lost)
             close();
         if (!preferred)
-            preferred = rc::selected();
+            preferred = rc::flightChoice();
         if (!preferred->empty()) {
-            for (const auto &device : rc::devices()) {
-                if (device.key != *preferred || !rc::load(device, rcProfile))
+            const auto devices = rc::devices();
+            // The serial reader starts after the initial scan. Once connected,
+            // keep this identity locked across loss and reconnection.
+            preferred = rc::resolve(*preferred, devices);
+            for (const auto &device : devices) {
+                if (device.key != *preferred || !rc::flightProfile(device, rcProfile))
                     continue;
                 auto *handle = SDL_OpenJoystick(device.id);
                 if (!handle)
@@ -516,7 +523,13 @@ struct Radio {
             float pressure;
             SDL_GetGamepadTouchpadFinger(dev, 0, 0, &activeTouch, &tx, &ty, &pressure);
         }
-        if (activeTouch)
+        if (mapped() && rcn3::ours(joystick) && !rcProfile.stick(4) &&
+            std::none_of(rcProfile.switches.begin(), rcProfile.switches.end(),
+                         [](auto s) { return s.axis() && s.channel == 4; })) {
+            const float wheel = SDL_GetJoystickAxis(joystick, 4) / 32767.f;
+            if (!needCentre && std::abs(wheel) > .025f)
+                head.y = std::clamp(head.y + wheel * float(std::min(.05, dt)) * .8f, -.51f, .51f);
+        } else if (activeTouch)
             head = F2((.5f - tx) * 1.62f, (.5f - ty) * .97f);
         else if (!xbox && gyro && button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))
             head = glm::clamp(head + F2(gy, gx) * float(dt), F2(-.84, -.51), F2(.84, .51));

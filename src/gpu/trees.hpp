@@ -7,12 +7,13 @@
 #include <optional>
 
 namespace ik::gpu::forest {
-// Paris uses slots 0..2 for the detailed trees, 3..5 for the distant
+// Paris uses slots 0..6 for the detailed trees, 7..13 for the distant
 // versions. Perth uses 0..2 for the outer suburbs, sharing their distant
 // crown silhouettes in 8..10 with the twelve waterfront models.
 // A tree occupies two vec4s from disk to the compute pass. Each mesh lives
 // in the vertex buffer only once, regardless of the number of placements.
 constexpr unsigned species = 15;
+static_assert(canopy::shapes * 2 <= species);
 // See trees.comp. A second table retains only the original, close meshes.
 // The last counter bounds the total across all kinds, not each species.
 struct MovingShade {
@@ -97,16 +98,14 @@ struct Forest {
 
     explicit Forest(const Metro &metro) {
         std::array<std::vector<Instance>, species> batches;
-        std::array<std::vector<Uint32>, 3> districtIDs;
+        std::array<std::vector<Uint32>, canopy::shapes> districtIDs;
         std::array<std::vector<QuayVertex>, species> meshes;
-        // On the Paris map the first six draw spans are free to hold the
-        // close and distant variants. The input spans are still 0,1,2.
         std::optional<ParisEssences> inventory;
         if (metro.paris) {
             inventory.emplace();
-            for (unsigned k = 0; k < 3; ++k) {
+            for (unsigned k = 0; k < canopy::shapes; ++k) {
                 meshes[k] = canopy::tree(k, true);
-                meshes[k + 3] = canopy::tree(k, false);
+                meshes[k + canopy::shapes] = canopy::tree(k, false);
             }
         } else {
             for (unsigned k = 0; k < 3; ++k)
@@ -121,7 +120,7 @@ struct Forest {
                     unsigned k = unsigned(t.model) - 5;
                     F tint = t.tint;
                     if (inventory) {
-                        k = unsigned(inventory->model(t.pos, int(t.model)) - 5);
+                        k = canopy::shape(unsigned(inventory->model(t.pos, int(t.model)) - 5), t.pos);
                         // Blue is reconstructed from the other two variations.
                         // Store relative girth in its place, without enlarging
                         // the two packed vec4s consumed by the compute pass.
@@ -180,7 +179,7 @@ struct Forest {
         std::array<unsigned, species> capacity{};
         for (unsigned k = 0; k < species; ++k) {
             const auto &batch = batches[k];
-            const unsigned coarse = metro.paris ? (k < 3 ? k + 3 : k)
+            const unsigned coarse = metro.paris ? (k < canopy::shapes ? k + canopy::shapes : k)
                                                : (k < 7 || k >= 13) ? 8 + k % 3 : k;
             capacity[k] += batch.size();
             if (coarse != k)
@@ -292,6 +291,8 @@ class Trees {
             return;
         // Shadows keep a single caster, independent of the viewpoint.
         params.blending = forest::MovingShade::selection(depth, mirror, splitShadows);
+        // Paris has only district trees, including all additional genera.
+        params.blending.w = paris ? 1.f : 0.f;
         params.planes = city::View(vp, eye, mirror, depth).planes;
         for (auto &p : params.planes)
             p /= max(1.e-12f, glm::length(F(p)));

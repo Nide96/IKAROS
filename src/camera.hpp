@@ -31,8 +31,33 @@ struct CameraRig {
     F damped{};
     float last = -10;
 
+    // At a steady GPS speed the craft leans into the horizontal drag. Use
+    // that bank and pitch as the gimbal's neutral pose. This is a geometric
+    // correction, so pausing, seeking a replay or changing FPS cannot add lag.
+    static glm::mat3 gpsMount(const Pose &a, const Params &c, glm::mat3 body, float sport) {
+        if (sport >= 1.f || body[1].y <= .5f)
+            return body;
+        const V front = Flight::flatForward(a.q), side = glm::cross(front, up);
+        const V local{glm::dot(a.v, side), 0., -glm::dot(a.v, front)};
+        const V drag = acro_air::baseline(local, c.drag);
+        const double weight = c.totalMass() * gravity;
+        const double pitch = asin(clamp(-double(body[2].y), -1., 1.));
+        const double bank = atan2(double(body[0].y), double(body[1].y));
+
+        // A smooth five-degree travel limit keeps real braking and large
+        // banks visible. No hard threshold, heading or head-input lag.
+        const double strength = (1. - sport) * sm(.5, .8, body[1].y);
+        const auto correct = [&](double delta) {
+            constexpr double travel = 5. * pi / 180.;
+            return float(strength * delta / sqrt(1. + sq(delta / travel)));
+        };
+        const float dp = correct(-atan2(drag.z, weight) - pitch);
+        const float dr = correct(atan2(drag.x, weight) - bank);
+        return body * turn(-float(bank), Z) * turn(dp, X) * turn(float(bank) + dr, Z);
+    }
+
     void place(const Pose &a, float t, float aspect, bool title, int cam, F2 look, WaterView wet, bool city,
-               Mode mode, bool paris, ImpactView hit, const AcroProfile &acro) {
+               Mode mode, bool paris, ImpactView hit, const AcroProfile &acro, const Params *gps = nullptr) {
         fpv = cam == 1 && !title;
         menu = title;
         F p(a.p), forward(a.q * ahead), flat(Flight::flatForward(a.q));
@@ -119,7 +144,10 @@ struct CameraRig {
             // Partially compensate the steep Sport pitch, keeping roll and head input.
             float pitch = -.72f * sport * asinf(clamp(forward.y, -1.f, 1.f));
             float mount = mode == ACRO ? acro.angle() : .113f;
-            auto r = glm::mat3_cast(glm::quat(a.q)) * turn(look.x) * turn(mount + pitch + look.y, X);
+            auto body = glm::mat3_cast(glm::quat(a.q));
+            if (gps && mode == GPS && !wet && !trackImpact)
+                body = gpsMount(a, *gps, body, sport);
+            auto r = body * turn(look.x) * turn(mount + pitch + look.y, X);
             if (trackImpact) {
                 float age = hit.time, kick = float(hit.event->intensity) * expf(-13.f * age);
                 r = r * turn(.138f * kick * sinf(62.f * age), X) * turn(.092f * kick * sinf(91.f * age), Z);

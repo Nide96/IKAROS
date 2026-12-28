@@ -27,6 +27,14 @@
 #include "perth_walk.hpp"
 #include "traffic_signs.hpp"
 #include "terrace_render.hpp"
+#include "quais_guinguettes.hpp"
+#include "quais_margelles_render.hpp"
+#include "quais_oiseaux.hpp"
+#include "quais_pietons.hpp"
+#include "quais_repos_render.hpp"
+#include "quais_passages.hpp"
+#include "quais_rambuteau.hpp"
+#include "quais_rambuteau_stores_render.hpp"
 #include <exception>
 #include <semaphore>
 #include <system_error>
@@ -233,8 +241,26 @@ struct ParisActivity {
         const int quality = f.quality;
         auto &mesh = waterfront;
         if (f.paris) {
+            rambuteau::drawStores(mesh, eye);
+            // The street remains busy in both engines, including when cars are disabled.
+            const float distance = quality == 2 ? 97.f : quality ? 79.f : 54.f;
+            rambuteau::visit(true, eye, t, distance, f.drone, [&](const city_walks::Person &p) {
+                F delta = p.place.point - eye;
+                float d2 = glm::dot(delta, delta);
+                if (d2 > 36.f && glm::dot(delta, view) < -.32f * sqrtf(d2)) return;
+                city_walks::draw(mesh, {}, p, f.weather(), paris_walk::figureDetail(quality, d2));
+                ++mesh.walkers;
+            });
+            quais_margelles::append(mesh, eye);
+            stats.boats = quais_ports::append(mesh, eye, t, f.weather(), quality, f.drone);
+            quais_passages::append(mesh, eye, t, f.weather(), quality, f.drone);
+            // The GL renderer does not supply a motor traffic network. The
+            // low banks are pedestrian routes, shared by both render paths.
             if (f.dynamic)
                 paris_birds::append(mesh, eye, t, quality);
+            stats.birds = quais_oiseaux::append(mesh, eye, t, f.weather(), quality, f.drone);
+            mesh.walkers += quais_repos::append(mesh, eye, t, f.weather(), quality, f.drone, true);
+            mesh.walkers += quais_pietons::append(mesh, eye, t, f.weather(), quality, f.drone);
             return;
         }
         // Only the Paris boats write wakes in vehiclesAndBoats.
@@ -297,9 +323,9 @@ struct ParisActivity {
         }
         if (f.traffic)
             tail.walkers += promenade::append(tail, eye, t, weather, quality, f.drone);
-        if (f.paris ? f.traffic != nullptr : f.dynamic)
-            tail.walkers +=
-                cafe::append(tail, f.paris, eye, t, weather, quality, f.drone, f.light, f.variableWeather);
+        if (f.paris || f.dynamic)
+            tail.walkers += cafe::append(tail, f.paris, eye, t, weather, quality, f.drone, f.light,
+                                         f.variableWeather, f.paris && !f.traffic);
         if (f.paris && f.dynamic && lamps && !lamps->empty()) {
             const auto before = tail.idx.size();
             festival::append(tail, eye, t, quality, *lamps);
@@ -542,7 +568,7 @@ class ParisWorker {
             add(Task::Decor);
         add(Task::Static);
         add(Task::Signals);
-        if (request.paris && request.dynamic)
+        if (request.paris)
             add(Task::Water);
         if (request.cpuDrops && ParisActivity::dropBudget(request.sky, request.quality))
             add(Task::Rain);

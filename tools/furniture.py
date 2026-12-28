@@ -393,6 +393,9 @@ CEILING = {
 }
 
 
+RAMBUTEAU_BIKES = {"n6886286574", "n6886286578"}
+
+
 def models(city, key, row):
     """Derive the prop variant and physical clearance from the measured O2W object."""
     kind, tags = row["kind"], row["tags"]
@@ -406,6 +409,8 @@ def models(city, key, row):
         return ["Bench" if paris else "QuayBench"]
     if kind == "Rack":
         # A parked bicycle is scenery, not part of the OpenStreetMap survey.
+        if paris and key in RAMBUTEAU_BIKES:
+            return ["Cycle", "Rack"]
         return ["Cycle", "Rack"] if int(key[1:]) % 5 < 3 else ["Rack"]
     if paris:
         return [kind]
@@ -500,6 +505,10 @@ def emit_city(out, folder, city, rows):
             if item.get("sign"):
                 labels.append(item["sign"])
                 index = f",{len(labels)}"
+            elif city == "paris" and key in RAMBUTEAU_BIKES and MODELS[model] == "Cycle":
+                index = ",0,Finish::Courier"
+            elif city == "paris" and key == "n9664315449" and MODELS[model] == "Bin":
+                index = ",0,Finish::Tulipe"
             print(
                 f"    {{{{{x:.5f}f,{y:.5f}f,{z:.5f}f}},{{{ax:.8f}f,0,{az:.8f}f}},Kind::{MODELS[model]}{index}}},"
                 f" // {key} {item['area']} {stamp} {item['lon']:.7f} {item['lat']:.7f}",

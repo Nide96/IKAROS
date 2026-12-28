@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.50.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.54.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -14,6 +14,21 @@ pkg_check_modules(LocalAPI REQUIRED IMPORTED_TARGET libcurl json-c)
 add_compile_options(-Wall -Wextra -Wpedantic)
 include_directories(src)
 enable_testing()
+add_library(rcn3 STATIC src/rcn3/bridge.cpp src/rcn3/activation.cpp)
+target_link_libraries(rcn3 PUBLIC PkgConfig::FlightDeps Threads::Threads)
+add_executable(ikaros_rcn3 EXCLUDE_FROM_ALL src/rcn3/diagnostic.cpp)
+target_link_libraries(ikaros_rcn3 PRIVATE rcn3)
+add_executable(rcn3_replay EXCLUDE_FROM_ALL src/rcn3/replay.cpp)
+add_executable(rcn3_test tests/rcn3.cpp)
+target_link_libraries(rcn3_test PRIVATE rcn3 glm::glm PkgConfig::LocalAPI)
+add_test(NAME rcn3 COMMAND rcn3_test)
+set_tests_properties(rcn3 PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 30)
+foreach(test IN ITEMS activation series fpv)
+    add_executable(${test}_test tests/${test}_test.cpp)
+    target_link_libraries(${test}_test PRIVATE rcn3 glm::glm PkgConfig::LocalAPI)
+    add_test(NAME ${test} COMMAND ${test}_test)
+    set_tests_properties(${test} PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 30)
+endforeach()
 add_executable(hardware_test tests/hardware.cpp)
 add_test(NAME hardware COMMAND hardware_test)
 add_executable(physics_test tests/physics.cpp)
@@ -218,7 +233,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
     ikaros_gpu_materials("${shader_dir}/airlight.glsl" "airlight.hpp:airlightGLSL")
     ikaros_gpu_materials("${shader_dir}/vegetation.glsl" "vegetation.hpp:plantGLSL")
     set(spirv_files "")
-    foreach(name IN ITEMS city.vert city.frag opaque.frag glazing.frag reflected.frag
+    foreach(name IN ITEMS city.vert city.frag opaque.frag trim.frag glazing.frag reflected.frag
                           depth.vert depth.frag reflection_mask.vert sky.vert sky.frag
                           river.vert river.frag actor.vert actor_depth.vert actor.frag drops.vert drops.frag hud.vert hud.frag
                           airframe.vert airframe.frag trial_draw.vert trial_draw.frag
@@ -232,7 +247,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         if(name STREQUAL "river.frag")
             set(extra_sources "${shader_dir}/water.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/water_pixel.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|glazing|reflected)[.]frag$")
+        if(name MATCHES "^(city|opaque|trim|glazing|reflected)[.]frag$")
             # Only these variants include the generated city materials.
             set(extra_sources "${shader_dir}/generated.glsl"
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/lamps.glsl"
@@ -240,13 +255,13 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/window_light.glsl"
                               "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/district_pbr.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|glazing|reflected|actor|alpine)[.]frag$")
+        if(name MATCHES "^(city|opaque|trim|glazing|reflected|actor|alpine)[.]frag$")
             list(APPEND extra_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/lighting.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|glazing|reflected|actor|alpine|deciduous|spruce|sky)[.]frag$")
+        if(name MATCHES "^(city|opaque|trim|glazing|reflected|actor|alpine|deciduous|spruce|sky)[.]frag$")
             list(APPEND extra_sources "${shader_dir}/airlight.glsl")
         endif()
-        if(name MATCHES "^(deciduous|spruce|city|opaque)[.]frag$")
+        if(name MATCHES "^(deciduous|spruce|city|opaque|trim)[.]frag$")
             list(APPEND extra_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/transition.glsl")
         endif()
         set(defines "")
@@ -273,6 +288,9 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         elseif(name STREQUAL "glazing.frag")
             set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/city.frag")
             set(defines -DIK_OPAQUE=1 -DIK_GLAZING=1)
+        elseif(name STREQUAL "trim.frag")
+            set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/city.frag")
+            set(defines -DIK_OPAQUE=1 -DIK_TRIM=1)
         elseif(name STREQUAL "opaque.frag")
             set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/city.frag")
             set(defines -DIK_OPAQUE=1)
@@ -302,7 +320,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
     target_link_libraries(ikaros_bake PRIVATE glm::glm PkgConfig::FlightDeps Threads::Threads)
     set(paris_geometry assets/paris/seine.ikp assets/paris/metro.iks assets/paris/metro.iks.1
                        assets/paris/metro.iks.2 assets/paris/metro.iks.3 assets/paris/lamps.ikl
-                       assets/paris/relief.ikd assets/paris/halles.ikh
+                       assets/paris/relief.ikd assets/paris/modenatures.ikd assets/paris/halles.ikh
                        assets/paris/beaubourg.ikh assets/paris/tuileries.ikh assets/paris/chatelet.ikh
                        assets/paris/chapelle.ikh assets/paris/republique.ikh assets/paris/bourse.ikh
                        assets/paris/michel.ikh assets/paris/auxerrois.ikh assets/paris/royal.ikh
@@ -342,7 +360,9 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                        assets/paris/caire.ikh assets/paris/portlouvre.ikh assets/paris/parvis.ikh assets/paris/follereau.ikh
                        assets/paris/centrepieton.ikh assets/paris/berges.ikh assets/paris/sentierbis.ikh assets/paris/garesnouveau.ikh
                        assets/paris/vero.ikh assets/paris/prado.ikh assets/paris/saint.ikh assets/paris/vincentbis.ikh
-                       assets/paris/louvrebis.ikh assets/paris/innocentsbis.ikh assets/paris/verdunbis.ikh assets/paris/neuf.ikh assets/paris/cinq.ikh assets/paris/sept.ikh assets/paris/ruesfin.ikh assets/paris/faisceaux.ikh)
+                       assets/paris/louvrebis.ikh assets/paris/innocentsbis.ikh assets/paris/verdunbis.ikh assets/paris/neuf.ikh assets/paris/cinq.ikh assets/paris/sept.ikh assets/paris/ruesfin.ikh assets/paris/faisceaux.ikh
+                       assets/paris/tunnelrive.ikh assets/paris/traversees.ikh assets/paris/raccords.ikd
+                       assets/paris/porches.ikh assets/paris/hiver.ikx assets/paris/patrimoine.ikh)
     set(perth_geometry assets/perth/quay.ikp assets/perth/metro.iks assets/perth/bridge.ikv
                        src/perth_bridge.hpp)
     set(indirect_files "")
@@ -365,10 +385,11 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         DEPENDS ikaros_facades assets/paris/facades.ikf
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
     add_executable(ikaros_order EXCLUDE_FROM_ALL tools/bake_order.cpp
+                   tools/third_party/meshoptimizer/simplifier.cpp
                    tools/third_party/meshoptimizer/vcacheoptimizer.cpp
                    tools/third_party/meshoptimizer/vcacheanalyzer.cpp)
     target_link_libraries(ikaros_order PRIVATE glm::glm PkgConfig::FlightDeps Threads::Threads)
-    add_custom_command(OUTPUT "${shader_dir}/paris.iko"
+    add_custom_command(OUTPUT "${shader_dir}/paris.iko" "${shader_dir}/paris.ikl2"
         COMMAND ikaros_order "${shader_dir}/paris.iko"
         DEPENDS ikaros_order ${paris_geometry}
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
@@ -384,7 +405,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         COMMAND ikaros_rivoli "${shader_dir}/rivoli.ikm"
         DEPENDS ikaros_rivoli ${rivoli_scans} fonts/OpenSans-Bold.ttf
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
-    add_custom_target(ikaros_city_cache DEPENDS "${shader_dir}/paris.i7c" "${shader_dir}/paris.iko"
+    add_custom_target(ikaros_city_cache DEPENDS "${shader_dir}/paris.i7c" "${shader_dir}/paris.iko" "${shader_dir}/paris.ikl2"
                                                "${shader_dir}/rivoli.ikm")
     add_executable(ikaros_gpu EXCLUDE_FROM_ALL src/gpu/main.cpp)
     add_executable(ikaros_anneaux EXCLUDE_FROM_ALL src/gpu/anneaux.cpp)
@@ -401,6 +422,12 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
         add_test(NAME ${check} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     endforeach()
+    foreach(check IN ITEMS paris_modenatures paris_visuel rue_terrasses rue_mobilier quartier_route quartier_commerces marches odeon presbytere paris_streets)
+        add_executable(${check}_test tests/${check}.cpp)
+        target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
+        add_test(NAME ${check} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    endforeach()
+    add_test(NAME paris_vegetation COMMAND gpu_city_test --vegetation WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_dependencies(gpu_lighting_test ikaros_indirect)
     add_executable(gpu_city_cache_test tests/gpu_city_cache.cpp)
     target_link_libraries(gpu_city_cache_test PRIVATE glm::glm PkgConfig::FlightDeps Threads::Threads)
@@ -427,6 +454,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 target_link_libraries(ikaros_menu PRIVATE glm::glm PkgConfig::FlightDeps)
 add_dependencies(ikaros_menu ikaros)
+foreach(program IN ITEMS ikaros_menu ikaros ikaros_gpu)
+    if(TARGET ${program})
+        target_link_libraries(${program} PRIVATE rcn3)
+    endif()
+endforeach()
 # Keep full builds (including CI and packaging) strict. The source launcher
 # can retry just ikaros_menu and OpenGL if the Vulkan build fails.
 add_custom_target(ikaros_launch ALL)
@@ -461,6 +493,9 @@ foreach(test IN ITEMS launch_menu menu_window site_preview rc_menu)
     add_test(NAME ${test} COMMAND ${test}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     set_tests_properties(${test} PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 20)
 endforeach()
+target_link_libraries(rc_menu_test PRIVATE rcn3)
+target_link_libraries(menu_window_test PRIVATE rcn3)
+target_link_libraries(launch_menu_test PRIVATE rcn3)
 add_test(NAME launch_scripts COMMAND bash packaging/linux/check-launch.sh WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 add_test(NAME menu_display COMMAND ikaros_menu --check-display WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set_tests_properties(menu_display PROPERTIES

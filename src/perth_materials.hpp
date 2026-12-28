@@ -1,5 +1,6 @@
 #pragma once
 #include "resources.hpp"
+#include "paris_streets.hpp"
 #include <array>
 #include <algorithm>
 #include <cstring>
@@ -95,6 +96,8 @@ template <bool photo> struct TileMap {
             uLongf length = bytes;
             if (uncompress(out, &length, packed.data(), packed.size()) != Z_OK || length != bytes)
                 throw std::runtime_error("Carte • secteur illisible");
+            if (east.is_open())
+                paris_streets::junctions(x, z, out);
         }
         return out;
     }

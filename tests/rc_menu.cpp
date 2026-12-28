@@ -98,6 +98,124 @@ static void exercise(Window &app) {
     pump();
     check(r.liveInput() && std::abs(r.raw[3] + .5) < .01, "Physical stick after inversion");
     check(r.connection() == "Virtuelle", "Detected virtual connection");
+    hit(RowBody, actionRow(RadioDiagnostic));
+    check(m.monitor && focus(RadioDji), "Open diagnostics from Radio");
+    app.pad(SDL_GAMEPAD_BUTTON_START);
+    check(app.result == Stay && m.monitor, "Start cannot launch from diagnostics");
+    app.key(SDLK_DOWN);
+    app.key(SDLK_RIGHT);
+    check(focus(RadioDjiModel) && m.djiModel == ik::rcn3::Model::N1, "Choose explicit RC-N profile");
+    app.key(SDLK_LEFT);
+    app.key(SDLK_DOWN);
+    app.key(SDLK_RIGHT);
+    check(focus(RadioProbe) && !m.monitor->automatic(), "Inspect a specific input");
+    check(m.monitor->axes.size() == 6 && m.monitor->axes[3].value == 46, "Untouched physical channel");
+    check(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_EAST, true), "Press gamepad back");
+    pump();
+    check(m.monitor && m.monitor->buttons[SDL_GAMEPAD_BUTTON_EAST].seen, "Testing back cannot navigate");
+    check(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_EAST, false), "Release gamepad back");
+    pump();
+    app.key(SDLK_DOWN);
+    app.key(SDLK_RIGHT);
+    check(focus(RadioChannels) && m.monitor->page == 1, "Additional channels");
+    check(SDL_SetJoystickVirtualButton(js, 15, true), "Test button");
+    pump();
+    check(SDL_SetJoystickVirtualButton(js, 15, false), "Release button");
+    pump();
+    check(m.monitor->buttons[15].seen && !m.monitor->buttons[15].held, "Remember short presses");
+    // No host permission changes. The test process stands in for Polkit.
+    using Access = UsbAccess::State;
+    static int checks = 0, installs = 0, reply = 126;
+    m.usb = UsbAccess{[](bool install) {
+        ++(install ? installs : checks);
+        const auto code = std::to_string(install ? reply : 10);
+        const char *args[]{"/proc/self/exe", "--fake-usb", code.c_str(), nullptr};
+        return SDL_CreateProcess(args, false);
+    }};
+    auto waitUsb = [&](Access expected) {
+        const auto deadline = SDL_GetTicks() + 3000;
+        while (m.usb.busy() && SDL_GetTicks() < deadline) {
+            SDL_Delay(2);
+            pump();
+        }
+        check(!m.usb.busy() && m.usb.state == expected, "Async USB result");
+        app.paint();
+    };
+    hit(RowBody, actionRow(RadioAccess));
+    check(m.usb.open && focus(RadioBack), "USB options open with Back selected");
+    waitUsb(Access::Ready);
+    check(checks == 1 && !installs, "No automatic installation");
+    app.key(SDLK_SPACE);
+    app.key(SDLK_ESCAPE);
+    check(m.monitor && !m.usb.open && focus(RadioAccess) && app.result == Stay, "Return to test");
+    hit(RowBody, actionRow(RadioAccess));
+    waitUsb(Access::Ready);
+    app.key(SDLK_UP);
+    check(focus(RadioInstall), "Keyboard reaches installer");
+    app.key(SDLK_RIGHT);
+    check(!installs, "Arrows do not request authorization");
+    app.key(SDLK_RETURN);
+    check(m.usb.state == Access::Installing && focus(RadioBack), "Confirmation pending");
+    m.usb.install();
+    check(installs == 1, "Only one request at a time");
+    waitUsb(Access::Cancelled);
+    reply = 127;
+    hit(RowBody, actionRow(RadioInstall));
+    waitUsb(Access::Denied);
+    reply = 11;
+    hit(RowBody, actionRow(RadioInstall));
+    waitUsb(Access::Installed);
+    m.usb.install();
+    check(installs == 3 && !m.usb.busy(), "Never duplicate an installed rule");
+    hit(RowBody, actionRow(RadioBack));
+    check(m.monitor && m.monitor->buttons[15].seen && r.active && r.dead == 6, "Preserve input and profile");
+    m.usb = UsbAccess{};
+    hit(RowBody, actionRow(RadioClear));
+    check(!m.monitor->buttons[15].seen, "Reset readings alone");
+    hit(Decrease, actionRow(RadioProbe));
+    SDL_VirtualJoystickDesc radio{};
+    SDL_INIT_INTERFACE(&radio);
+    radio.vendor_id = 0x2ca3;
+    radio.naxes = 6;
+    radio.nbuttons = 4;
+    radio.name = "DJI FPV Remote Controller 3";
+    const auto fpv = SDL_AttachVirtualJoystick(&radio);
+    check(fpv, "Attach synthetic FPV");
+    pump();
+    check(m.monitor->fpv == ik::rcn3::fpv::Model::RC3 && m.monitor->page == 0,
+          "Auto identifies DJI FPV without switching profiles");
+    radio.product_id = 0x1020;
+    radio.name = ik::rcn3::modelLabel(ik::rcn3::Model::N3);
+    const auto serial = SDL_AttachVirtualJoystick(&radio);
+    auto *probe = SDL_OpenJoystick(serial);
+    check(probe && SDL_SetJoystickVirtualAxis(probe, 4, 32767), "Test RC-N wheel");
+    pump();
+    check(m.monitor->serial && m.monitor->axes[4].high == 100, "Auto sees RC-N wheel");
+    check(SDL_SetJoystickVirtualAxis(probe, 4, -32768), "Move to opposite stop");
+    pump();
+    check(m.monitor->axes[4].low == -100 && m.monitor->axes[4].high == 100, "Both stops recorded");
+    SDL_CloseJoystick(probe);
+    check(SDL_DetachVirtualJoystick(serial), "Detach synthetic RC-N");
+    pump();
+    check(!m.monitor->serial && m.monitor->fpv == ik::rcn3::fpv::Model::RC3, "Drop stale serial channels");
+    radio.naxes = 5;
+    radio.nbuttons = 0;
+    radio.name = ik::rcn3::modelLabel(ik::rcn3::Model::N2, true);
+    const auto n2 = SDL_AttachVirtualJoystick(&radio);
+    auto *limited = SDL_OpenJoystick(n2);
+    check(limited && SDL_SetJoystickVirtualAxis(limited, 4, 16000), "RC-N2 wheel");
+    pump();
+    check(m.monitor->serial && m.monitor->axes.size() == 5 && m.monitor->buttons.empty() &&
+              m.monitor->axes[4].value == 49, "RC-N2 partial input has no phantom controls");
+    app.paint();
+    SDL_CloseJoystick(limited);
+    check(SDL_DetachVirtualJoystick(n2), "Detach reduced RC-N2");
+    pump();
+    check(SDL_DetachVirtualJoystick(fpv), "Detach synthetic FPV");
+    pump();
+    app.pad(SDL_GAMEPAD_BUTTON_EAST);
+    check(!m.monitor && focus(RadioDiagnostic) && r.active && r.mapped && r.inverted(3) && r.dead == 6,
+          "Diagnostics preserve calibration and restore menu focus");
     hit(RowBody, actionRow(RadioSwitches));
     check(m.switchPage && focus(RadioArm), "Open switch settings");
     auto button = [&](SDL_GamepadButton id, bool down) {
@@ -199,7 +317,9 @@ static void exercise(Window &app) {
     check(SDL_DetachVirtualJoystick(replacement), "Detach Auto gamepad");
 }
 
-int main() try {
+int main(int argc, char **argv) try {
+    if (argc == 3 && std::string_view(argv[1]) == "--fake-usb")
+        return std::atoi(argv[2]);
     check(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE), "Dummy video");
     check(SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE), "CPU menu");
     Window app({}, true);

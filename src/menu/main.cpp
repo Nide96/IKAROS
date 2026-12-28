@@ -5,6 +5,10 @@
 #include <epoxy/gl.h>
 using namespace ik::menu;
 int main(int argc, char **argv) try {
+    if (argc == 2 && std::string_view(argv[1]) == "--decouverte-test") {
+        ik::study::requireRehearsal();
+        return passport_guide::run(false, true);
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--passeport-test")
         return passport_guide::run(false);
     if (argc == 2 && std::string_view(argv[1]) == "--passeport-manette")
@@ -36,7 +40,7 @@ int main(int argc, char **argv) try {
         } else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.50.0 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
+            std::cout << "IKAROS 0.54.0 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
                          "Accueil / Home   V   Vol libre / Free flight   •   C   Chrono   •   T   Train   •   P   Plan\n"

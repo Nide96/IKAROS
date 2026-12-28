@@ -273,9 +273,124 @@ static void geometry(const fs::path &root) {
     std::cout << blocks << " reordered blocks, " << triangles << " intact triangles\n";
 }
 
+static void sculptures(const fs::path &root) {
+    auto &map = perthMap(true).metro;
+    city::DrawOrder order;
+    city::ReliefLod cache;
+    auto file = root / "paris.ikl2";
+    check(order.load(root / "paris.iko", map), "Order needed for IKL2");
+    check(!cache.load(root / "absent.ikl2", map), "Absent IKL2 accepted");
+    check(!cache.load(file, perthMap(false).metro), "Paris cache applied to Perth");
+    check(cache.load(file, map) && cache.count() > 0, "Sculpture LOD missing");
+    int8_t level = -1;
+    auto coarse = [&](float d) { return city::ReliefLod::coarse(d * d, level); };
+    check(!coarse(100) && !coarse(103) && coarse(105) && coarse(99) && coarse(97) && !coarse(96),
+          "Relief hysteresis");
+    level = -1;
+    check(coarse(101) && !coarse(3), "First distant relief and dive");
+
+    unsigned full[2] = {}, low[2] = {}, hits = 0;
+    city::IndexCache base, extra;
+    std::vector<QuayVertex> data, ref;
+    bool stale = false;
+    for (auto &page : city::layout(map, true)) {
+        if (page.detail != 232)
+            continue;
+        page.decode(map, data, &order);
+        auto original = data;
+        ref = data;
+        page.pack(map, ref, base);
+        page.reliefs = &cache;
+        page.pack(map, data, extra);
+        check(ref.size() == data.size() &&
+                  !std::memcmp(data.data(), ref.data(), ref.size() * sizeof(QuayVertex)),
+              "Changed relief vertices");
+        check(extra.indices.size() >= base.indices.size() &&
+                  std::equal(base.indices.begin(), base.indices.end(), extra.indices.begin()),
+              "Changed close-up triangles");
+        unsigned cursor = base.indices.size();
+        for (auto &part : page.parts) {
+            const auto &b = map.blocks.at(part.block);
+            unsigned i = b.lo.x > 2000;
+            full[i] += part.vertices.count / 3;
+            auto [first, n] = part.distant;
+            if (!n) {
+                low[i] += part.vertices.count / 3;
+                continue;
+            }
+            low[i] += n / 3;
+            ++hits;
+            check(n % 3 == 0 && n < part.vertices.count && first == cursor &&
+                      first + n <= extra.indices.size(),
+                  "Coarse stream bounds");
+            cursor += n;
+            auto originalPart = std::span(base.indices).subspan(part.vertices.first, part.vertices.count);
+            auto lowerPart = std::span(extra.indices).subspan(first, n);
+            std::vector<bool> allowed(data.size());
+            for (auto k : originalPart)
+                allowed[k] = true;
+            for (auto k : lowerPart)
+                check(k < data.size() && allowed[k], "Foreign relief vertex");
+            // Position seams share an edge even if normals or UVs differ.
+            // Signed interior edges cancel. Keep every geometric edge at the boundary.
+            using Position = std::array<float, 3>;
+            std::map<std::pair<Position, Position>, int> edges;
+            auto point = [&](uint16_t k) {
+                auto p = data[k].p;
+                return Position{p.x, p.y, p.z};
+            };
+            auto add = [&](std::span<uint16_t> indices, int sign) {
+                for (size_t j = 0; j < indices.size(); j += 3)
+                    for (unsigned t = 0; t < 3; ++t) {
+                        auto a = point(indices[j + t]), b = point(indices[j + (t + 1) % 3]);
+                        if (a != b)
+                            edges[std::minmax(a, b)] += a < b ? sign : -sign;
+                    }
+            };
+            add(originalPart, 1);
+            add(lowerPart, -1);
+            for (auto &edge : edges)
+                check(edge.second == 0, "Changed sculpture boundary");
+            if (!stale) {
+                // A changed colour must invalidate this part even with the same positions.
+                auto probe = page;
+                auto changed = original;
+                changed[part.vertices.first].rgb[0] ^= 1;
+                city::IndexCache temp;
+                probe.pack(map, changed, temp);
+                for (auto &p : probe.parts)
+                    if (p.block == part.block)
+                        check(!p.distant.count, "Stale sculpture indices");
+                stale = true;
+            }
+        }
+        check(cursor == extra.indices.size(), "Unused relief indices");
+    }
+    check(stale && hits == cache.count(), "Lost IKL2 entries");
+    for (int i = 0; i < 2; ++i) {
+        check(full[i] > 0 && low[i] * 2 + 100 >= full[i] && low[i] * 10 < full[i] * 7,
+              "Unexpected relief reduction");
+        std::cout << (i ? "Madeleine" : "Arc") << " triangles " << full[i] << " -> " << low[i] << '\n';
+    }
+    auto tmp = root / "bad-relief.test";
+    fs::copy_file(file, tmp, fs::copy_options::overwrite_existing);
+    {
+        std::fstream f(tmp, std::ios::in | std::ios::out | std::ios::binary);
+        f.seekg(-1, std::ios::end);
+        auto byte = f.get();
+        f.seekp(-1, std::ios::end);
+        f.put(char(byte ^ 1));
+    }
+    check(!cache.load(tmp, map) && !cache.count(), "Corrupt relief accepted");
+    fs::resize_file(tmp, fs::file_size(file) - 1);
+    check(!cache.load(tmp, map) && !cache.count(), "Truncated relief accepted");
+    fs::remove(tmp);
+}
+
 int main(int argc, char **argv) {
     check(argc == 2, "GPU data directory required");
     gallery(argv[1]);
     photos(argv[1]);
     geometry(argv[1]);
+    sculptures(argv[1]);
 }

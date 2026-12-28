@@ -44,10 +44,18 @@ struct LaunchSettings {
         return renderer == automatic && engine == vulkan && !mission() && !streetLaunch();
     }
     // The launcher stores signed ints. Reserve 30 bits per group of stable site IDs.
-    int parisStars = 0, parisStars2 = 0, perthStars = 0;
-    int &starGroup(int city, int index) { return city ? perthStars : index < 30 ? parisStars : parisStars2; }
+    int parisStars = 0, parisStars2 = 0, parisStars3 = 0, parisStars4 = 0, perthStars = 0;
+    static constexpr int LaunchSettings::*parisGroups[] = {
+        &LaunchSettings::parisStars, &LaunchSettings::parisStars2,
+        &LaunchSettings::parisStars3, &LaunchSettings::parisStars4};
+    int &starGroup(int city, int index) {
+        return city ? perthStars : this->*parisGroups[index / 30];
+    }
     bool starred(int city, int index) const {
-        return ((city ? perthStars : index < 30 ? parisStars : parisStars2) & (1 << (index % 30))) != 0;
+        if (index < 0 || (city ? index >= 30 : index >= 30 * int(std::size(parisGroups))))
+            return false;
+        int bits = city ? perthStars : this->*parisGroups[index / 30];
+        return (bits & (1 << (index % 30))) != 0;
     }
     int trialGhost = ik::trial::Own;
     int vkQuality = Balanced, glQuality = 3, scale = 100, dynamicScale = 1, taa = 1, light = 1, weather = 0;
@@ -99,6 +107,8 @@ struct LaunchSettings {
                                     {"streetHeading", &LaunchSettings::streetHeading, 0, 359},
                                     {"destination", &LaunchSettings::destination, -1, 100000},
                                     {"parisStars", &LaunchSettings::parisStars, 0, (1 << 30) - 1},
+                                    {"parisStars4", &LaunchSettings::parisStars4, 0, (1 << 30) - 1},
+                                    {"parisStars3", &LaunchSettings::parisStars3, 0, (1 << 30) - 1},
                                     {"parisStars2", &LaunchSettings::parisStars2, 0, (1 << 30) - 1},
                                     {"perthStars", &LaunchSettings::perthStars, 0, (1 << 30) - 1},
                                     {"trialSector", &LaunchSettings::trialSector, 0, 2},

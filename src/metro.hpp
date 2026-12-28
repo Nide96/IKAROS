@@ -249,7 +249,7 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 132> districtFiles{
+    static constexpr std::array<const char *, 136> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
         "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
         "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
@@ -275,7 +275,8 @@ class Metro {
         "caire.ikh", "portlouvre.ikh", "parvis.ikh", "follereau.ikh",
         "centrepieton.ikh", "berges.ikh", "sentierbis.ikh", "garesnouveau.ikh",
         "vero.ikh", "prado.ikh", "saint.ikh", "vincentbis.ikh",
-        "louvrebis.ikh", "innocentsbis.ikh", "verdunbis.ikh", "neuf.ikh", "cinq.ikh", "sept.ikh", "ruesfin.ikh", "faisceaux.ikh"};
+        "louvrebis.ikh", "innocentsbis.ikh", "verdunbis.ikh", "neuf.ikh", "cinq.ikh", "sept.ikh", "ruesfin.ikh", "faisceaux.ikh",
+        "tunnelrive.ikh", "traversees.ikh", "porches.ikh", "patrimoine.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -322,7 +323,9 @@ class Metro {
                                path.filename() == "louvrebis.ikh" || path.filename() == "innocentsbis.ikh" ||
                                path.filename() == "verdunbis.ikh" || path.filename() == "neuf.ikh" ||
                                path.filename() == "cinq.ikh" || path.filename() == "sept.ikh" ||
-                               path.filename() == "ruesfin.ikh" || path.filename() == "faisceaux.ikh";
+                               path.filename() == "ruesfin.ikh" || path.filename() == "faisceaux.ikh" ||
+                               path.filename() == "traversees.ikh" || path.filename() == "porches.ikh" ||
+                               path.filename() == "patrimoine.ikh";
         unsigned remaining = skyline || roofs || scattered ? 0u : 220000u;
         unsigned previous = 0;
         for (unsigned r = 0; r < count; ++r) {
@@ -366,7 +369,11 @@ class Metro {
             const bool trim = kind == 258 &&
                               (roofs || path.filename() == "maraissud.ikh" || asnier || cafe || plaque || arcade || panos || parvis || arts || perron);
             const bool shared = id < blocks.size() && blocks[id].overlayArea;
-            if ((r && id <= previous) || id > blocks.size() || (recut || rebuild || trim) != shared ||
+            // Re-anchor the same trees to the new treads above the funicular.
+            const bool grove = shared && kind == 3 && id == 40802 && blocks[id].layer == 3 &&
+                               path.filename() == "patrimoine.ikh" &&
+                               std::string_view(districtFiles[blocks[id].overlayArea - 1]) == "sacre.ikh";
+            if ((r && id <= previous) || id > blocks.size() || (recut || rebuild || trim || grove) != shared ||
                 (roofs && !(rebuild || trim)) ||
                 (recut && !blocks[id].clippedGround) ||
                 (rebuild && blocks[id].layer != 1) || (trim && blocks[id].layer != 2) ||
@@ -392,7 +399,9 @@ class Metro {
             // River tiles may inherit the unchanged bed only from their known predecessor.
             const std::string_view owner = b.overlayArea ? districtFiles[b.overlayArea - 1] : "";
             const bool bridgeTile = recut && b.lo == priorLo && b.hi == priorHi &&
-                ((path.filename() == "ruesfin.ikh" &&
+                ((id == 2093 && path.filename() == "traversees.ikh" && owner == "saint.ikh") ||
+                 (id == 1830 && path.filename() == "tunnelrive.ikh" && owner == "quais.ikh") ||
+                 (path.filename() == "ruesfin.ikh" &&
                   ((id == 1895 && owner == "louvrebis.ikh") ||
                    (id == 2419 && owner == "ponts.ikh") ||
                    (owner == "cinq.ikh" && (id == 2289 || id == 2353 || id == 2421 ||
@@ -690,6 +699,10 @@ class Metro {
             architecture(path.parent_path() / "relief.ikd");
             for (unsigned area = 0; area < districts; ++area)
                 overlay(path.parent_path() / districtFiles[area], area);
+            // Appended last to keep all IKS3, IKA1 and IKH1 block IDs stable.
+            // These are solid ledges, shutters and rails. Both renderers and
+            // the collision reader see exactly the same geometry.
+            architecture(path.parent_path() / "modenatures.ikd");
             std::ifstream lights(path.parent_path() / "lamps.ikl", std::ios::binary);
             unsigned n;
             if (!lights.read(magic, 4) || memcmp(magic, "IKL1", 4) ||
@@ -735,6 +748,20 @@ class Metro {
                     return fix->second;
             std::vector<QuayVertex> vertices(b.count * 3);
             inflateBlock(vertices.data(), vertices.size() * sizeof(QuayVertex), b.bytes, b.offset, b.part);
+            // The south elevation at 17-19 boulevard Haussmann has dressed
+            // stone, not strip glazing. Keep the existing storefront flag, UVs,
+            // doorway and measured extents. Only the two original faces qualify.
+            if (paris && i == 13918 && b.layer == 1) {
+                for (auto &v : vertices)
+                    if (v.id == 15 && v.params == 22 && v.n[0] == 27 && v.n[2] == -124 &&
+                        ((std::abs(v.p.x - 3327.2f) < .002f && std::abs(v.p.z + 1719.505f) < .002f) ||
+                         (std::abs(v.p.x - 3266.4f) < .002f && std::abs(v.p.z + 1732.805f) < .002f))) {
+                        v.params = 17;
+                        v.rgb[0] = 211;
+                        v.rgb[1] = 200;
+                        v.rgb[2] = 182;
+                    }
+            }
             if (paris && !b.layer && i == 1106)
                 gradeEtoile(vertices);
             if (paris && !b.detail && b.overlaps({{2763, 10, -927}, {2898, 13.06f, -854}}))

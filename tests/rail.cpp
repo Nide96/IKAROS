@@ -236,7 +236,7 @@ size_t clearance(const Perth &map, const rail::Service &s) {
                     require(glm::dot(b - a, c.axis) > .19, "Intercirculation écrasée dans le virage");
                 }
                 for (double z : {-q.bogie(), q.bogie()}) {
-                    V p = c.at((bend ? .8105 : .7175) * side, 0, z);
+                    V p = c.at((s.track ? .751 : bend ? .8105 : .7175) * side, 0, z);
                     auto ground = map.below(p + .11 * up, .20);
                     require(ground && abs(ground.point.y - p.y) < .013, "Bogie à côté du rail");
                 }
@@ -298,7 +298,7 @@ int main() {
         active += !s.parked();
         metro += s.stock == rail::Stock::Metro;
     }
-    require(active == 16 && metro == 4 && rail::parked().size() == 14, "Inventaire ferroviaire");
+    require(active == 18 && metro == 4 && rail::parked().size() == 14, "Inventaire ferroviaire");
     for (unsigned id : {13511, 13512, 13520, 13521, 13522, 13537, 13538}) {
         const auto vertices = map.metro.load(id);
         require(!vertices.empty(), "Secteur de gare vide");

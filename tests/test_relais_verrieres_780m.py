@@ -288,7 +288,7 @@ class VerrieresRelay(unittest.TestCase):
         job = bridge.load()
         self.assertIn("50 photos", bridge.describe(job))
         self.assertEqual(sport.key(job), "passeport-" + job["id"])
-        self.assertEqual(job["passeport_version"], "0.50.0")
+        self.assertEqual(job["passeport_version"], "0.54.0")
         self.assertFalse(bridge.valid_verrieres(job | {"passeport_version": "0.50.0-rc.1"}))
         self.assertEqual(job, bridge.request(1, **opts))
         for extra in ({"paris_mystere_version": 2}, {"guide_passeport": 1}, {"manette": True}):
@@ -355,6 +355,10 @@ class VerrieresRelay(unittest.TestCase):
         self.assertIn("IKAROS 0.50.0", report())
         with self.assertRaises(ValueError):
             report(IKAROS="0.50.0-rc.2")
+        job["passeport_version"] = "0.54.0"
+        self.assertIn("0.54.0", report(IKAROS="0.54.0"))
+        with self.assertRaises(ValueError):
+            report(IKAROS="0.50.0")
         del job["passeport_version"]
         for key, value in (("Menu Vulkan", "other"), ("Pad type", "none"), ("Pad status", "timeout"),
                            ("Pad steps", "7/8"), ("Passport challenges", "46"), ("Marks", "25")):

@@ -25,7 +25,10 @@ static void compare(const Pilot &p) {
     Camera gl;
     constexpr float aspect = 1920.f / 1200;
     for (bool reverse : {false, true}) {
-        gl.aim(p.f.a, 0, aspect, false, 1, {}, {}, p.f.perth, p.f.mode, p.f.paris, reverse, {}, p.f.acro);
+        // Compare the same lens in both engines. The demo supplies authored
+        // poses, while a flown GPS camera uses the aircraft's trim.
+        gl.aim(p.f.a, 0, aspect, false, 1, {}, {}, p.f.perth, p.f.mode, p.f.paris, reverse, {}, p.f.acro,
+               p.demo ? nullptr : &p.f.c);
         check(glm::length(gl.eye - p.eye) < 1.e-5f && glm::length(gl.dir - p.dir) < 1.e-5f &&
                   glm::length(gl.vertical - p.vertical) < 1.e-5f && gl.fov == p.fov,
               "Décalage de caméra FPV");
@@ -287,7 +290,7 @@ static void cameraViews() {
                   pilot.f.a.p == track.startPosition(sector), "Wrong trial launch from map");
         }
     }
-    check(sites == 59 + 6 + 2, "Nombre de sites de lancement");
+    check(sites == int(parisSites.size()) + 6 + 2, "Nombre de sites de lancement");
 }
 static void cameraObstacles() {
     Pilot p(false, 0, false, false, true, true);

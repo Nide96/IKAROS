@@ -30,7 +30,9 @@ static void movieSnapshots(Window &app, const fs::path &captures) {
                   "Stale image for new site");
             now += 180;
             app.animate(now);
-            if (!map && i >= 55 && i <= 58 && !fs::exists(app.film.key.path())) {
+            // The 55 recorded Paris departures require a clip. New sites
+            // use the local chart until their video is available.
+            if (!map && i >= 55 && !fs::exists(app.film.key.path())) {
                 app.paint();
                 check(app.film.state == SitePreview::Missing && !app.screen.w && app.m.hasMatch(),
                       "Street pad must replace missing footage with its local chart");
@@ -486,7 +488,8 @@ static void simulate(const fs::path &captures) {
     check(app.m.matches.size() == 1 && app.m.popup == 55, "SDL map search");
     hit(ClearSearch, 0);
     app.paint();
-    check(!SDL_TextInputActive(app.window) && app.m.matches.size()==59,"Restore launcher shortcuts");
+    check(!SDL_TextInputActive(app.window) && app.m.matches.size() == ik::parisSites.size(),
+          "Restore launcher shortcuts");
     app.paint();
     auto tower = std::find_if(app.hits.begin(), app.hits.end(),
                               [](auto &h) { return h.kind == Marker && h.index == 2; });

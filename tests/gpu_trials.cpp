@@ -2,6 +2,7 @@
 #include "trial_reference.hpp"
 // drive it through an SDL virtual controller in an isolated player directory.
 #include "gpu/pilot.hpp"
+#include "gpu/iena_inspection.hpp"
 #include <iostream>
 using namespace ik;
 using ik::gpu::Pilot;
@@ -336,6 +337,63 @@ void blocked() {
 }
 } // namespace
 
+// Replay control events on CPU, inside the disposable test directory.
+void checkObservation() {
+    fs::create_directory("local");
+    auto events = [] {
+        std::ifstream in("local/study.tsv");
+        std::string result, name;
+        long long time = 0, last = 0;
+        while (in >> time >> name) {
+            check(time >= last, "Study clock regressed");
+            last = time;
+            result += " " + name;
+        }
+        return result;
+    };
+    unsetenv("IKAROS_STUDY_051");
+    study::note("home");
+    check(events().empty(), "Telemetry enabled by default");
+    setenv("IKAROS_STUDY_051", "1", 1);
+    Pilot p(true, 0, false, false, true);
+    gpu::inspectIena(p, [&](std::string_view) {
+        p.studyFrame();
+        p.studyFrame();
+    });
+    check(events() == " gps arch", "Expected one GPS crossing");
+    Pad pad(p);
+    key(p, SDLK_F4);
+    p.studyFrame();
+    key(p, SDLK_RETURN); // reset before any result
+    p.studyFrame();
+    pad.fly(.94);
+    key(p, SDLK_RETURN); // result not presented
+    p.studyFrame();
+    check(events() == " gps arch course course course", "Counted premature restart");
+    pad.fly(.50, 2);
+    pad.fly(.94);
+    p.studyFrame();
+    p.studyFrame();
+    check(trial::retry(p.f.rush, p.race.personal, p.race.assisted, true).practice,
+          "Practice recommendation missing from the result card");
+    pad.press(SDL_GAMEPAD_BUTTON_WEST);
+    p.studyFrame();
+    check(p.race.assisted && p.f.rush.first == 0 && events().ends_with(" chrono result sector"), "Counted sector as full retry");
+    pad.fly(.94);
+    p.studyFrame();
+    pad.press(SDL_GAMEPAD_BUTTON_SOUTH);
+    p.studyFrame();
+    p.studyFrame();
+    check(events().ends_with(" sector result retry"), "Missing full gamepad restart");
+    pad.fly(.74);
+    p.studyFrame();
+    key(p, SDLK_RETURN);
+    p.studyFrame();
+    check(events().ends_with(" result retry chrono result retry"), "Missing full keyboard restart");
+    unsetenv("IKAROS_STUDY_051");
+    std::cout << "Study events verified on CPU •" << events() << '\n';
+}
+
 int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
@@ -354,6 +412,12 @@ int main(int argc, char **argv) {
     for (int id = 0; id < int(cityTrials.size()); ++id)
         manual(id);
     interrupted();
+    fs::create_directory("observation");
+    fs::copy_file(base / "flight.cfg", base / "observation/flight.cfg");
+    fs::create_directory_symlink(source / "assets", base / "observation/assets");
+    fs::current_path("observation");
+    checkObservation();
+    fs::current_path(base);
     fs::create_directory("blocked");
     fs::copy_file(base / "flight.cfg", base / "blocked/flight.cfg");
     fs::create_directory_symlink(source / "assets", base / "blocked/assets");

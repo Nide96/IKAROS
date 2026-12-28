@@ -50,8 +50,10 @@ class Renderer {
     SDL_GPUGraphicsPipeline *urban = nullptr, *glazing = nullptr, *solar = nullptr, *sky = nullptr, *river = nullptr;
     SDL_GPUGraphicsPipeline *mirrorCity = nullptr, *mirrorMask = nullptr, *lakeDepth = nullptr;
     SDL_GPUGraphicsPipeline *mirrorOpaque = nullptr;
-    SDL_GPUGraphicsPipeline *opaque{}, *occluder{}, *foliage{}, *treeDepth{};
+    SDL_GPUGraphicsPipeline *opaque{}, *occluder{}, *trimColor{}, *trimDepth{}, *foliage{}, *treeDepth{};
     static constexpr unsigned citySamplers = 14;
+    // Keep in sync with IK_SLOT in city.frag. No RoadGrid for the trim.
+    static constexpr unsigned trimSlots[]{0, 4, 7, 8, 9, 10, 12, 13};
     SDL_GPUTextureSamplerBinding bindings[citySamplers]{}, cloud{};
     // Slot 13 borrows one ready 3D texture. Only the current map is loaded.
     std::array<SDL_GPUTexture *, std::size(local::volumes)> localTextures{};
@@ -246,7 +248,7 @@ class Renderer {
 
     enum class Pass { Opaque, Cutout, Glazing, Mirror, DepthMask, Occluders, Sky, Water, Depth, Canopy, CanopyDepth };
     SDL_GPUGraphicsPipeline *pipeline(Pass mode, const char *vert, const char *frag, int samplers,
-                                      bool instanced = false) {
+                                      bool instanced = false, bool trim = false) {
         const bool onlyDepth = mode == Pass::Depth || mode == Pass::CanopyDepth;
         const bool positionOnly = mode == Pass::Depth || mode == Pass::Occluders;
         const bool cityMaterial = mode == Pass::Opaque || mode == Pass::Cutout ||
@@ -279,6 +281,10 @@ class Renderer {
         ci.depth_stencil_state.compare_op =
             onlyDepth ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL : SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
         ci.rasterizer_state.enable_depth_clip = true;
+        if (trim) {
+            ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+            ci.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+        }
         ci.multisample_state.sample_count = onlyDepth ? SDL_GPU_SAMPLECOUNT_1 : samples;
         // Cutouts write the sample mask explicitly. Their alpha holds depth
         // for reprojection, or projected height in the reflection.
@@ -306,7 +312,7 @@ class Renderer {
         try {
             const bool noUniforms = positionOnly || mode == Pass::DepthMask;
             ci.fragment_shader = shader(dev, frag, samplers, noUniforms ? 0 : cityMaterial ? 2 : 1,
-                                        cityMaterial ? 1 : 0);
+                                        cityMaterial && !trim ? 1 : 0);
         } catch (...) {
             SDL_ReleaseGPUShader(dev, ci.vertex_shader);
             throw;
@@ -467,8 +473,15 @@ class Renderer {
             SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
-            SDL_BindGPUFragmentSamplers(pass, 0, bindings, citySamplers);
-            lights.bind(pass);
+            if (pipe == trimColor) {
+                SDL_GPUTextureSamplerBinding subset[std::size(trimSlots)];
+                for (unsigned i = 0; i < std::size(trimSlots); ++i)
+                    subset[i] = bindings[trimSlots[i]];
+                SDL_BindGPUFragmentSamplers(pass, 0, subset, std::size(trimSlots));
+            } else {
+                SDL_BindGPUFragmentSamplers(pass, 0, bindings, citySamplers);
+                lights.bind(pass);
+            }
         };
         // The lake covers the valley bottom. Reuse the final water vertex
         // shader and depth test to skip shading the invisible terrain below.
@@ -502,10 +515,14 @@ class Renderer {
             // any surface shader. Same view and sample positions, no proxies.
             SDL_BindGPUGraphicsPipeline(pass, occluder);
             SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
-            city->draw(pass, culling, eye, City::Draw::Occluders);
+            city->draw(pass, culling, eye, City::Draw::Occluders, 0.f, {}, [&](bool trim) {
+                SDL_BindGPUGraphicsPipeline(pass, trim ? trimDepth : occluder);
+                SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
+            });
             actors.occludeTrains(cmd, pass, s.vp);
             bindCity(opaque);
-            city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep);
+            city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep, {},
+                       [&](bool trim) { bindCity(trim ? trimColor : opaque); });
             if (paris) {
                 bindCity(urban);
                 city->draw(pass, culling, eye, City::Draw::Cutout);
@@ -592,6 +609,9 @@ class Renderer {
         return zones.empty() ? "none" : zones;
     }
     size_t cachedBlocks() const { return city ? city->cachedBlocks() : 0; }
+    uint64_t trimTriangles() const { return city ? city->trimTriangles() : 0; }
+    size_t reliefBlocks() const { return city ? city->reliefBlocks() : 0; }
+    uint64_t reliefSavings() const { return city ? city->reliefSavings() : 0; }
     unsigned reorderedBlocks() const { return city ? city->reordered : 0; }
     unsigned parallelFrames() const { return alpine ? lake->hits() : city->concurrent; }
     unsigned terrainRequests() const { return alpine ? lake->requests() : 0; }
@@ -636,7 +656,7 @@ class Renderer {
         dropTargets(turn);
         dropTargets(extreme);
         for (auto *pipe :
-             {urban, glazing, mirrorCity, mirrorOpaque, mirrorMask, lakeDepth, solar, river, sky, opaque, occluder,
+             {urban, glazing, mirrorCity, mirrorOpaque, mirrorMask, lakeDepth, solar, river, sky, opaque, occluder, trimColor, trimDepth,
               foliage, treeDepth})
             if (pipe)
                 SDL_ReleaseGPUGraphicsPipeline(dev, pipe);
@@ -755,6 +775,8 @@ class Renderer {
             lakeDepth = pipeline(Pass::DepthMask, "river.vert", "depth.frag", 0);
         } else {
             if (paris) {
+                trimColor = pipeline(Pass::Opaque, "city.vert", "trim.frag", std::size(trimSlots), false, true);
+                trimDepth = pipeline(Pass::Occluders, "depth.vert", "depth.frag", 0, false, true);
                 glazing = pipeline(Pass::Glazing, "city.vert", "glazing.frag", citySamplers);
                 urban = pipeline(Pass::Cutout, "city.vert", "city.frag", citySamplers);
                 mirrorOpaque = pipeline(Pass::Mirror, "city.vert", "reflected.frag", citySamplers);

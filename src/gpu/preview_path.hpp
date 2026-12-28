@@ -340,7 +340,26 @@ struct PreviewPath {
             lighting = 0;
             break;
         default:
-            throw std::invalid_argument("Cadrage de départ manquant");
+            if (k.site < 59 || k.site >= 94)
+                throw std::invalid_argument("Cadrage de départ manquant");
+            // Follow the axis of the new river walks, gateways and rail cuts.
+            // Keep the rise within the tested vertical column at narrow portals.
+            const bool quay = k.site <= 62 || (k.site >= 70 && k.site <= 73);
+            const bool railway = k.site >= 86;
+            height = quay ? 1.85 : 1.65;
+            lift = quay ? 3.8 : railway ? 2.5 : 3.15;
+            approach = quay ? 2.9 : railway ? 3.2 : 1.25;
+            // Rise in front of the Germain-Pilon arch and the low railway
+            // decks at Jean-Moulin and Plantes instead of clipping the lintel.
+            if (k.site == 69 || k.site == 88 || k.site == 92) {
+                approach = .25;
+                lift = 3.15;
+            }
+            slide = quay ? -.65 : .12;
+            angle = railway ? 74. : 70.;
+            pan = 2.;
+            lighting = 0;
+            break;
         }
     }
     V point(double t) const {

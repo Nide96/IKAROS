@@ -1,4 +1,5 @@
 #include "gpu/renderer.hpp"
+#include "rcn3/bridge.hpp"
 #include "gpu/benchmark_surface.hpp"
 #include "gpu/flight_stability.hpp"
 #include "gpu/street_views.hpp"
@@ -12,6 +13,10 @@
 #include "gpu/startup_benchmark.hpp"
 #include "gpu/launch_previews.hpp"
 #include "gpu/iena_inspection.hpp"
+#include "gpu/discovery.hpp"
+#include "ponts_test.hpp"
+#include "quartier.hpp"
+#include "gpu/ponts_vk.hpp"
 #include "gpu/survey_flight.hpp"
 #include "gpu/freestyle.hpp"
 #include "hardware.hpp"
@@ -26,9 +31,9 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.50.0";
-constexpr auto usage = R"(IKAROS 0.50.0 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..59] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto version = "0.54.0";
+constexpr auto usage = R"(IKAROS 0.54.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..94] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            vol libre vers le Sentier
   --rue-montmartre         vol libre vers les Grands Boulevards
   --grand-cerf             vol libre depuis Dussoubs vers le passage du Grand-Cerf
@@ -38,6 +43,7 @@ constexpr auto usage = R"(IKAROS 0.50.0 • SDL GPU / Vulkan
   --porte-louvre           jardin des Halles, face à la descente près de la Bourse
   --rivoli                 démo de 30 s en boucle, Entrée pour piloter au départ 17
   --demo                   tour automatique, Entrée pour décoller soi-même
+  --visite-quartier        Saint-Eustache → Beaubourg, Espace pause, R reprise au départ, Échap sortie
   --freestyle [--record]   vol FPV Paris → Perth, plein écran 780M, Échap pour quitter
   --balanced               Équilibré, définition adaptative sans limiteur, ciel dégagé et TAA
   --extreme-110            Extrême 110 %, éclairage cinématique sans limiteur
@@ -98,8 +104,8 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.50.0 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..59] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.54.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..94] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            free flight towards Sentier
   --rue-montmartre         free flight towards the Grands Boulevards
   --grand-cerf             free flight from Dussoubs towards Passage du Grand-Cerf
@@ -121,6 +127,7 @@ constexpr auto englishUsage = R"(IKAROS 0.50.0 • SDL GPU / Vulkan
   --endurance-{rivoli,seine,montmartre,perth,lac}  120 s of Acro flight at 480 Hz, Extreme 110%
   --inspection-{rivoli,seine,montmartre,perth,lac}  offscreen visual review without performance timing
   --demarrage-{rivoli,perth,lac} --froid | --chaud  offscreen first frame, cache isolated by the relay
+  --visite-quartier        Saint-Eustache → Beaubourg, Space pause, R restart, Esc exit
   --freestyle [--record]   fullscreen 780M FPV flight from Paris to Perth, Esc to exit
   --benchmark-halles       80 s Acro flight over the garden, patio and church, Medium
   --visite-cite            Sainte-Chapelle, Bourse and République in FPV, fullscreen, 255 s
@@ -170,11 +177,12 @@ Shift + M  music (L1 + R3 / LB + RS)   Shift + N  next track (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  mute   F9  FPS   F11  fullscreen   F12  screenshot   Esc  exit
 )";
 struct Options {
+    bool visitQuarter = false;
     bool medium = false, taa = false, paris = true, rivoli = false, demo = false, bench = false, eco = false;
     bool noel = false, alpine = false, acroBench = false, offscreen = false;
     bool freestyle = false, record = false, districtBench = false, districtTour = false;
     bool blueTest = false, trainTest = false, streetTest = false, mysteryTest = false, qualify = false;
-    bool padCheck = false;
+    bool padCheck = false, discoveryTest = false, bridgeTest = false;
     bool navigationParis = false, verrieresSport = false, verrieresFilm = false, hallesSport = false, sentierSport = false;
     bool gares = false, galeries = false, boulevards = false, vivienne = false;
     bool canal = false, rivedroite = false, marais = false, chatelet = false, monuments = false, surveyTour = false, profiles = false;
@@ -198,6 +206,25 @@ struct Options {
     }
     Options(int argc, char **argv) {
         const std::string_view routeName = argc >= 2 ? argv[1] : "";
+        if ((routeName == "--decouverte-test" || routeName == "--ponts-test") && argc == 2) {
+            bridgeTest = routeName == "--ponts-test";
+            if (bridgeTest)
+                ponts::isolated();
+            else
+                study::requireRehearsal();
+            discoveryTest = bench = medium = balanced = taa = true;
+            configured = LaunchSettings::load();
+            if (bridgeTest && std::getenv("IKAROS_PARIS_VISUEL")) {
+                if (configured->engine != LaunchSettings::vulkan || configured->cinemaScale()!=110)
+                    throw std::runtime_error("Extrême 110 % requis");
+                balanced = false;
+                cinemaScale = 110;
+            }
+            if ((!cinemaScale && !configured->balanced()) || configured->map || configured->site || configured->activity ||
+                configured->mode || !configured->fullscreen || !configured->taa || configured->maxFps)
+                throw std::runtime_error("Plan de vol du lanceur différent de la découverte");
+            return;
+        }
         if (routeName == "--paris-mystere-test" &&
             (argc == 2 || (argc == 3 && std::string_view(argv[2]) == "--qualification"))) {
             qualify = argc == 3;
@@ -351,8 +378,22 @@ struct Options {
             freestyle = bench = medium = taa = true;
             return;
         }
-        if (argc == 2 && std::string_view(argv[1]) == "--configured") {
-            const auto &s = configured.emplace(LaunchSettings::load().forFlight());
+        visitQuarter = argc == 2 && routeName == "--visite-quartier";
+        if (visitQuarter || (argc == 2 && routeName == "--configured")) {
+            auto settings = LaunchSettings::load();
+            if (visitQuarter) {
+                LaunchSettings tour;
+                tour.renderer = tour.engine = LaunchSettings::vulkan;
+                tour.vkQuality = LaunchSettings::Extreme110;
+                tour.fullscreen = 1;
+                tour.hud = tour.christmas = tour.dynamicScale = 0;
+                tour.muted = settings.muted;
+                tour.volume = settings.volume;
+                tour.language = settings.language;
+                tour.maxFps = settings.maxFps;
+                settings = tour;
+            }
+            const auto &s = configured.emplace(settings.forFlight());
             english = s.language == 1;
             if (!s.engine)
                 throw std::runtime_error(tr("Configuration Vulkan invalide", "Invalid Vulkan configuration"));
@@ -659,7 +700,7 @@ struct Game {
         draw.init();
         startup::signal(startup::Stage::Terrain);
         return Pilot(options.paris, options.site, options.demo, options.rivoli, options.dynamicWorld(),
-                     options.alpine, options.longFlight != nullptr || options.makePreviews || options.verrieresSport || options.blueTest || options.trainTest || options.streetTest || options.mysteryTest);
+                     options.alpine, options.bridgeTest || options.longFlight != nullptr || options.makePreviews || options.verrieresSport || options.blueTest || options.trainTest || options.streetTest || options.mysteryTest);
     }
     Game(Display &display, const Options &options)
         : d(display), draw(d.dev, options.paris, d.color, options.eco, options.alpine),
@@ -680,7 +721,7 @@ struct Game {
         std::cout << "IKZ1 • " << draw.localZones() << " • " << draw.localBytes() << " B" << std::endl;
         // A missing or stale optional volume must never prevent manual play.
         // Evidence for these workloads must use the complete light set.
-        if (options.mysteryTest || options.streetTest || options.trainTest || options.blueTest || options.verrieresSport || options.longFlight || options.makePreviews || options.gares || options.canal || options.galeries || options.boulevards || options.vivienne) {
+        if (options.discoveryTest || options.mysteryTest || options.streetTest || options.trainTest || options.blueTest || options.verrieresSport || options.longFlight || options.makePreviews || options.gares || options.canal || options.galeries || options.boulevards || options.vivienne) {
             const unsigned map = options.alpine ? 3 : options.paris ? 1 : 2;
             size_t expected = 0;
             for (const auto &volume : ik::gpu::local::volumes)
@@ -925,6 +966,53 @@ struct Game {
         }
         return true;
     }
+    // Guided camera, independent of the pilot's flight log and control settings.
+    void visitQuarter() {
+        const quartier::Path route;
+        pilot.hud = false;
+        pilot.f.streetOffset = 0;
+        pilot.observePose(route.pose(0.), 10.);
+        prepareScene();
+        SDL_HideCursor();
+        double distance = 0., time = 0.;
+        bool paused = false, first = true;
+        auto previous = SDL_GetTicksNS();
+        while (distance < route.length()) {
+            SDL_Event e{};
+            while (SDL_PollEvent(&e)) {
+                if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                    return;
+                const bool key = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat;
+                const bool pad = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && pilot.radio.accepts(e.gbutton);
+                if ((key && e.key.key == SDLK_ESCAPE) || (pad && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST))
+                    return;
+                if ((key && e.key.key == SDLK_SPACE) || (pad && e.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH))
+                    paused = !paused;
+                if ((key && e.key.key == SDLK_R) || (pad && e.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)) {
+                    time = distance = 0.;
+                    paused = false;
+                }
+                if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED)
+                    pilot.radio.scan();
+            }
+            const auto now = SDL_GetTicksNS();
+            double dt = std::min(.05, double(now - previous) * 1.e-9);
+            previous = now;
+            if (paused || (SDL_GetWindowFlags(d.window) & SDL_WINDOW_MINIMIZED)) {
+                SDL_Delay(12);
+                continue;
+            }
+            time += dt;
+            distance = std::min(route.length(), distance + route.speed(distance) * dt);
+            pilot.observePose(route.pose(distance), time + 10.);
+            if (!frame(false, {}, false, now)) {
+                SDL_Delay(12);
+            } else if (first) {
+                startup::signal(startup::Stage::Ready);
+                first = false;
+            }
+        }
+    }
     void play(bool &starting) {
         if (!HudLayout::fromLauncher)
             std::cout << tr(usage, englishUsage);
@@ -935,7 +1023,9 @@ struct Game {
         int n = 0;
         std::string file;
         flight_stats::Recorder journal;
+        rcn3::Bridge dji(rcn3::Bridge::requested());
         while (!pilot.quit) {
+            dji.tick();
             const bool wasFlying = !pilot.paused && !pilot.demo;
             const Uint64 frameStart = maxFps ? SDL_GetTicksNS() : 0;
             SDL_Event e;
@@ -972,6 +1062,9 @@ struct Game {
             if (editing != pilot.navigation.editing)
                 nav::mapTextInput(d.window, pilot.navigation.editing);
             if (frame(false, file, false, now)) {
+                if (first)
+                    study::note("vulkan");
+                pilot.studyFrame();
                 starting = false;
                 if (first) {
                     startup::signal(startup::Stage::Ready);
@@ -2029,11 +2122,19 @@ int main(int argc, char **argv) try {
             !(options.configured && options.configured->streetLaunch()))
             ik::parisTraffic(SDL_GetPerformanceCounter() / 1009);
         Game game(d, options);
-        if (options.freestyle) {
+        if (options.visitQuarter) {
+            game.visitQuarter();
+        } else if (options.freestyle) {
             auto next = options;
             next.paris = false;
             auto perth = std::make_unique<Game>(d, next);
             flyFreestyle(game, *perth, course, flightId, version, movie ? &*movie : nullptr);
+        } else if (options.bridgeTest) {
+            bridgeVulkan(game, version);
+        } else if (options.discoveryTest) {
+            discovery::render(game, version, [&](auto &active) {
+                qualification::run(game, "runs/decouverte", active);
+            });
         } else if (options.mysteryTest)
             mysteryBenchmark(game, stamp(), version, options.qualify);
         else if (options.streetTest)

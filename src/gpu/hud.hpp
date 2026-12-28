@@ -514,9 +514,12 @@ struct HudLayout {
         const float x = extent.x * .5f, h = extent.y;
         const bool start = clock.start < 0;
         const TrialKeys keys(pad, xbox);
+        // The cyan ring sits directly behind the cyan start cue at Iéna.
+        // Keep this small text panel solid even over bright gates and water.
+        constexpr Color guideInk{ink.x, ink.y, ink.z, 1.f};
         char value[112];
         if (start) {
-            box(x - 278, h - 105, 556, 81);
+            box(x - 278, h - 105, 556, 81, guideInk);
             label(tr("Franchis la porte turquoise pour lancer le chrono",
                      "Fly through the turquoise gate to start the clock"),
                   x, h - 82, 16, mint, 1, .5f);
@@ -526,7 +529,7 @@ struct HudLayout {
         } else if (track.circuit()) {
             trial::CircuitCue cue(clock, f.a.p, Flight::flatForward(f.a.q), horiz(f.a.v));
             const Color tint = track.timedGate(cue.index) < 0 ? Color(.36, .82, 1., 1.) : orange;
-            box(x - 278, h - 92, 556, 68);
+            box(x - 278, h - 92, 556, 68, guideInk);
             // Keep the outside of the bend and the reticle clear. Only a
             // confirmed change of course earns the amber braking cue.
             if (cue.bend) {
@@ -555,7 +558,7 @@ struct HudLayout {
                 label(value, x - 34, h - 68, 15, white, 1, .5f);
             }
         } else {
-            box(x - 211, h - 84, 422, 60);
+            box(x - 211, h - 84, 422, 60, guideInk);
             const V shift = track.gates[clock.next] - f.a.p;
             const double lateral = glm::dot(shift, track.right(clock.next));
             const double gap = std::max(0., glm::dot(shift, track.normal(clock.next)));
@@ -582,7 +585,7 @@ struct HudLayout {
         }
         std::snprintf(
             value, sizeof value,
-            tr("%s  Secteur    %s  Départ    %s  Vol libre", "%s  Sector    %s  Restart    %s  Free flight"),
+            tr("%s  Secteur    %s  Repartir    %s  Vol libre", "%s  Sector    %s  Restart    %s  Free flight"),
             keys.sector, keys.restart, keys.leave);
         label(value, x, h - 37, pad ? 12 : 13, pale, 1, .5f);
     }

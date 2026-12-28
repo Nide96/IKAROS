@@ -1,6 +1,7 @@
 #pragma once
 #include "i18n.hpp"
 #include "rc_profile.hpp"
+#include "rcn3/bridge.hpp"
 #include <memory>
 
 namespace ik::menu {
@@ -12,6 +13,7 @@ struct RadioSetup {
     bool active = true, missing = false, mapped = false, lowThrottle = false;
     rc::Values raw{};
 
+    bool automaticRCN = false;
     bool liveInput() const { return live; }
     bool available() const { return js && SDL_JoystickConnected(js.get()); }
     bool editing() const {
@@ -19,6 +21,8 @@ struct RadioSetup {
                (!active && !missing && !invalidProfile && (index < 0 || available()));
     }
     std::string connection() const {
+        if (rcn3::ours(js.get()))
+            return "USB / DUML";
         if (index >= 0)
             return rc::linkName(list[index].link);
         if (!missing)
@@ -97,6 +101,8 @@ struct RadioSetup {
         return directions[step - 1];
     }
     std::string message() const {
+        if (missing && automaticRCN)
+            return tr("En attente de la RC-N.", "Waiting for RC-N.");
         if (missing)
             return tr("La radio enregistrée est absente.", "Saved controller unavailable.");
         if (index >= 0 && list[index].ambiguous)
@@ -130,6 +136,10 @@ struct RadioSetup {
         if (step >= 0)
             return step ? tr("Maintiens la butée, puis valide.", "Hold at full travel, then confirm.")
                         : tr("Garde cette position, puis valide.", "Hold this position, then confirm.");
+        if (index < 0 && std::any_of(list.begin(), list.end(), [](const auto &d) {
+                return rcn3::ours(SDL_GetJoystickFromID(d.id));
+            }))
+            return tr("Sélectionne la RC-N dans Périphérique.", "Select RC-N under Device.");
         if (index < 0)
             return list.empty()
                        ? tr("Connecte une radio à quatre axes.", "Connect a four-axis controller.")
@@ -142,6 +152,9 @@ struct RadioSetup {
             return tr("Bouge les deux manches pour les activer.", "Move both sticks to activate them.");
         if (!active)
             return tr("Vérifie les mouvements, puis enregistre.", "Check stick movement, then save.");
+        if (rcn3::ours(js.get()) && !lowThrottle && layout == 2 && !bound(0))
+            return tr("Centre les manches, puis pousse le gauche vers le haut.",
+                      "Center both sticks, then push the left stick up.");
         return lowThrottle ? tr("Au départ, baisse les gaz et centre les autres axes.",
                                 "Start at low throttle, other axes centered.")
                            : tr("Au départ, centre les deux manches.", "Center both sticks before starting.");
@@ -162,13 +175,16 @@ struct RadioSetup {
     bool tick() {
         auto ids = rc::ids();
         bool changed = false;
-        if (!initialized || ids != known) {
+        const bool enabled = rcn3::Bridge::requested();
+        if (!initialized || ids != known || serialEnabled != enabled) {
+            serialEnabled = enabled;
             const auto previous = index >= 0 ? list[index].id : 0;
-            const auto choice = !initialized || missing ? rc::selected() : index < 0 ? "" : list[index].key;
+            const bool follow = !initialized || missing || (index < 0 && active);
+            const auto choice = follow ? rc::flightChoice() : index < 0 ? "" : list[index].key;
             initialized = true;
             known = std::move(ids);
             list = rc::devices(known);
-            int next = find(choice);
+            int next = find(rc::resolve(choice, list));
             // A second controller must not reset an unrelated calibration in progress.
             if (next >= 0 && previous == list[next].id && available() && !list[next].ambiguous)
                 index = next;
@@ -321,11 +337,13 @@ struct RadioSetup {
             return;
         }
         active = true;
+        automaticRCN = false;
         notice = Notice::None;
     }
 
   private:
     std::unique_ptr<SDL_Joystick, decltype(&SDL_CloseJoystick)> js{nullptr, SDL_CloseJoystick};
+    bool serialEnabled = false;
     bool initialized = false, live = false, invalidProfile = false;
     rc::Profile profile{};
     std::array<rc::Axis, 4> learning{};
@@ -396,7 +414,7 @@ struct RadioSetup {
         return -1;
     }
     void restore() {
-        const auto key = rc::selected();
+        const auto key = rc::resolve(rc::flightChoice(), list);
         const int next = find(key);
         open(next, next < 0 && !key.empty());
     }
@@ -410,12 +428,14 @@ struct RadioSetup {
         profile = {};
         live = mapped = invalidProfile = false;
         notice = Notice::None;
-        const auto saved = rc::selected();
+        const auto choice = rc::flightChoice();
+        automaticRCN = choice == rc::pendingRCN;
+        const auto saved = rc::resolve(choice, list);
         active = !missing && saved.empty() && next < 0;
         if (next >= 0 && !list[next].ambiguous) {
             const auto &device = list[next];
             js.reset(SDL_OpenJoystick(device.id));
-            mapped = available() && rc::load(device, profile);
+            mapped = available() && rc::flightProfile(device, profile);
             active = saved == device.key && mapped;
             invalidProfile = saved == device.key && !mapped;
         }

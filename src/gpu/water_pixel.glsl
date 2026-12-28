@@ -20,3 +20,13 @@ float waterFootprint(vec3 right,vec3 up,vec3 v,float metres) {
 vec2 bendGradient(vec2 delta,vec2 axis,float damping) {
     return damping*(delta-axis*dot(axis,delta));
 }
+
+// A visible crest may still fold the mirror: its angular displacement
+// can move a reflected edge by many texels between adjacent screen rays.
+// Attenuate each frequency band according to its slope change per unit
+// screen distance. Use metres per viewport, not metres per raster pixel,
+// so that changing the internal resolution cannot straighten the water.
+vec3 riverCoherence(float metresPerViewport) {
+    vec3 rate=metresPerViewport*vec3(.0085f,.037f,.105f);
+    return 1.f/sqrt(1.f+rate*rate);
+}

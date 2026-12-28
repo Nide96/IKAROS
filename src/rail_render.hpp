@@ -466,7 +466,7 @@ inline void markers(Mesh &m, const Car &car, const Service &s, int head, float r
         }
     if (range > 53.f)
         return;
-    const auto text = destination(s.site, head);
+    const auto text = s.track && head > 0 ? std::string_view("BERTHIER") : destination(s.site, head);
     const float w = min(.070f, 1.52f / float(text.size() * 4 - 1));
     float l = -.5f * (text.size() * 4 - 1) * w;
     for (char c : text) {

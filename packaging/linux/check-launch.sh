@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 tmp=$(realpath "$work")
 export XDG_DATA_HOME="$tmp/test data" IKAROS_REBUILD=0
-unset IKAROS_DISABLE_VULKAN
+unset IKAROS_DISABLE_VULKAN IKAROS_RC_NX IKAROS_RC_N3
 r="$tmp/source 100% été"
 app="$tmp/AppDir/usr"
 mkdir -p "$r/bin" "$r/packaging/linux" "$app/bin" "$app/lib/ikaros" "$app/share/ikaros"
@@ -18,6 +18,7 @@ for target in ikaros ikaros_menu ikaros_gpu; do
     cat > "$r/bin/$target" <<'STUB'
 #!/usr/bin/env bash
 printf '%s' "${0##*/}"
+if [[ -n ${IKAROS_RC_NX:-} ]]; then printf '<radio:%s>' "$IKAROS_RC_NX"; fi
 if [[ ${IKAROS_DISABLE_VULKAN:-0} == 1 ]]; then printf '<no-vulkan>'; fi
 for arg in "$@"; do printf '<%s>' "$arg"; done
 STUB
@@ -36,6 +37,11 @@ check_launch() {
 for start in "$r/jouer.sh" "$app/bin/ikaros"; do
     check_launch ikaros_menu
     check_launch ikaros_menu --menu
+    for model in n1 n2 n3; do
+        check_launch "ikaros_menu<radio:$model>" "--rc-$model"
+    done
+    check_launch 'ikaros_menu<radio:auto><--deck>' --dji --deck
+    check_launch ikaros_menu
     check_launch 'ikaros_menu<--deck>' --deck
     check_launch 'ikaros_menu<--deck>' --menu --deck
     check_launch 'ikaros_menu<--deck>' --deck --menu

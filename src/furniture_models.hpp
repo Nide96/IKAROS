@@ -141,6 +141,69 @@ struct Model {
         for (int j = 0; j < 3; ++j)
             box({0, 1.106f - .041f * j, -.168f}, {j == 2 ? .073f : .115f, .014, .008}, pearl);
     }
+    // Rambuteau. A slatted flared litter bin, dark liner and brushed top.
+    // The open mouth is recessed, so there is no coplanar cap on the rim.
+    void tulipe() {
+        const F graphite(.15, .20, .195), lining(.084, .113, .106);
+        rod({0, -.048f, 0}, {0, .104f, 0}, .145f, graphite, 12, 4);
+        rod({0, .096f, 0}, {0, .852f, 0}, .139f, lining, 14, 0, .184f);
+        const int blades = fine ? 18 : 10;
+        for (int j = 0; j < blades; ++j) {
+            float a = 2.f * float(pi) * j / blades;
+            F n = radial(a), u = glm::cross(U, n);
+            F p = n * .154f + U * .089f, q = n * .208f + U * .915f;
+            float w = fine ? .019f : .039f;
+            F c = j % 3 == 0 ? F(.272, .332, .319) : F(.227, .277, .266);
+            m.quad(p - w*u, p + w*u, q + w*u, q - w*u, c, 4);
+            if (fine)
+                m.quad(p + w*u, p + w*u - n*.011f, q + w*u - n*.011f, q + w*u, graphite, 4);
+        }
+        m.band(U*.937f, X, -Z, .166f, .22f, steel, 4, fine ? 18 : 10);
+        if (!fine)
+            return;
+        for (int j = 0; j < blades; ++j) {
+            auto d = radial(2.f * float(pi) * j / blades);
+            auto e = radial(2.f * float(pi) * (j+1) / blades);
+            m.quad(d*.22f+U*.896f, d*.22f+U*.937f, e*.22f+U*.937f, e*.22f+U*.896f, steel, 4);
+            m.quad(d*.166f+U*.846f, e*.166f+U*.846f, e*.166f+U*.937f, d*.166f+U*.937f, graphite);
+        }
+        disk(.105f, .046f, .162f, graphite, 16, 4);
+        box({0, .738, .204}, {.111, .126, .013}, cast);
+        box({0, .734, .212}, {.061, .044, .005}, pearl);
+        box({0, .767, .212}, {.072, .008, .005}, pearl);
+    }
+    void basket() {
+        const F cane(.723, .421, .17), trim(.457, .217, .101);
+        box({.124, .764, .572}, {.336, .025, .28}, trim);
+        for (float side : {-1.f, 1.f}) {
+            rod({.124f + side*.026f, .337f, .544f}, {.124f + side*.147f, .765f, .582f}, .009f, steel, 4, 4);
+            auto corner = [&](float back, float h) {
+                return F(.124f + side * (.165f + .02f*h), .764f + .225f*h,
+                         .572f + back * (.14f + .018f*h));
+            };
+            if (fine)
+                for (float z : {-1.f, 1.f})
+                    rod(corner(z, 0), corner(z, 1), .012f, trim, 4);
+            int slats = fine ? 5 : 1;
+            for (int j = 0; j < slats; ++j) {
+                float a = float(j) / slats, b = (j + (fine ? .83f : 1.f)) / slats;
+                F c = j % 2 ? F(.836, .568, .266) : cane;
+                m.quad(corner(side, a), corner(-side, a), corner(-side, b), corner(side, b), c);
+                auto end = [&](float x, float h) {
+                    return F(.124f + x * (.165f + .02f*h), .764f + .225f*h,
+                             .572f + side * (.14f + .018f*h));
+                };
+                m.quad(end(-side, a), end(side, a), end(side, b), end(-side, b), c);
+            }
+            if (fine) {
+                box({.124 + side*.185, .989, .572}, {.019,.019,.329}, trim);
+                box({.124, .989, .572 + side*.158}, {.374,.019,.019}, trim);
+            }
+        }
+        // Brackets tie the basket to the stem.
+        for (float x : {.084f,.164f})
+            rod({.123f, .91f, .326f}, {x,.925f,.436f}, .012f, slate, 4);
+    }
     void racks() {
         for (float x : {-.789f, 0.f, .789f}) {
             for (float s : {-1.f, 1.f}) {
@@ -155,8 +218,10 @@ struct Model {
             if (fine)
                 rod({x, .348f, -.362f}, {x, .348f, .362f}, .013f, steel, 6, 4);
         }
-        if (kind != Kind::Cycle)
+        const bool shopper = kind == Kind::Courier;
+        if (kind != Kind::Cycle && !shopper)
             return;
+        const F paint = shopper ? F(.047, .494, .485) : orange;
         // A locked commuter, leaning beside the central stand. The bicycle
         // is separate from the simulated riders and has no animated wheels.
         const F rear(.124, .337, -.544), front(.124, .337, .544), crank(.122, .293, -.06),
@@ -168,7 +233,7 @@ struct Model {
             };
             band(.304, .338, tyre);
             if (fine) {
-                band(.289, .304, silver);
+                band(.289, .304, shopper ? pearl : silver);
                 for (int j = 0; j < 6; ++j) {
                     float a = j * float(pi) / 6;
                     F d = .31f * (U * std::cos(a) + Z * std::sin(a));
@@ -178,13 +243,15 @@ struct Model {
             }
         }
         rod(front, stem, .018f, steel, 6, 4);
-        rod(stem, crank, .024f, orange, 6, 4);
-        rod(stem, saddle, .021f, orange, 6);
+        rod(stem, crank, .024f, paint, 6, 4);
+        rod(stem, saddle, .021f, paint, 6);
         rod(rear, crank, .014f, slate, 6);
-        rod(rear, saddle, .015f, orange, 6);
-        rod(saddle, crank, .021f, orange, 6, 4);
+        rod(rear, saddle, .015f, paint, 6);
+        rod(saddle, crank, .021f, paint, 6, 4);
         rod(saddle, {.123, .928, -.201}, .015f, steel, 6, 4);
-        box({.123, .936, -.196}, {.122, .044, .211}, tyre);
+        box({.123, .936, -.196}, {.122, .044, .211}, shopper ? timber : tyre);
+        if (shopper)
+            basket();
         rod(stem, {.123, 1.025, .295}, .017f, steel, 6, 4);
         rod({-.141, 1.026, .295}, {.387, 1.026, .295}, .017f, tyre, 6);
         if (fine) {
@@ -382,6 +449,9 @@ inline Mesh model(int index) {
     case Seat:
         b.seat();
         break;
+    case Tulipe:
+        b.tulipe();
+        break;
     case Bin:
     case Recycle:
         b.bin();
@@ -390,6 +460,7 @@ inline Mesh model(int index) {
     case Steel:
         b.post();
         break;
+    case Courier:
     case Rack:
     case Cycle:
         b.racks();

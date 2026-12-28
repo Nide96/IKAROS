@@ -99,7 +99,8 @@ class Seine(unittest.TestCase):
     def test_night_anchors(self):
         data = (PARIS / "lamps.ikl").read_bytes()
         magic, count = struct.unpack_from("<4sI", data)
-        self.assertEqual((magic, count), (b"IKL1", 35086))
+        # Montmartre replaces seven stock lights with seventeen lanterns.
+        self.assertEqual((magic, count), (b"IKL1", 35086 - 7 + 17))
         lamps = sorted(
             struct.iter_unpack("<3f", data[8:]), key=lambda p: (p[0], p[2], p[1])
         )

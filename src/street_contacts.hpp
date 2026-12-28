@@ -7,6 +7,11 @@
 #include "marais_vie.hpp"
 #include "forum.hpp"
 #include "canal_walks.hpp"
+#include "quais_pietons_motion.inc"
+#include "quais_rambuteau.hpp"
+#include "quais_rambuteau_stores.hpp"
+#include "quais_repos.hpp"
+#include "quais_margelles.hpp"
 #include "cadet_walks.hpp"
 #include "montorgueil_walks.hpp"
 #include "furniture.hpp"
@@ -112,6 +117,11 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
                               int weather, bool waterfront = true, const paris_walk::Aircraft &drone = {},
                               int light = 1, bool variableWeather = false) {
     if (paris) {
+        if (auto h = rambuteau::storeContact(point, radius); h.cause) return h;
+        if (auto h = quais_margelles::contact(point, radius); h.cause) return h;
+        if (auto h = quais_ports::contact(point, radius); h.cause) return h;
+        if (auto h = quais_repos::contact(point, radius, seconds, weather, drone, touchesWalker); h.cause)
+            return h;
         auto train = rail::contact(point, radius, seconds);
         if (train.cause)
             return train;
@@ -145,6 +155,10 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
     if (!hit.cause)
         canal_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
     if (!hit.cause)
+        quais_pietons::visit(paris, F(point), seconds, 3.f, drone, customer);
+    if (!hit.cause)
+        rambuteau::visit(paris, F(point), seconds, 3.f, drone, customer);
+    if (!hit.cause)
         cadet_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
     if (!hit.cause)
         montorgueil_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
@@ -160,14 +174,14 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
         hit = storefront::contact(paris, point, radius);
     if (!hit.cause)
         hit = roads.signalContact(point, radius);
-    if (!hit.cause && (paris ? network : waterfront))
+    if (!hit.cause && (paris || waterfront))
         cafe::visit(
             paris, F(point), 4.f, seconds,
             [&](const cafe::Table &table, unsigned vacant) {
                 if (!hit.cause)
                     hit = cafe::contact(table, point, radius, vacant);
             },
-            walker, weather, light, variableWeather);
+            walker, weather, light, variableWeather, paris && !network);
     if (hit.cause)
         return hit;
     if (!paris) {

@@ -94,6 +94,7 @@ void main(){
        vec2 sampleUV=uv*.58+albedo.a*vec2(1.7,3.8);
        leaf=texture(materials,vec3(sampleUV,3.),sampleLeaves!=0?.13:-.25);
        float cutoff=.142+.236*dot(p,p)+.255*smoothstep(82.,156.,dist);
+       if(mirror==2) cutoff+=.99*smoothstep(57.,84.,dist);
        if(sampleLeaves!=0) {
           float edge=clamp(.73*fwidth(leaf.a-cutoff)+.035*smoothstep(28.,107.,dist),.052,.32);
           opacity=smoothstep(-edge,edge,leaf.a-cutoff)*(1.-smoothstep(135.,161.,dist));
@@ -273,6 +274,8 @@ void main(){
     if(materialPass==1 && dist<410.) {
       c=parisPaving(c,pos.xz,dist,gloss);
       c=rivoliStreet(c,pos.xz,dist,gloss);
+        c=quaisPaving(c,pos,dist,gloss);
+        c=rambuteauPaving(c,pos,dist,gloss);
     }
     float grit=noise21(floor(pos.xz*27.))-.5;
     float grainWidth=max(length(dFdx(pos.xz)),length(dFdy(pos.xz)))*27.;
@@ -1297,7 +1300,9 @@ struct PerthRenderer {
         glMultiDrawElements(GL_TRIANGLES, count.data(), GL_UNSIGNED_INT, first.data(), first.size());
         if (paris)
             city.set("resident", 0);
-        bool foliage = finish && quality == 2 && (!pass || !paris);
+        // Include the leaf silhouettes on the Seine. The distance cap and
+        // fade in the mirrored view keep distant branches out of the pass.
+        bool foliage = finish && quality == 2;
         if (!paris && quality == 2)
             grove.begin();
         submitted += metro.draw(planes, eye, pass, foliage ? &grove : nullptr);
@@ -1316,7 +1321,7 @@ struct PerthRenderer {
             leaves.set("eye", eye);
             leaves.set("solar", sun);
             leaves.set("lighting", light);
-            leaves.set("mirror", int(pass));
+            leaves.set("mirror", pass ? (paris ? 2 : 1) : 0);
             leaves.set("instanced", 1);
             leaves.set("time", t);
             leaves.set("aircraft", aircraft);

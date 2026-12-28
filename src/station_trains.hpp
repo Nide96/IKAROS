@@ -120,6 +120,25 @@ inline void expandStationBounds(Bounds &box, std::string_view overlay) {
 }
 
 inline void trimStation(std::vector<QuayVertex> &mesh, std::string_view overlay, unsigned block) {
+    // Lowering the base of the Pont-Cardinet canopy exposed seven reversed
+    // LiDAR roof triangles. Keep the concrete soffit below them facing down.
+    if (overlay == "porches.ikh" && (block == 16761 || block == 16762)) {
+        const size_t first = block == 16761 ? 1492 : 1104;
+        const size_t end = first + (block == 16761 ? 6 : 1);
+        for (size_t j = first; j < end && j < mesh.size() / 3; ++j) {
+            auto *v = mesh.data() + 3 * j;
+            if (!std::all_of(v, v + 3, [](const QuayVertex &p) {
+                    return p.id == 10 && (p.params & 128) && p.n[1] < -125 &&
+                           p.p.y > 15.f && p.p.y < 15.26f;
+                }))
+                continue;
+            std::swap(v[1], v[2]);
+            for (int k = 0; k < 3; ++k)
+                for (int axis = 0; axis < 3; ++axis)
+                    v[k].n[axis] = -v[k].n[axis];
+        }
+        return;
+    }
     auto it = std::find(std::begin(stations), std::end(stations), overlay);
     if (it == std::end(stations))
         return;

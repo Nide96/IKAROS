@@ -26,7 +26,9 @@ void main() {
     vec3 center=base.xyz+vec3(0.,5.*base.w,0.);
     vec3 delta=center-eyeRange.xyz;
     float dd=dot(delta,delta);
-    bool inner=i>=species[2].x;
+    // Paris uses seven input spans. Perth still has three district
+    // spans followed by waterfront groves. All alpine trees use range.
+    bool inner=blending.w<.5 && i>=species[2].x;
     float range=inner ? thresholds.x : eyeRange.w;
     float reach2=dd;
     if(!inner) {

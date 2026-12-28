@@ -142,11 +142,11 @@ def sport_source_id(route):
 
 def valid_verrieres(job):
     routes = [k for k in SPORT_FLIGHTS if k in job]
-    if "passeport_version" in job and (routes != ["passeport"] or job["passeport_version"] not in ("0.50.0-rc.2", "0.50.0")):
+    if "passeport_version" in job and (routes != ["passeport"] or job["passeport_version"] not in ("0.50.0-rc.2", "0.50.0", "0.54.0")):
         return False
     fields = {flight.sources for flight in SPORT_FLIGHTS.values() if flight.sources in job}
     if "qualification" in job and (job["qualification"] is not True or routes != ["passeport"]
-                                   or job.get("passeport_version") != "0.50.0"):
+                                   or job.get("passeport_version") not in ("0.50.0", "0.54.0")):
         return False
     if "guide_passeport" in job and (job["guide_passeport"] is not True or routes != ["passeport"]):
         return False
@@ -612,7 +612,7 @@ def request(
                 job[route] = True
                 job[SPORT_FLIGHTS[route].sources] = verrieres_id
                 if passeport:
-                    job["passeport_version"] = "0.50.0"
+                    job["passeport_version"] = "0.54.0"
                 if qualification:
                     job["qualification"] = True
                 if guide_passeport:
@@ -861,7 +861,7 @@ def describe(job):
         + ("• TAA actif " if job.get("taa") else "")
         + ("• Mesure du démarrage • 4 compilations isolées et 16 ouvertures rapides du menu en fenêtre Vulkan " if job.get("prologue") else "")
         + ("• Prologue • lac, Perth et Paris • tournage hors écran, sans chronométrage " if job.get("anneaux") else "")
-        + ("• 0.50 • Passeport • 50 photos • GPS • Extrême 110 % en plein écran " if job.get("passeport") else "")
+        + ("• 0.54 • Passeport • 50 photos • GPS • Extrême 110 % en plein écran " if job.get("passeport") else "")
         + ("• Équilibré 3 × 4 survols et 4 séquences de 5 s " if job.get("qualification") else "")
         + ("• Guide manette 8 commandes " if job.get("guide_passeport") else "")
         + (f"• 0.49 • Les Secrets de Paris • {25 if job.get('paris_mystere_version') == 2 else 15} photos "
@@ -997,7 +997,7 @@ def main():
     checks.add_argument("--prologue", action="store_true", help="comparer les démarrages du lanceur en fenêtre avec et sans vidéo")
     checks.add_argument("--anneaux", action="store_true", help="filmer le prologue hors écran sur la Radeon 780M")
     checks.add_argument("--passeport", action="store_true",
-                        help="0.50, passeport et 50 photos, Vulkan Extrême 110 %% plein écran")
+                        help="0.54, passeport et 50 photos, Vulkan Extrême 110 %% plein écran")
     ask.add_argument("--qualification", action="store_true",
                      help="avec --passeport, vérifier quatre trajets en Équilibré et les séquences de luminance")
     ask.add_argument("--guide-passeport", action="store_true",

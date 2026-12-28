@@ -12,6 +12,12 @@ if [ ! -e flight.cfg ]; then
     cp -n "$IKAROS_RESOURCES/flight.cfg" flight.cfg
 fi
 bin="$prefix/lib/ikaros"
+# Opt in to the serial bridge for this invocation only. Pass all other
+# options through the normal menu, Deck and renderer routing below.
+case "${1:-}" in
+    --rc-n1|--rc-n2|--rc-n3) export IKAROS_RC_NX="${1#--rc-}"; shift ;;
+    --dji) export IKAROS_RC_NX=auto; shift ;;
+esac
 # Route the same menu shortcuts with or without the Deck prefix.
 preset=${1:-}
 if [ "$preset" = --deck ]; then preset=${2:-}; fi

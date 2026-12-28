@@ -116,6 +116,22 @@ vec3 beaubourgFinish(int mat,int tag,vec2 st,vec3 pos,vec3 c,vec3 rgb,vec3 n,vec
     float rim=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
     vec3 r=reflect(ray,n);
     if(mat==41) {
+        // Tuileries. Keep the aggregate, omit the joints of the Carrousel
+        // setts. st is measured along the ramp and across its two lanes.
+        if(tag==2 && pos.x>2819. && pos.x<2926. && pos.z> -503. && pos.z< -438. && pos.y<6.4) {
+            float grain=layer(st*.39,1.).a-.66;
+            rgb*=1.+grain*.51*gain;
+            float cover=smoothstep(33.8,36.1,st.x);
+            if(cover>0.) {
+                // A light pool below each lit box. Left run every third unit.
+                float u=st.x-35.11;
+                vec2 d=vec2(mod(u+1.52,3.04)-1.52,st.y-8.46);
+                vec2 e=vec2(mod(u+4.56,9.12)-4.56,st.y-1.37);
+                float lamps=exp2(-dot(d,d)*.34)+exp2(-dot(e,e)*.34);
+                rgb+=vec3(.048,.038,.023)*lamps*cover*gain;
+            }
+            return rgb;
+        }
         if(tag==3 || tag==4) {
             // Palais-Royal. Local metres, aligned with the two guide ranks.
             vec2 grid=(st-vec2(-31.193,143.454))/3.19;
@@ -1195,6 +1211,170 @@ vec3 alexandreDeck(vec3 rgb,vec3 p,vec3 illumination,float dist,inout float glos
     gloss*=1.-.86*weight;
     return mix(rgb,mix(surface,illumination*vec3(.817,.786,.701),marks*.86),weight);
 }
+// Stone aprons at the two Grand-Cerf doors and the facing Bourg-l'Abbé.
+// The inlaid gallery floor and Dussoubs setts have their own mesh IDs.
+vec3 galleryAprons(vec3 base, vec2 p, float dist, inout float gloss) {
+    vec2 d=p-vec2(4305.3,-867.5);
+    bool west=p.x<4320., palestro=p.x>4470.;
+    vec2 axis=west?vec2(.956,.294):palestro?vec2(.935,.354):vec2(.992,.125);
+    vec2 v=west?d:p-(palestro?vec2(4489.8,-813.5):vec2(4430.2,-831.6));
+    vec2 q=vec2(dot(v,axis),dot(v,vec2(-axis.y,axis.x)));
+    float side=abs(q.x);
+    float mask=west ? min(7.7-side,4.4-abs(q.y)) :
+                      min(7.9-side,8.35-abs(q.y-2.5));
+    float aa=max(.002,.56*length(fwidth(q)));
+    float extent=smoothstep(.0,.68,mask);
+    if(palestro) {
+        extent=smoothstep(.0,.68,min(8.3+q.x,4.35-abs(q.y)))*smoothstep(1.98,2.14,-q.x);
+    } else if(!west) {
+        float kerb=abs(v.x+.155*min(v.y,0.)+.10*clamp(v.y,0.,5.)+.1254*max(0.,v.y-5.))*.992;
+        extent*=smoothstep(2.68,2.85,kerb);
+    }
+    extent*=1.-smoothstep(155.,255.,dist);
+    if(extent<=.001) return base;
+    vec2 unit=west?vec2(.211,.137):vec2(.79,.48);
+    vec2 uv=q;
+    if(west) uv.x+=.5*unit.x*mod(floor(uv.y/unit.y),2.);
+    float stone=parisNoise(floor(uv/unit))-.5;
+    float fine=1.-smoothstep(.055,.185,aa);
+    float seam=slab(uv,unit,west?.0035:.007,aa);
+    vec3 neutral=west?vec3(.526,.490,.459):vec3(.54,.518,.489);
+    vec3 pavement=neutral*(1.+.61*(layer(q*.65,1.).a-.69)+fine*(.114*stone-.29*seam));
+    gloss*=1.-.94*extent;
+    return mix(base,pavement,extent);
+}
+
+// Rue Rambuteau. Follow the actual two kerbs of Sébastopol and extend
+// the pedestrian surface into Saint-Martin beside the Pompidou forecourt.
+vec3 rambuteauPaving(vec3 base, vec3 point, float dist, inout float gloss) {
+    if(point.y<6.65 || point.y>9.75 || point.x<3979. || point.x>4669. || dist>312.) return base;
+    if(point.z< -701.) {
+        if((abs(point.x-4308.)<10. && abs(point.z+867.)<7.) ||
+           (abs(point.x-4486.)<7. && abs(point.z+815.)<7.) ||
+           (abs(point.x-4430.)<10. && abs(point.z+829.)<11.))
+            return galleryAprons(base,point.xz,dist,gloss);
+        return base;
+    }
+    if(point.z> -420.) return base;
+    vec2 p=point.xz-vec2(4296.80,-579.97);
+    vec2 q=vec2(dot(p,vec2(.943858,.330350)),dot(p,vec2(-.330350,.943858)));
+    float x=point.x;
+    float offset=mix(-1.3,1.9,smoothstep(3993.,4054.,x))
+                -5.9*smoothstep(4054.,4106.,x)+3.6*smoothstep(4106.,4159.,x);
+    float y=q.y-offset;
+    float across=abs(y);
+    float endcap=min(q.x+332.,392.-q.x);
+    vec2 bd=point.xz-vec2(4424.6,-535.3);
+    float east=dot(bd,vec2(.934,.358))-4.5;
+    float west=-dot(bd+vec2(5.8,2.1),vec2(.938,.347))-2.5;
+    float crossing=max(east,west);
+    float mask=(1.-smoothstep(6.10,7.62,across))*smoothstep(-.15,1.15,endcap);
+    mask*=smoothstep(.28,.65,crossing);
+    // Across the boulevard use the original asphalt and a worn, filtered
+    // pedestrian crossing. Leave the gutter and both kerbs uncovered.
+    float fade=1.-smoothstep(188.,312.,dist);
+    if(crossing<0. && crossing> -8. && across<2.6) {
+        vec2 stepUV=vec2(east+.04,y);
+        vec2 span=max(fwidth(stepUV),vec2(.001));
+        float bars=stripeCoverage(stepUV.x,.49,span.x)*band(y,1.95,span.y*.57);
+        float ink=bars*smoothstep(.29,.50,-crossing)*fade;
+        float wear=layer(q*.72,0.).a-.31;
+        gloss*=1.-.74*ink;
+        return mix(base,vec3(.807,.793,.736)*(.94+.47*wear),.85*ink);
+    }
+    if(x>4503. && x<4568. && point.z> -563. && point.z< -423.) {
+        vec2 sm=point.xz-vec2(4533.4,-496.3);
+        float south=sm.y;
+        vec2 r=south<0. ? vec2(dot(sm,vec2(-.361,.933)),dot(sm,vec2(.933,.361))) :
+                     vec2(dot(sm-vec2(-.7,6.),vec2(-.325,.946))+6.04,
+                          dot(sm-vec2(-.7,6.),vec2(.946,.325)));
+        float apron=(1.-smoothstep(3.92,5.04,abs(r.y))) *
+                    smoothstep(-66.,-63.,r.x)*(1.-smoothstep(69.,71.,r.x));
+        if(apron>0.) {
+            mask=max(mask,apron);
+            if(across>5.85) {
+                q=r;
+                y=r.y;
+                across=abs(y);
+            }
+        }
+    }
+    mask*=fade;
+    if(mask<=.001) return base;
+    float aa=max(.002,.56*length(fwidth(q)));
+    float fine=1.-smoothstep(.017,.115,aa);
+    float body=1.-smoothstep(.065,.245,aa);
+    vec2 course=vec2(.468,.236);
+    vec2 uv=q;
+    uv.x+=.234*mod(floor(uv.y/course.y),2.);
+    float stone=parisNoise(floor(uv/course))-.5;
+    float joint=slab(uv,course,.0068,aa);
+    float grain=layer(q*.39,1.).a-.66;
+    float shade=layer(q*.081,1.).a-.65;
+    vec3 neutral=mix(vec3(.501,.489,.469),vec3(.554,.538,.502),smoothstep(2.4,2.85,across));
+    vec3 paving=neutral*(1.+body*(stone*.166-.32*joint));
+    float border=abs(across-2.67);
+    float bandStone=band(border-.17,.17,aa);
+    vec3 side=vec3(.461,.455,.442)*(1.-.33*slab(vec2(q.x,y),vec2(.83,80.),.009,aa)*body);
+    paving=mix(paving,side,bandStone);
+    float slots=band(across-2.67,.022,aa)+.74*band(across-3.015,.014,aa);
+    paving*=1.+grain*.73+shade*.23-.31*slots*fine;
+    gloss*=1.-.90*mask;
+    return mix(base,paving,mask);
+}
+
+// Pedestrian lower banks. The centre lines are those used to lay out the
+// walking circuits. Gate on elevation to leave the bridge decks and high
+// quays untouched. Transverse curb, warm setts and finer central aggregate.
+vec3 quaisPaving(vec3 base, vec3 point, float dist, inout float gloss) {
+    if(point.y>4.0 || point.y<.56 || point.x<390. || point.x>5190. || dist>240.)return base;
+    vec2 p=point.xz;
+    float x=p.x, side=1., width=10., edge=0.;
+    vec2 dir=vec2(1.,0.), centre=vec2(0.);
+    if(x>1502. && x<2050. && p.y< -648.) {
+        dir=vec2(.999515,-.03114); centre=vec2(1640.,-681.84);
+        width=13.; edge=min(x-1502.,2050.-x);
+    } else if(x>2073. && x<2732. && p.y< -360.) {
+        if(x<2423.) {dir=vec2(.9013,.4332);centre=vec2(2223.,-612.);}
+        else {dir=vec2(.9167,.3996);centre=vec2(2423.,-520.48);}
+        edge=min(x-2073.,2732.-x); width=16.5;
+    } else if(x>2926. && x<3565.) {
+        if(x<3005.) {dir=vec2(.89,.456);centre=vec2(2951.,-405.);}
+        else if(x<3156.) {dir=vec2(.948,.318);centre=vec2(3091.,-346.);}
+        else if(x<3259.) {dir=vec2(.93906,.34375);centre=vec2(3168.38,-320.99);}
+        else {dir=vec2(.967,.255);centre=vec2(3516.,-222.04);}
+        side=-1.;width=8.;edge=min(x-2926.,3565.-x);
+    } else if(x>5010. && x<5170.) {
+        dir=vec2(.87267,.48831); centre=vec2(5020.,488.4);
+        side=-1.; edge=min(x-5010.,5170.-x);
+    } else if(x>425. && x<534.) {
+        dir=vec2(.844,-.536);centre=vec2(483.,-558.);
+        edge=min(x-425.,534.-x);
+    } else return base;
+    vec2 q=vec2(dot(p-centre,dir),dot(p-centre,vec2(-dir.y,dir.x))*side);
+    if(abs(q.y)>width)return base;
+    float weight=smoothstep(.0,4.,edge)*(1.-smoothstep(width-2.,width,abs(q.y)));
+    weight*=smoothstep(.56,1.08,point.y)*(1.-smoothstep(3.13,4.,point.y))*(1.-smoothstep(150.,240.,dist));
+    float aa=max(.003,.55*length(fwidth(q)));
+    float grain=layer(q*.39,1.).a-.66;
+    float farfade=1.-smoothstep(.075,.35,aa);
+    float fade=1.-smoothstep(.014,.116,aa);
+    vec2 r=q;
+    r.x+=mod(floor(r.y/.38+.5),2.)*.337;
+    float stone=parisNoise(floor(r/vec2(.674,.38)+.5))-.5;
+    float seam=slab(r,vec2(.674,.38),.009,aa);
+    vec3 setts=vec3(.503,.472,.420)*(1.+(.135*stone-.262*seam)*farfade);
+    float across=abs(q.y+.21)-2.36;
+    float curb=band(across,.16,aa);
+    vec3 path=vec3(.391,.379,.355)*(1.+.15*grain);
+    vec3 paving=mix(path,setts,smoothstep(-aa,aa,across));
+    paving=mix(paving,vec3(.621,.585,.524)*(1.-fade*.34*slab(q,vec2(.935,6.),.012,aa)),curb);
+    float drain=band(across-.22,.028,aa);
+    paving*=1.+grain*.73-.38*drain*farfade;
+    gloss*=1.-.86*weight;
+    return mix(base,paving,weight);
+}
+
 // A small palette of cut limestone, laid at the angle of the palace or
 // cathedral. Replace temporary work sites baked into the aerial imagery.
 vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {

@@ -110,22 +110,35 @@ struct Dress {
         }
     }
 
-    void face(unsigned seed, const Outfit &s, Manner pose) {
+    void face(unsigned seed, const Outfit &s, Manner pose, float sway) {
         F skin = s.skin, shade = skin * F(.81, .72, .69), hair = s.hair;
         bool beard = unit(seed + 104) < .22;
         F jaw = beard ? glm::mix(skin, hair, .75f) : shade;
-        loft({{{0, -.112, .034}, .034, .043, jaw},
-              {{0, -.093, .018}, .061, .073, beard ? jaw : skin},
-              {{0, -.060, .008}, .076, .088, beard ? glm::mix(jaw, skin, .57f) : skin},
-              {{0, -.025, .006}, .086, .097, skin * F(1.05, .96, .96)},
+        // Change the silhouette below the eyes, preserving the lip / cup contact.
+        float chin = float(unit(seed + 108)) - .5f;
+        float cheek = float(unit(seed + 109)) - .5f;
+        unsigned base = m.v.size();
+        loft({{{0, -.112f - .009f * chin, .034}, .034f + .022f * chin, .043, jaw},
+              {{0, -.093, .018}, .061f + .017f * chin, .073, beard ? jaw : skin},
+              {{0, -.060, .008}, .076f + .012f * chin, .088, beard ? glm::mix(jaw, skin, .57f) : skin},
+              {{0, -.025, .006}, .086f + .009f * cheek, .097, skin},
               {{0, -.001, .005}, .084, .092, .89f * skin},
               {{0, .021, .004}, .086, .096, skin},
               {{0, .060, 0}, .082, .087, skin},
               {{0, .093, -.012}, .063, .063, shade}},
              12);
+        // Warm cheekbones, hollow temples and a softer shadow under the eyes.
+        // Ring index 3 looks forward. Reuse the cheek vertices on either side.
+        for (int side : {-1, 1}) {
+            unsigned front = base + 3;
+            m.v[front + 3 * 12 + side].c *= F(1.07, .90, .89);
+            m.v[front + 4 * 12 + side].c *= F(.94, .88, .86);
+            m.v[front + 4 * 12 + 2 * side].c *= .90f;
+        }
+        float nose = .012f + .008f * float(unit(seed + 110));
         loft({{{0, -.043, .096}, .012, .009, shade},
-              {{0, -.038, .102}, .016, .014, .85f * skin},
-              {{0, -.033, .106}, .013, .014, 1.07f * skin},
+              {{0, -.038, .102}, nose, .014, .85f * skin},
+              {{0, -.033, .106}, .013, nose, 1.07f * skin},
               {{0, -.021, .096}, .012, .015, skin},
               {{0, .010, .090}, .010, .011, skin}},
              6);
@@ -135,6 +148,15 @@ struct Dress {
         float open = .08f + .92f * float(sm(.004, .027, std::abs(t - std::round(t))));
         bool glasses = unit(seed + 103) < .23;
         float expression = (pose.phone ? 0.f : pose.gesture) * (.5f + .5f * pose.emphasis);
+        // The gaze settles after a blink. Fade small eye movements while tracking
+        // a phone, a companion or the aircraft. Both irises move together.
+        float focus = std::clamp(std::abs(pose.gaze) + pose.photo + pose.sip +
+                                     (pose.phone ? pose.gesture : 0.f), 0.f, 1.f);
+        double cycle = t - std::floor(t);
+        float glance = float(sm(.06, .12, cycle) - sm(.25, .31, cycle));
+        float shift = .005f * std::clamp(pose.gaze, -1.f, 1.f) +
+                      (1.f - focus) * glance * (.006f * float(unit(seed + 111)) - .003f);
+        float arch = .005f * float(unit(seed + 112));
         F dark = glm::mix(hair, ink, .6f);
         for (float a : {-1.f, 1.f}) {
             F ear = F(a * .082f, -.024f, .005f);
@@ -145,15 +167,15 @@ struct Dress {
             auto eye = [a](float w, float h, float inset = 0.f) {
                 return F(a * w, h, .102f - w * .30f + inset);
             };
-            float h = open * .006f;
-            float pupil = .033f + a * .005f * pose.gaze;
-            panel(eye(.018, -.0005), eye(.034, -h), eye(.048, .0005), eye(.033, h), .88f * ivory);
-            panel(eye(pupil - .005f, -h, .002), eye(pupil + .005f, -h, .002), eye(pupil + .006f, h, .002),
-                  eye(pupil - .006f, h, .002), dark * .59f);
-            panel(eye(.018, 0, .002), eye(.032, h, .002), eye(.049, .001, .002), eye(.032, h + .003f, .002),
+            float h = open * (.0054f - .0017f * pose.flinch - .0006f * expression);
+            float pupil = .033f + a * shift;
+            panel(eye(.018, -.0005), eye(.034, -h), eye(.048, .0005), eye(.033, h), .74f * ivory);
+            panel(eye(pupil - .003f, -.8f * h, .002), eye(pupil + .003f, -.8f * h, .002),
+                  eye(pupil + .005f, .9f * h, .002), eye(pupil - .005f, .9f * h, .002), dark * .59f);
+            panel(eye(.018, 0, .003), eye(.032, h, .003), eye(.049, .001, .003), eye(.032, h + .003f, .003),
                   dark);
             float brow = .016f + expression * .004f + .003f * pose.flinch;
-            panel(eye(.015, brow, .002), eye(.052, brow - .002f, .002), eye(.044, brow + .003f, .002),
+            panel(eye(.015, brow, .002), eye(.052, brow - .002f, .002), eye(.044, brow + .002f + arch, .002),
                   eye(.019, brow + .005f, .002), dark);
             if (glasses) {
                 // Slim tortoiseshell frames conform to the temple.
@@ -195,13 +217,16 @@ struct Dress {
                  12);
         } else {
             // A swept crown, then a short cut, bob or tied hair.
-            loft({{{0, .032, -.005}, .093, .108, .76f * hair},
-                  {{-.008, .061, -.006}, .093, .113, hair},
-                  {{-.012, .101, -.010}, .078, .084, 1.08f * hair},
-                  {{0, .122, -.015}, .042, .045, hair}},
+            float part = unit(seed + 113) < .5 ? -1.f : 1.f;
+            float lift = .017f * float(unit(seed + 114));
+            loft({{{0, .028f + lift, -.005}, .093, .108, .76f * hair},
+                  {{part * .008f, .061, -.006}, .093, .113, hair},
+                  {{part * .012f, .096f + lift, -.010}, .078, .084, 1.08f * hair},
+                  {{part * .010f, .116f + lift, -.015}, .042, .045, hair}},
                  12);
             bool longHair = unit(seed + 12) < .44;
-            loft({{{0, longHair ? -.164f : -.072f, -.077}, longHair ? .105f : .07f, .041, .72f * hair},
+            float drop = longHair ? -.138f - .057f * float(unit(seed + 115)) : -.072f;
+            loft({{{longHair ? .012f * sway : 0.f, drop, -.077}, longHair ? .105f : .07f, .041, .72f * hair},
                   {{0, -.016, -.053}, .094, .067, hair},
                   {{0, .077, -.036}, .089, .071, hair}});
             if (!longHair && unit(seed + 107) < .3)
@@ -211,23 +236,29 @@ struct Dress {
         }
     }
 
-    void jacket(const Outfit &s, Manner pose) {
+    void jacket(unsigned seed, const Outfit &s, Manner pose, float sway) {
         F cloth = s.coat;
+        // Contrast yoke on some casual jackets. Keep the primary colour at
+        // the chest so the outfit still matches both simplified meshes.
+        bool contrast = (s.style == Outfit::Field || s.style == Outfit::Hood) && unit(seed + 116) < .54;
+        F shoulder = contrast ? glm::mix(cloth, s.accent, .62f) : cloth;
+        F lining = glm::mix(cloth, s.accent, .34f);
         float w = s.fit;
         float chest = .439f + .005f * pose.breath;
         float hem = s.hem, length = s.style == Outfit::Trench ? .240f : .171f;
         float flutter = pose.moving * .011f * pose.emphasis;
         // A long coat, a zipped jacket, a blazer or a field jacket.
         // Match the neck and collar to the breathing channel of the rig.
-        loft({{{0, hem, .025f + flutter}, .218f * w, length, .66f * cloth},
-              {{0, hem + .023f, .025f + flutter}, .225f * w, length, cloth},
+        float drift = (s.style == Outfit::Trench ? .019f : .007f) * sway;
+        loft({{{drift, hem, .025f + flutter}, .218f * w, length, .66f * cloth},
+              {{drift, hem + .023f, .025f + flutter}, .225f * w, length, cloth},
               {{0, .039, .011}, .199f * w, .152, cloth},
               {{0, .142, .009}, .175f * w, .134, .87f * cloth},
               {{0, .179, .012}, .173f * w, .132, cloth},
               {{0, .286, .018}, .186f * w, .138, cloth},
               {{0, chest, .038}, .213f * w, .143, 1.04f * cloth},
-              {{0, chest + .063f, .045}, .207f * w, .117, cloth},
-              {{0, chest + .090f, .048}, .161f * w, .102, .97f * cloth},
+              {{0, chest + .063f, .045}, .207f * w, .117, shoulder},
+              {{0, chest + .090f, .048}, .161f * w, .102, .97f * shoulder},
               {{0, chest + .109f, .052}, .096f * w, .084, .73f * cloth}},
              12);
         F neck = headAt(F(0), pose);
@@ -269,15 +300,15 @@ struct Dress {
                       b - .002f * X + .002f * Z, chrome);
             };
             F a(0, .042, .167), b(0, .154, .147), c(0, .29, .161), d(0, chest, .185);
-            zip({0, hem, .201f + flutter}, a);
+            zip({drift, hem, .201f + flutter}, a);
             zip(a, b);
             zip(b, c);
             zip(c, d);
             zip(d, {0, chest + .082f, .167f});
             if (s.style == Outfit::Hood)
                 loft({{{0, .362, -.091}, .077, .041, .72f * cloth},
-                      {{0, .478, -.047}, .167, .121, cloth},
-                      {{0, .558, -.033}, .15, .095, .64f * cloth}});
+                      {{0, .478, -.047}, .167, .121, shoulder},
+                      {{0, .558, -.033}, .15, .095, .64f * lining}});
             else {
                 for (float a : {-1.f, 1.f}) {
                     panel({a * .026f, .317, .160}, {a * .146f, .317, .115}, {a * .156f, .398, .129},
@@ -567,8 +598,12 @@ struct Dress {
         float c = cosf(twist), a = sinf(twist);
         auto torso = local(hip, F(c, 0, -a), U, F(a, 0, c));
         if (detail == 2) {
-            torso.jacket(s, pose);
-            head.face(seed, s, pose);
+            // Trailing cloth and hair respond to the stride, not elapsed
+            // frames. The envelope vanishes on stopping or taking a seat.
+            float sway = pose.moving * (1.f - pose.seatedFraction()) *
+                         sinf(2.f * float(pi) * (phase - pose.armLag));
+            torso.jacket(seed, s, pose, sway);
+            head.face(seed, s, pose, sway);
         } else {
             torso.simpleJacket(s, pose, detail == 1);
             head.simpleHead(s, detail == 1);

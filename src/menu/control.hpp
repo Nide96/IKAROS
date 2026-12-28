@@ -91,6 +91,8 @@ struct Controls {
                     "Ghost imported. Personal best preserved.");
     }
     void fly() {
+        if (m.monitor)
+            return;
         if (m.editingRadio()) {
             notice = tr("Enregistre ou annule tes réglages avant de décoller.",
                         "Save or discard your radio settings before takeoff.");
@@ -613,7 +615,7 @@ struct Controls {
         notice.clear();
         switch (k) {
         case SDLK_ESCAPE:
-            if (m.switchPage && m.radio.listening < 0)
+            if (m.monitor || (m.switchPage && m.radio.listening < 0))
                 m.radioAction(RadioBack);
             else if (m.editingRadio())
                 m.radioAction(RadioCancel);

@@ -192,7 +192,12 @@ inline void inset(Mesh &mesh, F center, float r, int sides, F colour, float mat 
     }
 }
 
+#include "quais_rambuteau_terrasses.hpp"
+
 inline void furniture(Mesh &mesh, const Table &t, bool paris, bool detail, bool close = true) {
+    if (paris)
+        if (int id = lescot::index(t); id >= 0)
+            return lescot::append(mesh, unsigned(id), detail, close);
     const bool painters = paris && t.seed >= tertre[0].seed && t.seed <= std::end(tertre)[-1].seed;
     const F cane = painters && (t.seed % 3) ? F(.873,.812,.697) : F(.79,.53,.28);
     const F iron(.082, .098, .103), linen(.97, .87, .675);
@@ -347,7 +352,8 @@ inline void guest(Mesh &mesh, bool paris, F eye, const paris_walk::Place &p, dou
 }
 
 inline unsigned append(Mesh &mesh, bool paris, F eye, double time, int weather, int quality,
-                       const paris_walk::Aircraft &aircraft, int light = 1, bool variableWeather = false) {
+                       const paris_walk::Aircraft &aircraft, int light = 1, bool variableWeather = false,
+                       bool quayOnly = false) {
     unsigned count = 0;
     float limit = quality == 0 ? 57.f : quality == 1 ? 89.f : 117.f;
     float serviceRange = quality == 0 ? 12.f : quality == 1 ? 16.f : 20.f;
@@ -363,7 +369,7 @@ inline unsigned append(Mesh &mesh, bool paris, F eye, double time, int weather, 
             guest(mesh, paris, eye, p, walk, seed, weather, quality, covered, aircraft);
             ++count;
         },
-        weather, light, variableWeather);
+        weather, light, variableWeather, quayOnly);
     return count;
 }
 } // namespace ik::cafe

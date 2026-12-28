@@ -70,12 +70,13 @@ void main(){
         transmission=.54;
     } else {
         if(dist<95.){
-            // Fine grooves and flaking patches remain in the local bark UVs.
-            vec2 bark=summer?vec2(pos.x+pos.z*.71,-pos.y)*.61:st*vec2(1.52,1.3);
+            // Repeat whole periods around Paris trunks so the grain and
+            // flaking bark also join across the UV seam.
+            vec2 bark=summer?vec2(pos.x+pos.z*.71,-pos.y)*.61:st*vec2(2.,1.3);
             vec4 grain=texture(materials,vec3(bark,7.));
-            vec4 mottling=texture(materials,vec3(st*vec2(1.87,2.24),0.));
+            vec4 mottling=texture(materials,vec3(st*vec2(2.,2.24),0.));
             vec3 c=albedo*(.6+.86*grain.a);
-            if(!summer && kind==0) c+=vec3(.18,.17,.126)*smoothstep(.38,.47,mottling.a+.22*(grain.a-.5));
+            if(!summer && kind==0) c+=albedo*vec3(.37,.35,.302)*smoothstep(.38,.47,mottling.a+.22*(grain.a-.5));
             albedo=mix(c,albedo,smoothstep(49.,95.,dist));
         }
         frost=smoothstep(.24,.86,n.y);

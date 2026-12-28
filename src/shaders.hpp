@@ -114,6 +114,7 @@ uniform int progress,phantom;
 uniform vec2 pixel;
 uniform sampler2D mirror,mirrorDepth,shadow,spruce;
 uniform int grade,gates,vehicle,river;
+uniform bool seine;
 uniform vec2 rippleUp,climate,mirrorParams;
 uniform vec4 rotorJet,rotorMotion;
 uniform vec3 waterBody;
@@ -155,7 +156,10 @@ void main(){
   // A fast FPV pass can cross several ripples between samples even if
   // each ripple is spatially resolved. The rotor wake follows the drone,
   // so only apply the shutter distance to the underlying surface.
-  float footprint=max(length(dFdx(p)),length(dFdy(p)));
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  float xx=dot(dx,dx), yy=dot(dy,dy), xy=dot(dx,dy);
+  // The longest axis of the image footprint is invariant under FPV roll.
+  float footprint=seine?sqrt(.5*(xx+yy+sqrt((xx-yy)*(xx-yy)+4.*xy*xy))):sqrt(max(xx,yy));
   float span=max(footprint,mirrorParams.y);
   float fine=1.-smoothstep(.014,.079,span);
   r=mix(.5,r,fine);
@@ -164,7 +168,8 @@ void main(){
   w=mix(.5,w,1.-smoothstep(.68,2.1,span));
   float wave=(q-.5)*.37+(r-.5)*.33+(w-.5)*.12+(chop-.5)*.18;
   vec3 rotor=rotorRipples(p,t,footprint,rotorJet,rotorMotion);
-  vec2 localSlope=.68*waterChop(p,t,span)+rotor.xy;
+  vec2 capillary=waterChop(p,t,span);
+  vec2 localSlope=.68*capillary+rotor.xy;
   float wake=0.;
   float pillars=0.;
   if(gates!=0)for(int i=0;i<3;i++){
@@ -182,6 +187,23 @@ void main(){
   vec2 uv=gl_FragCoord.xy*pixel;
   float jitter=clamp(23./len,.23,1.);
   vec2 offset=vec2((wave+.19*(w-.5))*.021,((r-.5)*.012+(q-.5)*.023+(w-.5)*.025+.017*wake))*jitter;
+  vec2 mirrorSlope=localSlope;
+  float mirrorWeight=jitter, unresolved=0.;
+  if(seine){
+    // Match riverCoherence in gpu/water_pixel.glsl. A visible micro-ripple
+    // can still fold a reflected arch if it carries the entire mirror.
+    // Keep fine noise in the lighting normal, not in the reflected ray.
+    vec3 rate=(footprint/pixel.y)*vec3(.0085,.037,.105);
+    vec3 keep=inversesqrt(1.+rate*rate);
+    vec2 swell=sin(vec2(dot(p,vec2(.22,-.38)),dot(p,vec2(.61,.14)))-vec2(.92,.78)*t);
+    vec2 wind=sin(vec2(dot(p,vec2(2.68,.54)),dot(p,vec2(-.88,3.05)))-vec2(4.93,5.21)*t+swell.yx);
+    vec2 surface=(.40*swell+.17*swell.yx)*keep.x*(1.-smoothstep(.75,3.6,footprint));
+    surface+=(.22+.26*climate.x)*wind*keep.y*(1.-smoothstep(.26,.82,span));
+    mirrorSlope=.061*surface+capillary*(.13+.25*fine)*keep.z+.68*rotor.xy;
+    mirrorWeight=(1.-smoothstep(35.,440.,len))*smoothstep(0.,.09,abs(d.y));
+    unresolved=(1.-keep.y)*mirrorWeight;
+    offset=vec2(0.);
+  }
   vec2 slope=vec2(0.);
   float foam=0., crest=0., churn=0.;
   if(strike.z>=-.4){
@@ -215,7 +237,7 @@ void main(){
     foam+=.38*envelope*pulse*smoothstep(.60,.82,bubbles)*exp(-age*1.6);
    }
   }
-  if(river==2){
+  if(river==2&&!seine){
     float micro=N(p*vec2(9.,23.)+vec2(-2.2,1.37)*t);
     offset*=.71;
     offset+=vec2(micro-.5,(micro-.5)*.51)*.005*jitter*fine;
@@ -246,13 +268,13 @@ void main(){
     detail*=1.-smoothstep(.048,.21,span);
     swell*=1.-smoothstep(.34,1.3,span);
     facet=vec2(.054*swell+.043*detail,.083*swell+.102*detail);
-    offset=offset*vec2(.79,1.18)+facet*vec2(.063,.116)*jitter;
+    if(!seine)offset=offset*vec2(.79,1.18)+facet*vec2(.063,.116)*jitter;
   }
   offset=crosswind*offset.x+axis*offset.y;
   // First-order deviation of the reflection ray in the mirrored view.
   // Project world-space slopes even when looking straight down or rolling.
-  vec4 bend=vp*vec4(-d.y*localSlope.x,dot(d.xz,localSlope),-d.y*localSlope.y,0.);
-  offset+=.32*(bend.xy-(2.*uv-1.)*bend.w)*(len*gl_FragCoord.w)*jitter;
+  vec4 bend=vp*vec4(-d.y*mirrorSlope.x,dot(d.xz,mirrorSlope),-d.y*mirrorSlope.y,0.);
+  offset+=.32*(bend.xy-(2.*uv-1.)*bend.w)*(len*gl_FragCoord.w)*mirrorWeight;
   // At a quay or bank the reflection has almost no path left beyond
   // the surface. Limit the displacement to that projected gap to stop
   // distorted samples from reaching the clipped sky behind the shore.
@@ -271,6 +293,10 @@ void main(){
   float room=smoothstep(0.,5.*texel.y,clearance);
   vec2 center=uv+offset-axis*texel*(1.-room);
   vec2 extent=texel*mix(.36,1.04+.48*roughness,room);
+  // The GL mirror has no mip pyramid. Broaden the existing taps smoothly
+  // for unresolved ripples without crossing the stone/water contact.
+  float scatter=room*unresolved*(1.25/1200.);
+  if(seine)extent=sqrt(extent*extent+scatter*scatter);
   vec2 spread=extent*vec2(.52,1.);
   vec3 mid=textureLod(mirror,center,0.).rgb;
   vec3 a=textureLod(mirror,center-spread,0.).rgb;

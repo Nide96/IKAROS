@@ -295,8 +295,12 @@ class ParisTraffic {
                 // Predict its last arrival before the secondary stream.
                 auto at = [&](const Approach &l) { return .25 * l.conflict - routes[l.route].phase / 16.; };
                 double headway = wrap(at(a) - at(b), interval);
-                a.gap = std::clamp(3.75 - headway, 0., 2.5);
-                install(a, true);
+                // No vehicle can claim priority from a pedestrianised loop.
+                // Preserve the junction ID for the archived signal profiles.
+                if (!routes[a.route].precinct && !routes[b.route].precinct) {
+                    a.gap = std::clamp(3.75 - headway, 0., 2.5);
+                    install(a, true);
+                }
             } else {
                 double offset = site.paired() ? std::remainder(b.arrival - a.arrival, interval) : 0.;
                 double green = a.arrival + .5 * offset;
@@ -434,12 +438,13 @@ class ParisTraffic {
                 route.precinct = (!service && (starts(4212.01f, -3.94f, 4) ||       // Palmier
                                                starts(4226.40f, -1191.73f, 6))) ||  // Nil, Damiette, Forges
                                  (service && (starts(5376.58f, -443.92f, 7) ||     // Debelleyme
+                                              starts(4390.67f, -446.83f, 8) ||    // Rambuteau, Saint-Denis to Sébastopol
+                                              starts(4313.40f, -627.72f, 4) ||    // Rambuteau, Lescot
                                               starts(4115.06f, -1340.19f, 15) ||   // Poissonnière
                                               starts(3712.71f, -848.24f, 26) ||    // Montmartre, Aboukir
                                               starts(4171.80f, -806.00f, 4)));     // Montorgueil, Mauconseil
                 route.delivery = service && (starts(4320.68f, -265.15f, 5) || // Saint-Denis
-                                             starts(4313.40f, -627.72f, 4) || // Lescot
-                                             starts(4315.84f, -635.77f, 3));  // Rambuteau
+                                             starts(4315.84f, -635.77f, 3));  // North of Rambuteau, outside the footway
             }
             float distance = 0;
             for (unsigned i = 0; i < n; ++i) {
