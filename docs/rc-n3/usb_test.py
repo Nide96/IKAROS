@@ -57,7 +57,9 @@ class AccessTests(unittest.TestCase):
             run.assert_not_called()
             self.assertIn("accès refusé", out.getvalue())
             self.assertIn("lecture et écriture autorisées", out.getvalue())
-            self.assertIn("--installer-usb", out.getvalue())
+            self.assertIn("Radio → Diagnostic USB → Accès USB des RC-N", out.getvalue())
+            self.assertNotIn("jouer-054.sh", out.getvalue())
+            self.assertNotIn("--installer-usb", out.getvalue())
 
     def test_changed_rule(self):
         changed = self.root / "different.rules"
