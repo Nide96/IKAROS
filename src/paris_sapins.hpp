@@ -14,7 +14,7 @@ inline constexpr Sapin sapins[]{
     {{5797, 11.651f, 476}, 11},  // Bastille
     {{4502, 7.89255f, 67}, 13},    // Hôtel de Ville
     {{4520, 7.691f, -382}, 10},  // Beaubourg
-    {{4271, 8.945f, 392}, 11},   // Notre-Dame
+    {{4271, 8.9899f, 392}, 11},  // Notre-Dame, parvis
     {{4022, 30.995f, 1179}, 9},  // Panthéon
     {{3445.47f, 17.847f, 1077.7f}, 11}, // Luxembourg, north lawn
     {{3449, 6.786f, -53}, 9},    // Institut de France
