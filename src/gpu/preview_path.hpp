@@ -339,8 +339,19 @@ struct PreviewPath {
             pan = 2.;
             lighting = 0;
             break;
+        case tunnelPad:
+            // Look down the ramp at the portal instead of the short takeoff sight line.
+            subject = tuileries::point(tuileries::entrance, 0., 2.2);
+            height = 1.65;
+            lift = 1.25;
+            approach = 5.;
+            slide = .15;
+            angle = 72.;
+            pan = 1.5;
+            lighting = 0;
+            break;
         default:
-            if (k.site < 59 || k.site >= 94)
+            if (k.site < 59 || k.site >= tunnelPad)
                 throw std::invalid_argument("Cadrage de départ manquant");
             // Follow the axis of the new river walks, gateways and rail cuts.
             // Keep the rise within the tested vertical column at narrow portals.

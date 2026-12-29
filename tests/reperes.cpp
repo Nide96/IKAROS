@@ -735,7 +735,9 @@ int main() try {
                                    8.22, 5.62, 55.50, 44.24, 9.78, 9.78, 1.67,
                                    2.13, 25.00, 24.78, 10.19, 9.55, 12.81, 12.13,
                                    10.07, 12.44, 35.44, 37.54, 36.49, 37.57, 10.82,
-                                   10.67, 30.68, 11.00, 10.44, 9.93, 30.49, 29.35};
+                                   10.67, 30.68, 11.00, 10.44, 9.93, 30.49, 29.35,
+                                   // 95: top of the Tuileries ramp, 4.61 m plus landing gear.
+                                   4.69};
     static_assert(reference.size() + 30 == parisSites.size());
     for (unsigned i = 30; i < parisSites.size(); ++i) {
         Flight fly;

@@ -31,7 +31,7 @@ Depuis l’accueil, appuie sur **C** et choisis **Paris → Tuileries · Notre-D
 
 ## Paris à hauteur de quai · Les nouveautés de la 0.54
 
-Paris passe à **94 départs**. Choisis **60 · Port des Invalides** pour frôler les péniches, **73 · Pont Neuf** pour emprunter le chemin bas ou **92 · Pont Cardinet** pour suivre une rame. La caméra FPV oscille moins en GPS et les reflets restent plus lisibles sous les ponts.
+La 0.54 a ajouté 35 sites à Paris, portant le total à **94 départs**. Choisis **60 · Port des Invalides** pour frôler les péniches, **73 · Pont Neuf** pour emprunter le chemin bas ou **92 · Pont Cardinet** pour suivre une rame. La caméra FPV oscille moins en GPS et les reflets restent plus lisibles sous les ponts.
 
 [![Promenades, bateaux, tunnels et oiseaux sur la Seine dans IKAROS](docs/after-050/quais.webp)](docs/after-050/README.md)
 
@@ -70,7 +70,7 @@ Vols programmés dans IKAROS · Radeon 780M · Vulkan · [Crédits](CREDITS.md)
 
 Choisis le départ **47 · Panoramas**. Longe la devanture de Stern, traverse le boulevard Montmartre et entre dans **Jouffroy**. À l’hôtel Chopin, tourne à gauche, descends au-dessus des marches puis vire à droite devant la librairie. De l’autre côté de la rue de la Grange-Batelière, file sous la verrière de **Verdeau**.
 
-La 0.54 propose **94 départs prédéfinis** sur **53,81 km²** de zone de vol et **17 chronos** à Paris. Les [11 sprints sous les verrières](#défis-chrono-à-paris-et-perth) se jouent dans les passages couverts, entre les vitrines, sous les passerelles et jusque dans le virage à angle droit du Prado.
+La 0.54 proposait **94 départs prédéfinis** sur **53,81 km²** de zone de vol et **17 chronos** à Paris. Les [11 sprints sous les verrières](#défis-chrono-à-paris-et-perth) se jouent dans les passages couverts, entre les vitrines, sous les passerelles et jusque dans le virage à angle droit du Prado.
 
 - **Prépare ton vol.** Depuis le plan de vol (**P**), clique sur la [miniature à droite](docs/v103/plan-de-vol.png) ou appuie sur **M**. Sur la [grande carte](docs/v103/carte-de-vol.png), cherche un lieu ou un défi avec **Ctrl + F**, puis choisis le vol libre ou le chrono. **Espace** lance le vol.
 - **Explore les quartiers.** Suis les écluses depuis le départ **44 · Canal Saint-Martin** ou longe les commerces depuis **56 · Montorgueil**. À partir de **21 · Les Halles**, descends sous la Canopée jusqu’au patio.
@@ -127,7 +127,7 @@ De la place du Tertre au viaduc d’Austerlitz, découvre Paris au rythme du dro
 
 ### Où décoller
 
-- **[Paris](#voler-à-paris)** · 94 départs et environ **53,81 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
+- **[Paris](#voler-à-paris)** · 95 départs et environ **53,81 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
 - **[Perth](#voler-à-perth)** · Pars d’Elizabeth Quay, passe sous la [passerelle reconstruite](docs/v76/README.md) et suis les promeneurs jusqu’au front de mer.
 - **[Val d’Or](#vol-libre)** · Retrouve le lac, les pontons et les trois anneaux. Le [chargement](docs/v75/README.md) a été revu sur les trois cartes.
 
@@ -304,7 +304,7 @@ Depuis la 0.19, le lanceur permet de choisir entre [OpenGL](docs/v21/README.md) 
 | [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 pontons et 3 anneaux | 113 km² et 6 départs | Environ 53,81 km² et 59 départs |
+| 2 pontons et 3 anneaux | 113 km² et 6 départs | Environ 53,81 km² et 95 départs |
 
 Le tableau indique les zones de vol et les départs de la 0.40.0. Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
@@ -338,15 +338,17 @@ Depuis les [sources](#compiler-le-jeu), lance **`./jouer.sh --menu`** ou **`./jo
 
 **Choix du moteur.** Sur PC, **Auto** privilégie **Vulkan** en qualité **Équilibré**. Le vol libre classique peut basculer sur OpenGL en cas d’échec avant la première image. Sur Steam Deck, **Auto** privilégie OpenGL. **Ma rue, les défis photo et le suivi de train nécessitent Vulkan.** Si ton profil impose OpenGL, change le moteur depuis le plan de vol.
 
-**Première sortie sous le pont d’Iéna.** Depuis l’accueil, appuie sur **V**, puis sur **Espace** pour décoller en vol libre. Au départ parisien n° 1, monte à 2 m en GPS. Vise une arche voisine de la pile qui fait face au ponton. Les quatre angles dorés indiquent le passage sous Vulkan. **G**, **L1 + Rond** ou **LB + B** affichent ou masquent le guide. Après le pont, essaie le chrono avec **F4**, **L1 + Carré** ou **LB + X**.
+**Première sortie sous le pont d’Iéna.** Depuis l’accueil, appuie sur **I** pour ouvrir **Découvrir Iéna**, puis sur **Espace** pour lancer le vol. Au départ parisien n° 1, monte à 2 m en GPS. Vise une arche voisine de la pile qui fait face au ponton. Les quatre angles dorés indiquent le passage sous Vulkan. **G**, **L1 + Rond** ou **LB + B** affichent ou masquent le guide. Après le pont, essaie le chrono avec **F4**, **L1 + Carré** ou **LB + X**.
 
 ### Choisir une activité
 
-Depuis l’accueil de la 0.54, clique sur une carte ou utilise la croix directionnelle, puis **Entrée**, **Croix** sur DualSense ou **A** sur Xbox. Depuis les sources, tu peux aussi ouvrir une activité directement avec `./jouer.sh --menu` suivi d’une seule option du tableau. Pour décoller depuis le plan, appuie sur **Espace**, **Options** ou **Start**.
+Depuis l’accueil, clique sur une carte ou utilise la croix directionnelle, puis **Entrée**, **Croix** sur DualSense ou **A** sur Xbox. Depuis les sources, tu peux aussi ouvrir une activité directement avec `./jouer.sh --menu` suivi d’une seule option du tableau. Pour décoller depuis le plan, appuie sur **Espace**, **Options** ou **Start**.
 
 | Depuis l’accueil | Activité | Option après `--menu` |
 | --- | --- | --- |
-| **V** · Vol libre | Choisir le départ, puis chercher une destination à Paris | `--navigation` ou `--ma-rue` |
+| **I** · Découvrir Iéna | Vol guidé en GPS sous le pont d’Iéna, au départ 01 | Depuis l’accueil |
+| **U** · Entrer dans le tunnel | **G** pour le vol libre au départ 95 ou **S** pour le sprint de huit portes | `--tuileries` pour le sprint |
+| **V** · Préparer mon vol | Choisir le départ, puis chercher une destination à Paris | `--navigation` ou `--ma-rue` |
 | **C** · Contre-la-montre | [19 chronos à Paris et 2 à Perth](#défis-chrono-à-paris-et-perth) | `--verrieres`, `--ventre`, `--sentier`, `--tuileries` ou `--cathedrale` |
 | **D** · Défis photo | **J** ouvre Paris Mystère, **H** sélectionne L’heure bleue | `--paris-mystere` ou `--heure-bleue` |
 | **T** · Suivi de train | Suivre une rame au départ de Saint-Lazare | `--saint-lazare` |
@@ -373,7 +375,7 @@ Ouvre directement le profil avec `./jouer.sh --passeport`. Si une mission réser
 
 **Changer de destination en vol libre.** Ouvre la carte avec **M**, puis la recherche avec **N**. Sur DualSense, utilise **L1 + Create**, puis **Carré**. Sur Xbox, utilise **LB + View**, puis **X**. Choisis parmi 4 593 voies et 46 repères parisiens. **F2** ajoute ou retire un favori et **Tab** filtre la liste. Confirme avec **Entrée** et referme la carte pour reprendre le vol. Le guidage indique une direction à vol d’oiseau.
 
-**Carte des départs.** Depuis le plan de vol à Paris ou à Perth, clique sur la miniature à droite ou appuie sur **M** ou **L3** pour agrandir la carte hors ligne. **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** revient au plan de vol. Paris propose 94 départs prédéfinis.
+**Carte des départs.** Depuis le plan de vol à Paris ou à Perth, clique sur la miniature à droite ou appuie sur **M** ou **L3** pour agrandir la carte hors ligne. **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** revient au plan de vol. Paris propose 95 départs prédéfinis, du **01 · Pont d’Iéna** au **95 · Tunnel des Tuileries**.
 
 [![Plan de vol de Paris avec la miniature cliquable à droite](docs/v103/plan-de-vol.png)](docs/v103/carte-de-vol.png)
 
@@ -435,7 +437,7 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 [Fiche de la version 0.62.1](https://github.com/Nide96/IKAROS/releases/tag/v0.62.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
-Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 94 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
+Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Paris compte **95 départs**. Le passeport regroupe **73 défis**, dont **19 chronos à Paris et 2 à Perth**. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
 **Premier vol.** Même avec l’AppImage ou le Flatpak, le pilote graphique peut prendre un peu de temps pour préparer et mettre en cache les shaders adaptés à ton GPU. Les lancements suivants sont généralement plus rapides. Une mise à jour du jeu ou du pilote peut relancer cette étape.
 
@@ -618,7 +620,7 @@ Sur les sprints, le drone attend en stationnaire, en **Sport FPV sans vent**. Fr
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **94 départs** sur environ **53,81 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **95 départs** sur environ **53,81 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
 
 **Où passer en FPV** · Choisis un repère sur la carte. Les départs 21 à 30 datent de la 0.22. La 0.40.0 ajoute les départs 44 à 59. Les sites 56 à 59 affichent un plan rapproché à la place de l’aperçu vidéo.
 
@@ -670,6 +672,7 @@ Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler
 | 75 à 82 · Ternes et Batignolles | Explore les cours, les grilles et les marches des Tapisseries. |
 | 83 à 86 · 14ᵉ | Passe devant la mosaïque des Portiques d’Orléans et sous les baies de la rue Vercingétorix. |
 | 87 à 94 · Ponts ferroviaires | Retrouve les Batignolles aux départs 87, 88 et 90 à 92. Essaie la Petite Ceinture aux départs 89, 93 et 94. |
+| [95 · Tunnel des Tuileries](docs/v147/README.md#voler-dans-le-tunnel) | En vol libre, descends la rampe et suis les fresques en GPS. Pour le chrono jusqu’à Notre-Dame, choisis **C** depuis l’accueil. |
 
 Pour voir les cinq entrées de Vivienne et Colbert dans les deux sens, lance `./jouer.sh --vulkan --visite-vivienne`.
 

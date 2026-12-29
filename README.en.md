@@ -31,7 +31,7 @@ From the home screen, press **C** and select **Paris → Tuileries to Notre-Dame
 
 ## Along the Seine · What’s new in 0.54
 
-Paris now has **94 launch sites**. Start at **60 · Port des Invalides** to skim past the barges, **73 · Pont Neuf** for the lower path or **92 · Pont Cardinet** to chase a train. The first-person camera is steadier in GPS and reflections hold their shape under bridges.
+Version 0.54 added 35 sites, bringing the Paris total to **94 launch sites**. Start at **60 · Port des Invalides** to skim past the barges, **73 · Pont Neuf** for the lower path or **92 · Pont Cardinet** to chase a train. The first-person camera is steadier in GPS and reflections hold their shape under bridges.
 
 [![Riverside walks, boats, tunnels and birds on the Seine](docs/after-050/quais.webp)](docs/after-050/README.en.md)
 
@@ -70,7 +70,7 @@ Scripted flights in IKAROS · Radeon 780M · Vulkan · [Credits](CREDITS.md)
 
 Launch at **47 · Panoramas**. Fly past Stern, cross Boulevard Montmartre and enter **Jouffroy**. Turn left at the Hôtel Chopin, descend over the stairs and turn right by the bookshop. Cross Rue de la Grange-Batelière to reach **Verdeau**.
 
-In 0.54, Paris has **94 preset sites** across **53.81 km²** and **17 time trials**. The [11 arcade sprints](#time-trials-in-paris-and-perth) take you under glass roofs, past shop windows and around the sharp turn beneath the Prado dome.
+In 0.54, Paris had **94 preset sites** across **53.81 km²** and **17 time trials**. The [11 arcade sprints](#time-trials-in-paris-and-perth) take you under glass roofs, past shop windows and around the sharp turn beneath the Prado dome.
 
 - **Plan a flight.** From the flight plan (**P**), click the [map thumbnail](docs/v103/plan-de-vol.png) on the right or press **M**. On the [full map](docs/v103/carte-de-vol.png), use **Ctrl + F** to find a site or trial, then choose a free flight or a timed run. Press **Space** to take off.
 - **Explore on your own.** Start at **44 · Canal Saint-Martin** to follow the locks or **56 · Montorgueil** to explore the shopping district. At **21 · Les Halles**, fly down into the courtyard under the Canopée.
@@ -127,7 +127,7 @@ Fly from Place du Tertre to the Austerlitz viaduct. Climb above Montmartre in GP
 
 ### Where to take off
 
-- **[Paris](#flying-in-paris)** · 94 launch sites and about **53.81 km²** of free flight. Start at **42 · Sacré-Cœur** for the skyline, **43 · Place du Tertre** for sidewalk cafés or **40 · Nation** to explore the [extension from Bastille](docs/v63/paris-est.md).
+- **[Paris](#flying-in-paris)** · 95 launch sites and about **53.81 km²** of free flight. Start at **42 · Sacré-Cœur** for the skyline, **43 · Place du Tertre** for sidewalk cafés or **40 · Nation** to explore the [extension from Bastille](docs/v63/paris-est.md).
 - **[Perth](#flying-in-perth)** · Take off at Elizabeth Quay, fly under the [rebuilt pedestrian bridge](docs/v76/README.md) and follow walkers along the waterfront.
 - **[Val d’Or](#free-flight)** · Return to the lake, both docks and the three rings. [Start-up](docs/v75/README.md) has been improved on all three maps.
 
@@ -304,7 +304,7 @@ Since 0.19, the launcher has offered a choice between [OpenGL](docs/v21/README.m
 | [![Drone over Val d’Or lake between two wooded shores](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![The Swan River and Perth skyline at sunset](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![The façade and dome of the Palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![A slalom gate framed by the FPV camera](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![Low approach to the illuminated Elizabeth Quay Bridge](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Banking past the Eiffel Tower at blue hour](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak and wake by the chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry approaching Elizabeth Quay Bridge](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur at blue hour in the snow](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 piers and 3 gates | 113 km² and 6 launch sites | About 53.81 km² and 59 launch sites |
+| 2 piers and 3 gates | 113 km² and 6 launch sites | About 53.81 km² and 95 launch sites |
 
 The table lists flight areas and launch sites for 0.40.0. Select a screenshot for the full-size image. The first two rows come from the [original OpenGL footage](docs/media/flight-019/README.en.md). The last row shows all three maps in Vulkan at 1920 × 1200.
 
@@ -338,15 +338,17 @@ From a [source checkout](#build-from-source), run **`./jouer.sh --menu`** or **`
 
 **Renderer.** On desktop, **Auto** prefers **Vulkan** on the **Balanced** preset. Standard free flight can fall back to OpenGL if Vulkan fails before the first frame. On Steam Deck, **Auto** prefers OpenGL. **My street, photo challenges and train tracking require Vulkan.** If your profile forces OpenGL, change the renderer on the flight plan.
 
-**First flight under Pont d’Iéna.** Press **V** on the home screen and **Space** on the flight plan to start free flight. At Paris site 1, climb to 2 m in GPS mode. Aim for an arch on either side of the pier facing the pontoon. In Vulkan, four amber corners mark the opening. Toggle the guide with **G**, **L1 + Circle** or **LB + B**. Once through, press **F4**, **L1 + Square** or **LB + X** to try the time trial.
+**First flight under Pont d’Iéna.** Press **I** on the home screen to open **Discover Iéna**, then **Space** to start the flight. At Paris site 1, climb to 2 m in GPS mode. Aim for an arch on either side of the pier facing the pontoon. In Vulkan, four amber corners mark the opening. Toggle the guide with **G**, **L1 + Circle** or **LB + B**. Once through, press **F4**, **L1 + Square** or **LB + X** to try the time trial.
 
 ### Choose an activity
 
-Click a card on the 0.54 home screen or use the D-pad and confirm with **Enter**, **Cross** on DualSense or **A** on Xbox. From a source checkout, run `./jouer.sh --menu` followed by one option from the table to open a preset. Press **Space**, **Options** or **Start** on the flight plan to fly.
+Click a card on the home screen or use the D-pad and confirm with **Enter**, **Cross** on DualSense or **A** on Xbox. From a source checkout, run `./jouer.sh --menu` followed by one option from the table to open a preset. Press **Space**, **Options** or **Start** on the flight plan to fly.
 
 | Home screen | Activity | Option after `--menu` |
 | --- | --- | --- |
-| **V** · Free flight | Pick a launch site and a destination in Paris | `--navigation` or `--ma-rue` |
+| **I** · Discover Iéna | Guided GPS flight under Pont d’Iéna from site 01 | From home |
+| **U** · Enter the tunnel | Press **G** for free flight from site 95 or **S** for the eight-gate sprint | `--tuileries` for the sprint |
+| **V** · Plan my flight | Pick a launch site and a destination in Paris | `--navigation` or `--ma-rue` |
 | **C** · Time trials | [19 in Paris and 2 in Perth](#time-trials-in-paris-and-perth) | `--verrieres`, `--ventre`, `--sentier`, `--tuileries` or `--cathedrale` |
 | **D** · Photo challenges | **J** opens Paris Mystery, **H** selects Blue Hour | `--paris-mystere` or `--heure-bleue` |
 | **T** · Train tracking | Follow a train leaving Saint-Lazare | `--saint-lazare` |
@@ -373,7 +375,7 @@ Use `./jouer.sh --passeport` to open your profile directly. If a Vulkan-only mis
 
 **Changing destinations during free flight.** Open the map with **M**, then search with **N**. On DualSense, use **L1 + Create**, then **Square**. On Xbox, use **LB + View**, then **X**. Paris has 4,593 streets and 46 landmarks to choose from. **F2** toggles a favorite and **Tab** filters the list. Confirm with **Enter**, then close the map to resume flight. The indicator points directly at your target.
 
-**Launch map.** From the Paris or Perth flight plan, click the thumbnail on the right, press **M** or click the left stick to expand the offline map. **List** toggles the sites and FPV preview. **M** or **Esc** returns to the flight plan. Paris has 94 preset launch sites.
+**Launch map.** From the Paris or Perth flight plan, click the thumbnail on the right, press **M** or click the left stick to expand the offline map. **List** toggles the sites and FPV preview. **M** or **Esc** returns to the flight plan. Paris has 95 preset launch sites, from **01 · Pont d’Iéna** to **95 · Tuileries Tunnel**.
 
 Search for a site, number or trial with **Ctrl + F**. Press **C** to change cities, **Tab** to filter sites and **F** to save favorites. Zoom with the wheel and drag to pan. Hover over a pin to [preview the flight](docs/v73/README.md). Click the video, press **P** or click the right stick **R3** to pause, resume or replay. Select a pin, then choose **Free flight** or the trial in orange. Press **Space** on the flight plan to take off. At Val d’Or, use the **Launch site** list.
 
@@ -432,7 +434,7 @@ For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`.
 
 [0.62.1 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.62.1) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Previous release 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
-Choose **one package**. Both include the bilingual launcher, all three maps, 94 launch sites in Paris and both renderers. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
+Choose **one package**. Both include the bilingual launcher, all three maps and both renderers. Paris has **95 launch sites**. The passport tracks **73 challenges**, including **19 time trials in Paris and 2 in Perth**. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
 
 **First flight.** Even with the AppImage or Flatpak, the graphics driver may need extra time to prepare and cache shaders for your GPU. Later launches are usually faster. A game or driver update can trigger this step again.
 
@@ -615,7 +617,7 @@ On a controller, **Square** (Xbox **X**) switches between the trial and free fli
 
 [Compare the terrain, bridges and underpasses](docs/v18/relief.html) · [LiDAR checks and limitations (in French)](docs/v18/README.md)
 
-Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to fly directly in OpenGL. The offline map offers **94 launch sites** across about **53.81 km²** of flight area. Sites **10**, **11** and **14** put you near the Louvre, the Conciergerie and the Palais Garnier. The first 30 launch sites keep their numbers from 0.22. For a view over Paris from the Sacré-Cœur forecourt, start at site **42** with `./jouer.sh --vulkan --balanced --paris 42`. Site **15** still faces the basilica.
+Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to fly directly in OpenGL. The offline map offers **95 launch sites** across about **53.81 km²** of flight area. Sites **10**, **11** and **14** put you near the Louvre, the Conciergerie and the Palais Garnier. The first 30 launch sites keep their numbers from 0.22. For a view over Paris from the Sacré-Cœur forecourt, start at site **42** with `./jouer.sh --vulkan --balanced --paris 42`. Site **15** still faces the basilica.
 
 **Where to fly in FPV** · Pick a marker on the map. Sites 21 to 30 were introduced in 0.22. Sites 44 to 59 are new in 0.40.0. Sites 56 to 59 show a close-up map instead of a video preview.
 
@@ -667,6 +669,7 @@ Choose **Flight → Paris → Free flight** or run `./jouer.sh --paris` to fly d
 | 75–82 · Ternes and Batignolles | Explore courtyards, gates and the Tapisseries steps. |
 | 83–86 · 14th | Fly past the mosaic at Portiques d’Orléans and through the openings on Rue Vercingétorix. |
 | 87–94 · Rail bridges | Follow the Batignolles tracks at 87, 88 and 90–92. Try the Petite Ceinture at 89, 93 and 94. |
+| [95 · Tuileries Tunnel](docs/v147/README.en.md#practice-in-the-tunnel) | In free flight, follow the ramp down to the murals in GPS mode. For the time trial to Notre-Dame, press **C** on the home screen. |
 
 For a round trip through all five entrances to Vivienne and Colbert, run `./jouer.sh --vulkan --visite-vivienne`.
 

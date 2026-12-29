@@ -90,8 +90,10 @@ void cityCourses(Session &g) {
         require(g.f.rush.course == id && g.f.paris == !track.map && g.f.perth && g.f.mode == SPORT && g.hud &&
                     g.camera == 1 && !g.windEnabled(),
                 "Mauvais défi au lancement");
-        // Straight flight must miss the first change of altitude or line.
-        for (int i = 0; i < 600 && g.page == Page::Fly; ++i) {
+        // The two Tuileries courses start on the same long straight.
+        // Allow time to reach the bend before checking the missed gate.
+        const int straightSeconds = track.tunnel() || track.cathedral() ? 40 : 10;
+        for (int i = 0; i < straightSeconds * 60 && g.page == Page::Fly; ++i) {
             g.u = {0, 0, 0, .74};
             g.tick(1. / 60., false);
         }
