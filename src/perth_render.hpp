@@ -209,6 +209,7 @@ void main(){
    color=vec4(ikBackdrop(base,d,solar,lighting==2,climate,dist,.5*(pos.y+abs(eye.y))),1.);
    return;
  }
+ if(paris==1 && mat==20) n=petitPontReturn(pos,n);
  if(dot(d,n)>0.&&mat!=5)n=-n;
  vec3 c=albedo.rgb;
  int arcTag=int(albedo.a*255.+.5);
@@ -269,6 +270,7 @@ void main(){
     c=mix(vec3(.52,.477,.393),c,stone);
     c=mix(c,c*vec3(.88,1.12,.87),lawn);
     c=clamp(c*1.03+.013,0.,1.);
+    c=parisGroundPalette(c,lawn);
     if(materialPass==1 && dist<475.) c=concordeGround(c,pos.xz,dist);
     if(materialPass==1 && dist<720.) c=streetSurface(c,pos.xz,d,dist,shadow,premium,gloss,localLight,carShade,arcTag,uv.x);
     if(materialPass==1 && dist<410.) {
@@ -277,6 +279,13 @@ void main(){
         c=quaisPaving(c,pos,dist,gloss);
         c=rambuteauPaving(c,pos,dist,gloss);
     }
+    float w=0.;
+    if(materialPass==1 && (arcTag==210 || petitPontApron(pos)))
+        c=petitPontPaving(pos,n,dist,gloss,w);
+    else if(arcTag>0 && arcTag<=192)
+        w=quaisShoulder(c,pos,n,dist,albedo.a,gloss);
+    direct*=1.-.28*w;
+    bounce=mix(bounce,vec3(.452,.438,.433),w*(lighting==2?.04:.29));
     float grit=noise21(floor(pos.xz*27.))-.5;
     float grainWidth=max(length(dFdx(pos.xz)),length(dFdy(pos.xz)))*27.;
     c*=1.+grit*.13*(1.-smoothstep(6.,33.,dist))*(1.-smoothstep(.4,1.3,grainWidth))*float(parisDetail);
@@ -367,7 +376,7 @@ void main(){
      rgb=streetFront(rgb,uv,mat,int(albedo.a*255.+.5),pos,n,d,dist,lighting,gloss);
  if(paris==1){
    if(resident==0 && (mat==20 || mat==8 || (mat==21 && int(albedo.a*255.+.5)!=250)) && materialPass==1 && dist<220.)
-     rgb=parisStone(rgb,pos,n,dist);
+     rgb=parisStone(rgb,pos,n,dist,mat==20);
    if(mat==32) rgb=parisRailing(c,bounce+direct,d,dist)+localLight;
    if(mat==33 && lighting==2) rgb+=c*vec3(.244,.146,.071)*
       (.54+.46*cos(dot(pos.xz,vec2(.59,.43))))*(1.-smoothstep(50.,110.,pos.y));
@@ -596,6 +605,10 @@ void main(){
  }
  if(storm>0.) {
     float exposure=smoothstep(.35,.91,n.y);
+    if(paris==1 && mat==20 && quayCourses(pos))
+       exposure=min(exposure,.105);
+    else if(paris==1 && mat==5 && arcTag>0 && arcTag<=192)
+       exposure=quaisExposure(albedo.a,exposure);
     bool asphalt=mat==5||mat==20;
     if(mat==6) exposure=.22+.47*max(0.,n.y);
     if(exposure>0.){

@@ -35,7 +35,8 @@ class FlightMovie {
     // audio track. The file cadence is independent of the host's clock.
     static constexpr int inspectionHz = 30;
     explicit FlightMovie(const std::string &stem) : movie("captures/" + stem + ".mp4"),
-                                                   sport(stem.starts_with("verrieres-sport-")) {
+                                                   sport(stem.starts_with("verrieres-sport-") ||
+                                                         stem.starts_with("cathedrale-sport-")) {
         if ((!sport && !stem.starts_with("inspection-")) ||
             stem.find_first_not_of("abcdefghijklmnopqrstuvwxyz-0123456789") != std::string::npos ||
             std::filesystem::exists(movie))
@@ -153,6 +154,7 @@ class FlightCapture {
 
   public:
     SDL_GPUTexture *image;
+    unsigned submitted = 0;
     FlightCapture(SDL_GPUDevice *d, SDL_GPUTextureFormat format, FlightMovie &output)
         : dev(d), download(d, FlightMovie::bytes), movie(output) {
         SDL_GPUTextureCreateInfo ci{};
@@ -183,6 +185,7 @@ class FlightCapture {
         auto *bytes = requireGPU(SDL_MapGPUTransferBuffer(dev, download.buffer, false), "Pixels du vol FPV");
         movie.push(bytes);
         SDL_UnmapGPUTransferBuffer(dev, download.buffer);
+        ++submitted;
     }
 };
 } // namespace ik::gpu

@@ -1,4 +1,5 @@
 #pragma once
+#include "tuileries_path.hpp"
 // Local metric frame centred at Lambert-93 (647900, 6862100), +Z south.
 // The original disk connects with two corridors, east to Nation and north
 // along the Canal Saint-Martin to the head of the Bassin de la Villette.
@@ -65,7 +66,10 @@ namespace passage_site {
 inline constexpr int grandCerf = 44, bourg = 45, panoramas = 46, jouffroy = 47, verdeau = 48,
                      vivienne = 49, colbert = 50, brady = 51, caire = 52, vero = 53, prado = 54;
 }
-constexpr std::array<LaunchSite, 94> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
+// Append only. Existing favourite bits, routes and saved pads are stable.
+inline constexpr int tunnelPad = 94;
+inline constexpr int louvrePad = 60;
+constexpr std::array<LaunchSite, tunnelPad + 1> parisSites{{{"PONT D’IÉNA", seinePad, eiffel},
                                                  {"TROCADÉRO", {-116, 390, -602}, eiffel},
                                                  {"TOUR EIFFEL", {337, 44, -156}, ienaPier},
                                                  {"BIR-HAKEIM", {-202, 12, 72}, eiffel},
@@ -131,6 +135,7 @@ constexpr std::array<LaunchSite, 94> parisSites{{{"PONT D’IÉNA", seinePad, ei
                                                  {"RUE RAMBUTEAU", {4413.7, 12, -539.5}, {4382, 8.95, -550.58}},
 #include "quais_departs.inc"
 #include "quais_departs_nord_sud.inc"
+{"TUNNEL DES TUILERIES", tuileries::point(0., 0., 1.4), tuileries::point(8.)},
 }};
 // One lap around the pier separating spans two and three. The wide turns
 // clear the masonry noses and give the pilot a view of the next opening.

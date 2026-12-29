@@ -67,7 +67,7 @@ int main(int argc, char **argv) try {
     if(!path.eof() || !nf) throw std::runtime_error("Trajectoire tronquée");
     d.verify(true);
     std::ofstream out(city+".txt");
-    out<<"IKAROS 0.54.0 • "<<city<<" • Vulkan • "<<d.renderer<<" • "<<d.driver<<" • "<<d.video<<"\n"
+    out<<"IKAROS 0.62.1 • "<<city<<" • Vulkan • "<<d.renderer<<" • "<<d.driver<<" • "<<d.video<<"\n"
        <<"Hors écran • 1920x1200 • Extrême 110 % • 2112x1320 • reflets 110 % • TAA • MSAA 4x\n"
        <<nf<<" images • sans chronométrage\n";
     if(!out.flush())throw std::runtime_error("Rapport incomplet");

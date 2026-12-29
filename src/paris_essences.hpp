@@ -22,6 +22,12 @@ class ParisEssences {
     std::vector<Entry> rows;
 
     const Entry *lookup(F pos) const {
+        // Keep the exact IKE1 genus and girth keys of the two Petit-Pont
+        // saplings that Metro::treeInstances seats on top of the quay.
+        if (pos == F(4212.11377f, 9.02227f, 420.4f))
+            pos.z = 423.788116f;
+        else if (pos == F(4215.63184f, 9.27825f, 421.8f))
+            pos.z = 425.197113f;
         auto it = std::lower_bound(rows.begin(), rows.end(), Entry{pos.x, pos.z, 0, 0});
         return it != rows.end() && it->x == pos.x && it->z == pos.z ? &*it : nullptr;
     }

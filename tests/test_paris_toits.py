@@ -118,7 +118,7 @@ class PublishedRoofs(unittest.TestCase):
              "caire", "portlouvre", "parvis", "follereau",
              "centrepieton", "berges", "sentierbis", "garesnouveau",
              "vero", "prado", "saint", "vincentbis", "louvrebis", "innocentsbis", "verdunbis", "neuf", "cinq", "sept", "ruesfin", "faisceaux",
-             "tunnelrive", "traversees", "porches", "patrimoine"],
+             "tunnelrive", "traversees", "porches", "patrimoine", "galeriefpv"],
         )
         blocks = {}
         for name in names[: names.index("toits")]:
@@ -221,10 +221,26 @@ class PublishedRoofs(unittest.TestCase):
             "porches.ikh",
             "patrimoine.ikh",
             "raccords.ikd",
-            "modenatures.ikd",
             "lamps.ikl",
             "hiver.ikx",
         ):
             path = PARIS / part
             self.assertLessEqual(path.stat().st_size, 80 * 1024**2)
             ign.confirm(path, staged["assets/paris/" + part])
+
+        # CMake reassembles large archives. The limit applies to each
+        # distributed fragment, and the Linux installer ships their exact join.
+        archive = "paris/modenatures.ikd"
+        parts = ROOT / "assets/parts"
+        expected = staged["assets/" + archive]
+        self.assertIn(f"{expected}  {archive}", (parts / "SHA256SUMS").read_text().splitlines())
+        files = sorted(parts.glob(archive + ".part*"))
+        self.assertGreater(len(files), 1)
+        digest = hashlib.sha256()
+        for i, file in enumerate(files):
+            self.assertEqual(file, parts / f"{archive}.part{i:02d}")
+            self.assertGreater(file.stat().st_size, 0)
+            self.assertLessEqual(file.stat().st_size, 80 * 1024**2)
+            digest.update(file.read_bytes())
+        self.assertEqual(digest.hexdigest(), expected)
+        ign.confirm(ROOT / "assets" / archive, expected)

@@ -361,13 +361,15 @@ struct View {
         const int rows = (track.markCount() + 1) / 2;
         const int first = track.markForGate(m.s.trialSector);
         const float col = w / 2;
+        const float spacing = std::min(29.f, 92.f / (rows - 1));
+        const float radius = rows > 4 ? 8.f : 10.f;
         c.line(x + col, y + 71, x + col, y + 182, 1, quiet);
         for (int i = 0; i < track.markCount(); ++i) {
-            const float left = x + col * (i / rows), cy = y + 84 + 29.f * (i % rows);
+            const float left = x + col * (i / rows), cy = y + 84 + spacing * (i % rows);
             const bool timed = track.timedGate(i) >= 0;
             const Color tint = i < first ? quiet : i == first ? mint : timed ? amber : muted;
-            c.box({left + 17, cy - 10, 20, 20}, tint, timed ? 1.f : .18f, 10);
-            c.label(std::to_string(i + 1), left + 27, cy + 5, 14, timed ? ink : tint, Mono, .5);
+            c.box({left + 27 - radius, cy - radius, 2 * radius, 2 * radius}, tint, timed ? 1.f : .18f, radius);
+            c.label(std::to_string(i + 1), left + 27, cy + 5, i < 9 ? 14 : 12, timed ? ink : tint, Mono, .5);
             c.label(track.markName(i), left + 46, cy + 5, 15, i < first ? muted : text,
                     timed ? Bold : Regular, 0, 0, col - 120);
             const auto distance = std::lround(track.station(track.mark(i)));
@@ -1000,12 +1002,93 @@ struct View {
                 c.point(i, j, pic.at(u + (i - x0) * width / (x1 - x0), v + (j - y0) * height / (y1 - y0)));
     }
     void passportView(const PassportPage &page);
+    void firstFlight() {
+        const float y = top, span = right - left;
+        const bool bridge = m.intro == Settings::Iena, sprint = m.intro == Settings::Sprint;
+        const auto tone = sprint ? amber : mint;
+        const bool vk = m.preferVulkan();
+        c.emblem(left + 22, y + 56);
+        c.label("IKAROS    /    PARIS", left + 62, y + 63, 20, text, Bold, 0, 2);
+        mysteryButton({right - 246, y + 30, 246, 50}, SDLK_ESCAPE,
+                      std::string(backKey()) + tr("   Retour", "   Back"), text);
+        c.image(bridge ? 3 : sprint ? 5 : 4, {left, y + 105, span, 275}, false);
+        c.label(bridge ? "Pont d’Iéna" : tr("Tunnel des Tuileries", "Tuileries Tunnel"),
+                left + 34, y + 345, 43, text, Bold, 0, -.8f, span - 300);
+        c.label(bridge ? "GPS   /   FPV" : "860 M   /   FPV", right - 34, y + 343, 18, tone, Mono, 1);
+        auto option = [&](int i, const char *name, const char *details) {
+            const float w = (span - 20) / 2, x = left + i * (w + 20);
+            const bool on = bridge || sprint == bool(i);
+            const auto color = i && !bridge ? amber : mint;
+            bool hot = !bridge && button({x, y + 402, w, 130}, MysteryKey, i ? SDLK_S : SDLK_G);
+            if (bridge) {
+                c.box({x, y + 418, 48, 48}, mint, .14f, 24);
+                c.label(i ? "02" : "01", x + 24, y + 449, 20, mint, Mono, .5f);
+                if (!i)
+                    c.rule(x + w * .67f, y + 442, w * .30f);
+            } else {
+                c.box({x, y + 402, w, 130}, color, on ? 1.f : .18f, 9);
+                c.box({x + 2, y + 404, w - 4, 126}, on || hot ? 0x173147 : 0x102033, 1, 8);
+                if (!pad) {
+                    c.box({x + 22, y + 424, 36, 36}, color, on ? 1.f : .13f, 5);
+                    c.label(i ? "S" : "G", x + 40, y + 449, 19, on ? ink : color, Mono, .5f);
+                }
+            }
+            const float dx = bridge ? 64 : pad ? 24 : 74;
+            c.label(name, x + dx, y + 451, 25, text, Bold, 0, -.2f, w - dx - 24);
+            c.label(details, x + (bridge ? 0 : 24), y + 498, 20, bridge ? text : muted, Regular, 0, 0, w - 48);
+            if (on && !bridge)
+                c.box({x + 24, y + 524, 52, 4}, color, 1, 2);
+        };
+        if (bridge) {
+            option(0, tr("Décoller en GPS", "Take off in GPS"),
+                   pad ? tr("Stick gauche en haut. Relâche à 2 m.", "Left stick up. Release at 2 m.")
+                       : tr("Maintiens Espace. Relâche à 2 m.", "Hold Space. Release at 2 m."));
+            option(1, tr("Passer sous une arche", "Fly under an arch"),
+                   pad ? tr("Stick droit à gauche, puis vers l’avant.", "Right stick left, then forward.")
+                       : tr("Flèche gauche, puis haut face à l’arche.", "Move left, then use Up to fly through."));
+        } else {
+            option(0, tr("Vol libre animé", "Free flight with traffic"),
+                   tr("GPS   /   Croise les vélos et les joggeurs.", "GPS   /   Fly past cyclists and runners."));
+            option(1, tr("Chrono dégagé", "Clear time trial"),
+                   tr("Sport   /   8 portes, sans vélos ni joggeurs.", "Sport   /   8 gates, no cyclists or runners."));
+        }
+        const auto shortcut = !pad ? "F4" : sony ? tr("L1 + Carré", "L1 + Square") : "LB + X";
+        std::string tip = bridge ? tr("Vise le centre de l’arche de gauche. Reste entre 2 et 3 m au-dessus de l’eau.",
+                                      "Aim for the centre of the left arch. Stay 2 to 3 m above the water.")
+                        : sprint ? tr("Départ lancé. Passe la première porte pour démarrer le chrono.",
+                                      "Flying start. Cross the first gate to start the clock.")
+                                 : tr("À 34 m de l’entrée. Suis la pente jusqu’à la première fresque.",
+                                      "34 m from the entrance. Follow the slope to the first mural.");
+        c.label(tip, left, y + 589, 21, text, Bold, 0, 0, span);
+        const std::string detail = bridge ?
+                tr("Après l’arche, continue en GPS ou lance le chrono avec ", "After the arch, keep flying in GPS or start the trial with ") +
+                std::string(shortcut) + "."
+            : !vk ?
+                tr("OpenGL   /   Tes réglages seront conservés.", "OpenGL   /   Your settings will be kept.")
+            : !bridge && !sprint && m.s.vkQuality == Settings::Eco ?
+                tr("Profil Équilibré activé pour ce vol uniquement.", "Balanced graphics for this flight only.")
+            : tr("Tes réglages et ton plan de vol seront conservés.", "Your settings and flight plan will be kept.");
+        c.label(detail, left, y + 630, 19, muted, Regular, 0, 0, span);
+        c.rule(left, y + 663, span);
+        c.label(bridge ? tr("GPS   /   Jour   /   Sans vent", "GPS   /   Daytime   /   No wind")
+                       : pad ? tr("Croix directionnelle    Changer de vol", "D-pad    Switch flight")
+                             : tr("Flèches    Changer de vol", "Arrows    Switch flight"),
+                left, y + 727, 17, muted, Bold);
+        const Rect go{right - 425, y + 687, 425, 66};
+        const bool hot = button(go, MysteryKey, SDLK_RETURN);
+        c.box(go, hot ? text : tone, 1, 8);
+        c.label(std::string(confirmKey()) +
+                    (sprint ? tr("    Lancer le chrono", "    Start time trial") : tr("    Décoller", "    Take off")),
+                go.x + go.w / 2, y + 728, 21, ink, Bold, .5f, 0, go.w - 24);
+    }
     void welcome() {
+        if (m.intro != Settings::None)
+            return firstFlight();
         const float span = right - left, wide = span * .48f, rx = left + wide + 32, rw = right - rx;
         const float y = top;
         c.emblem(left + 22, y + 56);
         c.label("IKAROS", left + 62, y + 65, 26, text, Bold, 0, 4);
-        c.label("0.54.0", left + 213, y + 62, 15, muted, Mono);
+        c.label("0.62.1", left + 213, y + 62, 15, muted, Mono);
         const auto pill=[&](float x,float width,SDL_Keycode key,const std::string& msg,Color color){
             Rect r{x,y+34,width,42};
             bool hot=button(r,MysteryKey,key);
@@ -1025,25 +1108,35 @@ struct View {
         for (int sign : {-1, 1})
             c.line(right - 29, y + 55 - 8 * sign, right - 13, y + 55 + 8 * sign, 2, close ? amber : text);
         c.rule(left, y + 103, span);
-        c.label(tr("Vol libre", "Free flight"), left, y + 171, 37, text, Bold, 0, -.7f);
+        c.label(tr("Décoller", "Take off"), left, y + 171, 37, text, Bold, 0, -.7f);
         c.label(tr("Défis", "Challenges"), rx, y + 171, 37, text, Bold, 0, -.7f);
         const auto active = [&](Rect r, int index, SDL_Keycode key) {
             const bool over = button(r, MysteryKey, key);
             return over || m.home == index;
         };
-        const Rect card{left, y + 201, wide, 421};
         const bool glChoice = m.openGLAlternative || !m.available;
-        const bool free = active(card, Model::Free, SDLK_V);
-        c.box(card, free ? mint : 0x30445b, 1, 10);
-        c.box({left + 2, card.y + 2, wide - 4, card.h - 4}, 0x112436, 1, 9);
-        c.image(m.s.map, {left + 9, card.y + 9, wide - 18, 296}, false);
-        c.label(city(m.s.map), left + 29, y + 436, 36, text, Bold, 0, -.6f, wide - 60);
-        c.label(glChoice ? tr("OpenGL   ·   Choisis un départ prédéfini.", "OpenGL   ·   Choose a preset takeoff.")
-                         : tr("Paris, Perth ou Val d’Or. Choisis ton départ.", "Paris, Perth or Val d’Or. Pick your takeoff."),
-                left + 30, y + 473, 18, text, Regular, 0, 0, wide - 58);
-        c.box({left + 26, y + 531, wide - 52, 63}, mint, free ? 1.f : .13f, 7);
-        c.label(tr("V    Préparer mon vol", "V    Plan my flight"), left + wide / 2, y + 570, 20,
-                free ? ink : mint, Bold, .5f);
+        const auto flight = [&](int row, int id, int photo, const char *title, const std::string &sub, Color tone) {
+            const float cy = y + 266 + row * 146;
+            const Rect r{left, cy - 65, wide, 129};
+            const bool on = active(r, id, Model::homeKeys[id]);
+            c.box(r, tone, on ? 1.f : .22f, 10);
+            c.box({left + 2, cy - 63, wide - 4, 125}, on ? 0x173147 : 0x102033, 1, 9);
+            c.image(photo, {left + 10, cy - 55, 134, 109}, false, false);
+            const float x = left + 163;
+            c.label(title, x, cy - 6, 24, text, Bold, 0, -.3f, wide - 237);
+            c.label(sub, x, cy + 28, 18, muted, Regular, 0, 0, wide - 181);
+            c.box({left + wide - 56, cy - 31, 36, 32}, tone, on ? 1.f : .12f, 5);
+            c.label(id == Model::Discover ? "I" : id == Model::Tunnel ? "U" : "V", left + wide - 38,
+                    cy - 10, 16, on ? ink : tone, Mono, .5f);
+            if (on)
+                c.box({x, cy + 56, 48, 4}, tone, 1, 2);
+        };
+        flight(0, Model::Discover, 3, tr("Découvrir Iéna", "Discover Iéna"),
+               tr("Premier vol   ·   GPS guidé sous le pont", "First flight   ·   GPS bridge guide"), mint);
+        flight(1, Model::Tunnel, 4, tr("Entrer dans le tunnel", "Enter the tunnel"),
+               tr("Tuileries   ·   Libre ou chrono", "Tuileries   ·   Free or timed"), amber);
+        flight(2, Model::Free, m.s.map, tr("Préparer mon vol", "Plan my flight"),
+               std::string(city(m.s.map)) + tr("   ·   Choisis ton départ", "   ·   Pick your takeoff"), 0x92c9ff);
         auto challenge = [&](int i, SDL_Keycode k, const char *name, const std::string &sub, Color tone) {
             const float cy = y + 266 + (i - 1) * 146;
             const Rect r{rx, cy - 65, rw, 129};
@@ -1094,7 +1187,7 @@ struct View {
         c.box(plan, mint, highlighted ? .26f : .08f, 7);
         c.label(tr("Plan de vol et réglages", "Flight plan and settings"), rx + 22, y + 689, 19, text, Bold);
         c.label(pad ? (sony ? "Create / P" : "View / P") : "P", right - 22, y + 689, 17, mint, Mono, 1);
-        c.label(!notice.empty() ? notice : tr("Flèches    Naviguer", "Arrow keys    Navigate"),
+        c.label(!notice.empty() ? notice : (pad ? tr("Croix directionnelle    Naviguer", "D-pad    Navigate") : tr("Flèches    Naviguer", "Arrow keys    Navigate")),
                 left, y + 760, 16, notice.empty() ? muted : amber, Bold, 0, 0, span - 368);
         c.label(std::string(confirmKey()) + tr("    Valider", "    Select"), right, y + 760, 17, mint, Bold, 1);
     }
@@ -1570,7 +1663,7 @@ struct View {
         }
         if (!count)
             return;
-        if (m.sentierProfile())
+        if (m.routeProfile())
             return circuitAltitude(preview, cityTrials[m.chartTrial()]);
         if (clipState == SitePreview::Missing) {
             const int course = m.chartTrial();

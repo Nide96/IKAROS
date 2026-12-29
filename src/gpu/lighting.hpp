@@ -41,6 +41,13 @@ static_assert(sizeof(LightField) == 160 && offsetof(LightField, quality) == 144 
 
 inline constexpr int nearSide = 1536;
 inline constexpr float nearRadius = 48.f, recenterDistance = 14.f;
+// The local cascade fades out at 32 m inside a 48 m half-width.
+// Stagger the two static depth passes when there is still at least a
+// metre for filter taps and texel snapping. Never defer a sun change.
+inline constexpr float sharedFrameDistance = 15.f;
+inline constexpr bool updateNearShadow(float offset, bool sunChanged, bool drawingFar) {
+    return sunChanged || offset > (drawingFar ? sharedFrameDistance : recenterDistance);
+}
 inline M solarMatrix(F eye, F sun, float radius = 320.f, int resolution = 3072) {
     M orientation = glm::lookAt(F(0), -sun, F(0, 1, 0));
     float step = 2.f * radius / resolution;

@@ -81,7 +81,7 @@ enum Face { Regular, Bold, Mono, Light };
 struct Artwork {
     FT_Library ft = nullptr;
     FT_Face faces[4]{};
-    Photo photo[3];
+    Photo photo[6];
     // Kept only in the launcher. Each flight builds a fresh window on return.
     Photo references, personal;
     std::string personalPath;
@@ -129,8 +129,9 @@ struct Artwork {
                 throw std::runtime_error(path.string());
         }
         constexpr const char *photoFiles[] = {"docs/media/paris-eiffel.jpg", "docs/media/perth-blue-hour.jpg",
-                                              "docs/media/val-d-or.jpg"};
-        for (int i = 0; i < 3; ++i)
+                                              "docs/media/val-d-or.jpg", "docs/media/premier-iena.jpg",
+                                              "docs/media/premier-tunnel.jpg", "docs/media/premier-sprint.jpg"};
+        for (int i = 0; i < int(std::size(photoFiles)); ++i)
             if (onlyPhoto == -1 || onlyPhoto == i)
                 photo[i].read(photoFiles[i]);
     }
@@ -238,7 +239,7 @@ struct Canvas {
         pass(true, x - align * length);
         return length;
     }
-    void image(int id, Rect rect, bool background) {
+    void image(int id, Rect rect, bool background, bool shade = true) {
         const auto &pic = art.photo[id];
         const auto zoom = std::max(rect.w / std::max(1, pic.w), rect.h / std::max(1, pic.h));
         const float x0 = rect.x + (rect.w - pic.w * zoom) * .5f, y0 = rect.y + (rect.h - pic.h * zoom) * .5f;
@@ -252,7 +253,7 @@ struct Canvas {
             // menu, even when the compositor tiles us beside a terminal.
             float fade = background ? (1 - .8f * smooth((210 - (v - top)) / 145)) *
                                           (1 - .98f * smooth((v - top - 385) / 375))
-                                    : 1 - .84f * smooth((v - rect.y) / rect.h);
+                                    : shade ? 1 - .84f * smooth((v - rect.y) / rect.h) : 1.f;
             for (int x = std::max(0, px(rect.x)); x < std::min(width, px(rect.x + rect.w)); x++) {
                 float u = x / scale;
                 Color src = pic.at((u - x0) / zoom, (v - y0) / zoom);

@@ -88,7 +88,8 @@ struct TrialSession {
                 stored = personal.consider(std::move(*run), true);
                 record = record && stored;
                 if (stored)
-                    reward = passport::earned(trial::total(personal.previous) == 0., medal);
+                    reward = passport::earned(trial::total(personal.previous) == 0., medal,
+                                               passport::aceRoute(f.rush.course));
             } else
                 stored = false;
         }

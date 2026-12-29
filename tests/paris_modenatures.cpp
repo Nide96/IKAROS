@@ -1,4 +1,5 @@
 #include "perth.hpp"
+#include <cstring>
 #include <iostream>
 
 using namespace ik;
@@ -15,26 +16,64 @@ int main() {
         throw std::runtime_error("South elevation missing");
     // Isolate only the last IKA1 layer. Four sample points at 1.55 m already
     // touch existing geometry on the witness map. Trees must not validate a new rail.
+    constexpr unsigned pilot = 50, seriesWalls = ik::parisStreetFronts, trimBlocks = pilot + 2 * seriesWalls;
     CollisionMesh carved;
     std::ifstream input("assets/paris/modenatures.ikd", std::ios::binary);
     uint32_t header[2];
-    if (!input.read(reinterpret_cast<char *>(header), sizeof(header)) || header[1] != 50)
+    if (!input.read(reinterpret_cast<char *>(header), sizeof(header)) || std::memcmp(header, "IKA1", 4) ||
+        header[1] != trimBlocks || m.blocks.size() < trimBlocks + 2)
         throw std::runtime_error("Missing trim metadata");
     const auto last = m.blocks.size() - 1; // Iena aprons follow the last IKA1 layer.
-    for (size_t i = last - header[1]; i < last; ++i) {
+    const auto first = last - trimBlocks;
+    const auto part = m.blocks[first].part;
+    if (!part || m.blocks[first - 1].part == part || m.blocks[last].part == part)
+        throw std::runtime_error("Unexpected trim archive boundary");
+    constexpr unsigned previous = pilot + 2 * 10000;
+    uLong previousCRC = crc32(0, Z_NULL, 0);
+    unsigned extraTriangles = 0;
+    for (size_t i = first; i < last; ++i) {
         const auto &b = m.blocks[i];
-        if (b.layer != 2 || (b.detail != 58 && b.detail != 132) || b.overlayArea)
+        const auto row = i - first;
+        if (b.part != part || b.layer != 2 || (b.detail != 58 && b.detail != 132) || b.overlayArea ||
+            !b.count || b.count > 6500 || (row >= 34 && b.detail != (row % 2 ? 58u : 132u)))
             throw std::runtime_error("Wrong trim block");
         auto vertices = m.load(i);
         if (vertices.size() != b.count * 3)
             throw std::runtime_error("Corrupt trim block");
         for (size_t j = 0; j < vertices.size(); j += 3) {
             auto *p = &vertices[j];
-            if (glm::length(glm::cross(p[1].p - p[0].p, p[2].p - p[0].p)) < 1e-7f)
+            if (!(glm::length(glm::cross(p[1].p - p[0].p, p[2].p - p[0].p)) > 1e-7f))
                 throw std::runtime_error("Collapsed facade triangle");
         }
-        carved.vertices.insert(carved.vertices.end(), vertices.begin(), vertices.end());
+        if (row < previous)
+            previousCRC = crc32(previousCRC, reinterpret_cast<const Bytef *>(vertices.data()),
+                                vertices.size() * sizeof(QuayVertex));
+        if (row + 1 == pilot + 2 * 5000 && previousCRC != 0x1026035f)
+            throw std::runtime_error("The 10,050 trim blocks from 0.59 changed");
+        if (row + 1 == pilot + 2 * 500 && previousCRC != 0x6808fcb0)
+            throw std::runtime_error("The 1,050 trim blocks from 0.58 changed");
+        if (row < pilot) {
+            carved.vertices.insert(carved.vertices.end(), vertices.begin(), vertices.end());
+            continue;
+        }
+        // Test a real contact in each new page independently. A neighbouring
+        // wall cannot hide a missing collision and only one local BVH is needed.
+        const V point = (V(vertices[0].p) + V(vertices[1].p) + V(vertices[2].p)) / 3.;
+        const F half(.011f);
+        CollisionMesh local;
+        local.vertices = std::move(vertices);
+        local.buildIndex();
+        if (!local.hit({F(point) - half, F(point) + half}, point, V(100.), nullptr))
+            throw std::runtime_error("Missing facade contact in trim block " + std::to_string(row));
+        extraTriangles += b.count;
     }
+    // CRC over decompressed vertices, independent of the installed zlib version.
+    if (previousCRC != 0xc80a83ce)
+        throw std::runtime_error("The 20,050 trim blocks from 0.60 changed");
+    if (carved.vertices.size() != 72510 * 3 ||
+        crc32(0, reinterpret_cast<const Bytef *>(carved.vertices.data()),
+              carved.vertices.size() * sizeof(QuayVertex)) != 0x0ca60b6e)
+        throw std::runtime_error("The original 50 trim blocks changed");
     carved.buildIndex();
     auto hit = [&](V v, double r, bool all) {
         F half(r + .001);
@@ -148,6 +187,7 @@ int main() {
         throw std::runtime_error("Unexpected street bay count");
     for (int j = 0; j < 145; ++j)
         check(Rivoli::origin + Rivoli::axis * double(j), .197, false, true);
-    std::cout << carved.vertices.size() / 3 << " tested triangles, " << patched
+    std::cout << carved.vertices.size() / 3 + extraTriangles << " tested triangles, " << patched
               << " vertices on the street plane, " << contact << " contacts, " << clear << " clear probes\n";
+    std::cout << seriesWalls << " street and " << seriesWalls << " close-range collision probes\n";
 }

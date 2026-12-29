@@ -146,6 +146,9 @@ class TrialDraw {
             return;
         const F eye(s.eyeTime);
         const bool mirror = s.options.y > .5f;
+        // The aiming marks belong only to the actual gate, never to its
+        // reflection in the Seine. Preserve its housing and dimmer lamp.
+        const bool riverImage = mirror && s.options.x == 1.f;
         struct alignas(16) Transform {
             M projection, model;
             glm::vec4 mark;
@@ -165,9 +168,9 @@ class TrialDraw {
             bool active = g == next;
             const int gate = track.timedGate(g);
             const float color = gate < 0 ? -1.f : float(gate == clock.first);
-            data.mark = {color, float(active), mirror ? 2.f : s.effects.z, eye.y};
+            data.mark = {color, float(active), riverImage ? 3.f : mirror ? 2.f : s.effects.z, eye.y};
             SDL_PushGPUVertexUniformData(cmd, 0, &data, sizeof data);
-            SDL_DrawGPUIndexedPrimitives(pass, active ? pointerEnd : hoopCount, 1, 0, 0, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, active && !riverImage ? pointerEnd : hoopCount, 1, 0, 0, 0);
         }
         if (mirror || !rival)
             return;

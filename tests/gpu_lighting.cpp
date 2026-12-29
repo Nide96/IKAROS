@@ -29,7 +29,11 @@ static void probeTest() {
 }
 
 static void shadowTest() {
-    check(32.f + recenterDistance + .20f < nearRadius, "Cascade seam outside coverage");
+    check(32.f + sharedFrameDistance + .20f < nearRadius, "Cascade seam outside coverage");
+    check(!updateNearShadow(14.5f, false, true) && updateNearShadow(14.5f, false, false),
+          "Stagger overlapping static passes for one frame");
+    check(updateNearShadow(15.1f, false, true) && updateNearShadow(0.f, true, true) &&
+          !updateNearShadow(14.f, false, false), "Never defer cuts, coverage loss or sunlight changes");
     const auto sun = glm::normalize(F(-.93, .48, .64));
     auto map = [&](F eye) { return solarMatrix(eye, sun, nearRadius, nearSide); };
     check(map(F(0)) == map(F(.001f)), "Subtexel shimmer");

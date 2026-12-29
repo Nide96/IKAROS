@@ -216,6 +216,21 @@ float band(float x,float halfWidth,float aa) {
     float a=max(aa,.0001);
     return clamp((halfWidth+a-abs(x))/(2.*a),0.,min(1.,halfWidth/a));
 }
+// Use the same continuous forecast as the later rain and snow overlays.
+// The two renderers bind it differently. Perth keeps its original palette.
+float parisDryStone() {
+#ifdef IK_PBR
+    vec2 precipitation=options.zw;
+#else
+    vec2 precipitation=climate;
+#endif
+    return paris==1 ? clamp(1.-precipitation.x-precipitation.y,0.,1.) : 0.;
+}
+// The height texture doubles as colour grain. Keep recesses and joints,
+// but limit the extra light on raised grains before applying sunlight.
+float stoneGrain(float gain,float dry) {
+    return gain-(.48*dry)*max(gain-1.,0.);
+}
 // Shared by the two city renderers. Position is in metres, UV runs down
 // the shop window. The sign, near stock and back wall have separate planes.
 float stripeCoverage(float x,float width,float footprint);
@@ -411,10 +426,14 @@ vec3 champsSurface(int zone,vec2 p,float transverse,float chip,float paving,
     float zebra=stripeCoverage(transverse, .50, fwidth(transverse));
     float fine=1.-smoothstep(.056,.25,max(span.x,span.y));
     float dust=chip-.31, grit=paving-.69;
+    float dry=parisDryStone();
     paint=0.;
     ruts=0.;
     if(zone==205) return vec3(.33,.438,.194)*(.96+.8*(grass.a-.42)+.64*patch);
-    if(zone==204) return vec3(.703,.645,.53)*(.98+1.16*dust+grit+patch);
+    if(zone==204) {
+        vec3 gravel=vec3(.703,.645,.53)-dry*vec3(.072,.081,.075);
+        return gravel*stoneGrain(.98+1.16*dust+grit+patch,dry);
+    }
     if(zone==209) return vec3(.152,.163,.175)*(1.+.73*grit+.29*patch);
     if(zone==203||zone==206||zone==207) {
         bool lip=zone!=203;
@@ -427,7 +446,8 @@ vec3 champsSurface(int zone,vec2 p,float transverse,float chip,float paving,
         float seam=a+b-a*b;
         float inlay=lip?0.:max(band(t-18.10,.18,aa),band(t-23.35,.18,aa));
         vec3 stone=lip?vec3(.69,.66,.602):vec3(.552,.542,.527);
-        return stone*(1.+1.06*grit+.71*patch+.54*dust-.27*inlay-.35*seam);
+        stone-=dry*(lip?vec3(.08,.091,.099):vec3(.035,.047,.061));
+        return stone*(stoneGrain(1.+1.06*grit+.71*patch+.54*dust,dry)-.27*inlay-.35*seam);
     }
     if(zone==208) {
         paint=.82*band(q.y+21.05,.053,aa)*stripeCoverage(s/5.,.45,span.x/5.);
@@ -526,7 +546,8 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
         tufts=(layer(p*.073,2.).a-.42)*micro;
         wear=(layer(p*.096,0.).a-.31)*micro;
     }
-    vec3 slabs=base*(1.+(paving-.70)*1.6+patch*.65);
+    float dry=parisDryStone();
+    vec3 slabs=base*stoneGrain(1.+(paving-.70)*1.6+patch*.65,dry);
     vec3 turf=mix(base,grass.rgb*vec3(1.,1.02,1.08),.45)*(.92+.84*(grass.a-.42));
     turf*=1.+tufts*.62+patch*.62;
     vec3 ground=mix(slabs,turf,lawn);
@@ -535,7 +556,8 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
     float kerb=band(edge+.13,.118,kerbAA);
     float gutter=band(edge-.105,.115,kerbAA);
     float gutterShade=band(edge-.08,.31,kerbAA);
-    vec3 concrete=mix(base,vec3(.555,.534,.498),paris==1?.91:.77)*(.97+1.28*(paving-.69)+patch);
+    vec3 cement=vec3(.555,.534,.498)-dry*vec3(.035,.044,.051);
+    vec3 concrete=mix(base,cement,paris==1?.91:.77)*stoneGrain(.97+1.28*(paving-.69)+patch,dry);
     // Integrate each direction independently, so a long grazing footprint
     // blurs the transverse joints without erasing seams along the flight.
     vec2 tile=vec2(1.42,.82);
@@ -546,7 +568,7 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
         joint=mix(joint,coverage,micro);
     }
     concrete*=1.-.33*(joint.x+joint.y-joint.x*joint.y)*(1.-kerb);
-    concrete+=kerb*(.16+.065*patch);
+    concrete+=kerb*(.16-.08*dry+.065*patch);
     // Filter across a line separately from its length. At grazing angles a
     // pixel can span metres along a road and only centimetres across it.
     float span=abs(dot(across,dFdx(p)))+abs(dot(across,dFdy(p)));
@@ -567,7 +589,9 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
 #ifdef IK_PBR
     glint*=legacyWeight(dist);
 #endif
-    bitumen+=vec3(.18,.123,.07)*lit*glint*(.62+chip+.9*wear);
+    // Grade only the unpainted aggregate, before adding traffic markings.
+    bitumen*=1.-.045*dry;
+    bitumen+=vec3(.18,.123,.07)*lit*glint*(1.-.43*dry)*(.62+chip+.9*wear);
     bitumen=mix(bitumen,vec3(.84,.823,.747)*(.93+wear*1.5+(chip-.31)*.39),paint*.92);
     bool champs=paris==1 && zone>=201 && zone<=209;
     if(!champs && dist<75. && pavement>0.)
@@ -599,6 +623,7 @@ vec3 streetSurface(vec3 base,vec2 p,vec3 viewDir,float dist,float lit,int qualit
         // Dry daylight in Paris. Reserve the full wet sheen for blue hour.
         if(paris==1 && lighting!=2)water*=.31+.14*gutterShade;
         float sheen=(lighting==2?.91:.58)*water*asphalt*micro*(1.-.65*paint);
+        sheen*=1.-.38*dry*(1.-paint);
         float fresnel=pow(1.-clamp(-viewDir.y,0.,1.),3.);
         gloss=sheen*(.16+.37*fresnel)*(1.-smoothstep(.18,.94,footprint));
         result*=1.-.35*sheen;

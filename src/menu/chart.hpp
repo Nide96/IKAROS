@@ -22,7 +22,11 @@ struct Chart {
             for (int i = marks.at(first); i < int(nodes.size()); ++i)
                 visit(nodes[i]);
         };
-        if (trial.sentier())
+        if (trial.cathedral())
+            follow(cathedrale::nodes, cathedrale::marks);
+        else if (trial.tunnel())
+            follow(tuileries_trial::nodes, tuileries_trial::marks);
+        else if (trial.sentier())
             follow(sentier::nodes, sentier::marks);
         else if (trial.ventre())
             follow(ventre::nodes, ventre::marks);

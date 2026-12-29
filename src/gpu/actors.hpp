@@ -22,6 +22,8 @@ struct Actors {
             SDL_ReleaseGPUBuffer(device, indices);
         if (actor)
             SDL_ReleaseGPUGraphicsPipeline(device, actor);
+        if (reflectedActor)
+            SDL_ReleaseGPUGraphicsPipeline(device, reflectedActor);
         if (road)
             SDL_ReleaseGPUGraphicsPipeline(device, road);
         if (caster)
@@ -38,12 +40,14 @@ struct Actors {
             SDL_ReleaseGPUBuffer(device, dropCommand);
     }
 
-    SDL_GPUTextureSamplerBinding shadow{}, shelter{};
+    SDL_GPUTextureSamplerBinding shadow{}, shelter{}, stoneMaps{};
     std::array<glm::vec4, 4> wakes{};
     void init(SDL_GPUDevice *dev, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
               SDL_GPUSampleCount samples) {
         device = dev;
         actor = pipeline(color, depth, samples, Pass::Actor);
+        if (paris && !alpine)
+            reflectedActor = pipeline(color, depth, samples, Pass::Reflected);
         caster = pipeline(color, depth, SDL_GPU_SAMPLECOUNT_1, Pass::Shadow);
         if (paris && !alpine)
             trainDepth = pipeline(color, depth, samples, Pass::TrainDepth);
@@ -67,6 +71,8 @@ struct Actors {
             dropCommand = requireGPU(SDL_CreateGPUBuffer(device, &command), "Commande des précipitations");
         }
     }
+    unsigned galleryUploads = 0;
+    mutable unsigned galleryDraws = 0;
     ParisActivity::Stats stats;
     VehicleMotion motion;
     const auto &nearby() const { return worker.result.nearby; }
@@ -115,8 +121,17 @@ struct Actors {
             count += fleet[id].instances;
         }
         hasTraffic = count > 1;
+        showGallery = gallery.indexCount && quais_tuileries::Gallery::visible(eye);
+        if (showGallery) {
+            // The whole corridor lies between these two support planes.
+            // Cull only if the complete batch is behind the camera.
+            const F lo(2910, -.5f, -471), hi(3690, 9.f, -176);
+            const F back = glm::max((lo - eye) * direction, (hi - eye) * direction);
+            showGallery = back.x + back.y + back.z >= -1.f;
+        }
         peopleCount = Uint32(data.indexCount());
-        if (!hasTraffic && !peopleCount)
+        vault = data.iena;
+        if (!hasTraffic && !peopleCount && !showGallery)
             return;
 
         // Keep the original poses for shadow casters, trains and wire
@@ -173,13 +188,27 @@ struct Actors {
         z.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         z.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, nullptr, 0, &z), "Ombres mobiles");
-        if (hasTraffic || peopleCount) {
+        if (hasTraffic || peopleCount || showGallery) {
             SDL_BindGPUGraphicsPipeline(pass, caster);
             SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
             drawMeshes(pass, vp, true, false);
         }
         drawCanopy(pass);
         SDL_EndGPURenderPass(pass);
+    }
+
+    // The soffit and the faces on the piers are opaque and above the
+    // river. Use exactly the indices of the selected arches, in the same
+    // world-space pose. The depth shader omits the emissive strips.
+    void occludeVault(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const M &vp) const {
+        if (!trainDepth || vault.end <= vault.first || vault.end > peopleCount)
+            return;
+        SDL_BindGPUGraphicsPipeline(pass, trainDepth);
+        SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
+        SDL_GPUBufferBinding poses{vertices.buffer, 0};
+        SDL_BindGPUVertexBuffers(pass, 1, &poses, 1);
+        bindMesh(pass, vertices.buffer, peopleOffset, peopleIndices.buffer);
+        SDL_DrawGPUIndexedPrimitives(pass, vault.end - vault.first, 1, vault.first, 0, 0);
     }
 
     // At platform height a train can hide half the scene. Only the near
@@ -207,14 +236,14 @@ struct Actors {
 
     void draw(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Scene &scene, bool mirror,
               const LightField &field, const LightMaps &maps, const M &culling) const {
-        if (!hasTraffic && !peopleCount)
+        if (!hasTraffic && !peopleCount && !showGallery)
             return;
         Scene uniforms = scene;
         uniforms.options.y = mirror ? 1.f : 0.f;
-        bind(cmd, pass, actor, uniforms);
-        SDL_GPUTextureSamplerBinding samplers[]{shadow, maps.detail, maps.bounce, maps.moving, maps.localLight};
+        bind(cmd, pass, mirror && reflectedActor ? reflectedActor : actor, uniforms);
+        SDL_GPUTextureSamplerBinding samplers[]{shadow, maps.detail, maps.bounce, maps.moving, maps.localLight, stoneMaps};
         SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
-        SDL_BindGPUFragmentSamplers(pass, 0, samplers, 5);
+        SDL_BindGPUFragmentSamplers(pass, 0, samplers, std::size(samplers));
         // Respect the mirror scissor for CPU rejection only. The shader still uses the full VP.
         drawMeshes(pass, culling, false, !mirror && scene.effects.z > .5f, mirror);
     }
@@ -266,8 +295,16 @@ struct Actors {
                 } else
                     SDL_DrawGPUIndexedPrimitives(pass, m.count, m.instances, m.first, 0, m.firstInstance);
             }
-            if (opaque && peopleCount)
+            if (opaque && (peopleCount || showGallery))
                 SDL_BindGPUGraphicsPipeline(pass, actor);
+        }
+        // Instance zero is the world-space identity, even with no traffic.
+        // Reuse the same immutable index range in every view of the tunnel.
+        if (showGallery) {
+            if (!shadowPass && !mirror)
+                ++galleryDraws;
+            bindMesh(pass, vehicles, 0, indices);
+            SDL_DrawGPUIndexedPrimitives(pass, gallery.indexCount, 1, gallery.firstIndex, 0, 0);
         }
         if (peopleCount) {
             bindMesh(pass, vertices.buffer, peopleOffset, peopleIndices.buffer);
@@ -364,7 +401,9 @@ struct Actors {
                (model >= ParisActivity::paints + 2 && model < ParisActivity::vehicles);
     }
     F eye{}, direction{};
-    bool paris, alpine, hasTraffic = false;
+    bool paris, alpine, hasTraffic = false, showGallery = false;
+    quais_tuileries::Gallery gallery;
+    SDL_GPUGraphicsPipeline *reflectedActor{};
     // Stream all CPU jobs straight into the transfer buffer, in draw
     // order, without concatenating the meshes on the frame thread.
     ParisWorker worker{true, false};
@@ -378,6 +417,7 @@ struct Actors {
     SDL_GPUBuffer *dropPositions{}, *dropCommand{};
     std::unique_ptr<Transfer> dropReset;
     Uint32 dropCount{}, peopleCount{}, peopleOffset{};
+    ActorRange vault{0, 0};
 
     void buildFleet(SDL_GPUCopyPass *copy) {
         static_assert(sizeof(unsigned) == sizeof(Uint32));
@@ -392,6 +432,10 @@ struct Actors {
             for (unsigned index : m.idx)
                 packed.idx.push_back(start + index);
             packed.v.insert(packed.v.end(), m.v.begin(), m.v.end());
+        }
+        if (paris) {
+            gallery.pack(packed);
+            ++galleryUploads;
         }
         vehicles = upload(device, copy, packed.v.data(), packed.v.size() * sizeof(Vertex));
         indices = upload(device, copy, packed.idx.data(), packed.idx.size() * sizeof(unsigned),
@@ -411,7 +455,7 @@ struct Actors {
         SDL_PushGPUFragmentUniformData(cmd, 0, &scene, sizeof(scene));
     }
 
-    enum class Pass { Actor, Shadow, TrainDepth, Opaque, Drops };
+    enum class Pass { Actor, Reflected, Shadow, TrainDepth, Opaque, Drops };
     SDL_GPUGraphicsPipeline *pipeline(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
                                       SDL_GPUSampleCount samples, Pass mode) const {
         const bool drops = mode == Pass::Drops, shadowPass = mode == Pass::Shadow;
@@ -439,7 +483,11 @@ struct Actors {
         blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
         // Moving silhouettes must not reuse the previous frame in the TAA pass.
-        blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        // In the Paris mirror the same channel limits reflection displacement.
+        // Keep the coverage of reflected boats instead of clamping the water
+        // to a flat mirror. RGB blending and the main TAA mask stay unchanged.
+        blend.src_alpha_blendfactor =
+            mode == Pass::Reflected ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_ZERO;
         blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
         blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
 
@@ -468,7 +516,7 @@ struct Actors {
         Shader vs(shader(device, depthOnly ? "actor_depth.vert" : drops ? "drops.vert" : "actor.vert",
                          drops ? 1 : 0), release);
         Shader fs(depthOnly ? shader(device, "depth.frag", 0, 0)
-                             : shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 5,
+                             : shader(device, drops ? "drops.frag" : "actor.frag", drops ? 0 : 6,
                                       drops ? 1 : 2),
                   release);
         p.vertex_shader = vs.get();

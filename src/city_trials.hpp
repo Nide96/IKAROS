@@ -4,6 +4,8 @@
 #include "verrieres.hpp"
 #include "ventre.hpp"
 #include "sentier.hpp"
+#include "tuileries_trial.hpp"
+#include "cathedrale.hpp"
 
 namespace ik {
 namespace trial {
@@ -51,11 +53,13 @@ struct CityTrial {
     // When present the turn lies between gates 2 and 3. Each half-line
     // has its own timing normal. The corridor follows the two legs.
     V corner{}, exitAxis{};
-    enum class Route { Sprint, Verrieres, Halles, Sentier };
+    enum class Route { Sprint, Verrieres, Halles, Sentier, Tuileries, Cathedrale };
     Route layout = Route::Sprint;
     bool circuit() const { return layout != Route::Sprint; }
     bool ventre() const { return layout == Route::Halles; }
     bool sentier() const { return layout == Route::Sentier; }
+    bool tunnel() const { return layout == Route::Tuileries; }
+    bool cathedral() const { return layout == Route::Cathedrale; }
 
     // One dispatch table keeps HUD, physics, restarts and map on the same line.
     struct Line {
@@ -76,14 +80,24 @@ struct CityTrial {
              ventre::guidance, ventre::timing, int(ventre::marks.size())},
             {sentier::station, sentier::point, sentier::mark, sentier::normal, sentier::name,
              sentier::guidance, sentier::timing, int(sentier::marks.size())},
+            {tuileries_trial::station, tuileries_trial::point, tuileries_trial::mark, tuileries_trial::normal,
+             tuileries_trial::name, tuileries_trial::guidance, tuileries_trial::timing, int(tuileries_trial::marks.size())},
+            {cathedrale::station, cathedrale::point, cathedrale::mark, cathedrale::normal,
+             cathedrale::name, cathedrale::guidance, cathedrale::timing, int(cathedrale::marks.size())},
         };
-        return lines[sentier() ? 2 : ventre() ? 1 : 0];
+        return lines[cathedral() ? 4 : tunnel() ? 3 : sentier() ? 2 : ventre() ? 1 : 0];
     }
     double markStation(int i) const { return line().station(i); }
     V circuitPoint(double s) const { return line().point(s); }
     struct Projection { double station; bool outside; };
     Projection projection(V p) const {
         auto check = [&](auto v) -> Projection { return {v.station, v.outside(halfWidth)}; };
+        if (cathedral()) {
+            const auto v = cathedrale::project(p);
+            if (v.station <= cathedrale::station(4)) return {v.station, v.outside(3.9)};
+            return {v.station, v.lateral2 > sq(halfWidth) || std::abs(v.height) > 4.};
+        }
+        if (tunnel()) return check(tuileries_trial::project(p));
         if (sentier()) return check(sentier::project(p));
         if (ventre()) return check(ventre::project(p));
         return check(verrieres::project(p));
@@ -92,6 +106,7 @@ struct CityTrial {
     V mark(int i) const { return circuit() ? line().mark(i) : gates.at(i); }
     V markNormal(int i) const { return circuit() ? line().normal(i) : normal(i); }
     double markRadius(int i) const {
+        if (cathedral() && i > 4) return i == 11 ? 2.8 : 1.8;
         if (layout != Route::Verrieres) return radius;
         // Leave the central handrail and the Verdeau lintel outside the hoop.
         return i == 3 ? .88 : i == 5 ? .76 : radius;
@@ -138,6 +153,24 @@ struct CityTrial {
     }
     const char *name() const { return tr(fr, en); }
     const char *hint(int sector = 0) const {
+        if (cathedral()) {
+            if (sector == 1)
+                return tr("Freine au Louvre, vire à droite et contourne le square du Vert-Galant.",
+                          "Brake at the Louvre, turn right and round the tip of Vert-Galant.");
+            if (sector == 2)
+                return tr("Rase la Seine sous les trois ponts et remonte après le Petit-Pont.",
+                          "Skim the Seine under three bridges and climb after Petit-Pont.");
+            return tr(hintFr, hintEn);
+        }
+        if (tunnel()) {
+            if (sector == 1)
+                return tr("Suis les fresques dans la courbe et garde le centre du tunnel.",
+                          "Follow the murals around the bend and stay in the middle of the tunnel.");
+            if (sector == 2)
+                return tr("Passe le porche avant de remonter vers la dernière porte.",
+                          "Clear the portal before climbing to the final gate.");
+            return tr(hintFr, hintEn);
+        }
         if (sentier()) {
             if (sector == 1)
                 return tr("Traverse Bourg-l’Abbé et prépare la remontée vers le Caire.",
@@ -337,6 +370,18 @@ inline const auto cityTrials = [] {
                   sentier::normal(0), .74, 3.6, {106., 94.6, 88.5},
                   {sentier::mark(0), sentier::mark(2), sentier::mark(5), sentier::mark(7)},
                   0., {}, {}, CityTrial::Route::Sentier},
+        CityTrial{"tuileries-sport-v1", 0, louvrePad, "Tunnel des Tuileries", "Tuileries Tunnel",
+                  "PARIS / TUILERIES", "Descends entre les fresques et enchaîne les huit portes jusqu’à la lumière.",
+                  "Dive between the murals and fly through all eight gates into daylight.",
+                  tuileries_trial::normal(0), 1.4, 3.9, {87.1, 59., 46.7},
+                  {tuileries_trial::mark(0), tuileries_trial::mark(2), tuileries_trial::mark(5), tuileries_trial::mark(7)},
+                  0., {}, {}, CityTrial::Route::Tuileries},
+        CityTrial{"cathedrale-sport-v1", 0, louvrePad, "Tuileries · Notre-Dame", "Tuileries to Notre-Dame",
+                  "PARIS / NOTRE-DAME", "Traverse le tunnel, contourne la Cité et file sous les ponts vers Notre-Dame.",
+                  "Fly through the tunnel, round the island and skim under the bridges towards Notre-Dame.",
+                  cathedrale::normal(0), 1.4, 7., {197., 142.8, 119.8},
+                  {cathedrale::mark(0), cathedrale::mark(3), cathedrale::mark(7), cathedrale::mark(11)},
+                  0., {}, {}, CityTrial::Route::Cathedrale},
     };
 }();
 inline int trialAt(int map, int site) {

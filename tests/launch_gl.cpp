@@ -12,6 +12,27 @@ static void check(bool result, const char *why) {
         throw std::runtime_error(why);
 }
 
+static void firstFlight() {
+    LaunchSettings s;
+    s.engine = s.renderer = LaunchSettings::gl;
+    s.site = 3;
+    s.map = 1;
+    for (auto choice : {LaunchSettings::Iena, LaunchSettings::Tunnel, LaunchSettings::Sprint}) {
+        Session g;
+        launchOpenGL(g, s.firstFlight(choice));
+        check(g.f.paris && g.hud && g.guide && g.camera == 1, "GL briefing");
+        if (choice != LaunchSettings::Sprint) {
+            check(g.f.mode == GPS && !g.f.rush.active, "GPS required");
+            g.key(SDLK_F4);
+        }
+        check(g.f.rush.active && g.f.rush.course == trialAt(0, choice == LaunchSettings::Iena ? 0 : louvrePad),
+              "GL first chrono");
+        g.key(SDLK_RETURN);
+        g.key(SDLK_F4);
+        check(!g.f.rush.active && g.f.mode == GPS &&
+              g.f.departure == unsigned(choice == LaunchSettings::Iena ? 0 : tunnelPad), "GL return pad");
+    }
+}
 static void flights() {
     LaunchSettings s;
     s.renderer = s.engine = LaunchSettings::gl;
@@ -462,6 +483,7 @@ int main(int argc, char **argv) {
     fs::current_path(temp);
     fs::create_directory("local");
     fs::create_directory("runs");
+    firstFlight();
     flights();
     freeNavigation();
     acroPhysics();

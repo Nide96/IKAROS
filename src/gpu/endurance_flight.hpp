@@ -57,7 +57,7 @@ inline Sticks raceSticks(const Flight &f, double pitch) {
 // Match the inspection runs to their city, independently of the order of the
 // time trials in saved profiles. Each challenge is inspected exactly once.
 inline std::span<const int> trialsFor(endurance::Site site) {
-    static constexpr int rivoli[]{0, 5, 6, 10, 11, 14, 17, 18}, seine[]{1}, north[]{2, 7, 8, 9, 12, 13, 15, 16}, perth[]{3, 4};
+    static constexpr int rivoli[]{0, 5, 6, 10, 11, 14, 17, 18, 19, 20}, seine[]{1}, north[]{2, 7, 8, 9, 12, 13, 15, 16}, perth[]{3, 4};
     switch (site) {
     case endurance::RivoliStreet:
         return rivoli;

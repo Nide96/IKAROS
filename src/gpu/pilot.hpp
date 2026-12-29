@@ -38,6 +38,7 @@ struct Pilot {
     mutable nav::FlightMap navigation;
     std::string padGuide; // Nonempty only during the untimed gamepad check.
     TrialSession race;
+    bool returnToRamp = false;
     int lastTrial = -1; // Several routes may share a free-flight launch pad.
     Radio radio;
     Pose body;
@@ -110,6 +111,7 @@ struct Pilot {
     // to manual controls restore the selected mode and Acro camera immediately.
     void configure(const LaunchSettings &settings) {
         const auto s = settings.forFlight();
+        returnToRamp = s.intro == LaunchSettings::Sprint;
         streetPlan.reset();
         if (s.streetLaunch())
             streetPlan = StreetPlan{s.streetId,
@@ -205,16 +207,16 @@ struct Pilot {
         } else if (race.userFlight()) {
             if (!observedTrial) {
                 observedTrial = true;
-                study::note(race.assisted ? "sector" : fullRetry ? "retry" : "course");
+                study::note(race.assisted ? "sector" : fullRetry ? "retry" : "course", f.rush.route().key);
             }
             // Selecting a circuit does not start the clock until gate one.
             if (!observedTimer && !race.assisted && f.rush.start >= 0.) {
                 observedTimer = true;
-                study::note("chrono");
+                study::note("chrono", f.rush.route().key);
             }
             if (trialFinished() && !observedResult) {
                 observedResult = true;
-                study::note("result");
+                study::note("result", f.rush.route().key, race.assisted ? "sector" : f.done ? "finish" : "fail");
             }
         }
     }
@@ -683,8 +685,9 @@ struct Pilot {
                     camera = preferredView == LaunchSettings::topDown ? 1 : preferredView;
                     startStreet();
                 } else
-                    startFree(f.rush.route().site, GPS);
+                    startFree(returnToRamp ? tunnelPad : f.rush.route().site, GPS);
             } else {
+                returnToRamp = f.paris && f.departure == tunnelPad;
                 const int map = f.paris ? 0 : 1, course = trial::atPad(map, f.departure, lastTrial);
                 startTrial(course >= 0 ? course : defaultTrial(map), 0, true);
             }

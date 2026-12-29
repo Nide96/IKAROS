@@ -93,10 +93,10 @@ constexpr Table butte[]{
     {{3687.41182f, 96.11413f, -3325.70611f}, {.9682215f, 0, .2500941f}, 18405, false, .0043f},
     {{3692.25292f, 96.31585f, -3324.45564f}, {.9682215f, 0, .2500941f}, 18542, false, .0342f},
 };
-// Fixed footprints on three decks. The same row feeds seating, movement and impacts.
+// Fixed footprints on the decks and terraces. The same row feeds seating, movement and impacts.
 inline const auto &riverside() {
     static const auto tables=[]{
-        std::array<Table,14> group{};
+        std::array<Table,32> group{};
         unsigned i=0;
         auto pair=[&](int site,float x,float z,bool canopy,unsigned seed) {
             const auto &s=quais_ports::sites[site];
@@ -110,6 +110,13 @@ inline const auto &riverside() {
         }
         for(int j=0;j<2;++j) for(int i=0;i<3;++i)
             pair(3,.72f+3.70f*i,j?1.66f:-1.64f,!(i==1&&j),34250+548*(i+3*j));
+        for(int site : {4,5,6}) for(int k=0;k<2;++k) {
+            unsigned seed = 83300 + 3200 * (site-4) + 540 * k;
+            pair(site,8.2f+3.45f*k,-2.36f,true,seed);
+            pair(site,12.1f+3.46f*k,1.78f,site==5,seed+1080);
+        }
+        for(int j=0;j<2;++j) for(int k=0;k<3;++k)
+            pair(8,.72f+3.70f*k,j?1.66f:-1.64f,!(k==1&&j),93750+548*(k+3*j));
         return group;
     }();
     return tables;
@@ -150,8 +157,10 @@ inline void conversation(paris_walk::Manner &m, const Table &t, unsigned i, doub
 }
 inline void visit(bool paris, F eye, float range, double time, auto table, auto guest, int weather = 0,
                   int light = 1, bool variableWeather = false, bool pedestrianOnly = false) {
-    const bool nearBerths = paris && std::abs(eye.x - 1770.f) < range + 145.f &&
-                            std::abs(eye.z + 690.f) < range + 27.f;
+    const bool nearBerths = paris && ((std::abs(eye.x - 1770.f) < range + 145.f &&
+                                       std::abs(eye.z + 690.f) < range + 27.f) ||
+                                      (std::abs(eye.x - 200.f) < range + 86.f &&
+                                       std::abs(eye.z + 361.f) < range + 150.f));
     const bool nearRambuteau = paris && std::abs(eye.x - 4435.f) < range + 246.f &&
                                std::abs(eye.z + 532.f - (eye.x - 4435.f) * .351f) < 11.f + 1.07f * range;
     if (pedestrianOnly && !nearBerths && !nearRambuteau)

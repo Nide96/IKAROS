@@ -37,7 +37,8 @@ layout(std140,set=1,binding=0) uniform Caster { mat4 vp; };
 void main() {
     int material=int(kind+.5);
     // Exclude contact discs, festive lights, translucent smoke and halos.
-    if(material==5 || material>=8) {
+    // Materials 13-15 are solid hull paint, trim and dressed stone.
+    if(material==5 || (material>=8 && (material<13 || material>15))) {
         gl_Position=vec4(0.,0.,-1.,1.);
         return;
     }

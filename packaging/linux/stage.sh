@@ -79,7 +79,7 @@ done
 mkdir -p "$game/docs/v116"
 install -m644 docs/v116/{film.ivf,film.ogg,ambiances.ogg,CREDITS.md} "$game/docs/v116/"
 mkdir -p "$game/docs/media"
-install -m644 docs/media/{paris-eiffel,perth-blue-hour,val-d-or}.jpg "$game/docs/media/"
+install -m644 docs/media/{paris-eiffel,perth-blue-hour,val-d-or,premier-iena,premier-tunnel,premier-sprint}.jpg "$game/docs/media/"
 cp -R fonts "$game/"
 cp -R assets/{IK04.mesh,paris,perth} "$game/assets/"
 if [[ -d assets/previews ]]; then

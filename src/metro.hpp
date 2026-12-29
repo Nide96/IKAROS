@@ -3,10 +3,15 @@
 #include "rivoli_gallery.hpp"
 #include "paris_richelieu.hpp"
 #include "station_trains.hpp"
+#include "tuileries_path.hpp"
+#include "quai_louvre.hpp"
+#include "quai_petit_pont.hpp"
+#include "parvis_notre_dame.hpp"
 #include <thread>
 // Included after CollisionMesh. The core stays resident. The archive is seekable
 // so a replay, a new launch site or a fast dive never depends on GPU residency.
 namespace ik {
+inline constexpr unsigned parisStreetFronts = 21021;
 struct District : Bounds {
     unsigned layer, count, bytes, part = 0;
     std::streamoff offset;
@@ -202,7 +207,7 @@ class Metro {
         vertices.resize(out);
     }
     rivoli_gallery::Galleries galleries;
-    std::vector<QuayVertex> ienaAprons;
+    std::vector<QuayVertex> ienaAprons, louvreApron;
     unsigned ienaBlock = ~0u;
     // Rendering (including the camera probe) and the 480 Hz flight thread
     // share the block index. Only the short seek/read pair holds the file lock.
@@ -212,7 +217,7 @@ class Metro {
     // The architecture layer uses the same compressed triangles as IKS3.
     // Append it after repairing the gallery, so trim/cap detection only
     // sees the original walls. Both renderers and the BVH share these IDs.
-    void architecture(const std::filesystem::path &path) {
+    void architecture(const std::filesystem::path &path, unsigned maxPages = 4096) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
         auto readField = [&](auto &field) {
             if (!stream.read(reinterpret_cast<char *>(&field), sizeof(field)))
@@ -222,8 +227,9 @@ class Metro {
         unsigned count;
         readField(magic);
         readField(count);
-        if (memcmp(magic, "IKA1", 4) || !count || count > 4096)
+        if (memcmp(magic, "IKA1", 4) || !count || count > maxPages)
             throw std::runtime_error("Paris • index de relief invalide");
+        blocks.reserve(blocks.size() + count);
         std::streamoff offset = 8 + 36 * count;
         for (unsigned i = 0; i < count; ++i) {
             auto &b = blocks.emplace_back();
@@ -249,7 +255,7 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 136> districtFiles{
+    static constexpr std::array<const char *, 137> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
         "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
         "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
@@ -276,7 +282,7 @@ class Metro {
         "centrepieton.ikh", "berges.ikh", "sentierbis.ikh", "garesnouveau.ikh",
         "vero.ikh", "prado.ikh", "saint.ikh", "vincentbis.ikh",
         "louvrebis.ikh", "innocentsbis.ikh", "verdunbis.ikh", "neuf.ikh", "cinq.ikh", "sept.ikh", "ruesfin.ikh", "faisceaux.ikh",
-        "tunnelrive.ikh", "traversees.ikh", "porches.ikh", "patrimoine.ikh"};
+        "tunnelrive.ikh", "traversees.ikh", "porches.ikh", "patrimoine.ikh", "galeriefpv.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -326,7 +332,11 @@ class Metro {
                                path.filename() == "ruesfin.ikh" || path.filename() == "faisceaux.ikh" ||
                                path.filename() == "traversees.ikh" || path.filename() == "porches.ikh" ||
                                path.filename() == "patrimoine.ikh";
-        unsigned remaining = skyline || roofs || scattered ? 0u : 220000u;
+        // A scattered overlay can span kilometres. Warm only its expensive
+        // ground tiles, never its distant buildings or trees. The first
+        // overlap triggers the existing worker, and the exact same BVH is
+        // still built synchronously if the aircraft reaches a tile first.
+        unsigned remaining = skyline || roofs ? 0u : scattered ? 48000u : 220000u;
         unsigned previous = 0;
         for (unsigned r = 0; r < count; ++r) {
             unsigned id, oldCount, oldBytes;
@@ -399,7 +409,8 @@ class Metro {
             // River tiles may inherit the unchanged bed only from their known predecessor.
             const std::string_view owner = b.overlayArea ? districtFiles[b.overlayArea - 1] : "";
             const bool bridgeTile = recut && b.lo == priorLo && b.hi == priorHi &&
-                ((id == 2093 && path.filename() == "traversees.ikh" && owner == "saint.ikh") ||
+                ((id == 1830 && path.filename() == "galeriefpv.ikh" && owner == "tunnelrive.ikh") ||
+                 (id == 2093 && path.filename() == "traversees.ikh" && owner == "saint.ikh") ||
                  (id == 1830 && path.filename() == "tunnelrive.ikh" && owner == "quais.ikh") ||
                  (path.filename() == "ruesfin.ikh" &&
                   ((id == 1895 && owner == "louvrebis.ikh") ||
@@ -446,7 +457,7 @@ class Metro {
             b.contactSlot = 0;
             // The archive reader caps a tree prototype at 512 vertices.
             const unsigned faces = b.layer == 3 ? b.count * (512 / 3) : b.count;
-            if (faces <= remaining) {
+            if (faces <= remaining && (!scattered || (b.layer == 0 && faces >= 3000))) {
                 remaining -= faces;
                 localContacts[area][contactCount[area]].index = id;
                 b.contactSlot = uint16_t(++contactCount[area]);
@@ -535,6 +546,10 @@ class Metro {
         const bool jump = glm::any(glm::greaterThan(glm::abs(p - anchor), F(176.f)));
         anchor = p;
         std::vector<Local> next;
+        // Both windows are ordered by block ID. Reuse prepared contacts
+        // with a linear merge even along densely decorated streets.
+        next.reserve(nearby.size());
+        auto old = nearby.begin();
         Bounds box{p - F(88, 2000, 88), p + F(88, 2000, 88)};
         for (unsigned i = 0; i < blocks.size(); ++i) {
             if (!blocks[i].overlaps(box))
@@ -542,9 +557,10 @@ class Metro {
             if (blocks[i].contactSlot)
                 anticipateContacts(blocks[i].overlayArea - 1);
             Local slot{i, nullptr};
-            for (auto &old : nearby)
-                if (old.index == i)
-                    slot.mesh = std::move(old.mesh);
+            while (old != nearby.end() && old->index < i)
+                ++old;
+            if (old != nearby.end() && old->index == i)
+                slot.mesh = std::move(old++->mesh);
             next.push_back(std::move(slot));
         }
         nearby.swap(next);
@@ -702,7 +718,20 @@ class Metro {
             // Appended last to keep all IKS3, IKA1 and IKH1 block IDs stable.
             // These are solid ledges, shutters and rails. Both renderers and
             // the collision reader see exactly the same geometry.
-            architecture(path.parent_path() / "modenatures.ikd");
+            // Only the trim index grows. Each of the street fronts
+            // has two independently streamed pages after the original 50.
+            architecture(path.parent_path() / "modenatures.ikd", 50 + 2 * parisStreetFronts);
+            // Cache the dressed face once for both the contact mesh and drawing.
+            // Retain every archive index and update the allocation bound.
+            if (blocks.size()>1964 && blocks[1964].count==3107 && !blocks[1964].layer) {
+                auto source=load(1964);
+                if (quai_louvre::fit(1964,source)) {
+                    louvreApron=quai_louvre::plinth(source);
+                    auto &wall=blocks[1964];
+                    wall.count=unsigned(louvreApron.size()/3);
+                    for (const auto &v:louvreApron) wall.add(v.p);
+                }
+            }
             std::ifstream lights(path.parent_path() / "lamps.ikl", std::ios::binary);
             unsigned n;
             if (!lights.read(magic, 4) || memcmp(magic, "IKL1", 4) ||
@@ -735,11 +764,44 @@ class Metro {
         for (const auto &t : instances)
             if (!(t.model >= 5 && t.model <= 7))
                 throw std::runtime_error("Carte • essence invalide");
+        // Petit-Pont. Two saplings stood on the inclined retaining wall.
+        // Set their collars on the level bank (IKS3 terrain block 2288).
+        // Keep the original X, model, scale and orientation. OpenGL,
+        // Vulkan and contact expansion all consume this placement.
+        if (paris && i == 41369 && instances.size() == 9 &&
+            crc32(0, reinterpret_cast<const Bytef *>(instances.data()), 9 * sizeof(Tree)) == 0x8cdd8b98u) {
+            instances[0].pos = F(instances[0].pos.x, 9.02227f, 420.4f);
+            instances[5].pos = F(instances[5].pos.x, 9.27825f, 421.8f);
+        }
+        // Some trees were planted below the upper quay. Keep even the
+        // deepest trunk flare (0.43 times the instance scale) above the
+        // slab. Use the same placement in both renderers and for contacts.
+        if (paris && b.hi.x > 2900.f && b.lo.x < 3690.f) {
+            for (auto &t : instances) {
+                if (t.pos.z < -460.f || t.pos.z > -180.f || t.pos.y > 9.f)
+                    continue;
+                const auto &path = tuileries::path;
+                auto it = std::lower_bound(std::begin(path), std::end(path), t.pos.x,
+                                           [](const auto &a, float x) { return a.x < x; });
+                if (it == std::begin(path) || it == std::end(path))
+                    continue;
+                const auto &a = it[-1], &end = *it;
+                const double k = (t.pos.x - a.x) / (end.x - a.x);
+                const double dz = t.pos.z - std::lerp(a.z, end.z, k);
+                if (std::abs(dz) > 5.6 || a.u < 86.18 || end.u > tuileries::end)
+                    continue;
+                const double u = std::lerp(a.u, end.u, k) - dz * std::lerp(a.nx, end.nx, k);
+                const double roof = tuileries::point(u, 0., 4.35).y;
+                t.pos.y = std::max(t.pos.y, float(roof + .055 + .44 * t.scale));
+            }
+        }
         return instances;
     }
     std::vector<QuayVertex> load(unsigned i, std::vector<Tree> *renderTrees = nullptr) const {
         const auto &b = blocks.at(i);
 
+        if (i == 1964 && !louvreApron.empty())
+            return louvreApron;
         if (i == ienaBlock)
             return ienaAprons;
         if (b.layer != 3) {
@@ -748,6 +810,14 @@ class Metro {
                     return fix->second;
             std::vector<QuayVertex> vertices(b.count * 3);
             inflateBlock(vertices.data(), vertices.size() * sizeof(QuayVertex), b.bytes, b.offset, b.part);
+            // Correct the original stonework before the drawable and the
+            // collision cache diverge. Leave replacement surveys untouched.
+            if (paris && !b.layer) {
+                if (i == 2288 || i == 2289)
+                    quai_petit_pont::fit(i, vertices);
+                if (i == 2225 || i == 2289)
+                    parvis_notre_dame::fit(i, vertices);
+            }
             // The south elevation at 17-19 boulevard Haussmann has dressed
             // stone, not strip glazing. Keep the existing storefront flag, UVs,
             // doorway and measured extents. Only the two original faces qualify.

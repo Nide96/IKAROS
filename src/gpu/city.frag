@@ -101,6 +101,7 @@ vec3 groundColor(vec3 ray,float dist,float vis,inout float gloss) {
         float lawn=smoothstep(.03,.13,c.g-.5*(c.r+c.b));
         c=mix(vec3(.52,.477,.393),c,smoothstep(.39,.89,abs(normal.y)));
         c=clamp(c*mix(vec3(1.),vec3(.88,1.12,.87),lawn)*1.03+.013,0.,1.);
+        c=parisGroundPalette(c,lawn);
         if(dist<475.) c=concordeGround(c,p,dist);
     } else {
         vec2 local=p/5850.;
@@ -204,6 +205,10 @@ vec3 office(vec3 base,vec3 n,vec3 ray,vec3 light,float dist,float vis,int mat,in
 // outside the Rivoli arcade, independent of the direction of sunlight.
 vec3 weather(vec3 rgb,vec3 n,vec3 ray,float vis,int mat,float gloss) {
     float exposure=smoothstep(.35,.91,n.y);
+    if(paris==1 && mat==20 && quayCourses(pos))
+        exposure=min(exposure,.105);
+    else if(paris==1 && mat==5 && tint.a>0. && tint.a<.76)
+        exposure=quaisExposure(tint.a,exposure);
     if(mat==6) exposure=.22+.47*max(0.,n.y);
     if(exposure<=0.) return rgb;
     vec2 offset=(pos.xz-tiles.yz)/80.;
@@ -302,6 +307,7 @@ void main() {
         return;
     }
 #endif
+    if(paris==1 && mat==20) n=petitPontReturn(pos,n);
     if(dot(ray,n)>0.&&mat!=5) n=-n;
     float vis=sceneVisibility(pos,n,dist);
     vec3 fillTransfer=skyTransfer(pos,n,dist);
@@ -330,7 +336,16 @@ void main() {
     float pier=0., woodPanel=0.;
 #ifndef IK_TRIM
     if(mat==5) {
-        c=groundColor(ray,dist,vis,gloss);
+        float w=0.;
+        if(paris==1 && (tag==210 || petitPontApron(pos))) {
+            c=petitPontPaving(pos,n,dist,gloss,w);
+        } else {
+            c=groundColor(ray,dist,vis,gloss);
+            if(paris==1 && tag>0 && tag<=192)
+                w=quaisShoulder(c,pos,n,dist,tint.a,gloss);
+        }
+        direct*=1.-.28*w;
+        sunlight*=1.-.28*w;
     } else if(mat==6) {
         // Triplanar foliage keeps branch colours coherent between views.
         if(dist<300.) {
@@ -383,6 +398,10 @@ void main() {
        mat==12 || mat==15 || mat==16 || mat==20 || mat==21 || mat==24 || mat==26 || mat==27 || mat==33 || hardware)) {
         bool horizontal=abs(n.y)>.68 || mat==4 || mat==10 || mat==5;
         vec2 wall=horizontal?pos.xz:vec2(dot(pos.xz,vec2(n.z,-n.x)),pos.y);
+        if(paris==1 && (mat==20 || (mat==5 && tag>0 && tag<=192)) && quayCourses(pos)) {
+            wall=quayUV(pos);
+            horizontal=false;
+        }
         if(mat==0 && tag==255)
             surfaceDetail=layer(vec2(pos.x+pos.z*.71,-pos.y)*.61,15.);
         else if(!resident && paris==1 && (pitch || (mat==10 && tag<=4) || mat==15 || mat==16 || mat==27)) {
@@ -486,7 +505,9 @@ void main() {
         }
 #endif
         if(!resident && (mat==8||mat==20||(mat==21 && tag!=250)) && dist<220.) {
-            if(pier<.999)rgb=mix(parisStone(rgb,pos,n,dist),rgb,pier);
+            if(pier<.999)rgb=mix(parisStone(rgb,pos,n,dist,mat==20),rgb,pier);
+            // IKP2 detail group 6 sits above the resident bit range.
+            if(mat==8 && tag==216 && dist<178.) rgb=westPortal(rgb,pos,n,6,dist);
             if(mat==8 && dist<85.) rgb=galleryStone(rgb,pos,n,dist);
         }
 #ifndef IK_TRIM
@@ -533,8 +554,16 @@ void main() {
     vec3 bare=rgb;
     if(storm>0.) rgb=weather(rgb,n,ray,vis,mat,gloss);
 #ifndef IK_TRIM
-    if(effects.x>.5 && (mat==5 || (paris==1 && mat==20)) && n.y>.55 && dist<174.)
-        rgb+=roadLights(pos,ray,dist,gloss,rgb,bare);
+#ifndef IK_GLAZING
+    // Footings that cross the waterline use this pass in the mirror too.
+    if(paris==1 && (mat==5 || mat==20 || mat==8 || mat==21)) rgb+=c*seineLight(pos,n.y,dist);
+#endif
+    if(effects.x>.5 && (mat==5 || (paris==1 && mat==20)) && n.y>.55 && dist<174.) {
+        // Pont Neuf: the wall gradually turns towards the street lamps.
+        // Fade in at the slope cutoff instead of drawing a hard orange edge.
+        float spill=mat==20 && tag==233 ? smoothstep(.55,.82,n.y) : 1.;
+        rgb+=spill*roadLights(pos,ray,dist,gloss,rgb,bare);
+    }
     if(paris==1 && ((mat==20 && tag==226) || (mat==43 && (tag==227 || tag==228))))
         rgb=etoileBore(tag,st,tint.rgb,rgb);
 #endif

@@ -185,6 +185,36 @@ struct LaunchSettings {
     bool cinematic() const { return cinemaScale() != 0; }
     bool balanced() const { return engine == vulkan && vkQuality == Balanced; }
     int &lastSite() { return map == 0 ? parisSite : map == 1 ? perthSite : lakeSite; }
+    // Transient launch intent. Never serialized as part of the personal plan.
+    enum Intro { None, Iena, Tunnel, Sprint };
+    Intro intro = None;
+    static constexpr const char *introArgs[] = {"", "iena", "tunnel", "sprint"};
+    static Intro parseIntro(std::string_view word) {
+        for (auto i : {Iena, Tunnel, Sprint})
+            if (word == introArgs[i])
+                return i;
+        throw std::invalid_argument("Invalid first flight");
+    }
+    LaunchSettings firstFlight(Intro choice) const {
+        auto copy = *this;
+        if (choice == None)
+            return copy;
+        copy.intro = choice;
+        copy.map = copy.trialSector = copy.mysteryStreet = 0;
+        copy.streetId = copy.destination = -1;
+        copy.trial = trialAt(0, choice == Iena ? 0 : louvrePad);
+        copy.activity = choice == Sprint ? 3 : 0;
+        copy.site = choice == Iena ? 0 : choice == Tunnel ? tunnelPad : louvrePad;
+        copy.mode = choice == Sprint ? 4 : 0;
+        copy.weather = copy.wind = copy.christmas = 0;
+        copy.light = copy.hud = copy.camera = 1;
+        if (copy.engine && choice == Tunnel && copy.vkQuality == Eco)
+            copy.vkQuality = Balanced;
+        if (copy.track && ((copy.track > 4) != copy.sportMusic()))
+            copy.track = 0;
+        copy.normalize();
+        return copy;
+    }
     // Mission constraints belong to the flight, not the saved free-flight plan.
     LaunchSettings forFlight() const {
         auto copy = *this;
@@ -293,7 +323,7 @@ struct LaunchSettings {
         return s;
     }
     bool rememberCamera(int choice, const std::filesystem::path &path = file) const {
-        if (!engine || mission() || choice == camera)
+        if (intro != None || !engine || mission() || choice == camera)
             return true;
         if (choice < 0 || choice > topDown || !std::ifstream(path))
             return false;

@@ -111,7 +111,7 @@ inline void watch(const Way &w, Person &person) {
 
 inline void visit(bool paris, F eye, double seconds, float r, const paris_walk::Aircraft &drone,
                   auto callback) {
-    if (!paris || eye.x < 425.f - r || eye.x > 5170.f + r || eye.z < -699.f - r || eye.z > 580.f + r ||
+    if (!paris || eye.x < -24.f - r || eye.x > 5170.f + r || eye.z < -699.f - r || eye.z > 580.f + r ||
         std::abs(eye.y - 2.f) > r + 2.f)
         return;
     for (unsigned i = 0; i < std::size(ways); ++i) {

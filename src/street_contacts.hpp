@@ -8,6 +8,7 @@
 #include "forum.hpp"
 #include "canal_walks.hpp"
 #include "quais_pietons_motion.inc"
+#include "tuileries_mobility.hpp"
 #include "quais_rambuteau.hpp"
 #include "quais_rambuteau_stores.hpp"
 #include "quais_repos.hpp"
@@ -119,7 +120,7 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
     if (paris) {
         if (auto h = rambuteau::storeContact(point, radius); h.cause) return h;
         if (auto h = quais_margelles::contact(point, radius); h.cause) return h;
-        if (auto h = quais_ports::contact(point, radius); h.cause) return h;
+        if (auto h = quais_ports::contact(point, radius, seconds); h.cause) return h;
         if (auto h = quais_repos::contact(point, radius, seconds, weather, drone, touchesWalker); h.cause)
             return h;
         auto train = rail::contact(point, radius, seconds);
@@ -193,16 +194,19 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
     paris_walk::visit(F(point), seconds, 3.f, race, walker);
     if (network && !hit.cause)
         promenade::visit(F(point), seconds, 3.f, walker);
+    auto cyclist = [&](F p, F forward, F gradient, double d, unsigned i, float, double speed) {
+        V axis(forward);
+        glm::dmat3 basis(glm::cross(axis, up), up, axis);
+        ActorProbe bike{glm::transpose(basis) * (point - V(p)), radius};
+        if (!hit.cause && touchesBike(bike, glm::dot(forward, gradient), d, i,
+                                      cycles::response(p, forward, i, seconds, drone, speed))) {
+            hit = {"Impact avec un cycliste", basis * bike.normal, speed * axis};
+        }
+    };
+    // The cycle path operates independently of motor traffic, like the low banks.
+    if (!race && !hit.cause)
+        tuileries_mobility::visit(F(point), seconds, 3.f, drone, cyclist, customer);
     if (network && !hit.cause) {
-        auto cyclist = [&](F p, F forward, F gradient, double d, unsigned i, float, double speed) {
-            V axis(forward);
-            glm::dmat3 basis(glm::cross(axis, up), up, axis);
-            ActorProbe bike{glm::transpose(basis) * (point - V(p)), radius};
-            if (!hit.cause && touchesBike(bike, glm::dot(forward, gradient), d, i,
-                                          cycles::response(p, forward, i, seconds, drone, speed))) {
-                hit = {"Impact avec un cycliste", basis * bike.normal, speed * axis};
-            }
-        };
         cycles::visit(F(point), seconds, 3.f, [&](F p, F forward, F gradient, double d, unsigned i) {
             cyclist(p, forward, gradient, d, i, 0.f, (cycles::distanceAt(i, seconds + step) - d) / step);
         });

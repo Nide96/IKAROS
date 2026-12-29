@@ -236,5 +236,5 @@ int main(int argc, char **argv) {
     shader(dir / "glazing.frag.spv", 14, 1);
     shader(dir / "reflected.frag.spv", 14, 1);
     shader(dir / "alpine.frag.spv", 6, 0);
-    shader(dir / "actor.frag.spv", 5, 0);
+    shader(dir / "actor.frag.spv", 6, 0);
 }

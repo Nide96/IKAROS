@@ -338,6 +338,43 @@ void blocked() {
 } // namespace
 
 // Replay control events on CPU, inside the disposable test directory.
+void firstFlights() {
+    LaunchSettings profile;
+    profile.map = 1;
+    profile.mode = 4;
+    profile.hud = 0;
+    profile.destination = 7;
+    profile.trialSector = 2;
+    profile.vkQuality = LaunchSettings::Eco;
+    for (auto which : {LaunchSettings::Iena, LaunchSettings::Tunnel, LaunchSettings::Sprint}) {
+        auto s = profile.firstFlight(which);
+        const bool bridge = which == LaunchSettings::Iena;
+        Pilot p(true, s.departure(), false, false, s.dynamicWorld(), false, true);
+        p.configure(s);
+        check(p.f.paris && p.hud && p.ienaGuide && p.viewId() == 1 && !p.weather && p.lighting == 1 &&
+              !p.streetPlan && !p.f.env.breeze, "First flight does not match briefing");
+        if (which == LaunchSettings::Tunnel) {
+            check(p.traffic && p.f.grounded && p.f.departure == tunnelPad, "Missing ramp");
+            check(glm::length(p.f.a.p - tuileries::point(0.,0.,foot)) < .01, "Ramp support");
+            check(glm::dot(p.f.a.q * V(0.,0.,-1.), glm::normalize(tuileries::point(8.) - tuileries::point(0.))) > .995,
+                  "Ramp heading");
+            for (int i = 0; i < 90; ++i)
+                p.advanceSticks({.36, 0., 0., 0.}, 8);
+            check(!p.f.grounded && !p.f.crashed, "Ramp lift");
+        }
+        if (which != LaunchSettings::Sprint)
+            key(p, SDLK_F4);
+        check(p.f.rush.active && p.f.mode == SPORT && !p.f.rush.first &&
+              p.f.rush.course == trialAt(0, bridge ? 0 : louvrePad), "F4 from discovery");
+        key(p, SDLK_RETURN);
+        key(p, SDLK_F4);
+        check(p.f.mode == GPS && p.f.grounded && !p.f.rush.active &&
+              p.f.departure == unsigned(bridge ? 0 : tunnelPad), "Return pad after restart");
+    }
+    const auto id = trialAt(0, louvrePad);
+    check(trial::atPad(0, tunnelPad, id+1) == id+1 && trial::atPad(0, tunnelPad, 0) == id,
+          "Ambiguous tunnel selection");
+}
 void checkObservation() {
     fs::create_directory("local");
     auto events = [] {
@@ -352,7 +389,9 @@ void checkObservation() {
         return result;
     };
     unsetenv("IKAROS_STUDY_051");
+    unsetenv("IKAROS_STUDY_057");
     study::note("home");
+    check(!fs::exists("local/study-057.tsv"), "0.57 study enabled by default");
     check(events().empty(), "Telemetry enabled by default");
     setenv("IKAROS_STUDY_051", "1", 1);
     Pilot p(true, 0, false, false, true);
@@ -391,6 +430,18 @@ void checkObservation() {
     p.studyFrame();
     check(events().ends_with(" result retry chrono result retry"), "Missing full keyboard restart");
     unsetenv("IKAROS_STUDY_051");
+    setenv("IKAROS_STUDY_057", "1", 1);
+    study::note("home");
+    p.studyFrame();
+    pad.fly(.74);
+    p.studyFrame();
+    key(p, SDLK_RETURN);
+    p.studyFrame();
+    unsetenv("IKAROS_STUDY_057");
+    std::ifstream input("local/study-057.tsv");
+    const std::string log(std::istreambuf_iterator<char>(input), {});
+    check(log.find("\tresult\tiena-v1\tfinish\n") != std::string::npos &&
+          log.ends_with("\tretry\tiena-v1\t-\n"), "Unkeyed 0.57 study");
     std::cout << "Study events verified on CPU •" << events() << '\n';
 }
 
@@ -416,6 +467,7 @@ int main(int argc, char **argv) {
     fs::copy_file(base / "flight.cfg", base / "observation/flight.cfg");
     fs::create_directory_symlink(source / "assets", base / "observation/assets");
     fs::current_path("observation");
+    firstFlights();
     checkObservation();
     fs::current_path(base);
     fs::create_directory("blocked");

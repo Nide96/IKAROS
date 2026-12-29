@@ -2,12 +2,33 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <zlib.h>
 
 namespace ik::paris_streets {
 // IKR1 samples signed distance to the kerb at the centres of metre cells.
 // The IGN road centre lines also include the two covered walkways. Resolve
 // just their junctions here, before uploading the tile to either renderer.
 inline void junctions(int column, int row, uint8_t *tile) {
+    // Tuileries exit. The old kerb follows the wall centreline for a few
+    // metres. Ease the pavement around the toe. Restrict changes to the
+    // signed road distance in this survey, preserving the lane axes, paint
+    // confidence, traffic paths and the quay above it.
+    if (column == 22 && row == 15 && crc32(0, tile, 256 * 256 * 4) == 0x163714c5u) {
+        for (int x = 3686; x <= 3695; ++x) {
+            const float dx = x + .5f - 3690.8f;
+            const float shift = std::max(0.f, .48f - .021f * dx * dx);
+            for (int z = -192; z <= -182; ++z) {
+                if (std::abs(z + .5f + 187.5f - .56f * (x + .5f - 3690.f)) > 2.4f)
+                    continue;
+                auto &r = tile[4 * ((z + 256) * 256 + x - 3584)];
+                const float edge = (float(r) - 64.f) / 16.f;
+                const float falloff = std::clamp(1.7f - std::abs(edge - .28f), 0.f, 1.f);
+                if (r >= 44)
+                    r = uint8_t(std::max(44, int(r) - int(std::lround(16.f * shift * falloff))));
+            }
+        }
+        return;
+    }
     if (column < 24 || column > 25 || (row != 12 && row != 13))
         return;
     auto strip = [&](int x0, int z0, int x1, int z1, auto distance) {

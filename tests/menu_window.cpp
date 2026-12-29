@@ -343,6 +343,16 @@ static void simulate(const fs::path &captures) {
                                  std::to_string(index));
     };
     app.showHome();
+    hit(MysteryKey, SDLK_I);
+    check(app.m.intro == Settings::Iena && app.result == Stay, "Iena briefing");
+    hit(MysteryKey, SDLK_ESCAPE);
+    hit(MysteryKey, SDLK_U);
+    hit(MysteryKey, SDLK_S);
+    check(app.m.intro == Settings::Sprint, "Mouse sprint");
+    hit(MysteryKey, SDLK_G);
+    check(app.m.intro == Settings::Tunnel, "Mouse tunnel");
+    hit(MysteryKey, SDLK_ESCAPE);
+    check(app.m.home == Model::Tunnel && app.result == Stay, "Mouse return focus");
     hit(MysteryKey, SDLK_K);
     check(app.m.passportPage.has_value(), "Passport button");
     hit(PassportTab, PassportPage::Records);

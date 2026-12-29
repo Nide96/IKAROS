@@ -337,6 +337,7 @@ struct Controls {
         }
     }
     void showHome() {
+        m.intro = Settings::None;
         m.missionMap = m.compareShot = false;
         m.passportPage.reset();
         m.fromHome = true;
@@ -359,6 +360,19 @@ struct Controls {
     }
     bool replayFilm=false;
     void homeKey(SDL_Keycode k) {
+        if (m.intro != Settings::None) {
+            if (k == SDLK_ESCAPE)
+                m.intro = Settings::None;
+            else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
+                result = Launch;
+            else if (m.home == Model::Tunnel) {
+                if (k == SDLK_G) m.intro = Settings::Tunnel;
+                if (k == SDLK_S) m.intro = Settings::Sprint;
+                if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_TAB)
+                    m.intro = m.intro == Settings::Tunnel ? Settings::Sprint : Settings::Tunnel;
+            }
+            return;
+        }
         switch (k) {
         case SDLK_ESCAPE: result = Leave; return;
         case SDLK_F7: replayFilm=true; return;
@@ -367,17 +381,8 @@ struct Controls {
             else notice=tr("Préférence non enregistrée.", "Could not save setting.");
             return;
         case SDLK_L: return language(!m.s.language);
-        case SDLK_LEFT: m.home = Model::Free; return;
-        case SDLK_RIGHT: m.home = m.home == Model::Free ? Model::TimedRuns : m.home; return;
-        case SDLK_UP: m.home = (m.home + Model::Passport) % (Model::Passport + 1); return;
-        case SDLK_DOWN:
-        case SDLK_TAB: m.home = (m.home + 1) % (Model::Passport + 1); return;
-        case SDLK_V: m.home = Model::Free; break;
-        case SDLK_C: m.home = Model::TimedRuns; break;
-        case SDLK_D: m.home = Model::Photos; break;
-        case SDLK_T: m.home = Model::Train; break;
-        case SDLK_P: m.home = Model::Plan; break;
-        case SDLK_K: m.home = Model::Passport; break;
+        case SDLK_LEFT: case SDLK_RIGHT: case SDLK_UP: case SDLK_DOWN: case SDLK_TAB:
+            return m.moveHome(k);
         case SDLK_J:
         case SDLK_H:
             m.home = Model::Photos;
@@ -386,9 +391,19 @@ struct Controls {
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
         case SDLK_SPACE: break;
-        default: return;
+        default: {
+            auto it = std::find(std::begin(Model::homeKeys), std::end(Model::homeKeys), k);
+            if (it == std::end(Model::homeKeys))
+                return;
+            m.home = int(it - std::begin(Model::homeKeys));
+        }
         }
         const int chosen = m.home;
+        if (chosen == Model::Discover || chosen == Model::Tunnel) {
+            notice.clear();
+            m.intro = chosen == Model::Discover ? Settings::Iena : Settings::Tunnel;
+            return;
+        }
         if (chosen == Model::Passport) {
             notice.clear();
             m.passportPage.emplace();
@@ -738,6 +753,15 @@ struct Controls {
             case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return key(SDLK_RIGHT);
             case SDL_GAMEPAD_BUTTON_DPAD_UP: return key(SDLK_UP);
             case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return key(SDLK_DOWN);
+            default: return;
+            }
+        }
+        if (m.intro != Settings::None) {
+            switch (button) {
+            case SDL_GAMEPAD_BUTTON_BACK: case SDL_GAMEPAD_BUTTON_EAST: return key(SDLK_ESCAPE);
+            case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: return key(SDLK_RETURN);
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return key(SDLK_TAB);
             default: return;
             }
         }

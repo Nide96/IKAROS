@@ -39,6 +39,12 @@ int main(int argc, char **argv) {
             crc32(0, reinterpret_cast<const Bytef *>(v.data()), v.size() * sizeof(v[0])) != fix.checksum)
             throw std::runtime_error("Unexpected storefront or leaf mesh " + std::to_string(fix.block));
     }
+    constexpr unsigned pilot = 50, seriesWalls = ik::parisStreetFronts, trimBlocks = pilot + 2 * seriesWalls;
+    if (map.metro.blocks.size() < trimBlocks + 2)
+        throw std::runtime_error("Missing trim archive");
+    const auto end = map.metro.blocks.size() - 1; // Iena aprons follow the trim archive.
+    const auto start = end - trimBlocks;
+    std::array<bool, trimBlocks> seen{};
     unsigned trimCount = 0, specialized = 0, triangles = 0;
     for (auto &page : gpu::city::layout(map.metro)) {
         if (!page.detail)
@@ -46,8 +52,17 @@ int main(int argc, char **argv) {
         std::vector<QuayVertex> data;
         page.decode(map.metro,data);
         for (auto &part : page.parts) {
-            if (part.trim != (part.block >= map.metro.blocks.size() - 51 && part.block < map.metro.blocks.size() - 1))
+            if (part.trim != (part.block >= start && part.block < end))
                 throw std::runtime_error("Mismatched facade in depth pass " + std::to_string(part.block));
+            if (part.trim) {
+                const auto row = part.block - start;
+                const auto &block = map.metro.blocks[part.block];
+                if (seen[row] || !part.castsShadow || !part.vertices.count ||
+                    part.vertices.count != 3 * block.count || page.detail != block.detail ||
+                    (row >= pilot && (part.haussmann || page.detail != (row % 2 ? 58u : 132u))))
+                    throw std::runtime_error("Invalid trim in depth pass " + std::to_string(row));
+                seen[row] = true;
+            }
             if (part.haussmann) {
                 if (!part.trim || !part.castsShadow)
                     throw std::runtime_error("Expected opaque trim");
@@ -61,8 +76,9 @@ int main(int argc, char **argv) {
     }
     if (specialized != 26 || triangles != 33402)
         throw std::runtime_error("Unexpected Haussmann trim subset");
-    if (trimCount != 50)
+    if (trimCount != trimBlocks)
         throw std::runtime_error("Missing trim in depth pass");
     std::cout << std::size(ponts::parisVisuel) * (96 + 180)
-              << " clear poses, 9 repaired blocks, no duplicate or conflicting faces\n";
+              << " clear poses, 9 repaired blocks, " << trimCount
+              << " trim blocks, no duplicate or conflicting faces\n";
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "tuileries_space.hpp"
 #include "gpu/device.hpp"
 #include "gpu/pilot.hpp"
 #include "rotor_wash.hpp"
@@ -390,7 +391,8 @@ class Renderer {
         }
         // A 96 m footprint at 6.25 cm per texel. The blend ends at 32 m,
         // inside the footprint even on the last frame before recentering.
-        bool closeRefresh = glm::distance(eye, nearAnchor) > recenterDistance || nearSun != sun;
+        const bool closeRefresh = updateNearShadow(glm::distance(eye, nearAnchor), nearSun != sun,
+                                                   refresh && !tiles.shadowReused);
         if (closeRefresh) {
             nearAnchor = eye;
             nearSun = sun;
@@ -448,7 +450,8 @@ class Renderer {
               const ReflectionMask *mask = nullptr, const DistantWater &water = {}) {
         const M culling = reflection ? band.frustum(s.vp, frame.height) : s.vp;
         const F eye = F(s.eyeTime);
-        trees.cull(cmd, culling, eye, reflection, false, budget.sweep);
+        if (!insideGallery)
+            trees.cull(cmd, culling, eye, reflection, false, budget.sweep);
         auto *msaa = frame.msaa;
         SDL_GPUColorTargetInfo surface{};
         surface.texture = msaa ? msaa : dst;
@@ -504,6 +507,7 @@ class Renderer {
                 SDL_BindGPUGraphicsPipeline(pass, occluder);
                 SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
                 city->drawMirrorOccluders(pass, culling, eye, water);
+                actors.occludeVault(cmd, pass, s.vp);
             }
             auto select = [&](bool elevated) {
                 bindCity(elevated ? mirrorOpaque : mirrorCity);
@@ -520,6 +524,7 @@ class Renderer {
                 SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
             });
             actors.occludeTrains(cmd, pass, s.vp);
+            actors.occludeVault(cmd, pass, s.vp);
             bindCity(opaque);
             city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep, {},
                        [&](bool trim) { bindCity(trim ? trimColor : opaque); });
@@ -528,7 +533,7 @@ class Renderer {
                 city->draw(pass, culling, eye, City::Draw::Cutout);
             }
         }
-        if (trees.enabled) {
+        if (trees.enabled && !insideGallery) {
             SDL_GPUTextureSamplerBinding leaves[]{bindings[0], bindings[4]};
             SDL_BindGPUGraphicsPipeline(pass, foliage);
             SDL_PushGPUVertexUniformData(cmd, 0, &plants, sizeof plants);
@@ -538,7 +543,7 @@ class Renderer {
         }
         if (!alpine)
             actors.draw(cmd, pass, s, reflection, field, maps, culling);
-        if (!reflection) {
+        if (!reflection && !insideGallery) {
             SDL_GPUTextureSamplerBinding water[] = {{targetsFor(mirrorScale).mirror, reflectionSampler},
                                                     bindings[0]};
             struct {
@@ -569,14 +574,14 @@ class Renderer {
         if (p.f.rush.active)
             trialMarkers.draw(cmd, pass, s, p.f.rush, reflection ? std::nullopt : p.ghostPose(),
                               float(p.f.c.arm));
-        if (!reflection && glazing && city->hasPanes()) {
+        if (!reflection && !insideGallery && glazing && city->hasPanes()) {
             bindCity(glazing);
             city->drawPanes(pass);
         }
         // Translucent chimney smoke needs the complete sky and lake behind it.
         if (alpine)
             actors.draw(cmd, pass, s, reflection, field, maps, culling);
-        if (!reflection)
+        if (!reflection && !insideGallery)
             actors.precipitation(cmd, pass, s);
         SDL_EndGPURenderPass(pass);
     }
@@ -589,6 +594,7 @@ class Renderer {
     bool adaptivePitch = true;
     bool adaptiveDetail = true, radial = false;
     int mirrorRows = 0;
+    bool insideGallery = false, tunnelCulling = true;
     SDL_GPUTexture *temporalImage() { return targetsFor(sceneScale).history.latest(); }
     void referencePanes(bool legacy) { city->referencePanes = legacy; }
     void referenceReflection(bool enable) { radial = enable; }
@@ -616,6 +622,8 @@ class Renderer {
     unsigned parallelFrames() const { return alpine ? lake->hits() : city->concurrent; }
     unsigned terrainRequests() const { return alpine ? lake->requests() : 0; }
     unsigned mirrorSamples() const { return 1u << samples; }
+    unsigned galleryUploads() const { return actors.galleryUploads; }
+    unsigned galleryDraws() const { return actors.galleryDraws; }
     ParisActivity::Stats activity() const { return actors.stats; }
     float washIntensity() const { return rotor.jet.w; }
     Budget budget;
@@ -868,6 +876,8 @@ class Renderer {
             }
             city->init(dev, copy, core, background);
         }
+        // Reuse the city array and its mipmapped sampler on the vault.
+        actors.stoneMaps = bindings[4];
         SDL_EndGPUCopyPass(copy);
         for (unsigned i = 1; i < mip.size(); ++i)
             if (mip[i])
@@ -1024,12 +1034,15 @@ class Renderer {
         // The shoreline only depends on the camera. Compute it while the
         // actor workers are still preparing this same simulation pose.
         M rays = glm::inverse(glm::translate(viewProjection, p.eye));
-        const float distance =
+        // A closed turn blocks both exits. Retain the full outdoor pass
+        // near either opening or whenever the camera leaves the tunnel.
+        insideGallery = tunnelCulling && paris && !radial && tuileries::enclosed(V(p.eye));
+        const float distance = insideGallery ? 0.f :
             shoreline ? (radial ? shoreline->distance(p.eye) : shoreline->visibleDistance(p.eye, viewProjection))
                       : lake->visibleDistance(p.eye, viewProjection);
         auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height, paris && !radial);
         ReflectionMask mask;
-        const auto water = paris && !radial
+        const auto water = !insideGallery && paris && !radial
                                ? DistantWater(rays, p.eye, distance, reflected.width, reflected.height)
                                : DistantWater{};
         // Looking straight down over the lake usually leaves the entire
@@ -1037,9 +1050,10 @@ class Renderer {
         auto protectWater = [&](const auto &coast) {
             return mask.build(coast, rays, p.eye, distance, reflected.width, reflected.height, band);
         };
-        const bool masked = !radial && mirrorMask &&
+        const bool masked = !insideGallery && !radial && mirrorMask &&
                             (lake ? p.dir.y > -.94f && protectWater(*lake)
-                                  : mask.distant(water, rays, reflected.height, band) || protectWater(*shoreline));
+                                  : mask.banked(rays, p.eye.y, reflected.width, reflected.height, band) ||
+                                    mask.distant(water, rays, reflected.height, band) || protectWater(*shoreline));
         const M mirrorVP = glm::scale(viewProjection, F(1, -1, 1));
         actors.prepare(copy, viewProjection, band.frustum(mirrorVP, reflected.height));
         markFrame(trace, FrameTrace::Actors);
@@ -1080,9 +1094,19 @@ class Renderer {
         reflection.eyeTime.y *= -1;
         reflection.options.y = 1.f;
         reflection.tiles.w = float(reflected.height);
-        mirrorRows = band.end - band.start;
-        view(cmd, reflected.mirror, reflection, p, reflected, true, band, masked ? &mask : nullptr, water);
-        SDL_GenerateMipmapsForGPUTexture(cmd, reflected.mirror);
+        mirrorRows = insideGallery ? 0 : band.end - band.start;
+        // Large river views include two full city draws. Start the lighting
+        // work while the CPU records the mirror, then overlap that pass with
+        // the main view as usual. All commands are for the current pose and
+        // the final submit still fences the entire image, including shadows.
+        if (cmd != present && paris && budget.cinematic() && mirrorRows >= int(reflected.height / 3)) {
+            requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Envoi de la lumière");
+            cmd = requireGPU(SDL_AcquireGPUCommandBuffer(dev), "Préparation du reflet");
+        }
+        if (!insideGallery) {
+            view(cmd, reflected.mirror, reflection, p, reflected, true, band, masked ? &mask : nullptr, water);
+            SDL_GenerateMipmapsForGPUTexture(cmd, reflected.mirror);
+        }
         markFrame(trace, FrameTrace::Reflection);
         if (cmd != present) {
             requireGPU(SDL_SubmitGPUCommandBuffer(cmd), "Envoi des ombres et du reflet");

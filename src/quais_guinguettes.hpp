@@ -17,10 +17,34 @@ struct Builder {
         : s(sites[i]), id(i), detail(lod), paint(i == 0   ? petrol
                                                  : i == 1 ? chalk
                                                  : i == 2 ? F(.115, .159, .217)
-                                                          : rouge) {}
+                                                          : i == 4 ? F(.096, .232, .349)
+                                                 : i == 5 ? F(.31,.088,.115)
+                                                 : i == 6 ? F(.087,.305,.247)
+                                                 : i == 7 ? F(.826,.647,.296) : rouge) {}
     void box(F p, F size, F col, float surface = 0) { m.box(p, size, col, surface); }
     void rod(F u, F v, float r, F c = tar, int n = 5, float material = 0) {
-        m.tubeBetween(u, v, r, c, n, material);
+        // A berth has hundreds of constant-radius rods. Close the final
+        // segment onto vertex zero instead of copying a 2π end station
+        // and emitting two zero-area cap triangles per rod.
+        const F axis = glm::normalize(v - u);
+        const F x = glm::normalize(glm::cross(axis, std::abs(axis.x) < .85f ? X : Z));
+        const F y = glm::cross(axis, x);
+        const unsigned start = m.v.size();
+        for (int j = 0; j < n; ++j) {
+            const float angle = j * 2 * pi / n;
+            const F d = x * cosf(angle) + y * sinf(angle);
+            const unsigned k = m.add(u + r * d, d, c, material);
+            m.add(v + r * d, d, c, material);
+            m.add(u + r * d, -axis, c, material);
+            m.add(v + r * d, axis, c, material);
+            unsigned next = j + 1 == n ? start : k + 4;
+            m.face(k, next, next + 1);
+            m.face(k, next + 1, k + 1);
+            if (j >= 2) {
+                m.face(start + 2, k + 2, k - 2);
+                m.face(start + 3, k - 1, k + 3);
+            }
+        }
     }
     void label(F center, float face, std::u32string_view line, float cap, float length, F color = chalk) {
         furniture::Item panel{center, Z * face, furniture::Kind::Kiosk};
@@ -100,18 +124,16 @@ struct Builder {
         }
         rod(o + U * .28f, o + Z * (-face * .13f) + U * .28f, .029f);
     }
+#include "quais_bordage.inc"
     void boat() {
         const bool small = s.launch();
         const float k = s.cabin(), cx = s.cabinX(), w = s.width(), front = cx + k, step = small ? .44f : .64f;
         const F steel = id == 1 ? petrol : tar, trim = id == 1 ? rouge : brass;
-        // Chines narrow at both ends. Continuous rubbing strake above the red oxide boot top.
+        // The rubbing strake and cap rail meet the top of the flared plating.
         auto band = [&](F p, F q) {
-            auto pos = [](F v, float y, float inset) { return v * inset + U * y; };
-            auto strip = [&](float y0, float y1, F c, float d0 = 1, float d1 = 1) {
-                m.quad(pos(p, y0, d0), pos(q, y0, d0), pos(q, y1, d1), pos(p, y1, d1), c);
+            auto strip = [&](float y0, float y1, F c) {
+                m.quad(p + U * y0, q + U * y0, q + U * y1, p + U * y1, c);
             };
-            strip(-.74f, .154f, F(.365, .081, .063), .89f, .971f);
-            strip(.154f, h - .33f, paint, .971f, 1);
             strip(h - .33f, h - .244f, trim);
             strip(h - .244f, h - .084f, steel);
             strip(h - .084f, h, oak);
@@ -166,7 +188,11 @@ struct Builder {
             }
             if (detail) {
                 label({cx, t - .297f, side * (w + .273f)}, side,
-                      small     ? U"LA MOUETTE"
+                      id == 4   ? U"LE PONTON    BISTROT"
+                      : id == 5 ? U"LES HIRONDELLES    BRASSERIE"
+                      : id == 6 ? U"LA RIVE DROITE    JAZZ"
+                      : id == 7 ? U"LA LIBELLULE"
+                      : small   ? U"LA MOUETTE"
                       : id == 0 ? U"LE SILLAGE    RESTAURANT"
                                 : U"L'ESCALE    CAFÉ CONCERT",
                       small ? .194f : .245f, 2 * k - .8f);
@@ -305,7 +331,9 @@ struct Builder {
         }
     }
     void terrace() {
-        box({0, h - .19f, 0}, {2 * a, .38f, 2 * b}, mahogany);
+        // Dark fascia, lighter oak nose along the upper edge of the pontoon.
+        box({0, h - .233f, 0}, {2 * a, .294f, 2 * b}, mahogany);
+        box({0, h - .043f, 0}, {2 * a, .086f, 2 * b}, oak);
         plank({0, h + .009f, 0}, 2 * a, 2 * b, 39);
         const float x = kioskX, z = kioskZ, w = 3.8f;
         box({x, t - .10f, z}, {8.08, .22, 3.54}, petrol);
@@ -320,7 +348,7 @@ struct Builder {
                 box({u + side * .114f, h + 1.5f, z + (j - 1) * .86f}, {.06f, 1.94f, .054f}, brass);
         }
         for (int i = 0; i < 24; i++) {
-            F tone = (i % 2) ? rouge : chalk;
+            F tone = (i % 2) ? (id == 8 ? F(.083,.358,.305) : rouge) : chalk;
             float u = x + (i - 11.5f) * .346f;
             m.box({u, t - .386f, -.98f}, {.346, .057, 1.79}, tone, 0, turn(-.245f, X));
             box({u, t - .704f, -1.846f}, {.346, .241, .052}, tone);
@@ -329,7 +357,7 @@ struct Builder {
         }
         box({x, t + .246f, -.27f}, {6.82, .64, .15}, petrol);
         if (detail) {
-            label({x, t + .246f, -.351f}, -1, U"LA RIVE   CAFÉ - BAR", .391f, 6.42f, ivory);
+            label({x, t + .246f, -.351f}, -1, id == 8 ? U"LA HALTE   CAFÉ" : U"LA RIVE   CAFÉ - BAR", .391f, 6.42f, ivory);
             for (float q : {-2.f, 2.f}) {
                 box({x + q, h + 1.894f, z + 1.38f}, {3.11, 1.46, .125}, tar);
                 label({x + q, h + 2.294f, z + 1.309f}, -1, q > 0 ? U"MENU DU JOUR" : U"BOISSONS", .172f,
@@ -374,11 +402,17 @@ struct Builder {
                                : U"14",
                       .116f, .699f);
     }
-    Mesh build() {
-        if (s.kiosk())
-            terrace();
-        else
+#include "quais_scene.inc"
+    Mesh build(bool eveningOnly=false) {
+        if(eveningOnly)evening();
+        else if(s.kiosk())terrace();
+        else{
             boat();
+            if(concert(id))stage();
+        }
+        return finish();
+    }
+    Mesh finish() {
         const auto basis = s.basis();
         for (auto &v : m.v) {
             v.p = s.origin + basis * v.p;
@@ -387,6 +421,24 @@ struct Builder {
         return std::move(m);
     }
 };
+// A separate skin keeps daylight and blue hour from duplicating the whole
+// superstructure in RAM. Day and night use the same draw and depth passes.
+inline const Mesh &hullSkin(unsigned id, unsigned lod, bool evening) {
+    static const auto skins = [] {
+        std::array<std::array<Mesh, 5>, sites.size()> all;
+        for (unsigned i = 0; i < sites.size(); ++i) {
+            if (sites[i].kiosk())
+                continue;
+            for (unsigned j = 0; j < (sites[i].launch() ? 1u : 5u); ++j) {
+                Builder shell(i, (j + 1) / 2);
+                shell.plating(j && j % 2 == 0);
+                all[i][j] = shell.finish();
+            }
+        }
+        return all;
+    }();
+    return skins.at(id).at(!lod || sites[id].launch() ? 0 : lod * 2 - 1 + evening);
+}
 // Three immutable meshes per berth. Build this cache on the first approach,
 // never regenerate the shop lettering or the shape of the hull per frame.
 inline const Mesh &cached(unsigned id, unsigned lod) {
@@ -399,8 +451,18 @@ inline const Mesh &cached(unsigned id, unsigned lod) {
     }();
     return store.at(id).at(lod);
 }
+inline const Mesh &nightLights(unsigned id, unsigned lod) {
+    static const auto lights=[]{
+        std::array<std::array<Mesh,2>,sites.size()> all;
+        for(unsigned i=0;i<sites.size();++i) if(!sites[i].launch())
+            for(unsigned j=0;j<2;++j)all[i][j]=Builder(i,j).build(true);
+        return all;
+    }();
+    return lights.at(id).at(lod!=0);
+}
+#include "quais_equipage_render.inc"
 inline unsigned append(Mesh &mesh, F eye, double elapsed, int weather, int quality,
-                       const paris_walk::Aircraft &drone) {
+                       const paris_walk::Aircraft &drone, int light=1) {
     unsigned count = 0;
     for (unsigned i = 0; i < sites.size(); ++i) {
         auto &s = sites[i];
@@ -408,11 +470,18 @@ inline unsigned append(Mesh &mesh, F eye, double elapsed, int weather, int quali
         if (d > 470.f)
             continue;
         int lod = d < 54.f ? 2 : d < 145.f ? 1 : 0;
-        const auto &part = cached(i, lod);
-        unsigned base = mesh.v.size();
-        mesh.v.insert(mesh.v.end(), part.v.begin(), part.v.end());
-        for (unsigned j : part.idx)
-            mesh.idx.push_back(base + j);
+        auto copyPart=[&](const Mesh &part){
+            unsigned base = mesh.v.size();
+            mesh.v.insert(mesh.v.end(), part.v.begin(), part.v.end());
+            for (unsigned j : part.idx)
+                mesh.idx.push_back(base + j);
+        };
+        if (!s.kiosk())
+            copyPart(hullSkin(i, lod, light == 2));
+        copyPart(cached(i,lod));
+        if(light==2&&!s.launch()&&d<274.f)copyPart(nightLights(i,lod));
+        if(!s.kiosk()&&!s.launch()&&d<110.f)
+            drawCrew(mesh,s,i,eye,elapsed,quality,weather);
         count += !s.kiosk();
         if (s.kiosk() && d < 80.f) {
             for (int j = 0; j < 2; j++) {

@@ -109,8 +109,15 @@ void main(){
     if(dot(h,v)>0.)h=-h;
     vec3 q=(lightVP*vec4(pos+.12*h,1.)).xyz*.5+.5;
     float shadow=1.;
-    if(shaded!=0&&max(abs(q.x-.5),abs(q.y-.5))<.49)
-       shadow=texture(shade,vec3(q.xy,q.z-.00016));
+    if(shaded!=0&&max(abs(q.x-.5),abs(q.y-.5))<.49) {
+        q.z-=.00016;
+        if(lighting==2 && (surface==13 || surface==14)) {
+            // Same dusk footprint as Vulkan on the wider 2280 x 960 m atlas.
+            vec3 a=vec3(vec2(.42,.18)/vec2(2280.,960.),0.);
+            vec3 b=vec3(vec2(-.18,.42)/vec2(2280.,960.),0.);
+            shadow=.25*(texture(shade,q+a)+texture(shade,q-a)+texture(shade,q+b)+texture(shade,q-b));
+        } else shadow=texture(shade,q);
+    }
     float ndl=max(0.,dot(h,solar))*shadow;
     float rim=pow(1.-abs(dot(v,h)),3.);
     vec3 ray=reflect(v,h);
@@ -120,7 +127,16 @@ void main(){
     vec3 ambient=mix(vec3(.39,.375,.385),vec3(.65,.756,.89),.5+.5*h.y);
     vec3 rgb=c*(ambient+vec3(.77,.57,.35)*ndl*(1.-.84*weather));
     if(surface==8) {
-        color=vec4(clamp(c*(lighting==2?1.18:1.04),0.,1.),1.);
+        vec3 paint=c;
+        if(abs(n.z)>1.5) {
+            // Tuileries murals. The cone broadens towards the plinth.
+            float x=mod(n.x+1.09,4.)-2.;
+            float high=smoothstep(.32,4.27,n.y);
+            float pool=exp2(-x*x*(.56+1.48*high));
+            vec3 strip=n.z>0.?vec3(1.,.844,.63):vec3(.67,.872,1.);
+            paint*=.86+strip*(.16+(.36+.51*high)*pool);
+        }
+        color=vec4(clamp(paint*(lighting==2?1.18:1.04),0.,1.),1.);
         return;
     }
     if(surface==1){
@@ -132,14 +148,14 @@ void main(){
             reflected*=1.-.19*fabric*(1.-rim);
         }
         rgb=mix(rgb*.72,reflected,.21+.61*rim)+.82*spec*(1.-weather);
-    }else if(surface==4){
+    }else if(surface==4 || surface==14){
         rgb=mix(rgb,atmosphere(ray),.14+.27*rim)+.67*spec*(1.-weather);
     }else if(surface==2||surface==3){
         if(stopLight<0.) rgb=rgb*.27+spec*.18*(1.-weather);
         else rgb=c*(surface==2?1.63:1.04+stopLight*1.1)/day;
     }else if(surface==5){
         color=vec4(c,.34);return;
-    }else if(surface==0) {
+    }else if(surface==0 || surface==13 || surface==15) {
         rgb+=.135*spec+.06*rim;
         rgb=mix(rgb,vec3(.8,.87,.94),climate.y*.45*smoothstep(.82,.99,h.y));
     }
@@ -249,7 +265,7 @@ struct ParisAnimation {
     Shader actor, fall;
     ParisShelter shelter;
     std::array<Buffer, ParisActivity::fixtures * 2> models;
-    Buffer people;
+    Buffer people, murals;
     GLuint instances = 0, fallVAO = 0, fallVBO = 0;
     ParisMoment frame{};
     void init() {
@@ -280,6 +296,11 @@ struct ParisAnimation {
         if (!worker)
             init();
         frame = now;
+        if (frame.paris && !murals.vao) {
+            Mesh all;
+            quais_tuileries::Gallery{}.pack(all);
+            murals.init(all);
+        }
         // The renderer only needs the original records for Seine cruises.
         static const std::vector<Car> noCars;
         worker->submit(frame, frame.paris ? perthMap(true).metro.cars : noCars);
@@ -336,6 +357,11 @@ struct ParisAnimation {
                          GL_STREAM_DRAW);
             glDrawElementsInstanced(GL_TRIANGLES, models[i].count, GL_UNSIGNED_INT, nullptr, list.size());
             submitted += models[i].count * list.size();
+        }
+        if (frame.paris && murals.count && quais_tuileries::Gallery::visible(frame.eye)) {
+            actor.set("crowds", 1);
+            murals.draw();
+            submitted += murals.count;
         }
         if (people.count) {
             actor.set("crowds", 1);

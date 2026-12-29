@@ -1,5 +1,6 @@
 #pragma once
 #include "gpu/endurance_flight.hpp"
+#include "gpu/quais_inspection.hpp"
 #include "gpu/flight_recording.hpp"
 #include "gpu/flight_stability.hpp"
 #include "gpu/frame_trace.hpp"
@@ -155,6 +156,31 @@ template <class Game> void review(Game &g, const endurance::Route &r, const std:
         movie.close();
     }
     inspect(g, r, out, pictures, [] {}, ready);
+    if (r.site == endurance::Iena) {
+        bankPhotos(g, pictures, ready);
+        p.startTrial(trialAt(0, 60), 0, false);
+        ready(45);
+        FlightMovie tunnelFilm("inspection-tuileries-" + stamp);
+        FlightCapture readback(d.dev, d.color, tunnelFilm);
+        tunnelFilm.start(true);
+        static_assert(stride == 16);
+        auto filmFrame = [&] {
+            if (!g.frame(true, {}, true, 0, nullptr, &readback))
+                throw std::runtime_error("Inspection du tunnel interrompue");
+            checkTarget();
+        };
+        for (int i = 0; i < 120 * hz && !p.trialFinished(); ++i) {
+            filmFrame();
+            for (int j = 0; j < 2 && !p.trialFinished(); ++j)
+                p.advanceTrial(referenceCircuit(p.f, .94), 8);
+        }
+        if (!p.f.done || !p.f.rush.complete() || p.f.crashed || p.f.drillMiss || !p.race.assisted ||
+            p.race.saved || p.race.record || p.race.userFlight() || p.race.medal != Medal::None)
+            throw std::runtime_error("Traversée des Tuileries incomplète");
+        for (int i = 0; i < 45; ++i)
+            filmFrame();
+        tunnelFilm.close();
+    }
     d.verify(true);
     std::ofstream txt(out + ".txt");
     txt << "IKAROS = inspection-1\nAPI = vulkan\nRenderer = " << d.renderer << "\nDriver = " << d.driver

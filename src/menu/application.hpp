@@ -42,6 +42,8 @@ inline Outcome runGame(const fs::path &dir, Settings &config, bool deck, int act
         args[i++] = retry ? "--fallback-gl" : "--configured";
         if (action >= FirstTool)
             args[i++] = tool.c_str();
+        else if (action == Launch && config.intro != Settings::None)
+            args[i++] = Settings::introArgs[config.intro];
         return runChild(args, action == Launch ? app : nullptr, vk, retry, presented);
     };
     // The launcher saved the entire plan before spawning the game. Reload the
@@ -361,10 +363,9 @@ struct Window : Controls {
             if (m.photoMenu >= 0) {
                 if (key == SDLK_J || key == SDLK_H)
                     m.photoMenu = key == SDLK_H ? 1 : 0;
-            } else if (m.home >= 0 && !m.passportPage) {
-                constexpr int keys[] = {SDLK_V, SDLK_C, SDLK_D, SDLK_T, SDLK_P, SDLK_K};
-                for (int i = 0; i <= Model::Passport; ++i)
-                    if (key == keys[i])
+            } else if (m.home >= 0 && !m.passportPage && m.intro == Settings::None) {
+                for (int i = 0; i < int(std::size(Model::homeKeys)); ++i)
+                    if (key == int(Model::homeKeys[i]))
                         m.home = i;
             }
         }

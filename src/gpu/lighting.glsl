@@ -136,6 +136,85 @@ vec3 sunEnergy(vec3 palette) {
     return palette*(vec3(1.06,1.22,1.44)+.6*palette);
 }
 
+// Fixed Paris fixtures. The base masonry and the streamed dress stones
+// share these metre coordinates, including in the reflected view. Evaluate
+// the closest strip analytically instead of walking a list of point lights.
+vec2 quayFrame(vec2 d,vec2 axis) {
+    return vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x)));
+}
+
+// The hood above a picture cuts off the upper lobe. Broaden the pool
+// towards the bottom of the enamel and keep a dark seam between panels.
+float pictureLight(float u,float v,float h,float halfWidth) {
+    float edge=max(0.,abs(u)-halfWidth);
+    float d2=1.65*edge*edge+1.4*v*v+.37*h*h;
+    return (1.-smoothstep(.0,.48,h))*(1.-smoothstep(2.,5.,d2))/(1.+d2);
+}
+
+vec3 seineLight(vec3 p,float ny,float dist) {
+    float altitude=abs(eyeTime.y);
+    if(options.x!=1. || altitude>=21. || dist>=64. || p.y>=9. || p.y<0.) return vec3(0.);
+    bool blue=sunLight.w>1.5;
+    float warm=0.,sky=0.;
+    if(eyeTime.x<375. && abs(eyeTime.z+370.)<223.) {
+        // quais_iena.hpp: five brass insets on each of eight pier faces.
+        // Match both the fitted deck skew and the slight pier skew.
+        vec2 st=quayFrame(p.xz-vec2(95.98,-375.43),vec2(.703092,.711099));
+        float t=-st.y-(13.779+.0129*st.x);
+        float s=st.x+.0019*t-.039;
+        float x=abs(s-31.166*clamp(round(s/31.166),1.,4.));
+        if(abs(t)<16.95 && x<20.) {
+            float crossfall=x-1.80;
+            float h=p.y-2.785;
+            float k=t-6.9*clamp(round(t/6.9),-2.,2.);
+            float end=max(0.,abs(k)-.77);
+            float spread=1.+.11*h*h+.055*crossfall*crossfall;
+            float beam=spread/(spread+1.23*end*end);
+            float zone=(1.-smoothstep(14.,16.95,abs(t)))*(1.-smoothstep(16.,20.,x))
+                      *(1.-smoothstep(8.15,9.,p.y))*smoothstep(.04,1.38,p.y);
+            warm=zone*beam/(1.+.089*crossfall*crossfall+.22*h*h);
+            // Cool river bounce on the underside keeps the far portal clear.
+            sky=zone*max(0.,-ny)*(.045+.044*smoothstep(3.,14.,abs(t)));
+        } else if(blue && p.y<2.8) {
+            // Gangway lamps at berths 4, 5 and 6. The third bank faces the
+            // other way. Confine the light to the surveyed stone landing.
+            vec3 q;
+            if(p.z> -300.)
+                q=vec3(quayFrame(p.xz-vec2(145.662,-260.581),vec2(.686071,-.727535)),p.y)-vec3(8.2,7.895,1.026);
+            else if(p.z> -430.)
+                q=vec3(quayFrame(p.xz-vec2(254.860,-376.284),vec2(.691863,-.722028)),p.y)-vec3(8.3,8.597,1.935);
+            else
+                q=vec3(quayFrame(p.xz-vec2(229.162,-483.346),vec2(-.648996,.760792)),p.y)-vec3(8.2,8.340,1.785);
+            float d2=.102*q.x*q.x+.46*q.y*q.y+q.z*q.z;
+            warm=.54*(1.-smoothstep(.0,4.,d2))*smoothstep(-.34,0.,q.y)*(1.-smoothstep(.08,.58,q.z));
+        }
+    } else if(abs(eyeTime.x-3179.)<87. && abs(eyeTime.z+311.)<87.) {
+        // Carrousel: six ceiling lights alternate with the dressed ribs.
+        vec2 uv=quayFrame(p.xz-vec2(3182.,-318.),normalize(vec2(147.,56.)));
+        float u=abs(uv.x)-5.13*(min(floor(abs(uv.x)/5.13),2.)+.5);
+        float v=uv.y-7.75;
+        float h=p.y-6.355;
+        float cone=.35*u*u+.135*v*v+.076*h*h;
+        float pool=(.63+.23*ny)/(1.+cone);
+        float wall=pictureLight(u,uv.y-4.03,p.y-5.021,1.77);
+        warm=(pool+.76*wall)*(1.-smoothstep(14.1,16.35,abs(uv.x)))
+            *(1.-smoothstep(3.75,3.98,abs(v)))*(1.-smoothstep(6.45,6.65,p.y));
+    } else if(abs(eyeTime.x-3751.)<95. && abs(eyeTime.z-34.)<95.) {
+        // Pont Neuf: three enamel panels on either side of the skew towpath.
+        // Enclose the entire falloff of all six lamps. The far bank and
+        // the vault outside this box have an exactly zero contribution.
+        if(altitude>=13. || p.y<.5 || p.y>4.76 ||
+           any(greaterThan(abs(p.xz-vec2(3751.5,34.5)),vec2(10.5,9.5)))) return vec3(0.);
+        vec2 uv=quayFrame(p.xz-vec2(3757.006,45.626),vec2(.85315970,.52164982));
+        float u=min(abs(uv.x+16.475),min(abs(uv.x+11.),abs(uv.x+4.575)));
+        float v=abs(-uv.y-3.35+.295*uv.x);
+        warm=pictureLight(u,v-1.98,p.y-4.271,1.01)*(1.-smoothstep(2.07,2.24,v))
+            *(1.-smoothstep(10.,13.,altitude));
+    } else return vec3(0.);
+    float fade=(1.-smoothstep(42.,64.,dist))*(1.-smoothstep(16.,21.,altitude));
+    return fade*(warm*(blue?.44:.235)*vec3(1.,.673,.352)+sky*vec3(.39,.69,1.));
+}
+
 // Cook-Torrance direct BRDF: GGX distribution, Smith-Schlick masking,
 // Schlick Fresnel. The sun palette already contains the Lambert 1/pi.
 // Approximate gamma 2 for the existing UNORM assets and scene palette.

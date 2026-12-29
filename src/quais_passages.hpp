@@ -1,5 +1,6 @@
 #pragma once
 #include "paris_walk.hpp"
+#include "furniture_text.hpp"
 
 // Surface details on the existing Paris collision mesh. Dimensions in metres.
 // LiDAR sets the exposed bank heights. Hidden surfaces are modelled from photographs.
@@ -24,6 +25,8 @@ inline void wash(Mesh &m, F a, F b, F c, F d, F lower, F upper) {
 }
 inline constexpr F bed{.316f, .277f, .224f}, limestone{.57f, .489f, .36f}, iron{.065f, .087f, .089f};
 
+#include "quais_passages_louvre.inc"
+
 inline void pontRoyal(Mesh &m, bool close) {
     // The resident bridge and the path are not parallel. Use the two exposed
     // faces of the actual abutment rather than the recessed bank wall.
@@ -32,6 +35,7 @@ inline void pontRoyal(Mesh &m, bool close) {
             return royal.at(u, -.299f - u * .0182f + inset, h);
         };
         wash(m, wall(a, 1.52f), wall(b, 1.52f), wall(b, 1.91f), wall(a, 1.91f), bed, limestone * .68f);
+        louvre::royalName(m, .5f * (a + b), close);
         int row = 0;
         for (float h = 1.91f; h < 5.68f; h += .463f, ++row) {
             m.quad(wall(a, h), wall(b, h), wall(b, h + .012f), wall(a, h + .012f), bed);
@@ -134,6 +138,7 @@ inline void pontCarrousel(Mesh &m, bool close) {
     // actors in both renderers. No moving light, particles or animated glow.
     m.box(g.at(0, 7.75f, crown - .016f), {31.18f, .048f, .047f}, iron, 0, rot);
     for (int i = -3; i < 3; ++i) {
+        louvre::carousel(m, i + 3, close);
         float u = 5.13f * (i + .5f);
         m.box(g.at(u, 7.75f, crown - .053f), {1.38f, .06f, .204f}, iron, 0, rot);
         m.box(g.at(u, 7.75f, crown - .092f), {1.31f, .032f, .154f}, {.93f, .781f, .509f}, 8, rot);
@@ -146,10 +151,12 @@ inline void pontCarrousel(Mesh &m, bool close) {
 
 inline void pontArts(Mesh &m, bool close) {
     const auto &g = arts;
+    int picture = 0;
     // The five bearings step towards the water. Use the foundations moved
     // by portlouvre.ikh, not the former feet of the ironwork.
     for (auto [u, v] : {std::pair(.865f, -1.670f), std::pair(3.354f, -1.598f), std::pair(5.966f, -1.522f),
                         std::pair(8.578f, -1.446f), std::pair(11.068f, -1.374f)}) {
+        louvre::artsSun(m, u, v, picture++, close);
         auto front = [&](float x, float h, float depth = .015f) { return g.at(u + x, v + depth, h); };
         wash(m, front(-.459f, 2.34f), front(.459f, 2.34f), front(.459f, 2.62f), front(-.459f, 2.62f), bed,
              limestone * .86f);
@@ -177,6 +184,22 @@ inline void pontArts(Mesh &m, bool close) {
 
 #include "quais_passages_mur.inc"
 
+// These are rigid additions. Reuse the two levels of each bridge instead
+// of rebuilding lettering, disks and barrel joints on every actor frame.
+template <void (*make)(Mesh &, bool)> inline void bridgeDetail(Mesh &mesh, bool close) {
+    static const auto levels = [] {
+        std::array<Mesh, 2> result;
+        make(result[0], false);
+        make(result[1], true);
+        return result;
+    }();
+    const auto &part = levels[close];
+    unsigned base = mesh.v.size();
+    mesh.v.insert(mesh.v.end(), part.v.begin(), part.v.end());
+    for (auto index : part.idx)
+        mesh.idx.push_back(base + index);
+}
+
 inline unsigned append(Mesh &mesh, F eye, double, int, int quality, const paris_walk::Aircraft &) {
     auto visible = [&](F p, float d) {
         F v = eye - p;
@@ -185,11 +208,11 @@ inline unsigned append(Mesh &mesh, F eye, double, int, int quality, const paris_
     auto detail = [&](F p) { return quality > 0 && visible(p, quality == 2 ? 49.f : 34.f); };
     F r = royal.at(17, 2, 4), c = carrousel.at(0, 7.75f, 4), a = arts.at(6, 0, 4), t = tuileries.at(15, 5, 6);
     if (visible(r, 60.f))
-        pontRoyal(mesh, detail(r));
+        bridgeDetail<pontRoyal>(mesh, detail(r));
     else if (visible(c, 87.f))
-        pontCarrousel(mesh, detail(c));
+        bridgeDetail<pontCarrousel>(mesh, detail(c));
     else if (visible(a, 61.f))
-        pontArts(mesh, detail(a));
+        bridgeDetail<pontArts>(mesh, detail(a));
     else if (visible(t, 61.f))
         ramp(mesh, detail(t));
     else

@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     container: debian:bookworm
-    timeout-minutes: 40
+    timeout-minutes: 60
     outputs:
       channel: ${{ steps.publication.outputs.channel }}
       version: ${{ steps.publication.outputs.version }}
@@ -63,6 +63,22 @@ jobs:
             fi
           fi
           printf 'channel=%s\nversion=%s\n' "$channel" "$version" >> "$GITHUB_OUTPUT"
+      - name: Reassemble the full FPV flight and verify its digest
+        if: steps.publication.outputs.channel == 'stable' && steps.publication.outputs.version == '0.62.1'
+        working-directory: docs/v147/film
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat IKAROS-Tuileries-Notre-Dame.mp4.part0[0-4] > IKAROS-Tuileries-Notre-Dame.mp4
+          sha256sum --strict -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.publication.outputs.channel == 'stable' && steps.publication.outputs.version == '0.62.1'
+        with:
+          name: tuileries
+          path: docs/v147/film/IKAROS-Tuileries-Notre-Dame.mp4
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - name: Compile on Debian 12 and run CTest
         run: |
           xargs apt-get install -y --no-install-recommends < packaging/linux/bookworm.txt
@@ -156,7 +172,7 @@ jobs:
   flatpak:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -285,6 +301,12 @@ jobs:
               exports+=("$film")
             done
           fi
+          if [[ $CHANNEL == stable && $VERSION == 0.62.1 ]]; then
+            film="IKAROS-Tuileries-Notre-Dame.mp4"
+            [[ -f $film && -s $film && ! -L $film ]]
+            echo "92ed632ecb1d6f1639b383b2c19ec924c705ba1e8d928ea4ecb200cd7c6afa93  $film" | sha256sum --strict -c -
+            exports+=("$film")
+          fi
           sha256sum "${exports[@]}" | tee SHA256SUMS
           tag="v$VERSION"
           refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
@@ -297,6 +319,11 @@ jobs:
             gallery="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/media/paris-040"
             en="**Under the glass roofs of Paris** · Fly through Panoramas, Jouffroy and Verdeau from launch site 47. Paris now has 59 launch sites and 14 time trials, including 11 new runs through covered passages. Open the map with M to find a flight or a trial. Follow trains at five stations or explore the shops at Les Halles. [In-game screenshots]($gallery/README.en.md)"
             fr="**Sous les verrières de Paris** · Depuis le départ 47, enchaîne les Panoramas, Jouffroy et Verdeau. Paris compte 59 départs et 14 défis, dont 11 nouveaux chronos sous les verrières. Ouvre la carte avec M, suis un train dans une des cinq gares ou explore les boutiques du Forum des Halles. [Captures du jeu]($gallery/README.md)"
+          fi
+          if [[ $CHANNEL == stable && $VERSION == 0.62.1 ]]; then
+            guide="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/v147"
+            en="**Tuileries to Notre-Dame** · Fly a 2,021 m time trial through the tunnel and over the Seine. Press C in the launcher and choose Paris, then Tuileries to Notre-Dame. All 12 gates, the new Paris façades and the riverside improvements are included. [Flight video, controls and screenshots]($guide/README.en.md)"
+            fr="**Des Tuileries à Notre-Dame** · Traversez le tunnel et remontez la Seine en FPV sur 2 021 m. Dans le lanceur, appuyez sur C et choisissez Paris puis Tuileries · Notre-Dame. Au programme, 12 balises, les façades de Paris, les quais et le parvis retravaillés. [Vidéo, commandes et captures]($guide/README.md)"
           fi
           # Creating a ref is atomic. If another run creates the tag first, stop here.
           gh api --method POST "repos/$GH_REPO/git/refs" --silent \

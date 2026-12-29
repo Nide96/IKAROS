@@ -17,6 +17,17 @@ inline Medal award(int score) {
     return score >= 90 ? Medal::Gold : score >= 75 ? Medal::Silver : score >= 60 ? Medal::Bronze : Medal::None;
 }
 
+// The original achievement is a fixed collection. Photos use their persistent
+// journal indices, races use route keys (the menu may reorder them).
+inline constexpr int acePhotos = 50;
+inline constexpr std::array<std::string_view, 19> aceRoutes{
+    "rivoli-v1", "iena-v1", "etoile-v1", "quay-v1", "swan-v1", "grandcerf-v1", "bourg-v1",
+    "panoramas-v1", "jouffroy-v1", "verdeau-v1", "vivienne-v1", "colbert-v1", "brady-v1",
+    "caire-v1", "vero-v1", "prado-v1", "verrieres-sport-v1", "ventre-sport-v1", "sentier-sport-v1"};
+inline bool aceRoute(int id) {
+    return std::find(aceRoutes.begin(), aceRoutes.end(), cityTrials.at(id).key) != aceRoutes.end();
+}
+
 struct Profile {
     std::array<Entry, mystery::places.size()> photos{};
     std::array<Entry, cityTrials.size()> trials{};
@@ -25,6 +36,8 @@ struct Profile {
     static constexpr std::array thresholds{0, 1, 5, 12, 25, total};
     static constexpr std::array insignia{0xb3cadcu, 0x58fbc8u, 0x72cdffu, 0xc4a4ffu, 0xff947bu, 0xffcf54u};
     static_assert(insignia.size() == thresholds.size());
+    static constexpr int ace = int(thresholds.size()) - 1;
+    int missingRaces = int(aceRoutes.size()), missingOther = acePhotos + 2;
     int found = 0, races = 0, completed = 0;
     int gold = 0, silver = 0, bronze = 0;
     int rank = 0, next = 1;
@@ -90,6 +103,8 @@ inline Profile load() {
             }
         }
         p.found += e.completed();
+        if (id < acePhotos && e.completed())
+            --p.missingOther;
         count(e);
     }
     for (int id = 0; id < int(p.trials.size()); ++id) {
@@ -100,6 +115,8 @@ inline Profile load() {
         auto &e = p.trials[id];
         e.seconds = personal.best.seconds();
         e.medal = cityTrials[id].medals.award(e.seconds);
+        if (aceRoute(id))
+            --p.missingRaces;
         ++p.races;
         count(e);
     }
@@ -107,10 +124,18 @@ inline Profile load() {
     p.train = readMission(false);
     count(p.blue);
     count(p.train);
-    for (int i = 1; i < int(Profile::thresholds.size()); ++i)
+    p.missingOther -= p.blue.completed() + p.train.completed();
+    for (int i = 1; i < Profile::ace; ++i)
         if (p.completed >= Profile::thresholds[i])
             p.rank = i;
-    p.next = p.rank + 1 < int(Profile::thresholds.size()) ? Profile::thresholds[p.rank + 1] : 0;
+    if (!p.missingOther && !p.missingRaces) {
+        p.rank = Profile::ace;
+        p.next = 0;
+    } else if (p.rank + 1 == Profile::ace) {
+        p.next = p.completed + p.missingOther + p.missingRaces;
+    } else {
+        p.next = Profile::thresholds[p.rank + 1];
+    }
     return p;
 }
 
@@ -124,9 +149,10 @@ struct Reward {
     const char *title() const { return active() ? Profile::titleFor(rank) : ""; }
 };
 
-inline Reward earned(bool first, Medal medal) {
+inline Reward earned(bool first, Medal medal, bool aceObjective = true) {
     const auto p = load();
-    const bool promoted = first && p.rank > 0 && p.completed == Profile::thresholds[p.rank];
+    const bool promoted = first && p.rank > 0 &&
+                          (p.rank == Profile::ace ? aceObjective : p.completed == Profile::thresholds[p.rank]);
     return {p.rank, p.completed, p.next, first, promoted, medal};
 }
 

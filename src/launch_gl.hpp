@@ -53,6 +53,7 @@ inline void launchOpenGL(Session &g, LaunchSettings s) {
     g.adaptiveRequested = s.adaptive;
     g.radio.adaptive = g.adaptiveRequested && g.radio.sony;
 
+    g.returnToRamp = s.intro == LaunchSettings::Sprint;
     switch (s.activity) {
     case 0:
         g.reset(true, false, -1, s.map != 2, s.map == 0);

@@ -361,6 +361,32 @@ struct ReflectionMask {
     using Grid = std::array<uint64_t, rows>;
     Grid kept{};
 
+    // At low altitude a ground intersection close to the horizon is
+    // ill-conditioned. Test the sign of the ray instead. It is affine in
+    // x and y, so the minimum over a tile enlarged by the entire wave
+    // and mip footprint occurs at a corner. Never infer dry land here.
+    bool banked(const M &rays, float altitude, int w, int h, ReflectionBand band) {
+        using Band = ReflectionBand;
+        if (std::endian::native != std::endian::little || !(altitude > 0.f && altitude < 4.f) ||
+            w < 320 || h < 200 || band.end - band.start < h / 8 || abs(rays[0].y) < .05f)
+            return false;
+        const float u = rays[0].y, v = rays[1].y;
+        const float ex = 1.f / cols + 2.f * (Band::distortion + float(Band::support + 2) / w);
+        const float ey = 1.f / rows + 2.f * (Band::distortion + float(Band::support + 2) / h);
+        const float limit = abs(u) * ex + abs(v) * ey + .0002f;
+        const int start = band.start * rows / h, end = (band.end * rows + h - 1) / h;
+        kept.fill(0);
+        int count = 0;
+        for (int j = start; j < end; ++j) {
+            const float y = rays[3].y + v * (1.f - float(2 * j + 1) / rows);
+            for (int i = 0; i < cols; ++i)
+                if (y + u * (float(2 * i + 1) / cols - 1.f) <= limit)
+                    kept[j] |= uint64_t(1) << i;
+            count += std::popcount(kept[j]);
+        }
+        return count > 0 && count < (end - start) * cols * 7 / 8;
+    }
+
     bool distant(const DistantWater &cone, const M &rays, int h, ReflectionBand band) {
         if (std::endian::native != std::endian::little || cone.slope == 0.f || band.end - band.start < h / 8)
             return false;

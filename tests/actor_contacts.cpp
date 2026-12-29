@@ -257,7 +257,38 @@ static void launches() {
         }
     }
 }
+static void tunnelTraffic() {
+    Flight f;
+    constexpr double t = 19.25;
+    const auto middle = F(tuileries::point(420.));
+    const auto shortCourse = trialAt(0, louvrePad);
+    const auto longCourse = shortCourse + 1;
+    check(cityTrials.at(shortCourse).tunnel() && cityTrials.at(longCourse).cathedral(), "Tunnel routes");
+    for (bool network : {false, true}) {
+        std::vector<V> points;
+        for (int id : {-1, shortCourse, longCourse, -1}) {
+            if (id < 0)
+                f.launchParis(tunnelPad);
+            else
+                f.launchTrial(id);
+            f.liveTraffic = network;
+            int bikes = 0, runners = 0;
+            tuileries_mobility::visit(middle, t, 1100.f, f.streetDrone(),
+                [&](F p, auto...) {
+                    if (!bikes++) points.push_back(V(p) + .88 * up);
+                },
+                [&](const auto &runner) {
+                    if (!runners++) points.push_back(V(runner.place.point) + up);
+                });
+            check(id < 0 ? bikes == 14 && runners == 20 : !bikes && !runners, "Tunnel population");
+            for (V point : points)
+                check(bool(f.actorAt(point, f.actorRadius(), t).cause) == (id < 0), "Invisible tunnel contact");
+            check(!f.actorAt(f.a.p, f.actorRadius(), t).cause, "Occupied tunnel spawn");
+        }
+    }
+}
 int main() {
+    tunnelTraffic();
     streets();
     cycling();
     vehicles();

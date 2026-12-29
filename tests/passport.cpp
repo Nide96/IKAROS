@@ -137,17 +137,38 @@ int main() {
     const auto foreign = trial::encode(fixture(0));
     require(trial::publish(trial::name(0, false), foreign) && trial::publish(trial::name(0, true), foreign)
             && !passport::load().races, "Imported ghost never earns a personal best");
-    for (int id = 0; id < int(p.trials.size()); ++id) {
+    auto finish = [&](int id) {
         auto g = fixture(id);
         require(trial::publish(trial::name(id, true), trial::encode(g, &g.split)), "Publish personal best");
+        const auto result = passport::load();
+        return passport::earned(true, result.trials[id].medal, passport::aceRoute(id));
+    };
+    for (int i = 0; i < 18; ++i)
+        require(!finish(i).promoted, "No early promotion");
+    const auto expert = passport::load();
+    require(expert.completed == 70 && expert.rank == 4 && expert.next == 71, "One original race left");
+    reward = finish(18);
+    require(reward.promoted && reward.completed == 71 && !reward.next && reward.rank == 5,
+            "Original collection earns the permanent title");
+    for (int i : {19, 20}) {
+        reward = finish(i);
+        require(!reward.promoted && reward.rank == 5 && reward.completed == 52 + i + 1 && !reward.next,
+                "Extra course does not award the title again");
     }
+    for (int i : {17, 18})
+        require(fs::remove(trial::name(i, true)), "Remove two old records");
+    p = passport::load();
+    require(p.completed == 71 && p.rank == 4 && p.next == 73, "Two extras cannot replace original races");
+    reward = finish(17);
+    require(!reward.promoted && reward.completed == 72 && reward.rank == 4 && reward.next == 73,
+            "One original race missing at 72");
+    reward = finish(18);
     p = passport::load();
     for (int id = 0; id < int(p.trials.size()); ++id)
         require(p.trials[id].seconds > 0. &&
                 p.trials[id].medal == cityTrials[id].medals.award(p.trials[id].seconds), cityTrials[id].key);
     require(p.races == int(p.trials.size()) && p.completed == p.total && p.next == 0 && p.rank == 5,
             "Complete passport");
-    reward = passport::earned(true, p.trials.back().medal);
     require(reward.promoted && !reward.next && reward.rank == 5 && reward.completed == p.total &&
             std::string(reward.title()) == p.title() && !passport::earned(false, Medal::Gold).promoted,
             "Final promotion and replay");

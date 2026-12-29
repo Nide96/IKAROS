@@ -3,6 +3,7 @@
 #include "airlight.hpp"
 #include "paris_horizon.hpp"
 #include "gpu/indexed.hpp"
+#include "quais_terrain.hpp"
 #include "gpu/draw_order.hpp"
 #include "gpu/relief_lod.hpp"
 #include "gpu/surfaces.hpp"
@@ -12,6 +13,7 @@
 #include <utility>
 #include "perth_materials.hpp"
 #include "storefront_render.hpp"
+#include "notre_dame.hpp"
 #include <exception>
 #include <functional>
 #include <map>
@@ -65,6 +67,35 @@ inline bool nearLandmark(const Sector &cell, F eye) {
     const F offset = eye - glm::clamp(eye, cell.lo, cell.hi);
     return glm::dot(offset, offset) <= sq(72.f);
 }
+
+// A bridge and its submerged foundations share one sector. Only the
+// uninterrupted run of solid masonry at the front of each LOD can use
+// early depth. Leave the first mixed triangle and all later triangles
+// in their original order with the per-fragment waterline test.
+struct Arch {
+    unsigned full = 0, proxy = 0;
+    static Arch collect(const std::vector<QuayVertex> &vertices, const Sector &cell) {
+        if (cell.surface || cell.lo.y > .1f || cell.hi.y < 3.f)
+            return {};
+        auto prefix = [&](unsigned first, unsigned count) {
+            unsigned i = 0;
+            for (; i < count; ++i) {
+                const auto &v = vertices[first + i];
+                if (!(v.p.y > .1f) || (v.id & 63) != 8)
+                    break;
+            }
+            // Avoid adding two pipeline changes for a few isolated faces.
+            return i < 3 * 256 ? 0u : i - i % 3;
+        };
+        return {prefix(cell.first, cell.levels[1]), prefix(cell.proxy, cell.levels[0])};
+    }
+    bool nearby(const Sector &cell, F eye) const {
+        // Even with LOD hysteresis the closest proxy transition in
+        // either view is beyond 193 m. No mutable history in depth pass.
+        const F d = eye - glm::clamp(eye, cell.lo, cell.hi);
+        return full && glm::dot(d, d) <= sq(120.f);
+    }
+};
 
 struct View {
     F eye;
@@ -280,6 +311,44 @@ inline void dressBrass(std::vector<QuayVertex> &data) {
     }
 }
 
+// The Tuileries shell restarts UVs every 2 m. Restore the station on
+// the drawing copy so a 4 m luminaire pitch stays aligned through bends.
+// Each IKH strip has one floor and one soffit quad, from west to east.
+inline void dressTuileries(unsigned block, std::span<QuayVertex> data) {
+    if (block == 54094) {
+        // Original west murals share the plain masonry material with the
+        // ramp and the tunnel roof. The mural panels are double-sided.
+        for (size_t j = 0; j < data.size(); j += 3) {
+            const auto &v = data[j];
+            if (v.id || v.params || std::abs(v.n[1]) > 12)
+                continue;
+            const F p = (v.p + data[j + 1].p + data[j + 2].p) / 3.f - F(2844.139f, 0, -485.577f);
+            float u = p.x * .890446f + p.z * .455105f, side = p.z * .890446f - p.x * .455105f;
+            if (u < 34.18f || u > 86.18f || std::abs(side) < 3.72f || std::abs(side) > 4.12f ||
+                p.y > 7.12f)
+                continue;
+            for (auto &point : data.subspan(j, 3)) {
+                point.id = 41;
+                point.params = 232;
+            }
+        }
+        return;
+    }
+    if (block < 54519 || block > 54531 || data.size() != (block == 54531 ? 20u : 32u) * 24)
+        return;
+    unsigned top = 0, road = 0;
+    for (auto &v : data) {
+        const bool soffit = !v.id && v.n[1] < -120;
+        if (!soffit && !(v.id == 41 && v.params == 2))
+            continue;
+        const unsigned strip = (soffit ? top++ : road++) / 6;
+        const float u = 64.f * float(block - 54519) + 2.f * float(strip) + glm::unpackHalf1x16(v.uv[1]);
+        v.uv[1] = glm::packHalf1x16(u);
+        v.id = 41;
+        v.params = soffit ? 231 : 230;
+    }
+}
+
 struct Part {
     unsigned block;
     Range vertices{};
@@ -311,8 +380,14 @@ struct Page : Bounds {
             part.distant = {};
             part.reliefHistory[0] = part.reliefHistory[1] = -1;
             auto section = metro.load(part.block);
+            if (metro.paris && layer == 1 && part.block >= 54094)
+                dressTuileries(part.block, section);
             if (layer != 3)
                 section.resize(filter.triangles(section.data(), unsigned(section.size())));
+            if (metro.paris && !layer)
+                quais_terrain::dress(metro.blocks[part.block], section);
+            else if (metro.paris && part.block == 46110)
+                quais_terrain::seatIenaLamps(part.block, section);
             if (metro.paris && rivoli_gallery::candidate(metro.blocks[part.block])) {
                 if (layer == 1 && !detail)
                     rivoli_gallery::dressPlinths(section);
@@ -724,6 +799,7 @@ inline surfaces::Audit cleanCore(std::vector<QuayVertex> &vertices, std::vector<
 class City {
     const Perth &map;
     std::vector<Sector> cells;
+    std::vector<city::Arch> arches;
     std::vector<city::LandmarkWall> walls;
     unsigned treeBegin = 0, treeEnd = 0;
     std::vector<city::Page> pages;
@@ -911,14 +987,22 @@ class City {
     // shaders and textures. The collision vertices always remain untouched.
     std::vector<QuayVertex> buildCore() {
         std::vector<QuayVertex> vertices;
-        vertices.reserve(map.vertices.size() - (treeEnd - treeBegin) + storefront::capacity(map.metro.paris));
+        vertices.reserve(map.vertices.size() - (treeEnd - treeBegin) + storefront::capacity(map.metro.paris) +
+                         (map.metro.paris ? notre_dame::capacity : 0u));
         vertices.insert(vertices.end(), map.vertices.begin(), map.vertices.begin() + treeBegin);
         vertices.insert(vertices.end(), map.vertices.begin() + treeEnd, map.vertices.end());
+        if (map.metro.paris)
+            notre_dame::install(vertices, cells);
         audit = cleanCore(vertices, cells, map.metro.paris);
         if (map.metro.paris)
             city::markMonuments(vertices);
         if (map.metro.paris)
             walls = city::LandmarkWall::collect(vertices, cells);
+        if (map.metro.paris) {
+            arches.resize(cells.size());
+            for (size_t i = 0; i < cells.size(); ++i)
+                arches[i] = city::Arch::collect(vertices, cells[i]);
+        }
         storefront::paint(vertices, shops, map.metro.paris);
         return vertices;
     }
@@ -984,12 +1068,17 @@ class City {
                              const DistantWater &water) const {
         const city::View view(vp, eye, true, false);
         city::Batch batch{pass};
-        for (const auto &cell : cells)
-            if (city::nearLandmark(cell, eye) && water.visible(cell)) {
-                const auto span = view.resident(cell, true, true);
+        for (size_t i = 0; i < cells.size(); ++i) {
+            const auto &cell = cells[i];
+            const auto &arch = arches[i];
+            if ((city::nearLandmark(cell, eye) || arch.nearby(cell, eye)) && water.visible(cell)) {
+                auto span = view.resident(cell, true, true);
+                if (arch.full)
+                    span.count = min(span.count, arch.full);
                 if (span.count)
                     batch.append(core, span);
             }
+        }
         for (const auto *page : active) {
             if (page->layer > 1 || page->detail || !page->buffer)
                 continue;
@@ -1038,11 +1127,22 @@ class City {
         if (!mask)
             for (size_t i = 0; i < cells.size(); ++i) {
                 const auto &cell = cells[i];
-                if (prepass && map.metro.paris && !city::nearLandmark(cell, eye))
+                if (prepass && map.metro.paris && !city::nearLandmark(cell, eye) && !arches[i].nearby(cell, eye))
                     continue;
                 auto span = view.resident(cell, map.metro.paris, prepass, depth ? nullptr : &lod[i][mirror]);
                 if (!span.count || (mirror && !water.visible(cell)))
                     continue;
+                if (split && cell.lo.y <= .1f) {
+                    const unsigned count = span.first == cell.first ? arches[i].full : arches[i].proxy;
+                    if (count && count <= span.count) {
+                        select(true);
+                        batch.append(core, {span.first, count});
+                        if (count == span.count)
+                            continue;
+                        span.first += count;
+                        span.count -= count;
+                    }
+                }
                 if (split)
                     select(cell.lo.y > .1f);
                 batch.append(core, span);

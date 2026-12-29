@@ -3,8 +3,23 @@
 #include "street_guide.hpp"
 #include "hardware.hpp"
 #include <epoxy/gl.h>
+#include <iomanip>
+#include <iostream>
 using namespace ik::menu;
 int main(int argc, char **argv) try {
+    // Read-only package and migration check, before initializing SDL.
+    if (argc == 2 && std::string_view(argv[1]) == "--passport-status") {
+        const auto p = ik::passport::load();
+        std::cout << p.title() << " | " << p.completed << '/' << p.total << " | " << p.rank << " | "
+                  << p.gold << ' ' << p.silver << ' ' << p.bronze << '\n' << std::setprecision(17);
+        for (int id = 0; id < int(p.trials.size()); ++id) {
+            ik::trial::Personal record;
+            record.load(id);
+            std::cout << ik::cityTrials[id].key << ' ' << p.trials[id].seconds << ' '
+                      << int(p.trials[id].medal) << ' ' << record.best.frames.size() << '\n';
+        }
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--decouverte-test") {
         ik::study::requireRehearsal();
         return passport_guide::run(false, true);
@@ -25,24 +40,28 @@ int main(int argc, char **argv) try {
             passport = true;
         else if (flag == "--deck")
             deck = true;
-        else if (flag == "--verrieres" || flag == "--ventre" || flag == "--sentier" ||
+        else if (flag == "--verrieres" || flag == "--ventre" || flag == "--sentier" || flag == "--tuileries" ||
+                 flag == "--cathedrale" ||
                  flag == "--paris-mystere" || flag == "--navigation" || flag == "--ma-rue" || flag == "--heure-bleue" || flag == "--saint-lazare") {
             if (!preset.empty())
-                throw std::invalid_argument("--verrieres | --ventre | --sentier | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere");
+                throw std::invalid_argument("--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere");
             preset = flag == "--paris-mystere" ? "mystery"
                      : flag == "--ma-rue" ? "street"
                      : flag == "--saint-lazare" ? "train"
                      : flag == "--heure-bleue" ? "blue-hour"
                      : flag == "--navigation" ? "navigation"
+                     : flag == "--cathedrale" ? "cathedrale-sport-v1"
+                     : flag == "--tuileries"  ? "tuileries-sport-v1"
                      : flag == "--sentier"    ? "sentier-sport-v1"
                      : flag == "--ventre"     ? "ventre-sport-v1"
                                               : "verrieres-sport-v1";
         } else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.54.0 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
+            std::cout << "IKAROS 0.62.1 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
+                         "Accueil / Home   I   Iéna   •   U   Tunnel des Tuileries / Tuileries Tunnel\n"
                          "Accueil / Home   V   Vol libre / Free flight   •   C   Chrono   •   T   Train   •   P   Plan\n"
                          "K   Passeport / Passport   •   D   Défis photo / Photo challenges   •   J   Paris Mystère   •   H   L’heure bleue\n"
                          "Paris Vulkan   J   Paris Mystère / Paris Mystery   •   M   Carnet / Journal\n"
@@ -135,14 +154,21 @@ int main(int argc, char **argv) try {
     int tab = FlightPlan;
     Outcome outcome = Outcome::Normal;
     bool firstVisit = true;
+    int returnHome = -1;
     for (;;) {
         int action;
         {
             Window app(config, vulkanBuild(dir), deckHost);
             app.m.switchTab(tab);
             app.m.fromHome = true;
-            if (firstVisit && preset.empty()) {
+            if (returnHome >= 0) {
                 app.showHome();
+                app.m.home = returnHome;
+                returnHome = -1;
+            } else if (firstVisit && preset.empty()) {
+                app.showHome();
+                if (!fs::exists(Settings::file))
+                    app.m.home = Model::Discover;
                 if (passport)
                     app.key(SDLK_K);
             } else if (config.activity == Settings::parisMystery && tab == FlightPlan && app.m.available)
@@ -150,7 +176,8 @@ int main(int argc, char **argv) try {
             firstVisit = false;
             if (preview && preset == "street" && app.m.available)
                 app.m.startStreet(true);
-            const bool exclusive = config.mission() || config.streetLaunch() || (preview && preset == "street");
+            const bool exclusive = app.m.home != Model::Discover && app.m.home != Model::Tunnel &&
+                                   (config.mission() || config.streetLaunch() || (preview && preset == "street"));
             if (exclusive && (outcome == Outcome::Failed || !app.m.available) && !app.m.passportPage)
                 app.offerOpenGL();
             else if (outcome == Outcome::Recovered)
@@ -184,8 +211,18 @@ int main(int argc, char **argv) try {
             }
             if (action == Leave)
                 return 0;
-            if (action == Launch)
-                outcome = runGame(dir, config, deck, action, &app);
+            if (action == Launch) {
+                if (app.m.intro != Settings::None) {
+                    returnHome = app.m.home;
+                    // The personal plan is already saved. Only the launch
+                    // surface and the child use the temporary first flight.
+                    auto flight = app.m.introPlan();
+                    app.m.s = flight;
+                    outcome = runGame(dir, flight, deck, action, &app);
+                    config = Settings::load();
+                } else
+                    outcome = runGame(dir, config, deck, action, &app);
+            }
         }
         if (action == Launch)
             tab = FlightPlan;

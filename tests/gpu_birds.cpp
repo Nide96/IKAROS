@@ -77,23 +77,24 @@ static void checkGeometry() {
     }
     ParisMoment frame{site.origin, X, 2., F2(0), 2, false};
     ParisActivity scene;
-    scene.update(frame, {});
-    const auto still = scene.people.v.size();
-    frame.dynamic = true;
-    // At Iéna both flocks are in range. Compare every pigeon first, then
-    // verify every swimming bird against the independent geometry pass.
+    scene.update(frame, {}, false);
+    const auto still = scene.waterfront.v.size();
+    // At Iéna, the swimming birds share their layer with the moored
+    // restaurants and walkers. Check the full contiguous vertex sequence.
     const auto pigeons = near.v.size();
     unsigned swimmers = quais_oiseaux::append(near, frame.eye, frame.elapsed, frame.weather(), frame.quality,
                                              frame.drone);
     check(swimmers > 0 && near.v.size() > pigeons, "Colverts absents à Iéna");
-    const auto water = near.v.size() - pigeons;
-    check(scene.stats.birds == swimmers && still >= water, "Colverts absents sans réseau routier");
-    const auto base = still - water;
-    for (size_t j = 0; j < water; ++j)
-        check(scene.people.v[base + j].p == near.v[pigeons + j].p, "Position en mode sans trafic");
-    scene.update(frame, {});
+    const auto &shore = scene.waterfront.v;
+    auto contains = [&](size_t start) {
+        return std::search(shore.begin(), shore.end(), near.v.begin() + start, near.v.end(),
+                           [](const auto &a, const auto &b) { return a.p == b.p; }) != shore.end();
+    };
+    check(scene.stats.birds == swimmers && contains(pigeons), "Colverts absents sans réseau routier");
+    frame.dynamic = true;
+    scene.update(frame, {}, false);
     check(scene.stats.birds == swimmers, "Nombre de nageurs de la scène animée");
-    check(scene.people.v.size() == base + near.v.size(), "Groupe absent de la scène animée");
+    check(shore.size() == still + pigeons && contains(0), "Groupe absent de la scène animée");
     frame.paris = false;
     // Keep the new neighbourhood layer separate. Inspect all vertices and
     // indices of the actual animated quay, including its non-animated streets.
@@ -127,10 +128,9 @@ static void checkGeometry() {
     check(neighbourhood.idx == scene.local.idx && neighbourhood.v.size() == scene.local.v.size(),
           "Faune étrangère aux promenades de Perth");
     frame.paris = true;
-    scene.update(frame, {});
-    check(scene.people.v.size() == base + near.v.size(), "Groupe absent après le retour à Paris");
-    for (size_t i = 0; i < near.v.size(); i++)
-        check(near.v[i].p == scene.people.v[base + i].p, "Position non déterministe");
+    scene.update(frame, {}, false);
+    check(scene.stats.birds == swimmers && shore.size() == still + pigeons && contains(0),
+          "Position non déterministe au retour à Paris");
 }
 int main() {
     checkRoutes();

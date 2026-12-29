@@ -65,6 +65,7 @@ struct Session {
     trial::Personal personal;
     trial::Ghost imported;
     int trialGhost = trial::Own;
+    bool returnToRamp = false;
     int lastTrial = -1;
     passport::Reward trialReward;
     bool trialRecord = false, trialStored = true;
@@ -536,7 +537,8 @@ struct Session {
                 trialStored = personal.consider(std::move(*run), !testing);
                 if (!testing && trialStored)
                     trialReward = passport::earned(trial::total(personal.previous) == 0.,
-                                                   f.rush.route().medals.award(f.rush.elapsed(f.flying)));
+                                                   f.rush.route().medals.award(f.rush.elapsed(f.flying)),
+                                                   passport::aceRoute(f.rush.course));
                 best = personal.best.seconds();
             } else
                 trialStored = false;
@@ -995,6 +997,7 @@ struct Session {
                 return startRivoli();
             if (f.perth && (page == Page::Fly || page == Page::Result || inSequence(page))) {
                 if (!f.rush.active) {
+                    returnToRamp = f.paris && f.departure == tunnelPad;
                     const int map = f.paris ? 0 : 1;
                     const int course = trial::atPad(map, f.departure, lastTrial);
                     return startTrial(course >= 0 ? course : defaultTrial(map));
@@ -1002,7 +1005,7 @@ struct Session {
                 const auto &track = f.rush.route();
                 record();
                 reset(true, false, -1, true, track.map == 0);
-                f.launchCity(track.map == 0, track.site);
+                f.launchCity(track.map == 0, returnToRamp ? tunnelPad : track.site);
                 return;
             }
         }

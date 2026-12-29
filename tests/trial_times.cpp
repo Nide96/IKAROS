@@ -10,6 +10,24 @@ void require(bool ok, const char *why) {
     if (!ok)
         throw std::runtime_error(why);
 }
+void checkCathedral() {
+    const auto &track = cityTrials.at(20);
+    const auto &map = perthMap(true);
+    require(track.cathedral() && track.markCount() == 12 && track.length() > 2000., "Missing long trial");
+    for (int i = 0; i < track.markCount(); ++i) {
+        const auto p = track.mark(i), side = glm::cross(track.markNormal(i), up);
+        // Include the outer pointers, not just the centre flown by the reference pilot.
+        for (int j = 0; j < 72; ++j) {
+            const double a = 2. * pi * j / 72.;
+            const V edge = p + 1.25 * track.markRadius(i) * (std::cos(a) * side + std::sin(a) * up);
+            require(edge.y > .10 && !map.intersects(p, edge, V(.0625)), "Obstructed cathedral hoop");
+        }
+        if (i == 7 || i == 9 || i == 10)
+            require(map.intersects(p, p + 13. * up), "Missing bridge above river gate");
+    }
+    require(!map.intersects(track.mark(11), track.mark(11) + 13. * up), "Covered finish at Notre-Dame");
+}
+
 struct Run {
     Record race;
     Log log;
@@ -311,6 +329,7 @@ int main(int argc, char **argv) {
     Flight warm;
     warm.launchTrial(0);
     warm.launchTrial(3);
+    checkCathedral();
     auto root = fs::absolute(argc > 1 ? argv[1] : ".work/trials-qa") /
                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     fs::create_directories(root / "pilot-a");

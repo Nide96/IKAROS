@@ -62,7 +62,39 @@ static void checkWalks(const Perth &map) {
           "Nombre de piétons, dont 17 sur la terrasse de Montparnasse");
     std::cout << total << " piétons, " << samples << " positions, écart maximal au sol " << worst << " m\n";
 }
+static void checkVaultDepth() {
+    ParisActivity scene;
+    for (int level : {0, 1, 2})
+        for (bool merge : {true, false}) {
+            scene.resetMeshes();
+            scene.people.box(F(0), F(1), ink);
+            scene.crossings.box(F(0), F(1), ink);
+            scene.local.box(F(0), F(1), ink);
+            const F eye = F(ienaPier + 15.58 * acrossIena + 3. * up);
+            scene.environment({eye, F(upstream), 1., F2(0), level, false});
+            scene.finish(merge);
+            std::vector<unsigned> indices(scene.indexCount());
+            std::vector<Vertex> vertices(scene.vertexCount());
+            scene.writeIndices(indices.data());
+            scene.writeVertices(vertices.data());
+            const auto [first, end] = scene.iena;
+            Mesh expected;
+            quais_iena::append(expected, eye, level);
+            check(first >= 72 && end < indices.size() && end - first == expected.idx.size() && end > first,
+                  "Plage de la voûte incorrecte");
+            for (unsigned i = first; i < end; i++) {
+                const auto &v = vertices.at(indices.at(i));
+                const auto &original = expected.v.at(expected.idx.at(i-first));
+                check(v.p == original.p && v.mat == original.mat && v.p.y > .0f &&
+                          (v.mat == 0.f || v.mat == 8.f || v.mat == 15.f),
+                      "Sommet de voûte non opaque ou sous le fleuve");
+            }
+            scene.resetMeshes();
+            check(scene.iena.first == 0 && scene.iena.end == 0, "Plage conservée après un changement de vue");
+        }
+}
 int main() {
+    checkVaultDepth();
     const auto &map = perthMap(true);
     checkWalks(map);
     int boats = 0;

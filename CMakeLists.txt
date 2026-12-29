@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.54.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.62.1 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -194,7 +194,7 @@ target_link_libraries(crowd_test PRIVATE glm::glm Threads::Threads)
 add_test(NAME crowd COMMAND crowd_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 foreach(check IN ITEMS people mobility rail gares ponts champs guichets chatelet navarre hallespie halles_social forum forum_surface brady royal89 foy89 temple89 gares90 quais90 sentier90 marais90 caire port91 canopee91 raoul91 halles92 berges92 sentier92 gares92 vero93 prado93 jacobins93 halles93 vincent93 inspection93 louvre94 forum94 innocents94 verdun94 neuf96 cinq98 sept99 rues100 vivienne boulevards boulevards_gabarit verrieres ventre sentier navigation blue_hour train_follow street_launch mystery mystery_records passport flight_stats galeries galeries_gabarit bourse_sol turbigo montmartre_sud canal canal_walks canal_footbridge cadet_walks montorgueil montorgueil_walks marais maraisnord maraissud maraisrues marais_vie
         sens miron morland village asnier passages rive_sites rivedroite voyageurs deuche city_walks furniture storefront sumo_queue
-                       terrace_paths street_intentions gestures street_views corridors)
+                       terrace_paths street_intentions gestures street_views corridors parvis_notre_dame)
     add_executable(${check}_test tests/${check}.cpp)
     target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps Threads::Threads)
     add_test(NAME ${check} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
@@ -362,7 +362,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                        assets/paris/vero.ikh assets/paris/prado.ikh assets/paris/saint.ikh assets/paris/vincentbis.ikh
                        assets/paris/louvrebis.ikh assets/paris/innocentsbis.ikh assets/paris/verdunbis.ikh assets/paris/neuf.ikh assets/paris/cinq.ikh assets/paris/sept.ikh assets/paris/ruesfin.ikh assets/paris/faisceaux.ikh
                        assets/paris/tunnelrive.ikh assets/paris/traversees.ikh assets/paris/raccords.ikd
-                       assets/paris/porches.ikh assets/paris/hiver.ikx assets/paris/patrimoine.ikh)
+                       assets/paris/porches.ikh assets/paris/hiver.ikx assets/paris/patrimoine.ikh assets/paris/galeriefpv.ikh)
     set(perth_geometry assets/perth/quay.ikp assets/perth/metro.iks assets/perth/bridge.ikv
                        src/perth_bridge.hpp)
     set(indirect_files "")
@@ -493,6 +493,8 @@ foreach(test IN ITEMS launch_menu menu_window site_preview rc_menu)
     add_test(NAME ${test} COMMAND ${test}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     set_tests_properties(${test} PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy" TIMEOUT 20)
 endforeach()
+# The menu test also opens the full Paris catalogue and both tunnel routes.
+set_tests_properties(launch_menu PROPERTIES TIMEOUT 60)
 target_link_libraries(rc_menu_test PRIVATE rcn3)
 target_link_libraries(menu_window_test PRIVATE rcn3)
 target_link_libraries(launch_menu_test PRIVATE rcn3)

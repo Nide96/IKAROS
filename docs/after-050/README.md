@@ -4,6 +4,8 @@
 
 **35 nouveaux départs à Paris**, soit 94 au total. Pour un premier vol, choisis **60 · Port des Invalides**. Longe les péniches au niveau des tables, puis descends au ras de la Seine pour observer les reflets. Pour suivre un train, pars du **91 · Pont de la rue Legendre**. Les voitures ont des collisions.
 
+> **Premier lancement** · Depuis les sources, la compilation peut prendre quelques minutes selon ta machine. Le premier vol peut aussi prendre plus de temps pendant la mise en cache des shaders par le pilote graphique, y compris avec l’AppImage et le Flatpak.
+
 ![Le port des Invalides, les promenades, les passages sous les ponts et les oiseaux dans le jeu](quais.webp)
 
 ## Ce qui a changé depuis la 0.50

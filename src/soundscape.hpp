@@ -1,5 +1,6 @@
 #pragma once
 #include "rotor_wash.hpp"
+#include "urban_echo.hpp"
 #include "alpine_life.hpp"
 #include "perth_life.hpp"
 
@@ -47,6 +48,7 @@ struct Soundscape {
     double untilStroke = 0., exhaust = 0., block = 0., hullNoise = 0.;
 
   public:
+    UrbanEcho echo;
     void reset() { *this = Soundscape{}; }
 
     void prepare(const Flight &f, float rain, float snow, bool flying, bool dynamic = false) {
@@ -65,15 +67,29 @@ struct Soundscape {
         double breezeLevel = sat(glm::length(f.wind) / 6.);
         double clearance = h, shelter = 0.;
         double waterLevel = 0.;
+        bool underDeck = false;
         if (f.perth) {
             const auto &map = perthMap(f.paris);
-            // Only the resident mesh here. Never request a distant streamed
-            // block to decide if a passing bridge should soften the rain.
+            // The core mesh covers most bridges. The southern spans by the
+            // island are part of the local collision tiles instead.
             Surface ground, ceiling;
             double bottom = .001, top = p.y + .08;
             map.lower(p, bottom, ground);
             map.lower(p + up * 24., top, ceiling);
+            // Limit the extra local query to low flight near Saint-Michel
+            // and Petit-Pont. Only an actual deck, never an adjacent roof,
+            // can turn on the arch response. The ray starts above the drone.
+            if (f.paris && !ceiling && h < 10. && p.x > 3930. && p.x < 4260. &&
+                p.z > 260. && p.z < 510. &&
+                (horiz(p - V(4010., 0., 341.5)) < 76. || horiz(p - V(4181., 0., 430.)) < 65.)) {
+                Surface local;
+                double from = p.y + .08;
+                map.metro.lower(p + up * 12., from, local);
+                if (local.kind == Site::Deck)
+                    ceiling = local;
+            }
             shelter = ceiling ? .82 : 0.;
+            underDeck = ceiling && ceiling.kind == Site::Deck;
             clearance = ground ? max(0., h - bottom) : h;
             // Outside the core an absent floor is inconclusive. Keep the
             // wash close to water level, unless a known waterway is nearby.
@@ -138,6 +154,8 @@ struct Soundscape {
                 goal.call = source(bird, 49.) * (.067 * shape * (1. - .7 * sat(rain + snow)));
             }
         }
+        echo.prepare(p, side, f.paris, underDeck);
+        shelter = std::max(shelter, echo.tunnel * .97);
         goal.shelter = shelter;
         goal.rain = sat(rain) * (1. - shelter);
         goal.air = (.30 + .16 * breezeLevel + .09 * sm(15., 80., clearance)) * (1. - .67 * shelter) * muffled;
@@ -153,6 +171,7 @@ struct Soundscape {
         gain.shelter += .00041 * (goal.shelter - gain.shelter);
         if (gain.shelter < 1.e-10)
             gain.shelter = 0.;
+        echo.mix(left,rightChannel);
         reflections[head] = float(.5 * (left + rightChannel));
         left +=
             gain.shelter * (.39 * reflections[(head - 469) & 1023] + .15 * reflections[(head - 997) & 1023]);

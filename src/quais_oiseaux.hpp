@@ -15,6 +15,12 @@ struct Water {
 // Headings follow the river. Phase marks the reference pose ten seconds in.
 inline constexpr Water sites[]{
     {{85.f, 0, -334.f}, -.79f, 1.571f, .128f, false, 3},   // Iéna, right bank
+    // Seen off the starboard bow at takeoff. The family turns in the lee of
+    // the pier, to the right of the default approach to the first arch.
+    {{129.981f, 0, -313.421f}, -.74f, 3.64f, .131f, false, 4},
+    {{87.738f, 0, -221.028f}, -.84f, .82f, .113f, false, 0},    // Grenelle, below Iéna
+    {{218.700f, 0, -371.610f}, -.86f, -2.35f, .119f, false, 2}, // Port de la Bourdonnais
+    {{242.583f, 0, -468.350f}, -.72f, .19f, .14f, false, 0},     // Right bank upstream
     {{1410.f, 0, -697.f}, .03f, -.34f, .115f, false, 0},   // Invalides
     {{1830.f, 0, -705.f}, .03f, -1.571f, .132f, true, 0},  // Alexandre III
     {{2380.f, 0, -577.f}, .45f, 2.13f, .123f, true, 0},    // Concorde

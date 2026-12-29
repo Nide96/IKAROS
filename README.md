@@ -4,7 +4,30 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Version stable 0.54.0](docs/after-050/README.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version précédente 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0)
+**[Version stable 0.62.1](docs/v147/README.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version précédente 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
+
+## Du tunnel des Tuileries à Notre-Dame · 0.62.1
+
+**2 021 m · 12 balises · 3 secteurs**. Suis les fresques dans le tunnel, freine au Louvre et vire à droite au-dessus de la Seine. Rase l’eau sous trois ponts, puis remonte vers l’anneau doré devant Notre-Dame.
+
+| Tunnel des Tuileries · Vol libre | Notre-Dame · Dernière balise |
+| :---: | :---: |
+| [![Un joggeur longe les fresques colorées du tunnel des Tuileries](docs/v147/images/tunnel.jpg)](docs/v147/images/tunnel.jpg) | [![Approche en FPV de l’anneau final au-dessus du parvis de Notre-Dame](docs/v147/images/arrivee.jpg)](docs/v147/images/arrivee.jpg) |
+
+Depuis l’accueil, appuie sur **C** et choisis **Paris → Tuileries · Notre-Dame**. Valide avec **Entrée**, puis lance le vol avec **Espace**. Depuis les sources, `./jouer.sh --cathedrale` ouvre le plan de vol sur le parcours complet.
+
+[**Voir le défi complet · 2 min 04 · 720p60**](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-Tuileries-Notre-Dame.mp4) · [**Guide de vol et six captures**](docs/v147/README.md) · [S’entraîner dans le tunnel](docs/v147/README.md#voler-dans-le-tunnel)
+
+© IGN · Immergis / Ville de Paris · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits de Paris](CREDITS.md) · [Données adaptées](assets/paris/NOTICE.txt) · [ODbL](assets/paris/)
+
+<details>
+<summary>Versions de développement précédentes · 0.62 et 0.61</summary>
+
+**0.62-dev · La Seine** · [Voler au ras de l’eau](docs/v146/README.md). Essaie « Découvrir Iéna » à l’heure bleue pour repérer les hublots et les reflets. Enchaîne avec le tunnel des Tuileries et l’approche des portails de Notre-Dame en Vulkan.
+
+**0.61-dev · Paris** · [21 021 façades sur 2 916 voies](docs/v145/README.md). Sur les 11 021 ajouts, 8 057 ont leur milieu dans la zone de vol. Dans « Ma rue », appuie sur **N** puis cherche le boulevard Pereire, la rue Legendre ou la rue Jouffroy d’Abbans.
+
+</details>
 
 ## Paris à hauteur de quai · Les nouveautés de la 0.54
 
@@ -24,7 +47,7 @@ https://github.com/user-attachments/assets/aea7eb09-86b1-412f-b3ef-9453e422402b
 
 Du lac du Val d’Or à la galerie Colbert à Paris, en passant par Elizabeth Quay à Perth. Pour revoir la cinématique depuis l’accueil du jeu, appuie sur **F7** ou **L1 / LB**.
 
-**Peux-tu retrouver le passage du Grand-Cerf à partir d’une photo ?** Ouvre **Défis photo** avec **D**, puis choisis **Paris Mystère**. Tu peux aussi partir de ta rue, suivre un train à Saint-Lazare ou courir sous les verrières de Paris. Le [passeport du pilote](#choisir-une-activité) regroupe **71 défis**, dont 50 lieux à photographier.
+**Peux-tu retrouver le passage du Grand-Cerf à partir d’une photo ?** Ouvre **Défis photo** avec **D**, puis choisis **Paris Mystère**. Tu peux aussi partir de ta rue, suivre un train à Saint-Lazare ou courir sous les verrières de Paris. Le [passeport du pilote](#choisir-une-activité) regroupe **73 défis**, dont 50 lieux à photographier.
 
 ## Paris, entre ciel et verre · IKAROS 0.40.0
 
@@ -112,7 +135,7 @@ De la place du Tertre au viaduc d’Austerlitz, découvre Paris au rythme du dro
 
 [91 124 toitures](docs/v63/toitures.md) ont été retravaillées, décor lointain compris. Le LiDAR HD de l’IGN et les photographies ont guidé le dessin des [monuments](docs/v73/sommets.md), de [22 ouvrages sur la Seine](docs/v76/README.md), des [Champs-Élysées](docs/v77/README.md) et des [onze passages du Louvre](docs/v78/README.md).
 
-À hauteur de rue, guette la [2 CV tricolore](docs/v65/trajet.md), suis les [files aux feux](docs/v69/README.md) et regarde les voyageurs monter dans le [métro et les trains](docs/v65/rail.md). Le [lanceur](#lanceur-bilingue) propose un ciel dégagé par défaut, trois profils Extrême à **110, 125 ou 150 %** et un plafond d’images indépendant. Les [19 chronos urbains](#défis-chrono-à-paris-et-perth) sont aussi disponibles sous Vulkan.
+À hauteur de rue, guette la [2 CV tricolore](docs/v65/trajet.md), suis les [files aux feux](docs/v69/README.md) et regarde les voyageurs monter dans le [métro et les trains](docs/v65/rail.md). Le [lanceur](#lanceur-bilingue) propose un ciel dégagé par défaut, trois profils Extrême à **110, 125 ou 150 %** et un plafond d’images indépendant. Les [21 chronos urbains](#défis-chrono-à-paris-et-perth) sont aussi disponibles sous Vulkan.
 
 <details>
 <summary>Films et captures des versions 0.22 et 0.21</summary>
@@ -262,7 +285,7 @@ Depuis la 0.19, le lanceur permet de choisir entre [OpenGL](docs/v21/README.md) 
 | Pour… | Choisis… |
 |---|---|
 | Voler en FPV au milieu de la circulation, changer la météo ou allumer les décorations de Noël | **Vulkan · Équilibré** adapte la définition de la scène en cours de vol. |
-| Courir les [19 chronos urbains](#défis-chrono-à-paris-et-perth) sur PC | **Auto** utilise Vulkan si disponible. OpenGL accepte aussi ces courses. |
+| Courir les [21 chronos urbains](#défis-chrono-à-paris-et-perth) sur PC | **Auto** utilise Vulkan si disponible. OpenGL accepte aussi ces courses. |
 | S’entraîner à l’école, parcourir le lac en contre-la-montre ou relire un vol dans la Blackbox | **OpenGL** pour le parcours du lac et les **Outils**. |
 
 - **Lanceur 0.19** · Le bouton de décollage indique le moteur et la qualité du vol. Les quatre profils sont accessibles à la souris, au clavier et à la manette.
@@ -309,6 +332,8 @@ Les options `--vulkan` et `--sdl-gpu` sont équivalentes. `--balanced` active la
 
 Depuis les [sources](#compiler-le-jeu), lance **`./jouer.sh --menu`** ou **`./jouer.sh --deck`** sur Steam Deck. Le script compile le jeu au premier démarrage. L’[AppImage et le Flatpak](#jouer-sans-compiler) incluent déjà le lanceur. **L** bascule entre français et anglais.
 
+> **Premier lancement** · Depuis les sources, la compilation peut prendre quelques minutes selon ta machine. Le premier vol peut aussi prendre plus de temps pendant la mise en cache des shaders par le pilote graphique, y compris avec l’AppImage et le Flatpak.
+
 **The First Flight** accompagne les compilations longues. Au premier lancement depuis les sources, le terminal indique la construction du lecteur, puis le bandeau sous le film en 720p affiche les tâches terminées. Le menu prend la main dès qu’il est prêt. **Échap**, **Espace**, **Rond** ou **B** passent le film. Pour voir les 78 secondes en entier, utilise **F7** ou **L1 / LB** depuis l’accueil. Active ou désactive la lecture automatique avec **F8** ou **R1 / RB**.
 
 **Choix du moteur.** Sur PC, **Auto** privilégie **Vulkan** en qualité **Équilibré**. Le vol libre classique peut basculer sur OpenGL en cas d’échec avant la première image. Sur Steam Deck, **Auto** privilégie OpenGL. **Ma rue, les défis photo et le suivi de train nécessitent Vulkan.** Si ton profil impose OpenGL, change le moteur depuis le plan de vol.
@@ -322,7 +347,7 @@ Depuis l’accueil de la 0.54, clique sur une carte ou utilise la croix directio
 | Depuis l’accueil | Activité | Option après `--menu` |
 | --- | --- | --- |
 | **V** · Vol libre | Choisir le départ, puis chercher une destination à Paris | `--navigation` ou `--ma-rue` |
-| **C** · Contre-la-montre | [17 chronos à Paris et 2 à Perth](#défis-chrono-à-paris-et-perth) | `--verrieres`, `--ventre` ou `--sentier` |
+| **C** · Contre-la-montre | [19 chronos à Paris et 2 à Perth](#défis-chrono-à-paris-et-perth) | `--verrieres`, `--ventre`, `--sentier`, `--tuileries` ou `--cathedrale` |
 | **D** · Défis photo | **J** ouvre Paris Mystère, **H** sélectionne L’heure bleue | `--paris-mystere` ou `--heure-bleue` |
 | **T** · Suivi de train | Suivre une rame au départ de Saint-Lazare | `--saint-lazare` |
 | **K** · Passeport du pilote | Profil, palmarès, album et carte de Paris | `--passeport` |
@@ -336,9 +361,9 @@ Une fois en vol, **B**, **L1 + Haut** ou **LB + Haut** basculent entre GPS et Sp
 
 **Départ de Saint-Lazare.** En vol, appuie sur **Entrée** ou **Croix / A** pour déclencher le départ. Après trois secondes à quai, garde la cabine arrière dans le viseur à environ six mètres pendant 25 secondes en Sport. Le score tient compte du suivi, du cadrage, de la distance et de la fluidité.
 
-**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **71 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Le grade ne verrouille aucun défi.
+**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **73 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Le grade ne verrouille aucun défi.
 
-Le profil propose un défi compatible avec le moteur choisi. **19 chronos** fonctionnent sous OpenGL et Vulkan. Les **50 lieux photo**, **L’heure bleue** et **le suivi du train** nécessitent Vulkan. Après les 19 chronos sous OpenGL, le passeport propose un record à battre. Tous tes résultats restent visibles, même si tu changes de moteur.
+Le profil propose un défi compatible avec le moteur choisi. **21 chronos** fonctionnent sous OpenGL et Vulkan. Les **50 lieux photo**, **L’heure bleue** et **le suivi du train** nécessitent Vulkan. Après les 21 chronos sous OpenGL, le passeport propose un record à battre. Tous tes résultats restent visibles, même si tu changes de moteur.
 
 Ouvre directement le profil avec `./jouer.sh --passeport`. Si une mission réservée à Vulkan ne démarre pas, choisis **V** pour préparer un vol libre sous OpenGL, **C** pour un chrono ou **P** pour revoir le plan. Le lanceur conserve ta préférence graphique.
 
@@ -406,18 +431,20 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**IKAROS 0.54.0 stable · Linux x86-64**
+**IKAROS 0.62.1 stable · Linux x86-64**
 
-[Fiche de la version 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.50.0](https://github.com/Nide96/IKAROS/releases/tag/v0.50.0)
+[Fiche de la version 0.62.1](https://github.com/Nide96/IKAROS/releases/tag/v0.62.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
 Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes, les 94 départs parisiens et les deux moteurs. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
+**Premier vol.** Même avec l’AppImage ou le Flatpak, le pilote graphique peut prendre un peu de temps pour préparer et mettre en cache les shaders adaptés à ton GPU. Les lancements suivants sont généralement plus rapides. Une mise à jour du jeu ou du pilote peut relancer cette étape.
+
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/IKAROS-0.54.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/IKAROS-0.54.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-0.62.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-0.62.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.54.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -426,15 +453,15 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.54.0-x86_64.AppImage
-./IKAROS-0.54.0-x86_64.AppImage
+chmod +x IKAROS-0.62.1-x86_64.AppImage
+./IKAROS-0.62.1-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.54.0-x86_64.flatpak
+flatpak install --user --bundle IKAROS-0.62.1-x86_64.flatpak
 flatpak run --user io.github.Nide96.IKAROS
 ```
 
@@ -476,10 +503,12 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 ### Compiler le jeu
 
+**Prévois quelques minutes pour la première compilation**, selon la puissance de ta machine. IKAROS compile le jeu, prépare les cartes et, si Vulkan est activé, compile les shaders. Tu peux suivre la progression dans le terminal, puis sous le film. Laisse le lanceur ouvert jusqu’à l’apparition du menu.
+
 Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour compiler la version stable, utilise son tag.
 
 ```bash
-git clone --depth 1 --branch v0.54.0 https://github.com/Nide96/IKAROS.git
+git clone --depth 1 --branch v0.62.1 https://github.com/Nide96/IKAROS.git
 cd IKAROS
 ./jouer.sh
 ```
@@ -526,6 +555,8 @@ Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la
 ## Défis chrono à Paris et Perth
 
 Depuis l’accueil, appuie sur **C** pour ouvrir la carte des chronos. Choisis un parcours et valide avec **Entrée**. **Espace** lance le vol. Les reprises des secteurs 2 et 3 permettent de s’entraîner hors classement. Pour préparer un tour depuis les sources, essaie `./jouer.sh --menu --verrieres`.
+
+**Paris · 0.62.1** · Choisis [Tuileries · Notre-Dame](docs/v147/README.md) pour les 12 balises ou **Tunnel des Tuileries** pour le sprint de huit portes. Chaque parcours a son propre record. Ces deux trajets portent le total à 21 chronos entre Paris et Perth. Le passeport suit 73 défis. Les 71 objectifs de la 0.54 suffisent toujours pour obtenir le grade « As du ciel ».
 
 | Circuit Sport FPV | Distance approximative | Trajet |
 | --- | ---: | --- |

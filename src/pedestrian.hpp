@@ -157,6 +157,7 @@ struct Place {
 struct Aircraft {
     F position{}, velocity{};
     bool airborne = false;
+    bool trial = false; // Time trials keep the Tuileries riding lanes reserved.
 };
 inline Manner react(const Place &p, const Aircraft &drone, unsigned seed, bool covered, float scale = 1.f) {
     Manner pose = p.manner;

@@ -301,6 +301,8 @@ struct Flight {
         grounded = false;
         resting = Site::None;
         a.p = track.startPosition(rush.first);
+        if (track.tunnel() || track.cathedral())
+            a.v = 5. * track.normal(rush.first);
         a.q = glm::angleAxis(atan2(-track.normal(rush.first).x, -track.normal(rush.first).z), up);
         select(SPORT);
         a.rpm = c.maxRPM * sqrt(c.totalMass() * gravity / (4. * c.maxN));
@@ -852,7 +854,7 @@ struct Flight {
         a.v += dt * acc;
     }
     paris_walk::Aircraft streetDrone() const {
-        return {F(a.p), F(a.v), perth && started && !grounded && !crashed};
+        return {F(a.p), F(a.v), perth && started && !grounded && !crashed, rush.active};
     }
     ActorHit actorAt(V point, V radius, double seconds) const {
         if (paris) {

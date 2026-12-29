@@ -4,6 +4,8 @@
 
 **35 new launch sites bring Paris to 94.** For a first flight, pick **60 · Port des Invalides**. Skim past the tables on the barges and drop towards the water to see how the reflections change. For a chase, try **91 · Pont de la rue Legendre**. Leave room for the train. Its carriages have collision geometry.
 
+> **First launch** · Building from source can take a few minutes, depending on your hardware. The first flight may also take longer while the driver builds its shader cache, including on AppImage and Flatpak.
+
 ![The riverside at Les Invalides, pedestrian paths, tunnels and birds in IKAROS](quais.webp)
 
 ## From 0.50 to 0.54

@@ -1,4 +1,5 @@
 #pragma once
+#include <SDL3/SDL_keycode.h>
 #include "cinema_choice.hpp"
 #include "launch_fpv.hpp"
 #include "navigation_favorites.hpp"
@@ -275,7 +276,26 @@ struct Model {
         }
     }
     bool missionMap = false, compareShot = false;
-    enum HomeItem { Free, TimedRuns, Photos, Train, Plan, Passport };
+    enum HomeItem { Free, TimedRuns, Photos, Train, Plan, Passport, Discover, Tunnel };
+    static constexpr SDL_Keycode homeKeys[] = {SDLK_V, SDLK_C, SDLK_D, SDLK_T, SDLK_P, SDLK_K, SDLK_I, SDLK_U};
+    static constexpr HomeItem homeOrder[] = {Discover, Tunnel, Free, Passport, TimedRuns, Photos, Train, Plan};
+    static_assert(std::size(homeKeys) == std::size(homeOrder));
+    Settings::Intro intro = Settings::None;
+    Settings introPlan() const {
+        auto copy = s;
+        copy.engine = preferVulkan() ? Settings::vulkan : Settings::gl;
+        return copy.firstFlight(intro);
+    }
+    void moveHome(SDL_Keycode k) {
+        const int i = std::find(std::begin(homeOrder), std::end(homeOrder), home) - std::begin(homeOrder);
+        const int column = i / 4 * 4;
+        if (k == SDLK_TAB)
+            home = homeOrder[(i + 1) % std::size(homeOrder)];
+        else if (k == SDLK_UP || k == SDLK_DOWN)
+            home = homeOrder[column + (i + (k == SDLK_UP ? 3 : 1)) % 4];
+        else
+            home = homeOrder[(k == SDLK_LEFT ? 0 : 4) + i % 4];
+    }
     std::optional<PassportPage> passportPage;
     int home = -1;
     bool fromHome = false;
@@ -529,14 +549,15 @@ struct Model {
     }
     bool hasMatch() const { return chartOpen() && !matches.empty(); }
     int chartTrial() const { return hasMatch() ? chartCourse(popup) : -1; }
-    bool sentierProfile() const {
+    bool routeProfile() const {
         const int id = chartTrial();
-        return filter == Timed && id >= 0 && cityTrials[id].sentier();
+        return filter == Timed && id >= 0 && (cityTrials[id].sentier() || cityTrials[id].tunnel() ||
+                                              cityTrials[id].cathedral());
     }
     clip::Key previewSite() const {
-        // The Grand-Cerf clip belongs to the original sprint. Show the
-        // remaining flight profile on the circuit, including its restarts.
-        if (street.open() || editingDestination || sentierProfile())
+        // The clips at Grand-Cerf and Port du Louvre show different flights.
+        // Show the remaining flight profile, including sector restarts.
+        if (street.open() || editingDestination || routeProfile())
             return {};
         if (hasMatch() && chartList)
             return {chartMap, chartPad(popup)};
@@ -584,13 +605,19 @@ struct Model {
                     "passagedugrandcerf", "passagedubourglabbe", "passageducaire", "cairo",
                     "ruedussoubs", "ruesaintdenis", "ruedepalestro", "ruereaumur", "placeducaire",
                     "galerieducaire", "passerelles", "catwalks"};
+                static constexpr std::string_view tunnel[] = {"quaidestuileries", "fresques", "murals", "streetart"};
+                static constexpr std::string_view cathedral[] = {
+                    "cathedrale", "cathedral", "notredame", "pontneuf", "vertgalant", "quaidesorfevres",
+                    "saintmichel", "petitpont", "iledelacite", "seine"};
                 auto matchesArea = [&](const auto &names) {
                     return std::any_of(std::begin(names), std::end(names), [&](auto name) {
                         return name.find(key) != std::string_view::npos;
                     });
                 };
                 const bool district = filter == Timed &&
-                    ((track.ventre() && matchesArea(halles)) || (track.sentier() && matchesArea(sentier)));
+                    ((track.ventre() && matchesArea(halles)) || (track.sentier() && matchesArea(sentier)) ||
+                     (track.tunnel() && matchesArea(tunnel)) ||
+                     (track.cathedral() && (matchesArea(cathedral) || matchesArea(tunnel))));
                 if (siteMatch || district || searchKey(track.fr).find(key) != std::string::npos ||
                     searchKey(track.en).find(key) != std::string::npos) {
                     matches.push_back(trialItem(id));

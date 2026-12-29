@@ -67,7 +67,42 @@ static void sample(const Pilot &p, const Shoreline &coast, int w, int h) {
     std::cout << w << "x" << h << " • " << probes << " filtered positions, mask " << active << '\n';
 }
 
+static void lowBanks(int w, int h) {
+    constexpr float alt = 2.61f;
+    int clipped = 0;
+    const int dx = int(ceilf(ReflectionBand::distortion * w)) + ReflectionBand::support;
+    const int dy = int(ceilf(ReflectionBand::distortion * h)) + ReflectionBand::support;
+    for (float roll : {-145.f, -90.f, -36.f, -11.f, 0.f, 19.f, 45.f, 73.f, 90.f, 168.f})
+        for (float pitch : {-50.f, -12.f, 0.f, 24.f, 52.f}) {
+            M rays = glm::rotate(M(1), glm::radians(pitch), F(1, 0, 0)) *
+                     glm::rotate(M(1), glm::radians(roll), F(0, 0, 1));
+            rays[3] = -rays[2];
+            rays[0] *= float(w) / h;
+            const auto band = ReflectionBand::visible(rays, alt, 0.f, h, true);
+            ReflectionMask mask;
+            if (!mask.banked(rays, alt, w, h, band))
+                continue;
+            check(roll != 0.f, "Unnecessary depth mask in level flight");
+            ++clipped;
+            for (int y = 0; y < h; y += 7)
+                for (int x = 0; x < w; x += 7) {
+                    if ((rays * glm::vec4((2*x+1.f)/w-1.f, 1.f-(2*y+1.f)/h, 0, 1)).y >= 0)
+                        continue;
+                    for (int u : {-dx, 0, dx})
+                        for (int v : {-dy, 0, dy}) {
+                            int i = std::clamp(x + u, 0, w - 1), j = std::clamp(y + v, 0, h - 1);
+                            check(mask.kept[j * mask.rows / h] & (uint64_t(1) << (i * mask.cols / w)),
+                                  "Low bank cuts a wave or its filter footprint");
+                        }
+                }
+        }
+    if (std::endian::native == std::endian::little)
+        check(clipped >= 12, "Banked low-altitude mask not exercised");
+}
+
 int main() {
+    lowBanks(2112, 1320);
+    lowBanks(971, 563);
     ReflectionMask mask;
     for (auto off : {DistantWater{}, DistantWater(M(1), F(20), 450, 2112, 1320),
                      DistantWater(M(1), F(3), 980, 2112, 1320), DistantWater(M(1), F(20), 980, 256, 160)})

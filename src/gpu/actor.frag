@@ -4,7 +4,7 @@
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 n;
 layout(location=2) in vec3 c;
-layout(location=3) flat in int surface;
+layout(location=3) flat in int surfaceCode;
 layout(location=4) flat in float brake;
 layout(location=5) flat in int vehicle;
 layout(location=6) flat in float roadFade;
@@ -24,7 +24,45 @@ layout(set=2,binding=1) uniform sampler2DShadow nearShade;
 layout(set=2,binding=2) uniform sampler2DArray bounceMap;
 layout(set=2,binding=3) uniform sampler2DShadow movingShade;
 layout(set=2,binding=4) uniform sampler3D localLight;
+layout(set=2,binding=5) uniform sampler2DArray stoneMaps;
 #include "lighting.glsl"
+
+// At dusk the upper branches on the opposite bank are 125-165 m along
+// the sun ray from the waterline at Iéna. A 0.53 degree solar disc subtends
+// a 0.58-0.76 m radius there. Integrate the static map over that footprint
+// in light space. The same samples follow the boat in the planar mirror.
+float hullVisibility(vec3 p,vec3 N,float dist) {
+    float cosine=dot(N,sunLight.xyz);
+    vec3 receiver=p+N*mix(.07,.22,1.-cosine);
+    vec3 q=(sunVP*vec4(receiver,1.)).xyz;
+    float edge=max(abs(q.x),abs(q.y));
+    if(edge>1. || q.z<0. || q.z>1.) return 1.;
+    q=vec3(.5+q.x*.5,.5-q.y*.5,q.z-.00011);
+    // Two equal-area quadrature rings, bilinearly filtered. The fixed
+    // cascade is 640 m wide. No screen-space or time-varying rotation.
+    const vec2 taps[6]=vec2[6](vec2(.255,0.),vec2(0.,.255),
+        vec2(.50,.207),vec2(-.207,.50),vec2(.207,.50),vec2(-.50,.207));
+    float fixedLight=0.;
+    for(int i=0;i<6;++i) {
+        vec3 delta=vec3(taps[i]/640.,0.);
+        fixedLight+=textureLod(shade,q+delta,0.)+textureLod(shade,q-delta,0.);
+    }
+    fixedLight=mix(fixedLight/12.,1.,smoothstep(.85,1.,edge));
+    if(dist>=32. || fixedLight==0.) return fixedLight;
+
+    // Rub rails, fenders and moorings are close to the plating. Retain
+    // their small receiver-plane footprint in the separate dynamic map.
+    q=(nearSunVP*vec4(p+N*(.012+.043*(1.-cosine)),1.)).xyz;
+    q=vec3(.5+q.x*.5,.5-q.y*.5,q.z-.000008);
+    vec2 slope=(mat3(nearSunVP)*N).xy*vec2(48.,-48.);
+    slope*=96./(2600.*max(.18,cosine));
+    vec2 a=vec2(.65,.27)/vec2(textureSize(movingShade,0));
+    vec2 b=vec2(-a.y,a.x);
+    vec3 dx=vec3(a,dot(a,slope)),dy=vec3(b,dot(b,slope));
+    float moving=.25*(textureLod(movingShade,q+dx,0.)+textureLod(movingShade,q-dx,0.)+
+                      textureLod(movingShade,q+dy,0.)+textureLod(movingShade,q-dy,0.));
+    return mix(min(fixedLight,moving),fixedLight,smoothstep(22.,32.,dist));
+}
 // Dark fabric behind the glass. Both rows fade to the ordinary tinted
 // material before their projected size is too small to resolve.
 float upholstery(vec4 seat) {
@@ -38,6 +76,8 @@ float upholstery(vec4 seat) {
 }
 
 void main() {
+    bool hull=surfaceCode==13 || surfaceCode==14;
+    int surface=hull ? (surfaceCode==13 ? 0 : 4) : (surfaceCode==15 ? 0 : surfaceCode);
     if(options.y>.5 && pos.y<-.01) discard;
     // Fixed screen-door pattern, also in reflections. No per-frame noise
     // or alpha blending that could corrupt the temporal motion tag.
@@ -50,7 +90,16 @@ void main() {
         return;
     }
     if(surface==8) {
-        color=vec4(clamp(c*(sunLight.w>1.5?1.18:1.04),0.,1.),1.);
+        vec3 paint=c;
+        if(abs(n.z)>1.5) {
+            // Tuileries murals. The cone broadens towards the plinth.
+            float x=mod(n.x+1.09,4.)-2.;
+            float high=smoothstep(.32,4.27,n.y);
+            float pool=exp2(-x*x*(.56+1.48*high));
+            vec3 strip=n.z>0.?vec3(1.,.844,.63):vec3(.67,.872,1.);
+            paint*=.86+strip*(.16+(.36+.51*high)*pool);
+        }
+        color=vec4(clamp(paint*(sunLight.w>1.5?1.18:1.04),0.,1.),1.);
         return;
     }
     if(surface==5) {
@@ -62,9 +111,13 @@ void main() {
     vec3 v=delta/max(.001,dist);
     vec3 h=normalize(n);
     if(dot(h,v)>0.)h=-h;
-    float shadow=sceneVisibility(pos,h,dist);
     vec3 sun=sunLight.xyz;
     bool blue=sunLight.w>1.5;
+    float shadow;
+    if(hull && blue && dot(h,sun)>0.)
+        shadow=hullVisibility(pos,h,dist);
+    else
+        shadow=sceneVisibility(pos,h,dist);
     float day=blue?.48:1.;
     float weather=options.z+options.w;
     float ndl=max(0.,dot(h,sun))*shadow;
@@ -108,6 +161,17 @@ void main() {
         rgb+=.135*spec+.06*rim;
         rgb=mix(rgb,vec3(.8,.87,.94),options.w*.45*smoothstep(.82,.99,h.y));
     }
+    if(surfaceCode==15) {
+        // The real limestone atlas has prefiltered mips. Unwrap the
+        // underside of each arch in metres. Near the piers an equal step
+        // along the deck spans a longer distance on the steep soffit.
+        vec2 st=quayFrame(pos.xz-vec2(95.98,-375.43),vec2(.703092,.711099));
+        float u=mod(st.x,31.166)-15.583;
+        vec2 stone=vec2(st.y,u*(1.+.00142*u*u));
+        float grain=texture(stoneMaps,vec3(stone*.327,1.)).a-.67;
+        float patina=texture(stoneMaps,vec3(stone*.079,1.)).a-.67;
+        rgb*=1.+(.52*grain+.36*patina)*(1.-smoothstep(27.,60.,dist));
+    }
     if(surface==12) {
         // Grain fixed to the stone. Fade the detail before undersampling.
         vec2 st=(pos.xz+pos.y*vec2(.781,.869))*45.;
@@ -120,6 +184,7 @@ void main() {
         rgb*=1.+fine*(speck-.5)*.216;
     }
     rgb*=mix(vec3(.72,.79,1.),vec3(1.),day)*day;
+    if(surface==0 || surface==12) rgb+=c*seineLight(pos,h.y,dist);
     rgb=ikAir(rgb,v,sun,blue,options.zw,int(options.x),dist,.5*(pos.y+abs(eyeTime.y)),0.);
     rgb=max(vec3(.0),(rgb-.31)*(blue?1.048:1.115)+.31);
     vec3 shoulder=max(rgb-.704,0.);

@@ -8,6 +8,22 @@ uniform int parisDetail;
 float parisNoise(vec2 p) {
  return fract(52.982 * fract(dot(p,vec2(.06711,.005837))));
 }
+// Warm the high end of dry flagstone and gravel. The curve is evaluated
+// on the stone itself so shadow and light get the same material response.
+// Leave dark joints, road paint, illuminated inlays and snow to their passes.
+vec3 parisPavingTint(vec3 stone) {
+ float high=clamp(dot(stone,vec3(.30,.59,.11))-.42,0.,.58);
+ return vec3(1.)-vec3(.61,.68,.77)*(high*(1.-.78*high)*parisDryStone());
+}
+// Aerial photos carry baked highlights. Compress their bright, neutral
+// tail before any of the road markings, authored plazas or weather layers.
+// Use the same curve either side of the near / regional atlas transition.
+vec3 parisGroundPalette(vec3 c, float lawn) {
+ float y=dot(c,vec3(.30,.59,.11));
+ float excess=max(y-.43,0.);
+ float dry=parisDryStone()*(1.-lawn);
+ return c*(vec3(1.)-vec3(.42,.49,.59)*(dry*excess));
+}
 #ifdef PARIS_IRON
 uniform sampler2DArray monumentMaps;
 uniform sampler2DArray elevations;
@@ -86,6 +102,7 @@ vec3 coeurNight(vec3 p,vec3 n,vec3 c,vec3 rgb,vec3 outside) {
 // Beaubourg. The four observation layers precede Halles and Arc. The
 // window pattern stays in the facade frame, independent of camera tilt.
 void beaubourgSurvey(int mat,int tag,vec2 st,float dist,inout vec3 c,inout vec3 n) {
+    if(mat==41 && tag>=230 && tag<=232) return; // Tuileries, no plaza normal map
     int index=mat==39?0:mat==40?tag:3;
     vec2 p=mat==39?vec2(st.x/12.8,(16.28-st.y)/7.):mat==41?st*.53:st;
     vec2 dx=dFdx(p),dy=dFdy(p);
@@ -116,6 +133,46 @@ vec3 beaubourgFinish(int mat,int tag,vec2 st,vec3 pos,vec3 c,vec3 rgb,vec3 n,vec
     float rim=pow(clamp(1.-abs(dot(ray,n)),0.,1.),3.);
     vec3 r=reflect(ray,n);
     if(mat==41) {
+        // Original west murals. Two lamp tracks, one lit box in three
+        // on the garden side. The painted relief uses independent UVs.
+        if(tag==232) {
+            vec2 q=pos.xz-vec2(2844.139,-485.577);
+            float u=dot(q,vec2(.890446,.455105));
+            bool river=dot(q,vec2(-.455105,.890446))>0.;
+            float pitch=river?3.04:9.12;
+            float dx=mod(u-35.11+.5*pitch,pitch)-.5*pitch;
+            float top=smoothstep(3.,7.1,pos.y);
+            float wash=exp2(-dx*dx*(.34+top*.71));
+            vec3 lamp=river?vec3(1.,.809,.546):vec3(.68,.852,1.);
+            return rgb+c*lamp*(.112+wash*(.18+.48*top))*gain;
+        }
+        // Beyond the first 52 m the two runs are continuous. UV.y is
+        // chainage from the first print, UV.x is signed across the road.
+        // Leave the central lane open and soften the wash at the exit.
+        if(tag==230 || tag==231) {
+            float side=st.x-(tag==231?4.35:0.);
+            float u=mod(st.y+1.09,4.)-2.;
+            float nearPool=1.-smoothstep(48.,94.,dist);
+            vec3 strip=mix(vec3(.57,.806,1.),vec3(1.,.741,.427),smoothstep(-2.,2.,side));
+            float dx=abs(side)-3.38;
+            if(tag==231) {
+                // Filtered concrete pores remain fixed to the soffit even
+                // where the two strips overlap at grazing angles.
+                float pores=layer(st*vec2(.51,.32),1.).a-.67;
+                float glow=exp2(-2.2*u*u-3.8*dx*dx);
+                vec3 ceiling=rgb+c*strip*(.061+.52*glow)*nearPool;
+                return ceiling*(1.+.93*pores*nearPool);
+            }
+            // Overlapping wide beams on rough asphalt, with a tighter
+            // core and a diffuse bounce along the foot of each wall.
+            float base=exp2(-.28*dx*dx);
+            float pool=exp2(-.81*u*u);
+            float grain=layer(st*.39,1.).a-.66;
+            float exitFade=1.-smoothstep(800.,808.,st.y);
+            float light=base*(.14+.59*mix(.45,pool,nearPool));
+            rgb=rgb*(1.-.19*base*exitFade)+c*strip*light*exitFade*gain;
+            return rgb*(1.+.61*grain*gain);
+        }
         // Tuileries. Keep the aggregate, omit the joints of the Carrousel
         // setts. st is measured along the ramp and across its two lanes.
         if(tag==2 && pos.x>2819. && pos.x<2926. && pos.z> -503. && pos.z< -438. && pos.y<6.4) {
@@ -127,8 +184,9 @@ vec3 beaubourgFinish(int mat,int tag,vec2 st,vec3 pos,vec3 c,vec3 rgb,vec3 n,vec
                 float u=st.x-35.11;
                 vec2 d=vec2(mod(u+1.52,3.04)-1.52,st.y-8.46);
                 vec2 e=vec2(mod(u+4.56,9.12)-4.56,st.y-1.37);
-                float lamps=exp2(-dot(d,d)*.34)+exp2(-dot(e,e)*.34);
-                rgb+=vec3(.048,.038,.023)*lamps*cover*gain;
+                vec3 lamps=vec3(1.,.769,.471)*exp2(-.76*d.x*d.x-.32*d.y*d.y)
+                          +vec3(.627,.831,1.)*exp2(-.48*e.x*e.x-.32*e.y*e.y);
+                rgb+=c*lamps*.648*cover*gain;
             }
             return rgb;
         }
@@ -152,6 +210,7 @@ vec3 beaubourgFinish(int mat,int tag,vec2 st,vec3 pos,vec3 c,vec3 rgb,vec3 n,vec
             return rgb;
         }
         // Granite setts down the slope. Wider slabs around Stravinsky.
+        if(n.y>.55) rgb*=parisPavingTint(c);
         vec2 p=tag==1?st/vec2(1.38,.83):st/vec2(.248,.156);
         float shift=1.-smoothstep(.2,.52,fwidth(p.y));
         if(tag!=1) p.x+=.5*mod(floor(p.y),2.)*shift;
@@ -308,6 +367,7 @@ vec3 parisHalles(int mat,int tag,vec2 st,vec3 c,vec3 rgb,vec3 light,vec3 n,vec3 
             float joint=hallesJoint(p,vec2(.0026,.020));
             return rgb*(1.+.129*tone*weight-.35*joint);
         }
+        if(n.y>.55) rgb*=parisPavingTint(c);
         if(tag==6) {
             // Alternating granite setts on the Concorde island. Use the
             // undisturbed grid to fade subpixel offsets and colour changes.
@@ -558,6 +618,51 @@ float arcBacking(vec3 p,float dist) {
  float tone=textureGrad(elevations,vec3(offset+uv*scale,slotId),dx*scale/size,dy*scale/size).r;
  return mix(1.,tone*(255./175.),smoothstep(165.,218.,dist)*(1.-smoothstep(520.,870.,dist)));
 }
+// Notre-Dame west front. Reuse the nave frame and the three door
+// positions from paris_cathedrale.py. Keep the reveal anchored to each
+// carved arch, including when the low-detail figures take over.
+vec3 westPortal(vec3 rgb,vec3 p,vec3 n,int group,float dist) {
+ vec2 q=p.xz-vec2(4399.9723,464.3668);
+ vec2 across=vec2(-.454951,.890517), front=vec2(-.890517,-.454951);
+ float depth=dot(q,front);
+ if(depth<66.4 || depth>68.6 || p.y<7.7 || p.y>25.) return rgb;
+ float x=dot(q,across), bay=round(x/14.), u=x-14.*bay;
+ if(abs(bay)>1.) return rgb;
+ float width=bay==0.?4.:3.5;
+ float h=max(0.,p.y-14.4);
+ float edge=abs(u)+h*h*(bay==0.?.044:.052);
+ float mask=(1.-smoothstep(width+.96,width+2.55,edge))*(1.-smoothstep(91.,178.,dist));
+ float recess=1.-smoothstep(66.72,67.49,depth);
+ // Let the wall behind the pointed mouldings recover its ordinary
+ // masonry shading before the tip of each arch.
+ mask*=1.-smoothstep(19.65,22.55,p.y)*(.56+.44*recess);
+ float pier=1.-smoothstep(width-.72,width+.39,edge);
+ float contact=1.-smoothstep(0.,.71,abs(edge-width));
+ float sill=1.-smoothstep(7.84,8.65,p.y);
+ // Grazing light picks out opposite cheeks of the two outer arches.
+ // The central beam sits higher, just below the carved registers.
+ float focus=bay==0.?16.:bay<0.?13.65:14.81;
+ vec2 lamp=vec2((u+.95*bay)*.278,(p.y-focus)*.143);
+ float pool=exp2(-dot(lamp,lamp));
+ float rake=max(0.,.66*dot(n.xz,front)-.46*n.y-(bay==0.?.23:.63*bay)*dot(n.xz,across));
+ vec3 tint=bay<0.?vec3(.781,.839,.922):bay>0.?vec3(1.,.708,.408):vec3(1.,.834,.58);
+ float ao=1.-.44*recess-.18*contact-.25*sill;
+ vec3 result=rgb*ao;
+ if(group==6) {
+    // Oak leaves. The trumeau and lintel occlude the inner edges.
+    float inside=min(abs(u)-.22,min(width*.92-abs(u),14.18-p.y));
+    float bounce=smoothstep(-.02,.64,inside);
+    vec3 oak=bay<0.?vec3(.84,.91,.98):bay>0.?vec3(1.05,.913,.808):vec3(1.07,1.,.909);
+    result*=oak*(.47+.62*bounce);
+    result+=tint*vec3(.145,.097,.059)*pool*bounce;
+ } else {
+    float cut=.33+.73*rake;
+    float wash=lighting==2?.48:.175;
+    result*=.78+.31*cut+.17*pool;
+    result+=tint*(wash*cut*pool*(.41+.59*pier)*ao)*(group==3?.39:1.);
+ }
+ return mix(rgb,result,mask);
+}
 // One material tag per triangle. See tools/paris_monuments.py. The regular
 // city batches use the same byte for other purposes and bypass this path.
 vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
@@ -670,6 +775,7 @@ vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
     if(lighting==2)rgb+=vec3(.21,.117,.052)*(.4+.6*abs(1.-n.y))*
           (.54+.46*cos(dot(p.xz,vec2(.59,.43))))*(1.-smoothstep(50.,110.,p.y));
  }
+ if(site==17 && dist<178.) rgb=westPortal(rgb,p,n,group,dist);
  return rgb;
 }
 uniform sampler2DShadow closeShade;
@@ -1041,7 +1147,8 @@ vec3 rivoliStreet(vec3 original,vec2 p,float dist,inout float gloss) {
    float stone=layer(s*.93,1.).a-.67;
    float wear=layer(s*.124,0.).a-.31;
    float sand=.952+.85*stone+.54*wear;
-   vec3 path=mix(original,vec3(.69,.627,.526)*sand,.91);
+   vec3 gravel=vec3(.69,.627,.526)*sand;
+   vec3 path=mix(original,gravel*parisPavingTint(gravel),.91);
    original=mix(original,path,reach*promenade*fade);
  }
  float mask=smoothstep(-446.,-418.,s.x)*(1.-smoothstep(363.,406.,s.x))*
@@ -1071,7 +1178,7 @@ vec3 rivoliStreet(vec3 original,vec2 p,float dist,inout float gloss) {
  float kerb=4.59;
  float garden=-11.91+.00089*s.x;
  float divider=garden+4.09;
- pavement+=.108*band(s.y-kerb-.15,.15,aa);
+ pavement+=(.108-.044*parisDryStone())*band(s.y-kerb-.15,.15,aa);
  pavement*=1.-.37*band(s.y-kerb-.025,.034,aa);
  vec3 road=vec3(.257,.26,.267)*(1.+near*(grit+wet*.63+patina*.57));
  // Centres of paired PVP pedestrian polygons, not the junction centres.
@@ -1100,6 +1207,7 @@ vec3 rivoliStreet(vec3 original,vec2 p,float dist,inout float gloss) {
    rvPaving(pavement,s,tiles,footprint,weight,join,stone,inlay,border,covered);
  }
 #endif
+ pavement*=parisPavingTint(pavement);
  road=mix(road,pavement*.96,island);
  float puddle=smoothstep(-.032,.053,wet+.31*grit);
  float sheen=(lighting==2?.54:.042)*puddle*near;
@@ -1115,11 +1223,29 @@ vec3 rivoliStreet(vec3 original,vec2 p,float dist,inout float gloss) {
  return mix(original,mix(pavement,road,tar),mask*(1.-street*smoothstep(kerb-.68,kerb+.86,s.y)));
 }
 
+// East-west courses on the Louvre and Petit-Pont retaining walls. The
+// bevel and the wall share a single vertical projection even on a ramp
+// whose normal crosses the horizontal or dominant-axis thresholds.
+bool quayCourses(vec3 p) {
+    if(p.x>164. && p.x<254.) {
+        vec2 d=p.xz-vec2(106.34782,-385.68108);
+        float s=dot(d,vec2(.703092,.711099));
+        return s>126. && s<162. && abs(dot(d,vec2(.711099,-.703092)))<31.;
+    }
+    if(p.x>3678. && p.x<3715.)
+        return abs(p.z+188.-.32*(p.x-3690.))<6.5;
+    if(p.x>4193. && p.x<4226. && abs(p.z-422.-.55*(p.x-4204.))<7.) return true;
+    return p.x>4220. && p.x<4277. && abs(p.z-428.256-.714*(p.x-4210.))<3.6 && p.y<4.2;
+}
+vec2 quayUV(vec3 p) {
+    // At Iéna the river runs diagonally. Use the same chainage as
+    // the apron, so neither axis dominates when the normal rotates.
+    if(p.x<254.) return vec2(dot(p.xz-vec2(106.34782,-385.68108),vec2(.711099,-.703092)),p.y);
+    return p.xy;
+}
 // Long courses of limestone follow the piers down to the wet line.
 // Project downwards-facing vaults on the deck plane to avoid stretched joints.
-vec3 parisStone(vec3 base, vec3 pos, vec3 n, float dist) {
- vec2 axis = abs(n.x)>abs(n.z)?pos.zy:pos.xy;
- vec2 plane=abs(n.y)>.69?pos.xz:axis;
+vec3 limestone(vec3 base, vec3 pos, vec2 plane, float dist) {
  vec2 st = plane/vec2(1.07,.463);
  vec2 grad = fwidth(st);
  st.x+=mod(floor(st.y),2.)*.5;
@@ -1130,6 +1256,14 @@ vec3 parisStone(vec3 base, vec3 pos, vec3 n, float dist) {
  float grain=1.+.82*grit+.51*patina+.091*speck-.27*seam;
  float splash=1.-smoothstep(.06,.94,pos.y+grit*.64+patina);
  return base*mix(1.,grain,1.-smoothstep(66.,220.,dist))*mix(vec3(1.),vec3(.46,.51,.42),splash);
+}
+vec3 parisStone(vec3 base,vec3 p,vec3 n,float dist,bool bank) {
+    vec2 axis=abs(n.x)>abs(n.z)?p.zy:p.xy;
+    vec2 plane=bank && quayCourses(p) ? quayUV(p) : (abs(n.y)>.69?p.xz:axis);
+    return limestone(base,p,plane,dist);
+}
+vec3 parisStone(vec3 base,vec3 p,vec3 n,float dist) {
+    return parisStone(base,p,n,dist,false);
 }
 // Rough painted iron. As the 3 cm uprights shrink, approach the
 // integrated colour of the photographed stone behind the railing.
@@ -1190,7 +1324,8 @@ vec3 concordeGround(vec3 base,vec2 p,float dist) {
  float detail=1.-smoothstep(69.,185.,dist);
  float shade=.976+grain-(.21*tile+.16*seam)*detail;
  shade-=.19*band(border+4.,.23,aa);
- return mix(base,vec3(.596,.558,.496)*shade,
+ vec3 stone=vec3(.596,.558,.496)*shade;
+ return mix(base,stone*parisPavingTint(stone),
             (1.-smoothstep(-2.,6.,border))*(1.-smoothstep(345.,474.,dist)));
 }
 // The road atlas stops at the quays. Markings on the 20 m lane strip
@@ -1241,7 +1376,7 @@ vec3 galleryAprons(vec3 base, vec2 p, float dist, inout float gloss) {
     vec3 neutral=west?vec3(.526,.490,.459):vec3(.54,.518,.489);
     vec3 pavement=neutral*(1.+.61*(layer(q*.65,1.).a-.69)+fine*(.114*stone-.29*seam));
     gloss*=1.-.94*extent;
-    return mix(base,pavement,extent);
+    return mix(base,pavement*parisPavingTint(pavement),extent);
 }
 
 // Rue Rambuteau. Follow the actual two kerbs of Sébastopol and extend
@@ -1320,18 +1455,139 @@ vec3 rambuteauPaving(vec3 base, vec3 point, float dist, inout float gloss) {
     float slots=band(across-2.67,.022,aa)+.74*band(across-3.015,.014,aa);
     paving*=1.+grain*.73+shade*.23-.31*slots*fine;
     gloss*=1.-.90*mask;
-    return mix(base,paving,mask);
+    return mix(base,paving*parisPavingTint(paving),mask);
+}
+
+// The smooth terrain normal on an ID 5 bevel is more upright than the
+// adjoining wall normal. Give both the same small catchment for flakes,
+// fading into the full weather overlay at the edge of the flat path.
+float quaisWeight(float tag) {
+    return smoothstep(.0,.68,tag*(255./192.));
+}
+float quaisExposure(float tag,float exposure) {
+    return mix(exposure,min(exposure,.105),quaisWeight(tag));
+}
+// Match the adjacent ID 20 limestone on the sloping shoulders. Continue
+// its vertical courses over the bevel instead of switching to horizontal
+// UVs at each vertex-normal threshold. The saturated side shares the
+// retaining wall's diffuse attenuation and the dry stone relief finish.
+float quaisShoulder(inout vec3 c,vec3 p,vec3 n,float dist,float tag,inout float gloss) {
+    float w=quaisWeight(tag);
+    vec3 face=vec3(.575,.539,.478);
+    bool aligned=quayCourses(p);
+    if(materialPass==1 && dist<220.) face=parisStone(face,p,vec3(n.x,0.,n.z),dist,true);
+    // Occluded strip at the concave foot of the wall. Use the surveyed
+    // rise and elevation, not screen depth, so the strip stays put in FPV.
+    float foot=smoothstep(.44,.80,n.y)*(1.-smoothstep(3.12,4.78,p.y));
+    if(!aligned) face*=vec3(1.)-vec3(.189,.173,.154)*foot;
+    gloss*=1.-w;
+#ifdef IK_PBR
+    if(dist<75. && options.y<.5)
+        surfaceDetail=mix(surfaceDetail,layer((aligned?quayUV(p):p.xz)*vec2(.276,-.29),9.),w);
+#endif
+    c=mix(c,face,w);
+    return w;
+}
+
+// At the head of the Petit-Pont ramp, the two stone returns share
+// vertices with the walk. The interpolated walk normal can face away
+// even on a front-facing stone triangle. Ease it towards the outward
+// direction of the bank before the two-sided lighting test.
+vec3 petitPontReturn(vec3 p,vec3 n) {
+    if(p.x<4205. || p.x>4209. || n.y<=.54) return n;
+    float r=p.z-428.156-.714*(p.x-4210.);
+    float weight=smoothstep(-1.25,-.36,r)*(1.-smoothstep(.48,1.,r))
+                 *smoothstep(4205.,4205.9,p.x)*(1.-smoothstep(4207.2,4209.,p.x))
+                 *smoothstep(.54,.91,n.y);
+    return normalize(mix(n,vec3(-.442,.535,.72),weight));
+}
+
+// Petit-Pont. Tag 210 is the walkable top of the rebuilt lower bank.
+// Block joints line up with the coping, even where the path climbs.
+// Both axes are in metres. Avoid deriving them from face normals.
+// A triangle at the foot of the wall can touch both flat paving and
+// sloping masonry. Resolve that transition by distance from the coping.
+// Its inner edge must not inherit the outlines of the tagged triangles.
+bool petitPontApron(vec3 p) {
+    if(p.x<4205. || p.x>4277. || p.y<2.6 || p.y>6.35) return false;
+    float side=p.z-428.256-.714*(p.x-4210.);
+    return side> -4.85 && side<.4;
+}
+vec3 petitPontPaving(vec3 p,vec3 n,float dist,inout float gloss,out float wall) {
+    vec2 d=p.xz-vec2(4210.,428.256);
+    vec2 uv=vec2(dot(d,vec2(.81385,.58109)),dot(d,vec2(.58109,-.81385)));
+    vec2 fw=max(fwidth(uv),vec2(.002));
+    float line=smoothstep(.43-.56*fw.y,.43+.56*fw.y,uv.y);
+    vec2 r=uv/vec2(.518,.287);
+    r.x+=.5*mod(floor(r.y),2.);
+    float face=parisNoise(floor(r))-.5;
+    float seam=max(stripeCoverage(r.x,.016,fw.x/.518),stripeCoverage(r.y,.029,fw.y/.287));
+    float block=stripeCoverage(uv.x/1.14,.013,fw.x/1.14);
+    float inner=band(uv.y-.43,.013,clamp(fw.y*.56,.002,.25));
+    float fade=1.-smoothstep(.06,.32,max(fw.x,fw.y));
+    float grit=layer(uv*.38,1.).a-.67;
+    float patina=layer(uv*.093,1.).a-.67;
+    vec3 slabs=vec3(.474,.452,.417)*(1.+fade*(.135*face-.26*seam));
+    vec3 coping=vec3(.554,.521,.466)*(1.-.33*block);
+    // A continuous final course against the retaining wall, with a
+    // narrow joint. Fade the slabs into the sloped stone behind it.
+    float back=band(uv.y-2.37,.013,clamp(fw.y*.56,.002,.25));
+    float innerRow=smoothstep(2.37-.56*fw.y,2.37+.56*fw.y,uv.y);
+    line*=1.-innerRow;
+    wall=max(smoothstep(2.53,3.43,uv.y),1.-smoothstep(.72,.925,n.y));
+    gloss=0.;
+#ifdef IK_PBR
+    if(dist<75. && options.y<.5) surfaceDetail=layer(uv*vec2(.276,-.29),9.);
+#endif
+    vec3 walk=mix(coping,slabs,line)*(1.+.84*grit+.50*patina-.35*(inner+back)*fade);
+    if(wall>0.) {
+        vec3 face=vec3(.575,.539,.478);
+        if(dist<220.) face=limestone(face,p,quayUV(p),dist);
+        walk=mix(walk,face,wall);
+    }
+    return walk;
 }
 
 // Pedestrian lower banks. The centre lines are those used to lay out the
 // walking circuits. Gate on elevation to leave the bridge decks and high
 // quays untouched. Transverse curb, warm setts and finer central aggregate.
 vec3 quaisPaving(vec3 base, vec3 point, float dist, inout float gloss) {
-    if(point.y>4.0 || point.y<.56 || point.x<390. || point.x>5190. || dist>240.)return base;
+    if(point.y>4.0 || point.y<.56 || point.x< -138. || point.x>5190. || dist>240.)return base;
     vec2 p=point.xz;
     float x=p.x, side=1., width=10., edge=0.;
     vec2 dir=vec2(1.,0.), centre=vec2(0.);
-    if(x>1502. && x<2050. && p.y< -648.) {
+    // Iéna. Project the low banks onto longitudinal and transverse axes.
+    // The promenade bends around the abutments. Keep the longitudinal
+    // coordinate continuous so joints do not restart at a change of heading.
+    float bend=0., lowEdge=1.08;
+    if(x<425.) {
+        if(p.y< -648. || p.y> -31. || point.y>=4.)return base;
+        centre=vec2(106.34782,-385.68108);
+        dir=vec2(.711099,-.703092);
+        vec2 delta=p-centre;
+        float t=dot(delta,dir), r=dot(delta,vec2(-dir.y,dir.x));
+        // The Eiffel-side towpath continues under the end arch. The
+        // road markings belong to the deck, five metres above this pass.
+        edge=min(t+315.,309.-t);
+        if(r<=104.) edge=min(edge,abs(t)-19.);
+        edge=min(edge,425.-x);
+        if(edge<=0. || (r>46. && r<104.))return base;
+        if(r>104.) {
+            // Eiffel bank, broad apron narrowing around the stairs.
+            lowEdge=mix(.90,1.08,smoothstep(26.,38.,abs(t)));
+            bend=129.-.020*t+5.*smoothstep(20.,180.,-t)+9.*smoothstep(224.,320.,-t)
+                 +9.*(1.-smoothstep(27.,82.,abs(t)))+5.*smoothstep(222.,319.,t);
+            // The broad terrace reaches the toe of the wall 27 to 30 m
+            // inland. Keep the existing water-side edge at the pontoon.
+            width=mix(16.,30.,smoothstep(0.,14.,r-bend));
+        } else {
+            // Trocadéro bank, narrow shelf widening at the landing stage.
+            side=-1.;
+            float landing=smoothstep(85.,121.,t)*(1.-smoothstep(166.,205.,t));
+            bend=3.1-.104*min(t,0.)-.086*max(t,0.)+5.*landing;
+            width=6.2+3.4*landing;
+        }
+    } else if(x>1502. && x<2050. && p.y< -648.) {
         dir=vec2(.999515,-.03114); centre=vec2(1640.,-681.84);
         width=13.; edge=min(x-1502.,2050.-x);
     } else if(x>2073. && x<2732. && p.y< -360.) {
@@ -1351,10 +1607,10 @@ vec3 quaisPaving(vec3 base, vec3 point, float dist, inout float gloss) {
         dir=vec2(.844,-.536);centre=vec2(483.,-558.);
         edge=min(x-425.,534.-x);
     } else return base;
-    vec2 q=vec2(dot(p-centre,dir),dot(p-centre,vec2(-dir.y,dir.x))*side);
+    vec2 q=vec2(dot(p-centre,dir),(dot(p-centre,vec2(-dir.y,dir.x))-bend)*side);
     if(abs(q.y)>width)return base;
     float weight=smoothstep(.0,4.,edge)*(1.-smoothstep(width-2.,width,abs(q.y)));
-    weight*=smoothstep(.56,1.08,point.y)*(1.-smoothstep(3.13,4.,point.y))*(1.-smoothstep(150.,240.,dist));
+    weight*=smoothstep(.56,lowEdge,point.y)*(1.-smoothstep(3.13,4.,point.y))*(1.-smoothstep(150.,240.,dist));
     float aa=max(.003,.55*length(fwidth(q)));
     float grain=layer(q*.39,1.).a-.66;
     float farfade=1.-smoothstep(.075,.35,aa);
@@ -1368,7 +1624,8 @@ vec3 quaisPaving(vec3 base, vec3 point, float dist, inout float gloss) {
     float curb=band(across,.16,aa);
     vec3 path=vec3(.391,.379,.355)*(1.+.15*grain);
     vec3 paving=mix(path,setts,smoothstep(-aa,aa,across));
-    paving=mix(paving,vec3(.621,.585,.524)*(1.-fade*.34*slab(q,vec2(.935,6.),.012,aa)),curb);
+    vec3 curbColor=mix(vec3(.621,.585,.524),vec3(.546,.507,.439),parisDryStone());
+    paving=mix(paving,curbColor*(1.-fade*.34*slab(q,vec2(.935,6.),.012,aa)),curb);
     float drain=band(across-.22,.028,aa);
     paving*=1.+grain*.73-.38*drain*farfade;
     gloss*=1.-.86*weight;
@@ -1389,7 +1646,7 @@ vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
     float trim=band(length(q)-8.66,.196,aa);
     float grain=layer(q*.45,1.).a-.66;
     vec3 stone=vec3(.584,.535,.487)*(1.+.67*grain-.276*mortar-.27*trim);
-    return mix(base,stone,(1.-smoothstep(12.42,14.95,edge))*(1.-smoothstep(17.,19.3,length(q))));
+    return mix(base,stone*parisPavingTint(stone),(1.-smoothstep(12.42,14.95,edge))*(1.-smoothstep(17.,19.3,length(q))));
  }
  // Place Vendôme. Cover the photographed shadow beneath the solid column.
  vec2 plaza=mat2(.834,-.5518,.5518,.834)*(p-vec2(2908.925,-1158.165));
@@ -1405,7 +1662,7 @@ vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
     vec3 pavement=vec3(.516,.487,.455)*(1.+grain-.26*joints-.34*rim)*shade;
     float weight=(1.-smoothstep(11.,15.,radiusV))*(1.-smoothstep(260.,401.,dist));
     gloss=mix(gloss,.024,weight);
-    return mix(base,pavement,weight);
+    return mix(base,pavement*parisPavingTint(pavement),weight);
  }
  vec2 axis=concordeAxes(p);
  float radius=length(vec2(axis.x,max(abs(axis.y)-63.8,0.)));
@@ -1420,7 +1677,7 @@ vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
     pavement*=1.-.39*trim;
     float useStone=(1.-smoothstep(13.45,14.4,radius))*(1.-smoothstep(298.,402.,dist));
     gloss=mix(gloss,.021,useStone);
-    return mix(base,pavement,useStone);
+    return mix(base,pavement*parisPavingTint(pavement),useStone);
  }
  if(radius<53.) {
     // The promenade is actual geometry. Extend its granite colour only
@@ -1443,14 +1700,29 @@ vec3 parisPaving(vec3 base, vec2 p,float dist,inout float gloss) {
  float court=1.-smoothstep(-2.,1.,max(max(q.x-94.,-93.-q.x),abs(q.y)-68.));
  float square=1.-smoothstep(-2.,1.,max(abs(church.x)-60.,abs(church.y)-36.));
  if(max(court,square)<.001)return base;
- vec2 plane=mix(q,church,square);
- vec2 tile=plane/vec2(.82,.56);
+ // Coordinates must stay affine right up to the edge of each square.
+ // Only fade the finished colour. Blending origins more than a kilometre
+ // apart bent the joints and made them crawl along the outer three metres.
+ // The centre and the two side portals sit on 0 and +/-14 m in this frame.
+ // Keep the frame selector constant across derivative quads at the edge.
+ bool parvis=dot(church,church)<dot(q,q);
+ vec2 nave=mat2(.89051660,-.45495074,.45495074,.89051660)*(p-vec2(4340.3076,433.8851));
+ vec2 plane=parvis?nave:q;
+ vec2 size=parvis?vec2(.80,.50):vec2(.82,.56);
+ vec2 tile=plane/size;
  float aa=max(.008,.53*length(fwidth(plane)));
  float grain=layer(plane*.34,1.).a-.67;
  float relief=1.+grain*1.72+(parisNoise(floor(tile))-.5)*.11;
  vec3 paving=vec3(.62,.583,.521)*mix(1.,relief,1.-smoothstep(70.,170.,dist));
- paving*=1.-.44*slab(plane,vec2(.82,.56),.009,aa);
- paving*=1.-.36*slab(plane,vec2(8.2,5.6),.105,aa);
+ paving*=parisPavingTint(paving);
+ paving*=1.-.44*slab(plane,size,.009,aa);
+ if(parvis) {
+    // Narrow granite fillets sit on the slab seams. Reduce the contrast
+    // in the distance as a fillet becomes smaller than a screen pixel.
+    paving*=1.-.195*slab(plane,vec2(8.,7.),.065,aa)*(1.-smoothstep(.08,.38,aa));
+ } else {
+    paving*=1.-.36*slab(plane,vec2(8.2,5.6),.105,aa);
+ }
  if(court>0.) {
     // Radial paths around the pyramid and shallow reflecting pools.
     float paths=abs(abs(q.x)-abs(q.y));
@@ -1831,8 +2103,12 @@ vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,in
  if(!zinc && id.y>0. && !modern) {
    float rail=band(p.y+.159,.014,aa.y);
    float bars=stripeCoverage(p.x*13.-.5,.204,footprint.x*13.);
-   rail=max(rail,bars*band(p.y+.261,.103,aa.y));
-   float iron=rail*near*frame.x*.8;
+   // The sill is at -size.y. Stop the painted pickets there too, including
+   // plaster and brick, whose windows are shorter than the stone ones.
+   rail=max(rail,bars*band(p.y+.5*(size.y+.158),.5*(size.y-.158),aa.y));
+   // Anchor the painted grille inside the opening. The wider stone frame
+   // extends behind the raised jambs and left isolated black ends outside.
+   float iron=rail*near*pane.x*.8;
    wall=mix(wall,vec3(.061,.061,.071),iron);
    shine*=1.-iron;
  }

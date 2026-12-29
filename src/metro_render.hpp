@@ -1,4 +1,5 @@
 #pragma once
+#include "quais_terrain.hpp"
 namespace ik {
 // Render blocks are independent of the CPU collision cache. Keep a buffer zone
 // ahead of the visible radius and evict only after an extra 160 metres.
@@ -62,6 +63,10 @@ struct MetroRenderer {
     void upload(const Metro &m, unsigned i) {
         auto &batch = buffers[i];
         auto vertices = m.load(i, &batch.trees);
+        if (m.paris && !m.blocks[i].layer)
+            quais_terrain::dress(m.blocks[i], vertices);
+        else if (m.paris && i == 46110)
+            quais_terrain::seatIenaLamps(i, vertices);
         // Tag outer trunks only on the GPU copy. Physics keeps the original material IDs.
         if (!batch.trees.empty())
             for (auto &v : vertices)

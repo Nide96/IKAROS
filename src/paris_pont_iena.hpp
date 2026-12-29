@@ -49,6 +49,32 @@ inline bool fit(std::span<QuayVertex> vertices, bool far) {
         double lift = (deck(s) - y) * std::clamp((p.y - 1.5) / 4.5, 0., 1.);
         return p + (13.66 + .011 * s) * upstream + lift * up;
     });
+
+    // The verified IKP2 mesh stores two end beams and four 4 m stone
+    // plinths as six consecutive boxes. Their lower corners followed the
+    // old ground ramp. The inner toes projected up to 3.4 m below the
+    // arch, producing a triangular spur at the terrain intersection.
+    // Match the inside of each beam to the adjacent springing (8.14 and
+    // 8.18 m). Inset the end faces behind the fascia to avoid coplanar
+    // flicker. Keep the landward bearing at its present elevation.
+    const size_t firstBeam = 3u * (far ? 4240u : 20220u);
+    constexpr size_t box = 12 * 3;
+    bridge_mesh::transform(vertices.subspan(firstBeam, 2 * box), [](V p) {
+        const V r = p - packedBank;
+        const double s = glm::dot(r, acrossIena);
+        if (p.y > 7.9)
+            p.y = std::max(p.y, deck(s) - .12);
+        else if (s > 2. && s < 154.)
+            p.y = deck(s) - 1.32;
+        return p + (glm::dot(r, upstream) > 15. ? -.08 : .08) * upstream;
+    });
+    // Seat all four plinths inside the deck, preserving their outlines
+    // above the pavement. Contacts and both visual LODs share this fix.
+    bridge_mesh::transform(vertices.subspan(firstBeam + 2 * box, 4 * box), [](V p) {
+        if (p.y < 8.)
+            p.y = deck(glm::dot(p - packedBank, acrossIena)) - .12;
+        return p;
+    });
     return true;
 }
 

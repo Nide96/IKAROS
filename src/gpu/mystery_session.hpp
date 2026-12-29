@@ -30,7 +30,8 @@ struct MysterySession {
                                          mission.effectiveLevel() + 1, file, improved);
             if (!recordError) {
                 visited[mission.id] = true;
-                reward = passport::earned(first, passport::award(mission.score.total()));
+                reward = passport::earned(first, passport::award(mission.score.total()),
+                                          mission.id < passport::acePhotos);
             }
         }
     }

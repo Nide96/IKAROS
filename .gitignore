@@ -27,3 +27,6 @@ __pycache__/
 
 /docs/v116/film.ivf
 /docs/v116/film.ivf.sha256
+
+# Assembled on demand from the verified distribution parts.
+/assets/paris/modenatures.ikd

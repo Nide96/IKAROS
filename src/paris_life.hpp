@@ -33,6 +33,10 @@
 #include "quais_pietons.hpp"
 #include "quais_repos_render.hpp"
 #include "quais_passages.hpp"
+#include "quais_iena.hpp"
+#include "quais_tuileries.hpp"
+#include "tuileries_mobility_render.hpp"
+#include "quais_neuf.hpp"
 #include "quais_rambuteau.hpp"
 #include "quais_rambuteau_stores_render.hpp"
 #include <exception>
@@ -109,6 +113,9 @@ struct ParisActivity {
         unsigned walkers = 0;
     };
     Layer people, secondWalk, extra, crossings, passengers, waterfront, bikes[2], decor, local;
+    // Index range relative to the waterfront layer. Offsets of earlier
+    // layers are only known after all threads have joined.
+    ActorRange iena{0, 0};
     std::array<glm::vec4, 4> wakes{};
     int wakeCount = 0;
     struct Stats {
@@ -123,6 +130,7 @@ struct ParisActivity {
     }
     auto parts() const { return layers(*this); }
     void resetMeshes() {
+        iena = {0, 0};
         for (auto *m : layers(*this)) {
             m->v.clear();
             m->idx.clear();
@@ -252,8 +260,14 @@ struct ParisActivity {
                 ++mesh.walkers;
             });
             quais_margelles::append(mesh, eye);
-            stats.boats = quais_ports::append(mesh, eye, t, f.weather(), quality, f.drone);
+            stats.boats = quais_ports::append(mesh, eye, t, f.weather(), quality, f.drone, f.light);
             quais_passages::append(mesh, eye, t, f.weather(), quality, f.drone);
+            iena.first = unsigned(mesh.idx.size());
+            quais_iena::append(mesh, eye, quality);
+            iena.end = unsigned(mesh.idx.size());
+            if (!f.race)
+                mesh.walkers += tuileries_mobility::append(mesh, eye, view, t, quality, f.drone);
+            quais_neuf::append(mesh, eye, quality);
             // The GL renderer does not supply a motor traffic network. The
             // low banks are pedestrian routes, shared by both render paths.
             if (f.dynamic)
@@ -416,6 +430,14 @@ struct ParisActivity {
         stats.locals = local.walkers;
         for (const auto *part : parts())
             stats.walkers += part->walkers;
+        if (iena.end > iena.first) {
+            for (const auto *part : parts()) {
+                if (part == &waterfront)
+                    break;
+                iena.first += unsigned(part->idx.size());
+                iena.end += unsigned(part->idx.size());
+            }
+        }
         if (!merge)
             return;
         for (auto *part : layers(*this)) {

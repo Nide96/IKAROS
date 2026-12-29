@@ -512,7 +512,7 @@ void metrics(const std::vector<double> &frameTimes, int w, int h, const Session 
     auto pct = [&](double v) { return sorted[(sorted.size() - 1) * v]; };
     std::ostringstream s;
     s << std::fixed << std::setprecision(3) << "Renderer = " << glGetString(GL_RENDERER)
-      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.54.0"
+      << "\nOpenGL = " << glGetString(GL_VERSION) << "\nIKAROS = 0.62.1"
       << "\nVideo driver = " << SDL_GetCurrentVideoDriver() << "\nWindow = " << w << " x " << h
       << "\nInternal = " << g.r.scene.w << " x " << g.r.scene.h << "\nProfile = " << g.r.quality
       << "\nRestarts = " << g.benchRestarts << "\nFrames = " << sorted.size()
@@ -610,7 +610,7 @@ DisplayPlan devicePlan(bool deck, int quality, int percent) {
     const auto *name = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
     auto plan = displayPlan(name ? name : "", screen ? screen->w : 1280, screen ? screen->h : 800,
                             deck || onSteamDeck(), quality, percent);
-    std::cout << "IKAROS 0.54.0 • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
+    std::cout << "IKAROS 0.62.1 • OpenGL • " << SDL_GetCurrentVideoDriver() << " • " << (name ? name : "?")
               << " • " << plan.reason << (plan.deck ? " / 16:10" : "") << " • profil " << plan.quality
               << " à " << plan.percent << " %";
     if (plan.highCityPercent)
@@ -696,6 +696,13 @@ void interactive(bool smoke, bool bench, int quality, int percent, bool perth, b
         g.reset(true, false, -1, true, paris);
     if (paris && site)
         g.f.launchParis(site);
+    // ParisMoment in the GL renderer uses the standard animation set.
+    std::cout << "OpenGL • " << (g.f.paris ? "Paris" : g.f.perth ? "Perth" : "Val d’Or")
+              << tr(" • Trafic dynamique ", " • Dynamic traffic ")
+              << (ParisMoment{}.dynamic ? tr("actif", "on") : tr("inactif", "off"));
+    if (g.f.rush.active)
+        std::cout << " • " << g.f.rush.route().key;
+    std::cout << std::endl;
     if (loading) {
         startup::signal(startup::Stage::Frame);
         check(SDL_ShowWindow(win.window), SDL_GetError());
@@ -942,10 +949,18 @@ int main(int argc, char **argv) {
                 s.renderer = s.engine = ik::LaunchSettings::gl;
                 s.activity = argv[2][0] - '0';
                 s.normalize();
-            } else if (argc != 2 ||
-                       (cmd == "--fallback-gl" ? !s.canFallbackGL() : s.engine != ik::LaunchSettings::gl))
-                throw std::runtime_error(
-                    ik::tr("Configuration OpenGL invalide", "Invalid OpenGL configuration"));
+            } else {
+                if (argc == 3) {
+                    // The launcher resolves this one-off renderer independently
+                    // of a saved plan which may require Vulkan or OpenGL.
+                    s.engine = cmd == "--fallback-gl" ? ik::LaunchSettings::vulkan : ik::LaunchSettings::gl;
+                    s = s.firstFlight(ik::LaunchSettings::parseIntro(argv[2]));
+                }
+                if ((argc != 2 && argc != 3) ||
+                    (cmd == "--fallback-gl" ? !s.canFallbackGL() : s.engine != ik::LaunchSettings::gl))
+                    throw std::runtime_error(
+                        ik::tr("Configuration OpenGL invalide", "Invalid OpenGL configuration"));
+            }
             // TemporalAA reads its switch while creating the shaders. Set it
             // before starting SDL or any worker threads in this process.
             if (SDL_setenv_unsafe("IKAROS_TAA", s.taa ? "1" : "0", 1) != 0)

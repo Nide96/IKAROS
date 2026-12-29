@@ -87,8 +87,10 @@ struct Soundtrack {
                                             : (sport ? .53 : .68) - .13 * sm(4., 22., horiz(f.a.v));
         target *= musicGain;
         fieldTarget = crash ? 0. : menu ? .30 : .72;
-        if (!crash)
+        if (!crash) {
             field.prepare(f, sky.x, sky.y, airborne, dynamic);
+            fieldTarget *= 1. - .82 * field.echo.tunnel;
+        }
     }
     void mix(double &l, double &r) {
         const bool crash = scene == Listening::Crash;

@@ -229,7 +229,7 @@ static void charts() {
                   m.s.trial == id && m.s.departure() == track.site && m.s.engine == Settings::vulkan &&
                   m.s.sportMusic(),
               "Select trial without takeoff");
-        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 17),
+        check(m.row == field(m, &Settings::trial) && m.rows[m.row].choices.size() == (track.map ? 2 : 19),
               "Course list by city");
         View plan(m, canvas);
         plan.draw();
@@ -309,7 +309,7 @@ static void unifiedMap() {
     check(m.matches.size() == 2, "Accents and ligatures");
     c.key(SDLK_ESCAPE);
     c.key(SDLK_TAB);
-    check(m.matches.size() == 17, "Paris races only");
+    check(m.matches.size() == 19, "Paris races only");
     c.key(SDLK_SLASH);
     c.searchText("rivoli");
     check(m.matches.size() == 1 && m.chartTrial() == 0, "Search a trial name");
@@ -649,7 +649,7 @@ static void sentierCircuit() {
         Controls c(settings, true);
         auto &m = c.m;
         c.key(SDLK_M);
-        check(m.zoom == 3 && m.sector == sector && m.chartTrial() == id && m.sentierProfile() &&
+        check(m.zoom == 3 && m.sector == sector && m.chartTrial() == id && m.routeProfile() &&
                   !m.previewSite().valid(),
               "The remaining Sentier profile replaces the sprint clip");
         Chart chart({0, 72, 851, 656}, 0, m.chartAnchor, m.zoom, &m);
@@ -682,6 +682,92 @@ static void sentierCircuit() {
     c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
     check(m.s.activity == 3 && m.s.trial == id && m.s.trialSector == 1 && m.s.departure() == pad,
           "Controller selects the second Sentier sector");
+}
+
+static void tuileriesCircuit() {
+    const auto &track = ik::cityTrials.at(19);
+    check(track.tunnel() && ik::trialAt(0, 60) == 19 && track.markCount() == 8,
+          "Tuileries appended after Sentier, accessible from Port du Louvre");
+    check(track.mark(0) == ik::tuileries::point(8.) &&
+              track.mark(1) == ik::tuileries::point(ik::tuileries::entrance) &&
+              track.mark(6) == ik::tuileries::point(ik::tuileries::end) &&
+              track.mark(7) == ik::tuileries::point(ik::tuileries::end + 28.),
+          "Start at the murals, cross both portals, finish in daylight");
+    for (int renderer : {Settings::gl, Settings::vulkan}) {
+        Settings s;
+        s.map = 1;
+        s.parisSite = 20;
+        s.perthSite = 3;
+        s.renderer = s.engine = renderer;
+        selectCircuit(s, "tuileries-sport-v1");
+        check(s.trial == 19 && s.activity == 3 && !s.map && s.site == 20 && s.departure() == 60 &&
+                  s.perthSite == 3 && s.engine == renderer && s.supports(3),
+              "Tuileries shortcut preserves renderer and both free-flight pads");
+        for (auto query : {track.fr, track.en, "fresques", "murals", "street art", "Port du Louvre", "61"}) {
+            Controls c(s, true);
+            c.key(SDLK_M);
+            c.key(SDLK_SLASH);
+            c.searchText(query);
+            check(c.m.chartTrial() == 19, "Find the tunnel by name, murals or site");
+        }
+        for (int sector : {0, 1, 2}) {
+            s.trialSector = sector;
+            Controls c(s, true);
+            c.key(SDLK_M);
+            auto &m = c.m;
+            check(m.chartTrial() == 19 && m.routeProfile() && !m.previewSite().valid() && m.sector == sector,
+                  "Show the tunnel profile instead of the Port du Louvre clip");
+            Chart chart({0, 72, 851, 656}, 0, m.chartAnchor, m.zoom, &m);
+            int i = ik::tuileries_trial::marks.at(track.markForGate(sector));
+            Chart::routePoints(track, sector, [&](ik::V p) {
+                check(p == ik::tuileries_trial::nodes.at(i++) && chart.shown(chart.project(p)),
+                      "Tuileries chart must follow the tunnel bends");
+            });
+            check(i == int(ik::tuileries_trial::nodes.size()), "Tuileries chart reaches the finish");
+            c.key(SDLK_RETURN);
+            check(m.s.trial == 19 && m.s.trialSector == sector && m.s.site == 20, "Keep sector and free pad");
+        }
+    }
+}
+
+static void cathedralCircuit() {
+    const auto &track = ik::cityTrials.at(20);
+    check(track.cathedral() && track.markCount() == 12 && ik::trialAt(0, 60) == 19 &&
+              track.startPosition() == ik::cityTrials[19].startPosition(),
+          "The long circuit shares the Louvre launch without replacing the original tunnel trial");
+    for (int renderer : {Settings::gl, Settings::vulkan}) {
+        Settings s;
+        s.parisSite = 12;
+        s.renderer = s.engine = renderer;
+        selectCircuit(s, "cathedrale-sport-v1");
+        check(s.trial == 20 && s.activity == 3 && s.site == 12 && s.departure() == 60 &&
+                  s.engine == renderer && s.supports(3), "Cathedral shortcut preserves renderer and pad");
+        for (auto query : {track.fr, track.en, "cathédrale", "Notre Dame", "Pont Neuf", "Vert-Galant",
+                           "Quai des Orfèvres", "Saint-Michel", "Petit-Pont"}) {
+            Controls c(s, true);
+            c.key(SDLK_M);
+            c.key(SDLK_SLASH);
+            c.searchText(query);
+            check(c.m.chartTrial() == 20, "Find the cathedral by name, bridge or riverbank");
+        }
+        for (int sector : {0, 1, 2}) {
+            s.trialSector = sector;
+            Controls c(s, true);
+            c.key(SDLK_M);
+            auto &m = c.m;
+            check(m.chartTrial() == 20 && m.routeProfile() && !m.previewSite().valid() && m.sector == sector,
+                  "Cathedral circuit has a dedicated altitude profile");
+            Chart chart({0, 72, 851, 656}, 0, m.chartAnchor, m.zoom, &m);
+            int i = ik::cathedrale::marks.at(track.markForGate(sector));
+            Chart::routePoints(track, sector, [&](ik::V p) {
+                check(p == ik::cathedrale::nodes.at(i++) && chart.shown(chart.project(p)),
+                      "Cathedral route follows both river bends");
+            });
+            check(i == int(ik::cathedrale::nodes.size()), "Cathedral chart reaches the parvis");
+            c.key(SDLK_RETURN);
+            check(m.s.trial == 20 && m.s.trialSector == sector && m.s.site == 12, "Keep sector and free pad");
+        }
+    }
 }
 
 static void persistence() {
@@ -1060,7 +1146,7 @@ static void navigation() {
     c.key(SDLK_KP_ENTER);
     c.key(SDLK_RIGHT);
     check(m.chartOpen() && m.zoom == 1 && m.popup == 0, "Zoom keeps the departure in focus");
-    for (auto name : {"RUE DIDOT", "RUE DES PLANTES", "PONT CARDINET", "PONT DE LA RUE LEGENDRE",
+    for (auto name : {"TUNNEL DES TUILERIES", "RUE DIDOT", "RUE DES PLANTES", "PONT CARDINET", "PONT DE LA RUE LEGENDRE",
                       "BOULEVARD DES BATIGNOLLES", "PETITE CEINTURE • JEAN-MOULIN",
                       "PONT DE LA RUE LA CONDAMINE", "PONT DE LA RUE DES DAMES",
                       "RUE VERCINGÉTORIX", "PORTIQUES D’ORLÉANS", "RUE DU MOULIN-DES-LAPINS",
@@ -1772,13 +1858,16 @@ static void passportSuggestions() {
         constexpr int trial = PassportPage::firstTrial;
         scenario(false, Settings::automatic, 0, 0, 0, trial);
         scenario(false, Settings::vulkan, 0, 0, 1, trial + 1);
-        scenario(false, Settings::automatic, 0, 0, 19, trial + 2);
+        scenario(false, Settings::automatic, 0, 0, 19, trial + 19);
+        scenario(false, Settings::automatic, 0, 0, 20, trial + 20);
+        scenario(false, Settings::automatic, 0, 0, int(ik::cityTrials.size()), trial + 2);
         scenario(true, Settings::gl, 0, 0, 0, trial);
         scenario(true, Settings::automatic, 1, 0, 0, 1);
         scenario(true, Settings::automatic, 50, 0, 0, PassportPage::photos);
         scenario(true, Settings::automatic, 50, 1, 0, PassportPage::train);
         scenario(true, Settings::automatic, 50, 2, 1, trial + 1);
-        scenario(true, Settings::automatic, 50, 2, 19, trial + 2);
+        scenario(true, Settings::automatic, 50, 2, 19, trial + 19);
+        scenario(true, Settings::automatic, 50, 2, int(ik::cityTrials.size()), trial + 2);
     }
 }
 
@@ -1818,6 +1907,93 @@ static void rendererRecovery() {
             }
         }
     }
+}
+
+static void firstFlights() {
+    Artwork art;
+    check(!art.photo[3].rgb.empty() && !art.photo[4].rgb.empty() && !art.photo[5].rgb.empty(), "First-flight screenshots missing");
+    for (bool vk : {false, true})
+        for (int lang : {0, 1}) {
+            Settings s;
+            s.map = 1;
+            s.site = s.perthSite = 3;
+            s.parisSite = 60;
+            s.parisStars4 = 16;
+            s.renderer = Settings::automatic;
+            s.vkQuality = Settings::Eco;
+            s.mode = 4;
+            s.weather = s.wind = 1;
+            s.hud = 0;
+            s.camera = 2;
+            s.language = lang;
+            Controls c(s, vk);
+            c.showHome();
+            auto &m = c.m;
+            const auto prior = m.s;
+            auto same = [&] {
+                for (auto &f : Settings::fields)
+                    check(m.s.*f.member == prior.*f.member, "First flight overwrote the personal plan");
+            };
+            m.home = Model::Discover;
+            for (auto item : Model::homeOrder) {
+                check(m.home == item, "Tab must reach every card");
+                c.key(SDLK_TAB);
+            }
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            check(m.home == Model::TimedRuns, "Move to time trials");
+            c.key(SDLK_LEFT);
+            c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+            c.key(SDLK_RETURN, false, true);
+            check(m.intro == Settings::Iena && c.result == Stay, "Held key skipped Iena briefing");
+            const auto a = m.introPlan();
+            check(!a.map && !a.site && !a.activity && !a.mode && a.hud && a.camera == 1 && a.light == 1 &&
+                  !a.weather && !a.wind && a.streetId == -1 && a.destination == -1 && a.engine == vk &&
+                  a.rememberCamera(2, "absent.cfg"), "Wrong GPS plan or camera persisted");
+            c.pad(SDL_GAMEPAD_BUTTON_EAST);
+            check(m.home == Model::Discover && !m.intro && c.result == Stay, "Lost focus on cancel");
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+            c.pad(SDL_GAMEPAD_BUTTON_START);
+            check(m.intro == Settings::Tunnel && m.introPlan().site == ik::tunnelPad &&
+                  (!vk || m.introPlan().dynamicWorld()), "Free tunnel access");
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            const auto b = m.introPlan();
+            check(m.intro == Settings::Sprint && b.activity == 3 && !b.trialSector && b.mode == 4 &&
+                  std::string_view(ik::cityTrials[b.trial].key) == "tuileries-sport-v1", "Wrong sprint");
+            c.key(SDLK_ESCAPE);
+            check(m.home == Model::Tunnel && !m.intro, "Tunnel cancel lost focus");
+            c.key(SDLK_U);
+            c.key(SDLK_S);
+            c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+            check(c.result == Launch && m.intro == Settings::Sprint, "Confirm sprint");
+            same();
+            for (auto [w, h] : {std::pair{960,540}, {1280,800}, {1920,1200}}) {
+                Canvas canvas(art, w, h);
+                for (auto k : {Settings::None, Settings::Iena, Settings::Tunnel, Settings::Sprint}) {
+                    m.intro = k;
+                    m.home = k == Settings::Tunnel || k == Settings::Sprint ? Model::Tunnel : Model::Discover;
+                    View view(m, canvas);
+                    view.pad = view.sony = lang;
+                    view.draw();
+                    for (auto &hit : view.hits)
+                        check(hit.rect.x >= 0 && hit.rect.y >= 0 && hit.rect.x + hit.rect.w <= canvas.w &&
+                              hit.rect.y + hit.rect.h <= canvas.h, "Clipped first-flight button");
+                    if (const char *dir = std::getenv("IKAROS_MENU_PROOFS"); vk && dir) {
+                        auto path = fs::path(dir) / (std::to_string(w) + "-" + std::to_string(lang) + "-" +
+                                                   std::to_string(k) + ".png");
+                        png_image image{};
+                        image.version = PNG_IMAGE_VERSION;
+                        image.width = w;
+                        image.height = h;
+                        image.format = PNG_FORMAT_BGRA;
+                        auto pixels = canvas.pixels;
+                        for (auto &pixel : pixels)
+                            pixel |= 0xff000000u;
+                        check(png_image_write_to_file(&image, path.c_str(), false, pixels.data(), 0, nullptr),
+                              "Cannot save menu proof");
+                    }
+                }
+            }
+        }
 }
 
 static void homeCategories() {
@@ -2048,8 +2224,11 @@ int main() try {
     sharedDeparture();
     hallesCircuit();
     sentierCircuit();
+    tuileriesCircuit();
+    cathedralCircuit();
     destinations();
     streetTakeoff();
+    firstFlights();
     homeCategories();
     passportUI();
     passportSuggestions();

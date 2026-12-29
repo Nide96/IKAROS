@@ -16,7 +16,9 @@ endfunction()
 
 set(city_geometry src/perth.hpp src/metro.hpp src/storefront.hpp src/storefront_data.inc
                   src/storefront_render.hpp)
-ikaros_light_revision(paris src/paris_pont_iena.hpp src/paris_pont_alexandre.hpp tools/arcade_light.hpp ${paris_geometry} ${city_geometry} src/rivoli_gallery.hpp)
+ikaros_light_revision(paris src/paris_essences.hpp src/quai_louvre.hpp src/quai_petit_pont.hpp src/parvis_notre_dame.hpp
+                      src/tuileries_path.hpp src/paris_pont_iena.hpp src/paris_pont_alexandre.hpp
+                      tools/arcade_light.hpp ${paris_geometry} ${city_geometry} src/rivoli_gallery.hpp)
 ikaros_light_revision(perth ${perth_geometry} ${city_geometry})
 ikaros_light_revision(alpine src/world.hpp src/shore.hpp src/mesh.hpp src/alpine.hpp)
 add_library(ikaros_light_inputs INTERFACE)

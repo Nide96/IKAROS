@@ -1,6 +1,7 @@
 // CPU-only coverage of the actual SDL GPU visibility and archive paths.
 #include "gpu/trees.hpp"
 #include "gpu/reflection.hpp"
+#include "quais_tuileries.hpp"
 #include <bit>
 
 using namespace ik;
@@ -9,6 +10,85 @@ namespace city = ik::gpu::city;
 static void check(bool valid, const char *why) {
     if (!valid)
         throw std::runtime_error(why);
+}
+
+// The existing shell is stored with Paris, independently of the murals.
+// Test both ramps, the roof and the 13 strips of the east gallery. Every
+// page must be in the compulsory set even *before* entering from either
+// side. Allow for the entire 32 m motion between streaming recentres.
+static void tunnelCoverage(const Metro &metro, const std::vector<city::Page> &pages) {
+    unsigned blocks = 0, groups = 0;
+    float margin = 1.e6f;
+    for (const auto &page : pages) {
+        bool hit = false;
+        for (const auto &part : page.parts) {
+            unsigned k = part.block;
+            if (!(k == 54094 || k == 53691 || (k >= 54519 && k <= 54532)))
+                continue;
+            const auto &b = metro.blocks.at(k);
+            check(page.layer == 1 && !page.detail && b.count, "Missing tunnel surface");
+            ++blocks;
+            hit = true;
+            for (int step = 0; step <= 3760; ++step) {
+                for (double side : {-3.95, 3.95}) {
+                    F eye(tuileries::point(.25 * step, side, side < 0 ? .05 : 4.3));
+                    const float radius = page.radius(F(0)); // Minimum at river level.
+                    const float gap = glm::length(eye - glm::clamp(eye, page.lo, page.hi)) - radius +
+                                      city::Forecast::recenter;
+                    check(gap <= city::Forecast::activeGap, "Shell would stream in mid-flight");
+                    margin = std::min(margin, radius - float(std::sqrt(b.distance2(eye))));
+                }
+            }
+        }
+        groups += hit;
+    }
+    check(blocks == 16 && margin > city::Forecast::recenter, "Tunnel beyond draw distance");
+    std::cout << "Tuileries • " << blocks << " blocs de structure, " << groups
+              << " pages dans la zone obligatoire, marge minimale " << margin << " m\n";
+}
+
+static void fixedMurals() {
+    namespace paint = ik::quais_tuileries;
+    paint::Gallery gallery;
+    Mesh packed;
+    packed.tri(F(0), U, Z, ink); // simulate an existing static batch
+    gallery.pack(packed);
+    check(gallery.firstIndex == 3 && gallery.indexCount + 3 == packed.idx.size(),
+          "Missing graffiti or static mesh overlap");
+    size_t i = 3, vertex = 3;
+    unsigned murals = 0;
+    for (int bay = 0; bay < paint::count; ++bay) {
+        Mesh full;
+        paint::build(full, bay, 2);
+        for (auto v : full.idx)
+            check(v < full.v.size() && packed.idx.at(i++) == vertex + v, "Gallery index");
+        bool left = false, right = false;
+        for (auto &v : full.v) {
+            const auto &actual = packed.v.at(vertex++);
+            check(v.p == actual.p && v.c == actual.c && v.mat == actual.mat && v.n == actual.n,
+                  "Incomplete full-detail gallery");
+            left |= v.mat == 8 && v.n.z < -1.5f;
+            right |= v.mat == 8 && v.n.z > 1.5f;
+        }
+        check(left && right, "Unpainted bay");
+        murals += 2;
+    }
+    check(i == packed.idx.size() && vertex == packed.v.size(), "Unexpected duplicate graffiti");
+    unsigned poses = 0;
+    for (int direction : {-1, 1})
+        for (int step = 0; step <= 3760; ++step) {
+            const double u = direction > 0 ? .25 * step : 940. - .25 * step;
+            for (double side : {-3.65, 0., 3.65})
+                for (double h : {.22, 2., 4.12}) {
+                    check(paint::Gallery::visible(F(tuileries::point(u, side, h))), "Murals disappeared");
+                    ++poses;
+                }
+        }
+    check(!paint::Gallery::visible(F(150, 2, -339)), "Gallery at Iena");
+    std::cout << "Tuileries • " << murals << " parois, " << poses << " positions, "
+              << gallery.indexCount / 3 << " triangles, "
+              << (packed.v.size() - 3) * sizeof(Vertex) + gallery.indexCount * sizeof(unsigned)
+              << " octets statiques\n";
 }
 
 static void prediction() {
@@ -513,11 +593,14 @@ static void archive(bool paris) {
         for (const auto &v : map.vertices)
             check(v.id != 24 && v.id != 30, "Cutout in opaque resident geometry");
     auto pages = city::layout(map.metro);
+    if (paris)
+        tunnelCoverage(map.metro, pages);
     city::Decoder decoder(map.metro);
     std::vector<unsigned char> used(map.metro.blocks.size());
     std::array<bool, 4> decoded{};
     size_t glazed = 0, simplified = 0, wet = 0, plinths = 0, sills = 0, rails = 0;
-    size_t mirrorOccluders = 0;
+    size_t mirrorOccluders = 0, bankVertices = 0;
+    unsigned tunnelRoad = 0, tunnelSoffit = 0, murals = 0;
     for (auto &page : pages) {
         check(!page.parts.empty(), "Empty page");
         for (auto &part : page.parts) {
@@ -534,7 +617,11 @@ static void archive(bool paris) {
         const bool gallery = paris && page.layer == 1 && !page.detail && rivoli_gallery::candidate(page);
         const bool arcade = paris && page.layer == 1 && std::any_of(page.parts.begin(), page.parts.end(),
             [&](const auto &part) { return Metro::arcade(map.metro.blocks.at(part.block)); });
-        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail && !gallery && !arcade)
+        const bool tunnel = paris && page.layer == 1 && std::any_of(page.parts.begin(), page.parts.end(),
+            [](const auto &part) {
+                return part.block == 54094 || (part.block >= 54519 && part.block <= 54531);
+            });
+        if (decoded[page.layer] && !(paris && page.layer == 0) && !page.detail && !gallery && !arcade && !tunnel)
             continue;
         decoder.submit(page);
         check(decoder.collect(true) == &page && !decoder.busy(), "Wrong prefetched district");
@@ -553,6 +640,74 @@ static void archive(bool paris) {
             if (page.layer != 3) {
                 gpu::surfaces::Filter filter;
                 original.resize(filter.triangles(original.data(), unsigned(original.size())));
+            }
+            // Pont Neuf has one repaired wall on the drawing copy. The global
+            // comparison below still checks every emitted vertex. Verify the
+            // extent, shared normals and original positions independently.
+            if (paris && part.block == 2093) {
+                const auto before = original;
+                check(quais_terrain::dressNeufWall(map.metro.blocks[part.block], original),
+                      "Pont Neuf wall survey changed");
+                std::map<std::array<float, 3>, std::array<int, 3>> joints;
+                unsigned faces = 0;
+                for (size_t j = 0; j < original.size(); j += 3) {
+                    if (!std::memcmp(&before[j], &original[j], 3 * sizeof(QuayVertex)))
+                        continue;
+                    ++faces;
+                    for (size_t k = j; k < j + 3; ++k) {
+                        const auto &a = before[k], &v = original[k];
+                        check(v.p == a.p && v.uv[0] == a.uv[0] && v.uv[1] == a.uv[1] &&
+                                  !a.params && v.params == 233 && (a.id == 5 || a.id == 20 || a.id == 21),
+                              "Pont Neuf wall moved or changed the towpath");
+                        check(v.id == 20 && v.rgb[0] == 175 && v.rgb[1] == 170 && v.rgb[2] == 155 &&
+                                  v.n[2] > std::abs(v.n[0]) && v.n[1] <= 79,
+                              "Pont Neuf limestone courses changed projection");
+                        std::array<int, 3> n{v.n[0], v.n[1], v.n[2]};
+                        auto [it, added] = joints.try_emplace({v.p.x, v.p.y, v.p.z}, n);
+                        check(added || it->second == n, "Pont Neuf wall has a split normal");
+                    }
+                }
+                check(faces == 177 && joints.size() == 109, "Pont Neuf wall footprint changed");
+            }
+            // The remaining bank treatment changes only the terrain blend byte.
+            if (paris && !page.layer) {
+                for (auto &v : original) {
+                    if (v.id != 5 || v.params || v.n[1] >= 126)
+                        continue;
+                    const float slope = 1.f - glm::smoothstep(110.f, 126.f, float(v.n[1]));
+                    v.params = uint8_t(192.f * (quais_terrain::mask(v.p) * slope) + .5f);
+                    bankVertices += v.params != 0;
+                }
+            }
+            if (paris && part.block == 46110)
+                quais_terrain::seatIenaLamps(part.block, original);
+            // Validate the actual indexed copy against the flight path.
+            // Account for exactly the permitted byte changes in the full
+            // archive comparison below, independently of the UV generator.
+            if (tunnel && (part.block == 54094 || (part.block >= 54519 && part.block <= 54531))) {
+                for (size_t j = 0; j < original.size(); ++j) {
+                    const auto &v = data.at(cursor + j);
+                    auto &source = original[j];
+                    if (part.block == 54094) {
+                        if (v.id == 41 && v.params == 232) {
+                            check(!source.id && !source.params && std::abs(source.n[1]) <= 12, "Invalid west mural");
+                            source.id = 41;
+                            source.params = 232;
+                            ++murals;
+                        }
+                    } else if (source.id == 41 || (!source.id && source.n[1] < -120)) {
+                        const bool road = source.id == 41;
+                        const double u = glm::unpackHalf1x16(v.uv[1]);
+                        const double side = glm::unpackHalf1x16(source.uv[0]) > (road ? 0.f : 4.f) ? 4. : -4.;
+                        auto station = tuileries::point(86.18 + u, side);
+                        check(u >= 0. && u <= 808. && std::abs(station.x - v.p.x) < .002 &&
+                                  std::abs(station.z - v.p.z) < .002, "Tunnel lamp station drift");
+                        source.uv[1] = v.uv[1];
+                        source.id = 41;
+                        source.params = road ? 230 : 231;
+                        ++(road ? tunnelRoad : tunnelSoffit);
+                    }
+                }
             }
             if (paris && (gallery || (page.layer == 2 && (page.detail == 132 || page.detail == 58))) &&
                 rivoli_gallery::candidate(map.metro.blocks[part.block])) {
@@ -662,12 +817,14 @@ static void archive(bool paris) {
         check(cursor == data.size(), "Truncated page");
         decoded[page.layer] = true;
     }
+    check(paris == (bankVertices > 0), "Missing or unexpected Seine terrain blend");
     check(paris ? mirrorOccluders > 0 : !mirrorOccluders, "Missing or unexpected mirror occluders");
     check(paris ? glazed >= 28 : !glazed, "Missing arcade panels or glazing leaked outside Paris");
     check(std::find(used.begin(), used.end(), 0) == used.end(), "Missing district");
     check(std::all_of(decoded.begin(), decoded.end(), [](bool ok) { return ok; }), "Missing layer");
     if (paris) {
         check(simplified && wet, "Missing distant terrain or river coverage");
+        check(tunnelRoad == 404 * 6 && tunnelSoffit == tunnelRoad && murals > 0, "Incomplete Tuileries strips");
         galleryMask::checkRows(map.metro.rivoliGalleries());
         check(sills == 181 * 2 && plinths == 189 * 8 && rails == 181 * 6,
               "Missing or duplicate Rivoli sill, rail or stone panel");
@@ -683,6 +840,50 @@ static void archive(bool paris) {
             marked += material;
         }
         check(marked > 0, "Blank landmark data");
+        auto cells = map.cells;
+        // Use the very same resident copy as the renderer, before it
+        // sets the per-vertex monument bit or trims duplicate faces.
+        tagged = map.vertices;
+        check(notre_dame::install(tagged, cells), "Notre-Dame carvings absent from the real map");
+        const auto extra = tagged.size() - map.vertices.size();
+        check(extra > 0 && extra <= notre_dame::capacity && extra % 3 == 0, "Invalid relief size");
+        for (size_t i = 0; i < cells.size(); ++i) {
+            const auto &old = map.cells[i], &now = cells[i];
+            check(old.levels[0] == now.levels[0] && now.proxy + now.levels[0] <= tagged.size() &&
+                      !std::memcmp(&tagged[now.proxy], &map.vertices[old.proxy], now.levels[0] * sizeof(QuayVertex)),
+                  "Changed distant landmark");
+            check(now.first + now.levels[3] <= tagged.size(), "Monument outside graphics copy");
+            if (i != 17)
+                check(old.levels == now.levels &&
+                          !std::memcmp(&tagged[now.first], &map.vertices[old.first], now.levels[3] * sizeof(QuayVertex)),
+                      "Neighbouring monument changed");
+        }
+        check(!notre_dame::install(tagged, cells), "Duplicate sculptures");
+        city::markMonuments(tagged);
+        gpu::cleanCore(tagged, cells, true);
+        unsigned decks = 0, iena = 0;
+        for (const auto &s : cells) {
+            const auto arch = city::Arch::collect(tagged, s);
+            auto verify = [&](unsigned first, unsigned count, unsigned limit) {
+                check(!(count % 3) && count <= limit, "Broken stone triangle or wrong LOD");
+                for (unsigned j = 0; j < count; ++j) {
+                    const auto &v = tagged[first + j];
+                    check(v.p.y > .1f && (v.id == 8 || v.id == 72), "Unsafe arch depth");
+                }
+            };
+            verify(s.first, arch.full, s.levels[1]);
+            verify(s.proxy, arch.proxy, s.levels[0]);
+            if (!arch.full)
+                continue;
+            ++decks;
+            check(!arch.nearby(s, s.hi + F(195.f)), "Proxy used in depth pass");
+            if (arch.nearby(s, F(167, 3, -337)) && arch.full > 3 * 15000 && arch.proxy > 3 * 2500) {
+                ++iena;
+                std::cout << "Iéna · " << arch.full / 3 << "/" << s.levels[1] / 3
+                          << " opaque triangles, proxy " << arch.proxy / 3 << "/" << s.levels[0] / 3 << '\n';
+            }
+        }
+        check(iena > 0 && decks >= iena, "No opaque span over the Seine at Iena");
     }
     std::cout << (paris ? "Paris" : "Perth") << " · " << used.size() << " blocs, " << pages.size()
               << " pages\n";
@@ -696,6 +897,7 @@ int main(int argc, char **argv) {
         vegetation(false);
         return 0;
     }
+    fixedMurals();
     prediction();
     visibility();
     alpineVegetation();

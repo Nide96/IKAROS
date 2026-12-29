@@ -18,6 +18,8 @@
 namespace ik::trial {
 // F4 returns to the selected circuit when it shares a pad with a sprint.
 inline int atPad(int map, int site, int previous) {
+    if (map == 0 && site == tunnelPad)
+        site = louvrePad;
     if (previous >= 0 && previous < int(cityTrials.size()) &&
         cityTrials[previous].map == map && cityTrials[previous].site == site)
         return previous;
@@ -285,8 +287,9 @@ struct CircuitCue {
         if (track.circuit() && !street && index > 0 && (waypoint || index + 1 < track.markCount()) &&
             gap <= std::clamp(2.2 * speed, 8., 36.) && std::abs(turn) <= 125.) {
             const double s = track.station(target);
-            const V incoming = target - ((track.ventre() || track.sentier()) ? track.circuitPoint(s - 1.) : track.mark(index - 1));
-            const V outgoing = ((track.ventre() || track.sentier()) ? track.circuitPoint(s + 1.) :
+            const bool alongPath = track.layout != CityTrial::Route::Verrieres;
+            const V incoming = target - (alongPath ? track.circuitPoint(s - 1.) : track.mark(index - 1));
+            const V outgoing = (alongPath ? track.circuitPoint(s + 1.) :
                                 track.mark(waypoint ? index : index + 1)) - target;
             const double yaw = glm::degrees(std::atan2(glm::dot(outgoing, glm::cross(incoming, up)),
                                                         incoming.x * outgoing.x + incoming.z * outgoing.z));
@@ -319,6 +322,21 @@ struct Debrief {
 // A time difference identifies a sector, not the cause of the delay. Suggest
 // a manoeuvre based on the gates, without claiming to have detected a mistake.
 inline const char *sectorTip(const CityTrial &track, int sector) {
+    if (track.cathedral()) {
+        if (sector == 0)
+            return tr("Reste dans l’axe des fresques.", "Hold the line between the murals.");
+        if (sector == 1)
+            return tr("Ralentis au Louvre pour doubler la pointe de la Cité.",
+                      "Slow down at the Louvre to round the tip of the island.");
+        return tr("Remonte dès la sortie du Petit-Pont.", "Climb as soon as you clear Petit-Pont.");
+    }
+    if (track.tunnel()) {
+        if (sector == 0)
+            return tr("Suis la pente dès les fresques.", "Follow the slope from the murals.");
+        if (sector == 1)
+            return tr("Garde le centre dans la courbe.", "Stay centred through the bend.");
+        return tr("Remonte après le porche.", "Climb after clearing the portal.");
+    }
     if (track.sentier()) {
         if (sector == 0)
             return tr("Freine avant la sortie du Grand-Cerf.", "Brake before leaving Grand-Cerf.");

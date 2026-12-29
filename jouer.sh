@@ -11,7 +11,7 @@ esac
 preset=${1:-}
 if [ "$preset" = --deck ]; then preset=${2:-}; fi
 case "$preset" in
-    --passeport|--paris-mystere|--heure-bleue|--ma-rue|--saint-lazare|--navigation|--verrieres|--ventre|--sentier)
+    --passeport|--paris-mystere|--heure-bleue|--ma-rue|--saint-lazare|--navigation|--verrieres|--ventre|--sentier|--tuileries|--cathedrale)
         set -- --menu "$@" ;;
 esac
 mkdir -p .work/{tmp,cache} runs captures local

@@ -1,12 +1,15 @@
 """Cook Paris facade elevations from shipped IKS3/IKF1 surveys. No network."""
 
 import argparse
+import hashlib
 import struct
+import tempfile
 import zlib
 from pathlib import Path
 
 import numpy as np
 from paris_architecture import (
+    BOX,
     BRASS,
     EDGE,
     FINE,
@@ -26,6 +29,12 @@ from paris_architecture import (
 CHALK = (8, (222, 215, 201))
 SHADE = (8, (177, 162, 136))
 FRAME = (0, (187, 184, 169))
+
+# Same distribution chunks as metro.iks. The loader still reads one IKA1.
+PART_BYTES = 11_520_000
+# The CMake reassembler accepts two-digit suffixes .part00 through .part99.
+MAX_PARTS = 100
+TRIM_PATH = ROOT / "modenatures.ikd"
 
 
 def window_trim(g, x, lo, hi, half, detail):
@@ -278,24 +287,379 @@ def rivoli(g, w, h, layer):
 QUARTER = (
     # Rue Montorgueil. Keep the market signs clear on the first floor.
     (4147.9, -730.705, 4150.7, -744.205, 18, 5, 5, 2, "plaster"),
-    (4173.1, -795.305, 4170.3, -783.505, 1, 4, 7, 2, "stone"),
+    (4173.1, -795.305, 4170.3, -783.505, 1, 4, 7, 2, "pediment"),
     # Two neighbouring houses on rue Montmartre, with staggered storeys.
-    (4060.9, -816.205, 4058.0, -824.405, 1, 3, 5, 1, "ochre"),
-    (4058.0, -824.405, 4054.7, -833.905, 1, 3, 6, 1, "stone"),
+    (4060.9, -816.205, 4058.0, -824.405, 1, 3, 5, 1, "ivory"),
+    (4058.0, -824.405, 4054.7, -833.905, 1, 3, 6, 1, "ochre"),
     # Rue Rambuteau, Canopée then Quincampoix.
-    (4154.1, -634.905, 4164.584, -631.146, 1, 3, 6, 1, "ochre"),
-    (4164.584, -631.146, 4174.182, -627.706, 1, 3, 6, 1, "cream"),
-    (4174.182, -627.706, 4186.613, -623.249, 1, 4, 6, 1, "ochre"),
+    (4154.1, -634.905, 4164.584, -631.146, 1, 3, 6, 1, "ribbon"),
+    (4164.584, -631.146, 4174.182, -627.706, 1, 3, 6, 1, "loggia"),
+    (4174.182, -627.706, 4186.613, -623.249, 1, 4, 6, 1, "loggia"),
     (4451.0, -534.505, 4474.8, -526.105, 17, 8, 6, 1, "cream"),
 )
 
 # Dressed stone, drip moulding and painted wood.
 FINISH = {
-    "stone": ((212, 199, 175), (235, 222, 198), (94, 103, 99)),
-    "plaster": ((234, 224, 206), (202, 189, 161), (76, 99, 99)),
-    "ochre": ((210, 181, 145), (230, 205, 169), (76, 89, 87)),
-    "cream": ((221, 213, 192), (240, 231, 210), (165, 165, 154)),
+    "plaster": ((218, 204, 184), (228, 218, 198), (230, 229, 218)),
+    "pediment": ((220, 207, 181), (238, 225, 203), (231, 228, 217)),
+    "ivory": ((235, 227, 210), (245, 237, 220), (235, 235, 228)),
+    "ochre": ((218, 189, 154), (235, 213, 184), (223, 219, 211)),
+    "cream": ((221, 213, 192), (240, 231, 210), (234, 229, 216)),
 }
+
+
+def wall_noise(tag):
+    # Mirror parisNoise in paris_render.hpp. The mask is constant per bay.
+    return (52.982 * ((tag @ [0.06711, 0.005837]) % 1.0)) % 1.0
+
+
+def cut_stone(g, x, lo, hi, foot, head, material, reach=STREET):
+    """Closed ashlar with separate (width, projection) at foot and head."""
+    dx, dy, dz = BOX.transpose(2, 0, 1)
+    top = dy + 0.5
+    width = foot[0] + (head[0] - foot[0]) * top
+    depth = foot[1] + (head[1] - foot[1]) * top
+    faces = np.stack(
+        (x + dx * width, lo + top * (hi - lo), (dz + 0.5) * (depth + 0.012) - 0.012),
+        axis=-1,
+    )
+    g.add(faces, material, reach)
+
+
+def joinery(g, x, lo, hi, half, material):
+    # Leave the glass visible. Recess the rails slightly
+    # behind the stiles, with housed ends to avoid coplanar faces.
+    stile = 0.044
+    rail = 0.052
+    for sign in (-1, 1):
+        g.box(
+            (x + sign * (half - stile / 2), (hi + lo) / 2, 0.022),
+            (stile, hi - lo, 0.061),
+            material,
+            FINE,
+        )
+    centres = [lo + rail / 2 + 0.003, hi - rail / 2 - 0.003]
+    for y in centres:
+        g.box((x, y, 0.019), (2 * (half - stile + 0.006), rail, 0.05), material, FINE)
+
+
+def canopy(g, width, h, first, floors, bays, half, drop, recessed):
+    """North side of rue Rambuteau opposite the Canopée.
+
+    Panoramax a0a9f255-dbd7-45fb-b1a1-20e5ea9ee202 and
+    6abf4472-d2cd-458b-90c1-8f7d3b12407e, visual references only.
+    Keep the IKS3 glazing for reflections and night lights. The opaque
+    spandrels cover the procedural shutters, stone trim and window guards.
+    """
+    pitch = width / bays
+    # The panels already have geometric joints. Material 8 would stamp
+    # staggered limestone courses over them and the projecting surrounds.
+    aluminium = (32, (44, 49, 53))
+    reveal = (32, (68, 72, 76))
+    grout = (0, (151, 139, 127))
+    rose = (0, (203, 183, 170))
+    panels = [rose, (0, (198, 180, 166)), (0, (207, 187, 174))]
+    cap = (32, (134, 135, 137))
+
+    def slab(left, right, low, high, depth, material, reach=STREET, back=-0.009):
+        g.box(
+            ((left + right) / 2, (low + high) / 2, (back + depth) / 2),
+            (right - left, high - low, depth - back),
+            material,
+            reach,
+        )
+        return g.batches[reach][-1][0]
+
+    def dress(low, high, roof=False, rows=1):
+        # The reveal behind each open joint hides the old decorative mask.
+        # Taper the top course to the surveyed roof without tilting the glass.
+        def fit(faces):
+            if roof:
+                top = faces[:, :, 1] > (low + high) / 2
+                faces[:, :, 1][top] -= drop * (1 - faces[:, :, 0][top] / width)
+
+        fit(slab(0.005, width - 0.005, low, high, 0.026, grout))
+        step = pitch / 3
+        row_height = (high - low) / rows
+        for row in range(rows):
+            for j in range(3 * bays):
+                fit(
+                    slab(
+                        step * j + 0.009,
+                        step * (j + 1) - 0.009,
+                        low + row * row_height + 0.008,
+                        low + (row + 1) * row_height - 0.008,
+                        0.079,
+                        panels[(j + j // 3 + row) % 3],
+                        back=0.015,
+                    )
+                )
+
+    def loggia(low, high):
+        # Keep the entire shopfront open below the surveyed first-floor seam.
+        slab(0.016, width - 0.016, low + 0.004, low + 0.155, 0.519, rose)
+        slab(0.022, width - 0.022, high - 0.16, high - 0.008, 0.51, rose)
+        for k in range(bays + 1):
+            u = k * pitch
+            slab(
+                max(0.023, u - 0.13),
+                min(width - 0.023, u + 0.13),
+                low + 0.139,
+                high - 0.14,
+                0.487,
+                rose,
+            )
+        for j in range(bays):
+            left, right = j * pitch + 0.10, (j + 1) * pitch - 0.10
+            # Opaque dark metal parapet with a recessed infill and open top.
+            slab(left, right, low + 0.217, low + 0.823, 0.415, reveal, back=0.382)
+            for y in (0.212, 0.824, 1.066):
+                slab(
+                    left - 0.013,
+                    right + 0.013,
+                    low + y - 0.025,
+                    low + y + 0.025,
+                    0.454,
+                    aluminium,
+                    back=0.374,
+                )
+            for u in np.linspace(left + 0.055, right - 0.055, 4):
+                slab(
+                    u - 0.024,
+                    u + 0.024,
+                    low + 0.144,
+                    low + 1.054,
+                    0.441,
+                    aluminium,
+                    back=0.388,
+                )
+
+    y = first * h + 0.002
+    for level in range(first, floors):
+        mid = (level + 0.5) * h
+        loge = recessed and level == first
+        bow = recessed and level == floors - 1
+        lo, hi = mid - 0.139 * h, mid + (0.291 if bow or loge else 0.247) * h
+        # The sill starts just above parisWall's painted rail at -.159.
+        dress(y, lo, rows=1 if level == first else 2)
+        if loge:
+            loggia(level * h, (level + 1) * h)
+        y = hi
+        edge = 0.244 if bow else 0.113
+        # Only the glazed oriel on the top storey has a continuous rail.
+        # The different heights on either side meet a stone jamb, never a
+        # row of glass interrupted by the neighbouring storey's spandrel.
+        for j in range(1 if bow else bays):
+            a = 0.009 if bow else j * pitch + 0.157 * pitch
+            b = width - 0.009 if bow else (j + 1) * pitch - 0.157 * pitch
+            slab(a, b, lo - 0.047, lo + 0.048, edge, aluminium)
+            slab(a + 0.002, b - 0.002, hi - 0.048, hi + 0.032, edge - 0.005, aluminium)
+        # Recessed ribbon windows with anthracite caps. Keep the centre
+        # mullion and transom on their original UVs at every elevation.
+        for j in range(bays):
+            x = (j + 0.5) * pitch
+            proj = 0.074
+            slab(
+                x - 0.012 * pitch,
+                x + 0.012 * pitch,
+                lo + 0.02,
+                hi - 0.02,
+                proj,
+                aluminium,
+            )
+            transom = mid + 0.127 * h
+            slab(
+                x - half,
+                x + half,
+                transom - 0.011 * h,
+                transom + 0.011 * h,
+                proj + 0.008,
+                aluminium,
+            )
+            for side in (-1, 1):
+                left, right = sorted(
+                    (x + side * (half - 0.013), x + side * (0.5 * pitch - 0.005))
+                )
+                # Join neighbouring bays with a deliberate recessed seam.
+                wing = slab(left, right, lo - 0.004, hi + 0.005, 0.046, reveal)
+                if not bow:
+                    # Flush stone returns between windows, independent of
+                    # the survey's procedural painted window surrounds.
+                    edges = sorted((x + side * 0.343 * pitch, x + side * (0.5 * pitch - 0.009)))
+                    slab(*edges, lo - 0.002, hi + 0.003, 0.081, rose, back=0.034)
+                if bow:
+                    front = wing[:, :, 2] > 0
+                    distance = abs(wing[:, :, 0][front] - x)
+                    wing[:, :, 2][front] += (
+                        0.144 * (0.5 * pitch - distance) / (0.5 * pitch - half + 0.013)
+                    )
+                u = x + side * half
+                slab(
+                    u - 0.039,
+                    u + 0.039,
+                    lo + 0.016,
+                    hi - 0.016,
+                    0.21 if bow else 0.083,
+                    aluminium,
+                )
+                u = x + side * 0.355 * pitch
+                slab(
+                    u - 0.016,
+                    u + 0.016,
+                    lo + 0.033,
+                    hi - 0.033,
+                    0.131 if bow else 0.062,
+                    aluminium,
+                    FINE,
+                )
+        if bow:
+            for j in range(1, bays):
+                u = j * pitch
+                slab(u - 0.06, u + 0.06, lo + 0.012, hi - 0.012, 0.096, aluminium)
+    dress(y, floors * h - 0.067, roof=True)
+    coping = slab(0.01, width - 0.01, floors * h - 0.08, floors * h - 0.004, 0.112, cap)
+    coping[:, :, 1] -= drop * (1 - coping[:, :, 0] / width)
+    # Continuous returns make the step between surveys legible. Leave
+    # both the shop openings and the sloped coping free of overlap.
+    for a, b in ((0.006, 0.225), (width - 0.225, width - 0.006)):
+        height = floors * h - 0.09 - drop * (1 - a / width)
+        slab(a, b, first * h + 0.019, height, 0.273, panels[2])
+        slab(a + 0.011, b - 0.011, first * h + 0.025, height - 0.005, 0.299, rose, back=0.221)
+
+
+def rustication(g, x, y, h, half, stone, lip):
+    # No. 15 rue Montorgueil. Raised blocks step out from two continuous
+    # piers. The shallow lozenge and rays interpret the central relief.
+    for sign in (-1, 1):
+        u = x + sign * (half + 0.406)
+        g.box((u, y - h / 2, 0.055), (0.27, h - 0.012, 0.15), stone)
+        for k in range(7):
+            size = 0.352 if k in (0, 6) else 0.303
+            g.box(
+                (u, y - h + (k + 0.5) * h / 7, 0.142),
+                (size, h / 7 - 0.025, 0.082),
+                stone,
+                FINE,
+            )
+    g.box((x, y - 0.45, 0.083), (2 * half + 0.21, 0.239, 0.193), stone)
+    g.bar(
+        (x - 0.068, y - 0.517, 0.196), (x + 0.068, y - 0.381, 0.196), 0.151, 0.062, lip
+    )
+    for sign in (-1, 1):
+        for dy in (-0.05, 0.05):
+            g.bar(
+                (x + sign * 0.146, y - 0.45 + dy * 0.25, 0.179),
+                (x + sign * (half - 0.051), y - 0.45 + dy, 0.179),
+                0.041,
+                0.039,
+                lip,
+            )
+
+
+def window_guard(g, x, mid, lo, h, half, pitch, curved):
+    # Register the six uprights to parisWall's grille. The rails curve
+    # back to the jambs at No. 15 rue Montorgueil only.
+    iron = (32, (42, 44, 46))
+    extent = half + 0.034 * pitch
+
+    def curve(u):
+        return 0.055 + 0.096 * (1 - (u / extent) ** 2) if curved else 0.086
+
+    bottom, top = lo + 0.034, mid - 0.159 * h
+    for y in (bottom, top):
+        if not curved:
+            g.box((x, y, curve(0)), (2 * extent, 0.047, 0.054), iron, FINE)
+            continue
+        for k in range(4):
+            u = (k - 1.5) * extent * 0.5
+            w = extent * 0.5 + 0.004
+            faces = BOX * (w, 0.042 + 0.004 * (k % 2), 0.036) + (x + u, y, 0.0)
+            faces[:, :, 2] += curve(faces[:, :, 0] - x)
+            g.add(faces, iron, FINE)
+    for k in (-5, -3, -1, 1, 3, 5):
+        u = k * pitch / 26
+        g.box(
+            (x + u, (bottom + top) / 2, curve(u)),
+            (0.031, top - bottom, 0.03),
+            iron,
+            FINE,
+        )
+
+
+def pediment(g, x, hi, span, stone, lip):
+    # No. 40 rue Montorgueil. Four shallow pediments above the main balcony.
+    cut_stone(g, x, hi + 0.173, hi + 0.49, (span + 0.136, 0.151), (0.015, 0.151), stone)
+    for side in (-1, 1):
+        faces = BOX * ((span + 0.184) / 2, 0.063, 0.234) + (
+            x + side * (span + 0.184) / 4,
+            hi + 0.488,
+            0.103,
+        )
+        faces[:, :, 1] -= 0.319 * abs(faces[:, :, 0] - x) * 2 / (span + 0.184)
+        # Mitre the apex. A narrow central cap conceals the joint.
+        inside = abs(faces[:, :, 0] - x) < 0.001
+        faces[:, :, 0][inside] += side * 0.004
+        g.add(faces, lip, STREET)
+    g.box((x, hi + 0.483, 0.12), (0.069, 0.083, 0.237), lip)
+
+
+def montmartre(g, width, h, first, floors, bays, ivory, stone, lip):
+    # The lighter frontage has four bays in the reference. Keep three to
+    # register the pilasters to the actual IKS3 glazing and ceiling heights.
+    shaft, projection = (0.285, 0.112) if ivory else (0.414, 0.176)
+    edge = shaft / 2 + 0.055
+    low = max(first * h + 0.04, 10.655 - g.origin[1])
+    for level in (2, floors - 1, floors):
+        # Leave space for the two baked balcony slabs on each wall.
+        high = level * h - (0.245 if level == floors else 0.18)
+        for j in range(bays + 1):
+            x = np.clip(j * width / bays, edge, width - edge)
+            g.box(
+                (x, (low + high) / 2, (projection - 0.014) / 2),
+                (shaft, high - low, projection + 0.014),
+                stone,
+            )
+            for y in (low + 0.079, high - 0.079):
+                g.box((x, y, projection), (shaft + 0.093, 0.155, 0.079), lip)
+        low = level * h + 0.003
+    if ivory:
+        count = round(width / 0.249)
+        for j in range(count):
+            g.box(
+                ((j + 0.5) * width / count, floors * h - 0.302, 0.111),
+                (0.121, 0.145, 0.248),
+                lip,
+                FINE,
+            )
+
+
+def reface(g, width, h, first, floors, pitch, bays, half, rise, material):
+    # Cover all procedural shutters on the surveyed elevations. Keep the
+    # original glass, the street-level shop and the balcony meshes intact.
+    low = max(first * h + 0.012, 10.648 - g.origin[1])
+    for level in range(first, floors):
+        mid = (level + 0.5) * h
+        lo, hi = mid - rise, mid + rise
+        g.box(
+            (width / 2, (low + lo) / 2, 0.012),
+            (width - 0.013, lo - low + 0.012, 0.042),
+            material,
+        )
+        for j in range(bays + 1):
+            left = max(0.009, j * pitch - pitch / 2 + half - 0.009)
+            right = min(width - 0.009, j * pitch + pitch / 2 - half + 0.009)
+            g.box(
+                ((left + right) / 2, mid, 0.009),
+                (right - left, 2 * rise + 0.008, 0.037),
+                material,
+            )
+        low = hi
+    top = floors * h - 0.124
+    g.box(
+        (width / 2, (low + top) / 2, 0.012),
+        (width - 0.013, top - low + 0.012, 0.042),
+        material,
+    )
 
 
 def quarter_wall(pair, spec):
@@ -325,32 +689,30 @@ def quarter_wall(pair, spec):
     # Reproduce parisWall's per-wall width from the packed tint and normal.
     tag = np.floor(t["rgb"][0, :2].astype(float) * (127.0 / 255.0))
     tag += np.floor(unit(t["n"][0].astype(float))[[0, 2]] * 4.0 + 0.001)
-    noise = (52.982 * ((tag @ [0.06711, 0.005837]) % 1.0)) % 1.0
+    noise = wall_noise(tag)
     half = pitch * (0.197 if finish == "plaster" else 0.204 + 0.028 * noise)
     rise = h * (0.308 if finish == "plaster" else 0.339)
     g = Geometry([a[0], y0, a[2]], frame(n))
-    colour, drip, paint = FINISH[finish]
-    stone, lip, wood = (8, colour), (8, drip), (0, paint)
-    # Leave room for the lower end of Rambuteau's sloping eaves.
-    drop = round(float(c[1] - other["p"][2, 1]), 3)
-    if not 0 <= drop <= 0.36:
-        raise ValueError(f"Check slope of roof at {spec}")
-    # Rows of stone, all embedded in the wall and below the roof plane.
+    drop = float(c[1] - other["p"][2, 1])
+    if finish in ("ribbon", "loggia"):
+        if not (0 < drop <= 0.36 and uv[0, 1] == first):
+            raise ValueError(f"Check Canopée roof or shop survey at {spec}")
+        canopy(g, width, h, first, floors, bays, half, drop, finish == "loggia")
+        result = {}
+        g.emit(result)
+        return result
     if drop:
-        # Tilt both courses together to follow the actual party walls. Keep
-        # the bottom edge above the top-floor lintel at the lower end.
-        for y, z, length, hgt, depth, material in (
-            (0.076, 0.088, width - 0.12, 0.060, 0.22, stone),
-            (0.031, 0.141, width - 0.07, 0.054, 0.32, lip),
-        ):
-            g.box((width / 2, h * floors - y, z), (length, hgt, depth), material)
-            faces, _ = g.batches[STREET][-1]
-            faces[:, :, 1] -= drop * (1 - faces[:, :, 0] / width)
-    else:
-        g.box(
-            (width / 2, h * floors - 0.181, 0.088), (width - 0.12, 0.179, 0.22), stone
-        )
-        g.box((width / 2, h * floors - 0.052, 0.141), (width - 0.07, 0.096, 0.32), lip)
+        raise ValueError(f"Check slope of roof at {spec}")
+    colour, drip, paint = FINISH[finish]
+    # The fine window profiles use unjointed stone and painted joinery.
+    # A full block texture here cuts straight through capitals and lintels.
+    stone, lip, wood = (0, colour), (0, drip), (32, paint)
+    span = 2 * (half + 0.044 * pitch)
+    g.box((width / 2, h * floors - 0.181, 0.088), (width - 0.12, 0.179, 0.22), stone)
+    g.box((width / 2, h * floors - 0.052, 0.141), (width - 0.07, 0.096, 0.32), lip)
+    reface(g, width, h, first, floors, pitch, bays, half, rise, stone)
+    if finish in ("ivory", "ochre"):
+        montmartre(g, width, h, first, floors, bays, finish == "ivory", stone, lip)
     balconies = finish != "plaster" and uv[0, 1] < 0
     for level in range(first, floors):
         mid = h * (level + 0.5)
@@ -358,37 +720,86 @@ def quarter_wall(pair, spec):
         balcony_row = balconies and level in (2, floors - 1)
         if level == 2 and not balconies:
             g.box((width / 2, level * h, 0.065), (width - 0.11, 0.16, 0.166), lip)
+        elif level > first and not balcony_row:
+            # Thin horizontal string course with an overhanging drip edge.
+            g.box((width / 2, level * h - 0.054, 0.043), (width - 0.05, 0.124, 0.122), stone)
+            g.box((width / 2, level * h + 0.016, 0.064), (width - 0.048, 0.055, 0.159), lip)
         for j in range(bays):
             x = pitch * (j + 0.5)
-            # Width follows the UV frame. Stay clear of the neighbouring
-            # shutter area, which belongs to the underlying surface shader.
+            if finish == "plaster":
+                window_guard(g, x, mid, lo, h, half, pitch, curved=True)
+                if j == bays // 2:
+                    rustication(g, x, (level + 1) * h, h, half, stone, lip)
+            elif finish == "ivory" and not balcony_row:
+                window_guard(g, x, mid, lo, h, half, pitch, curved=False)
+            jamb = pitch * 0.044
             for sign in (-1, 1):
                 g.box(
-                    (x + sign * (half + 0.069), mid, 0.029),
-                    (0.126, 2 * rise, 0.079),
+                    (x + sign * (half + jamb / 2), mid, 0.029),
+                    (jamb + 0.008, 2 * rise, 0.079),
                     stone,
                 )
-            g.box((x, hi + 0.069, 0.051), (2 * half + 0.304, 0.148, 0.131), stone)
-            g.box((x, lo - 0.052, 0.079), (2 * half + 0.344, 0.115, 0.193), lip)
-            g.box((x, mid, 0.026), (0.058, 2 * rise, 0.076), wood, FINE)
+            g.box((x, hi + 0.069, 0.051), (span + 0.04, 0.148, 0.131), stone)
+            # An inclined throat below the projecting sill, tied back into
+            # the wall. Keep the existing minimum clearance above shops.
+            cut_stone(
+                g,
+                x,
+                lo - 0.109,
+                lo - 0.037,
+                (span - 0.04, 0.081),
+                (span + 0.036, 0.156),
+                stone,
+            )
+            g.box((x, lo - 0.022, 0.079), (span + 0.08, 0.054, 0.193), lip)
+            joinery(g, x, lo + 0.001, hi - 0.001, half + 0.007, wood)
+            # The mullion and transom widths are defined in UV, not metres.
+            g.box((x, mid, 0.026), (0.024 * pitch, 2 * rise - 0.09, 0.076), wood, FINE)
             g.box(
                 (x, mid + h * 0.127, 0.034),
-                (2 * half + 0.033, 0.048, 0.091),
+                (2 * half - 0.06, 0.022 * h, 0.091),
                 wood,
                 FINE,
             )
             if finish != "plaster" and level in (2, 3):
-                g.box((x, hi + 0.153, 0.093), (2 * half + 0.398, 0.067, 0.224), lip)
-                if finish != "cream" or j in (0, bays - 1):
-                    g.box((x, hi + 0.108, 0.097), (0.186, 0.19, 0.23), stone, FINE)
-            if balcony_row and j:
+                cut_stone(
+                    g,
+                    x,
+                    hi + 0.119,
+                    hi + 0.187,
+                    (span + 0.055, 0.154),
+                    (span + 0.134, 0.205),
+                    lip,
+                )
+                if finish == "pediment" and level == 2:
+                    pediment(g, x, hi, span, stone, lip)
+                elif finish != "cream" or j in (0, bays - 1):
+                    cut_stone(
+                        g,
+                        x,
+                        hi + 0.013,
+                        hi + 0.203,
+                        (0.128, 0.18),
+                        (0.244, 0.233),
+                        stone,
+                        FINE,
+                    )
+            if balcony_row and j and not (finish == "ivory" and level == 2):
                 # The original slabs project .81 m and .59 m. A console
                 # and capital sit under the slab, between the windows below.
                 u, y = j * pitch, level * h
                 depth = 0.56 if level == 2 else 0.41
-                g.box((u, y - 0.356, 0.098), (0.235, 0.412, 0.238), stone)
+                cut_stone(
+                    g,
+                    u,
+                    y - 0.562,
+                    y - 0.26,
+                    (0.168, 0.123),
+                    (0.238, depth - 0.084),
+                    stone,
+                )
                 g.box((u, y - 0.224, depth / 2 - 0.022), (0.28, 0.143, depth), lip)
-            if not drop and level == floors - 1 and finish in ("stone", "ochre"):
+            if level == floors - 1 and finish == "pediment":
                 for dx in (-pitch / 3, 0, pitch / 3):
                     g.box(
                         (x + dx, floors * h - 0.288, 0.104),
@@ -439,8 +850,8 @@ def corrected_roof():
     raise ValueError("Missing Montorgueil roof correction")
 
 
-def cook():
-    archive = {}
+def survey_walls():
+    """Collect the 10 pilot triangles and the eight complete IKS3 wall pairs."""
     walls = []
     anchors = {}
 
@@ -484,6 +895,14 @@ def cook():
         register(mesh, QUARTER[1:])
     if len(walls) != 10:
         raise ValueError("Check IKS3 wall anchors before rebuilding")
+    if set(anchors) != set(QUARTER):
+        raise ValueError("Missing IKS3 street facade")
+    return walls, anchors
+
+
+def cook():
+    archive = {}
+    walls, anchors = survey_walls()
     used = set()
     for t in walls:
         a, b, c = t["p"].astype(float)
@@ -509,17 +928,64 @@ def cook():
         g.emit(archive)
     if used != set(OPENINGS) | {22}:
         raise ValueError("Missing pilot wall")
-    if set(anchors) != set(QUARTER):
-        raise ValueError("Missing IKS3 street facade")
-    return append_quarter(pack(archive), anchors)
+    from paris_serie import append_series
+    return append_series(append_quarter(pack(archive), anchors))
+
+
+def replace_bytes(p, buf):
+    """Readers must never see a partially written index or truncated payload."""
+    if p.is_symlink():
+        raise ValueError("No symlink output")
+    with tempfile.TemporaryDirectory(dir=p.parent) as temp:
+        draft = Path(temp) / p.name
+        draft.write_bytes(buf)
+        if p.exists():
+            draft.chmod(p.stat().st_mode & 0o777)
+        draft.replace(p)
+
+
+def publish_parts(buf):
+    """Write the two-digit fragments and checksums read by tools/maps.cmake."""
+    assets = ROOT.parent
+    parts = assets / "parts"
+    name = TRIM_PATH.relative_to(assets).as_posix()
+    manifest = parts / "SHA256SUMS"
+    lines = manifest.read_text(encoding="ascii").splitlines()
+    lines = [line for line in lines if not line.endswith("  " + name)]
+    digest = hashlib.sha256(buf).hexdigest()
+    lines.append(f"{digest}  {name}")
+    lines.sort(key=lambda line: line.split("  ")[1])
+    pieces = [
+        parts / f"{name}.part{i:02d}"
+        for i in range((len(buf) + PART_BYTES - 1) // PART_BYTES)
+    ]
+    if set(parts.glob(name + ".part[0-9][0-9]")) - set(pieces):
+        raise ValueError("Unexpected trailing trim fragments in assets/parts")
+    combined = hashlib.sha256()
+    for i, piece in enumerate(pieces):
+        start = i * PART_BYTES
+        replace_bytes(piece, memoryview(buf)[start : start + PART_BYTES])
+        combined.update(piece.read_bytes())
+    if combined.hexdigest() != digest:
+        raise ValueError("Trim fragments do not reproduce the cooked archive")
+    replace_bytes(TRIM_PATH.with_suffix(".ikd.sha256"), digest.encode("ascii"))
+    replace_bytes(manifest, ("\n".join(lines) + "\n").encode("ascii"))
+    print(f"{len(pieces)} parts, reassembled SHA-256 {digest}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    p = parser.parse_args().out
-    if p.is_symlink():
-        raise ValueError("No symlink output")
+    parser.add_argument(
+        "--parts", action="store_true", help="also refresh map fragments and SHA256SUMS"
+    )
+    args = parser.parse_args()
+    if args.parts and args.out.resolve() != TRIM_PATH:
+        parser.error("--parts requires assets/paris/modenatures.ikd as output")
     buf = cook()
-    p.write_bytes(buf)
-    print(p, len(buf))
+    if len(buf) > MAX_PARTS * PART_BYTES:
+        raise ValueError(f"Trim archive exceeds the {MAX_PARTS}-part budget")
+    replace_bytes(args.out, buf)
+    print(args.out, len(buf), hashlib.sha256(buf).hexdigest())
+    if args.parts:
+        publish_parts(buf)

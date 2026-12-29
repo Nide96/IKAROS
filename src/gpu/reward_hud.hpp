@@ -28,7 +28,9 @@ void rewardHud(Canvas &d, const passport::Reward &r, float w, float h) {
     char count[64];
     std::snprintf(count, sizeof count, "%d / %d", r.completed, passport::Profile::total);
     d.label(count, x + 193, y + 24, 15, white, 1);
-    if (r.next)
+    if (r.rank + 1 == passport::Profile::ace)
+        std::snprintf(count, sizeof count, tr("Collection 0.54 · %d restants", "0.54 set · %d left"), r.next - r.completed);
+    else if (r.next)
         std::snprintf(count, sizeof count, tr("Prochain grade à %d", "Next rank at %d"), r.next);
     else
         std::snprintf(count, sizeof count, "%s", tr("Grade maximal", "Highest rank"));

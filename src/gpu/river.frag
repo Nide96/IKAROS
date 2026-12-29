@@ -54,8 +54,11 @@ void main(){
     float storm=clamp(options.z+options.w,0.,1.);
     // Long waves and wind patches in world space, independent of the camera.
     vec2 swell=sin(vec2(dot(p,vec2(.22,-.38)),dot(p,vec2(.61,.14)))-vec2(.92,.78)*t);
+    // Let the long waves compress the shorter trains into patches. The
+    // pattern follows the river in world space, including during a roll.
+    vec2 drift=seine?swell.yx+.78*swell:swell.yx;
     vec2 noise=sin(vec2(dot(p,vec2(2.68,.54)),dot(p,vec2(-.88,3.05)))
-                   -vec2(4.93,5.21)*t+swell.yx);
+                   -vec2(4.93,5.21)*t+drift);
     // A wave can be resolved within one frame yet alias badly when the
     // aircraft crosses several crests per second. The rotor follows the
     // aircraft, so only filter free waves by the travel distance over the exposure.
@@ -64,6 +67,11 @@ void main(){
     float broad=1.-smoothstep(.75,3.6,footprint);
     vec2 wave=(.40*swell+.17*swell.yx)*broad;
     vec2 windRipple=(.22+.26*options.z)*noise*middle;
+    if(seine) {
+        float chopStrength=.33+.26*options.z+.062*swell.x-.052*swell.y;
+        // The two slopes point along their respective wave vectors.
+        windRipple=mat2(.98,.20,-.28,.96)*noise*(chopStrength*middle);
+    }
     wave+=windRipple;
     if(lake) wave*=.55;
     float foam=0.;
@@ -117,15 +125,21 @@ void main(){
     // Reflected rays move in screen space as the drone banks. Project the
     // change in direction onto the camera axes instead of warping fixed UVs.
     vec2 mirrorSlope=.061*wave+chop*(.13+.25*fine)+.68*rotor.xy;
-    float unresolved=0.;
+    float scatter=0.;
     if(seine) {
-        vec3 keep=riverCoherence(footprint*velocityViewport.w/pixelSpan);
+        vec3 keep=riverCoherence(.55*footprint*velocityViewport.w/pixelSpan);
         // Swell, small wind waves and capillaries carry different amounts
         // of coherent displacement. Keep the full signal in the lighting
         // normal above, as well as local boat and rotor wakes here.
         vec2 surface=(background-windRipple)*keep.x+windRipple*keep.y;
-        mirrorSlope=.061*(surface+(wave-background))+chop*(.13+.25*fine)*keep.z+.68*rotor.xy;
-        unresolved=(1.-keep.y)*fade;
+        // Keep distant masonry quiet, but let resolved wavelets break
+        // vertical highlights on the boats before they reach the horizon.
+        float close=1.-smoothstep(8.,45.,distanceToEye);
+        mirrorSlope=(.062+.014*close)*surface+.061*(wave-background)
+                    +chop*(.35+.40*fine)*keep.z+.68*rotor.xy;
+        // Transfer lost wind waves and capillaries into the existing mip
+        // chain. Keep a crisp contact at the quay via the shore mask below.
+        scatter=(1.62*(1.-keep.y)+.72*(1.-keep.z))*fade*(extent.y/1200.);
     }
     vec3 mirrorNormal=normalize(vec3(mirrorSlope.x,1.,mirrorSlope.y));
     vec3 bend=reflect(-v,mirrorNormal)-vec3(-v.x,v.y,-v.z);
@@ -153,12 +167,6 @@ void main(){
     vec2 dy=(vec2(0.,1./velocityViewport.w)+bendGradient(bendY,axis,damping))*extent*pixelSpan;
     float span2=majorSpan2(dx,dy);
     float shore=smoothstep(.0,.08,gap);
-    // Let unresolved waves spread the specular image instead of jumping
-    // across the reflected arch. The existing mip pyramid integrates it
-    // without more fetches. Keep the waterline in contact with stone.
-    // Match the OpenGL spread in screen space. A wider blur erased
-    // the window mullions before the silhouettes reached the waterline.
-    float scatter=unresolved*(1.25/1200.)*extent.y;
     float lod=clamp(.5*log2(max(1.,span2+scatter*scatter))+.20+.24*(1.-smoothstep(.02,.17,abs(v.y))),.0,3.)*shore;
     vec3 reflectedLight=textureLod(reflected,center,lod).rgb;
     // Integrate over both axes continuously. Picking one axis per frame
@@ -182,6 +190,9 @@ void main(){
     float facing=clamp(dot(v,n),0.,1.);
     float grazing=pow(1.-facing,4.);
     vec3 water=lake?vec3(.039,.281,.247):options.x>.5?vec3(.091,.211,.211):vec3(.044,.246,.314);
+    // Muted green silt in daylight, cool sky fill beneath the hulls at dusk.
+    // Only the body colour changes. The reflected lights keep their own hue.
+    if(seine) water=sunLight.w==2.?vec3(.138,.292,.355):vec3(.134,.222,.190);
     float body=.84+.12*broad*swell.x*swell.y+.08*wave.x;
     vec3 shadowPt=(sunVP*vec4(pos,1.)).xyz;
     float lit=1.;
