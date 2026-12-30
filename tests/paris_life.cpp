@@ -93,8 +93,51 @@ static void checkVaultDepth() {
             check(scene.iena.first == 0 && scene.iena.end == 0, "Plage conservée après un changement de vue");
         }
 }
+static void checkMooredDepth() {
+    ParisActivity scene;
+    for (unsigned id = 0; id < quais_ports::sites.size(); ++id) {
+        const auto &site = quais_ports::sites[id];
+        if (site.kiosk())
+            continue;
+        for (int light : {1, 2})
+            for (bool merge : {true, false}) {
+                scene.resetMeshes();
+                scene.people.box(F(0), F(1), ink);
+                scene.local.box(F(0), F(1), ink);
+                ParisMoment frame{site.origin + F(0, 8, 0), F(upstream), 1., F2(0), 2, false};
+                frame.light = light;
+                scene.environment(frame);
+                scene.finish(merge);
+                std::vector<unsigned> indices(scene.indexCount());
+                std::vector<Vertex> vertices(scene.vertexCount());
+                scene.writeIndices(indices.data());
+                scene.writeVertices(vertices.data());
+                auto [first, end] = scene.moored;
+                check(first >= 36 && first % 3 == 0 && end <= indices.size(), "Plage de bateau incorrecte");
+                for (auto *part : {&quais_ports::hullSkin(id, 2, light == 2), &quais_ports::cached(id, 2)}) {
+                    for (auto index : part->idx) {
+                        const auto &v = vertices.at(indices.at(first));
+                        const auto &original = part->v.at(index);
+                        check(v.p == original.p && v.mat == original.mat, "Maillage de bateau décalé");
+                        // The depth shader clips all three vertices of a light together.
+                        check((v.mat == 0 || v.mat == 1 || v.mat == 4 || v.mat == 8 || v.mat == 13 ||
+                               v.mat == 14) && v.mat == vertices.at(indices.at(first - first % 3)).mat,
+                              "Matériau de bateau incompatible avec la prépasse");
+                        ++first;
+                    }
+                }
+                check(first == end, "Plage de bateau incomplète ou prolongée");
+            }
+    }
+    scene.resetMeshes();
+    check(!scene.moored.first && !scene.moored.end, "Ancienne coque conservée");
+    scene.environment({quais_ports::sites[5].origin + F(0, 54, 0), F(upstream), 1., F2(0), 2, false});
+    scene.finish(false);
+    check(!scene.moored.first && !scene.moored.end, "Coque distante en prépasse");
+}
 int main() {
     checkVaultDepth();
+    checkMooredDepth();
     const auto &map = perthMap(true);
     checkWalks(map);
     int boats = 0;

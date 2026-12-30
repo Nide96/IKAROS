@@ -100,7 +100,10 @@ void main() {
     float z=distanceAt(p);
     vec3 reflected;
     float occlusion=contacts(p,z,reflected);
-    bounce=vec4(reflected,airBeam(uv,z));
+    // Keep the four depth-guided terms together. The second buffer
+    // holds the three linearly filtered terms and the guide depth.
+    bounce=vec4(reflected,occlusion);
+    float shafts=airBeam(uv,z);
     // Diffuse bright areas using a small two-scale kernel. Preserve
     // highlight colour in the final full-resolution image.
     float glow=0.;
@@ -129,5 +132,5 @@ void main() {
             scatter*=beam/8.832*smoothstep(2.,24.,z);
         }
     }
-    result=vec4(occlusion,glow/6.,scatter,z);
+    result=vec4(shafts,glow/6.,scatter,z);
 }

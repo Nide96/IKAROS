@@ -131,6 +131,7 @@ struct Actors {
         }
         peopleCount = Uint32(data.indexCount());
         vault = data.iena;
+        moored = data.moored;
         if (!hasTraffic && !peopleCount && !showGallery)
             return;
 
@@ -197,18 +198,24 @@ struct Actors {
         SDL_EndGPURenderPass(pass);
     }
 
-    // The soffit and the faces on the piers are opaque and above the
-    // river. Use exactly the indices of the selected arches, in the same
-    // world-space pose. The depth shader omits the emissive strips.
-    void occludeVault(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const M &vp) const {
-        if (!trainDepth || vault.end <= vault.first || vault.end > peopleCount)
+    // Same indices and identity pose as the colour pass. The arches are
+    // wholly above the river. Only the main view may use the boat because
+    // the mirror clips submerged fragments. Depth omits emissive strips.
+    void occludeWaterfront(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const M &vp,
+                           bool mirror) const {
+        auto valid = [&](ActorRange r) { return r.first < r.end && r.end <= peopleCount; };
+        const bool boat = !mirror && valid(moored);
+        if (!trainDepth || (!valid(vault) && !boat))
             return;
         SDL_BindGPUGraphicsPipeline(pass, trainDepth);
         SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
         SDL_GPUBufferBinding poses{vertices.buffer, 0};
         SDL_BindGPUVertexBuffers(pass, 1, &poses, 1);
         bindMesh(pass, vertices.buffer, peopleOffset, peopleIndices.buffer);
-        SDL_DrawGPUIndexedPrimitives(pass, vault.end - vault.first, 1, vault.first, 0, 0);
+        if (valid(vault))
+            SDL_DrawGPUIndexedPrimitives(pass, vault.end - vault.first, 1, vault.first, 0, 0);
+        if (boat)
+            SDL_DrawGPUIndexedPrimitives(pass, moored.end - moored.first, 1, moored.first, 0, 0);
     }
 
     // At platform height a train can hide half the scene. Only the near
@@ -417,7 +424,7 @@ struct Actors {
     SDL_GPUBuffer *dropPositions{}, *dropCommand{};
     std::unique_ptr<Transfer> dropReset;
     Uint32 dropCount{}, peopleCount{}, peopleOffset{};
-    ActorRange vault{0, 0};
+    ActorRange vault{0, 0}, moored{0, 0};
 
     void buildFleet(SDL_GPUCopyPass *copy) {
         static_assert(sizeof(unsigned) == sizeof(Uint32));

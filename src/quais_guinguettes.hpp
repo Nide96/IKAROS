@@ -462,23 +462,34 @@ inline const Mesh &nightLights(unsigned id, unsigned lod) {
 }
 #include "quais_equipage_render.inc"
 inline unsigned append(Mesh &mesh, F eye, double elapsed, int weather, int quality,
-                       const paris_walk::Aircraft &drone, int light=1) {
+                       const paris_walk::Aircraft &drone, int light=1, ActorRange *moored=nullptr) {
     unsigned count = 0;
+    constexpr float fullDetail = 54.f;
+    float nearest = fullDetail;
+    if (moored)
+        *moored = {0, 0};
     for (unsigned i = 0; i < sites.size(); ++i) {
         auto &s = sites[i];
         float d = glm::distance(eye, s.origin);
         if (d > 470.f)
             continue;
-        int lod = d < 54.f ? 2 : d < 145.f ? 1 : 0;
+        int lod = d < fullDetail ? 2 : d < 145.f ? 1 : 0;
         auto copyPart=[&](const Mesh &part){
             unsigned base = mesh.v.size();
             mesh.v.insert(mesh.v.end(), part.v.begin(), part.v.end());
             for (unsigned j : part.idx)
                 mesh.idx.push_back(base + j);
         };
+        const unsigned first = unsigned(mesh.idx.size());
         if (!s.kiosk())
             copyPart(hullSkin(i, lod, light == 2));
         copyPart(cached(i,lod));
+        // Reuse the full-detail hull, deck and cabin in the depth pass.
+        // Keep the original openings. No crew, evening lights or terrace.
+        if (moored && !s.kiosk() && d < nearest) {
+            nearest = d;
+            *moored = {first, unsigned(mesh.idx.size())};
+        }
         if(light==2&&!s.launch()&&d<274.f)copyPart(nightLights(i,lod));
         if(!s.kiosk()&&!s.launch()&&d<110.f)
             drawCrew(mesh,s,i,eye,elapsed,quality,weather);

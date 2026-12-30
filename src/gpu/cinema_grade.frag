@@ -18,7 +18,7 @@ vec4 contactAt(vec2 uv,float z) {
         vec4 v=texelFetch(contacts,at,0);
         float dz=(v.w-z)/(.026+.024*z);
         float w=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)/(1.+dz*dz);
-        sum+=w*vec4(texelFetch(reflectedLight,at,0).rgb,v.x);
+        sum+=w*texelFetch(reflectedLight,at,0);
         weight+=w;
     }
     return sum/(.028+weight);
@@ -37,17 +37,21 @@ void main() {
     vec4 surface=contactAt(uv,z);
     float occ=surface.a;
     vec2 stepUV=extent.zw*vec2(2.4,2.4);
-    vec2 bloom=textureLod(contacts,uv,0.).yz*.28;
-    float beam=textureLod(reflectedLight,uv,0.).w*.4;
+    // Shafts and bloom share the same five inner samples. Their weights
+    // and the four wider bloom samples remain independent.
+    vec3 centre=textureLod(contacts,uv,0.).xyz;
+    vec2 bloom=centre.yz*.28;
+    float beam=centre.x*.4;
     // Clarity fades completely at 230 m. Distant buildings and sky
     // need bloom and shafts, but no second set of scene-colour taps.
     vec3 avg=vec3(0.);
     const vec2 axis[4]=vec2[4](vec2(1,0),vec2(-1,0),vec2(0,1),vec2(0,-1));
     for(int i=0;i<4;++i){
         vec2 tap=uv+axis[i]*stepUV;
-        bloom+=textureLod(contacts,tap,0.).yz*.105;
+        vec3 inner=textureLod(contacts,tap,0.).xyz;
+        bloom+=inner.yz*.105;
         bloom+=textureLod(contacts,uv+axis[i]*stepUV*4.8,0.).yz*.075;
-        beam+=textureLod(reflectedLight,tap,0.).w*.15;
+        beam+=inner.x*.15;
         if(z<230.) avg+=textureLod(sceneColour,uv+axis[i]*extent.zw,0.).rgb*.25;
     }
     vec3 delta=rgb-avg;

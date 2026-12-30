@@ -114,9 +114,9 @@ struct ParisActivity {
     };
     Layer people, secondWalk, thirdWalk, fourthWalk, extra, crossings, passengers, waterfront, bikes[2],
         decor, local;
-    // Index range relative to the waterfront layer. Offsets of earlier
+    // Index ranges relative to the waterfront layer. Offsets of earlier
     // layers are only known after all threads have joined.
-    ActorRange iena{0, 0};
+    ActorRange iena{0, 0}, moored{0, 0};
     std::array<glm::vec4, 4> wakes{};
     int wakeCount = 0;
     struct Stats {
@@ -131,7 +131,7 @@ struct ParisActivity {
     }
     auto parts() const { return layers(*this); }
     void resetMeshes() {
-        iena = {0, 0};
+        iena = moored = {0, 0};
         for (auto *m : layers(*this)) {
             m->v.clear();
             m->idx.clear();
@@ -261,7 +261,7 @@ struct ParisActivity {
                 ++mesh.walkers;
             });
             quais_margelles::append(mesh, eye);
-            stats.boats = quais_ports::append(mesh, eye, t, f.weather(), quality, f.drone, f.light);
+            stats.boats = quais_ports::append(mesh, eye, t, f.weather(), quality, f.drone, f.light, &moored);
             quais_passages::append(mesh, eye, t, f.weather(), quality, f.drone);
             iena.first = unsigned(mesh.idx.size());
             quais_iena::append(mesh, eye, quality);
@@ -431,13 +431,18 @@ struct ParisActivity {
         stats.locals = local.walkers;
         for (const auto *part : parts())
             stats.walkers += part->walkers;
-        if (iena.end > iena.first) {
+        if (iena.end > iena.first || moored.end > moored.first) {
+            unsigned base = 0;
             for (const auto *part : parts()) {
                 if (part == &waterfront)
                     break;
-                iena.first += unsigned(part->idx.size());
-                iena.end += unsigned(part->idx.size());
+                base += unsigned(part->idx.size());
             }
+            for (auto *range : {&iena, &moored})
+                if (range->end > range->first) {
+                    range->first += base;
+                    range->end += base;
+                }
         }
         if (!merge)
             return;

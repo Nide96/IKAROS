@@ -514,7 +514,7 @@ class Renderer {
                 SDL_BindGPUGraphicsPipeline(pass, occluder);
                 SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
                 city->drawMirrorOccluders(pass, culling, eye, water);
-                actors.occludeVault(cmd, pass, s.vp);
+                actors.occludeWaterfront(cmd, pass, s.vp, true);
             }
             bindCity(mirrorCity);
             auto select = [&](bool elevated) { bindCity(elevated ? mirrorOpaque : mirrorCity, false); };
@@ -528,7 +528,7 @@ class Renderer {
                 SDL_BindGPUGraphicsPipeline(pass, trim ? trimDepth : occluder);
             });
             actors.occludeTrains(cmd, pass, s.vp);
-            actors.occludeVault(cmd, pass, s.vp);
+            actors.occludeWaterfront(cmd, pass, s.vp, false);
             bindCity(opaque);
             city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep, {},
                        [&](bool trim) { bindCity(trim ? trimColor : opaque, false); });
