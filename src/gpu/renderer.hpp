@@ -472,11 +472,17 @@ class Renderer {
             SDL_Rect rect{0, band.start, int(frame.width), band.end - band.start};
             SDL_SetGPUScissor(pass, &rect);
         }
-        auto bindCity = [&](SDL_GPUGraphicsPipeline *pipe) {
+        // A City::draw batch only changes geometry bindings. Consecutive
+        // material switches use the same camera and light uniforms, even
+        // when they require different sampler layouts. Always push anew
+        // after another pass, the water, the sky or the drone.
+        auto bindCity = [&](SDL_GPUGraphicsPipeline *pipe, bool first = true) {
             SDL_BindGPUGraphicsPipeline(pass, pipe);
-            SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
-            SDL_PushGPUFragmentUniformData(cmd, 0, &s, sizeof s);
-            SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
+            if (first) {
+                SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
+                SDL_PushGPUFragmentUniformData(cmd, 0, &s, sizeof s);
+                SDL_PushGPUFragmentUniformData(cmd, 1, &field, sizeof field);
+            }
             if (pipe == trimColor) {
                 SDL_GPUTextureSamplerBinding subset[std::size(trimSlots)];
                 for (unsigned i = 0; i < std::size(trimSlots); ++i)
@@ -510,10 +516,8 @@ class Renderer {
                 city->drawMirrorOccluders(pass, culling, eye, water);
                 actors.occludeVault(cmd, pass, s.vp);
             }
-            auto select = [&](bool elevated) {
-                bindCity(elevated ? mirrorOpaque : mirrorCity);
-            };
-            select(false);
+            bindCity(mirrorCity);
+            auto select = [&](bool elevated) { bindCity(elevated ? mirrorOpaque : mirrorCity, false); };
             city->draw(pass, culling, eye, City::Draw::Mirror, budget.sweep, water, select);
         } else {
             // Write the nearest building and road depths before invoking
@@ -522,15 +526,14 @@ class Renderer {
             SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
             city->draw(pass, culling, eye, City::Draw::Occluders, 0.f, {}, [&](bool trim) {
                 SDL_BindGPUGraphicsPipeline(pass, trim ? trimDepth : occluder);
-                SDL_PushGPUVertexUniformData(cmd, 0, &s.vp, sizeof(s.vp));
             });
             actors.occludeTrains(cmd, pass, s.vp);
             actors.occludeVault(cmd, pass, s.vp);
             bindCity(opaque);
             city->draw(pass, culling, eye, City::Draw::Opaque, budget.sweep, {},
-                       [&](bool trim) { bindCity(trim ? trimColor : opaque); });
+                       [&](bool trim) { bindCity(trim ? trimColor : opaque, false); });
             if (paris) {
-                bindCity(urban);
+                bindCity(urban, false);
                 city->draw(pass, culling, eye, City::Draw::Cutout);
             }
         }
@@ -979,11 +982,12 @@ class Renderer {
         const F velocity(f.a.v);
         tiles = {};
         auto viewProjection = p.vpReverse(float(w) / h);
+        bool lateForecast = false;
         if (alpine) {
             lake->passed = f.passed;
             lake->prepare(viewProjection, p.eye, velocity);
         } else {
-            city->prepare(copy, p.eye, velocity, upcoming, f.flying);
+            lateForecast = city->prepare(copy, p.eye, velocity, upcoming, f.flying);
             tiles.directBlocks = city->stats.direct;
             tiles.stagedBlocks = city->stats.staged;
         }
@@ -1158,6 +1162,12 @@ class Renderer {
         // after this upload on the same queue, even on a sudden reversal.
         if (spare)
             stageSpare(cmd, *spare);
+        // The final frame fence includes this upload. Even a camera cut
+        // on the next frame sees the new pages in queue order.
+        if (lateForecast) {
+            city->finishForecast(cmd);
+            tiles.stagedBlocks = city->stats.staged;
+        }
         markFrame(trace, FrameTrace::Prefetch);
     }
 };

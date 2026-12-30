@@ -9,6 +9,14 @@ vec2 waterChop(vec2 p,float t,float footprint) {
     // Oblique, dispersive wave trains. Drop each octave before its crests
     // get narrower than a pixel, notably toward the horizon in FPV.
     vec2 shift=sin(vec2(dot(p,vec2(.73,.41)),dot(p,vec2(-.35,1.18)))-vec2(.96,1.32)*t);
+    // At this footprint even the second octave is completely filtered
+    // (.220 * 11.3 > 2.48). Keep the first one with its original phase.
+    if(footprint>=.220) {
+        float phase=dot(p,vec2(4.9,2.27));
+        phase+=shift.x*.7+shift.y*.7;
+        float x=sin(phase-7.28*t)*(1.-smoothstep(.86,2.48,footprint*5.4));
+        return vec2(.012,.006)*x;
+    }
     vec4 k=vec4(5.4,11.3,25.5,53.);
     vec4 phase=vec4(dot(p,vec2(4.9,2.27)),dot(p,vec2(-3.64,10.7)),
                     dot(p,vec2(25.1,-4.5)),dot(p,vec2(37.2,37.75)));

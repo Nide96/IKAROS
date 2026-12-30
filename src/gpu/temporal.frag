@@ -66,7 +66,9 @@ vec3 resolve(vec2 uv, vec4 now) {
     if(any(greaterThan(abs(prev-.5),.5-.5*extent.zw))) return now.rgb;
     vec2 travel=(prev-uv)*extent.xy;
     float speed2=dot(travel,travel);
-    if(speed2>=2304.) return now.rgb;
+    // At 12 pixels of travel the water history already has zero weight.
+    // Reject it before fetching the old frame.
+    if(speed2>=(water ? 144. : 2304.)) return now.rgb;
 
     vec4 past=textureLod(previousImage,prev,0.);
     // One quantisation step corresponds to about 5% in eye distance.
@@ -74,14 +76,14 @@ vec3 resolve(vec2 uv, vec4 now) {
     float error=0.;
     if(water) {
         // Never pull a bank, boat or newly occluded surface into the water.
-        if(abs(past.a*255.-1.)>.2 || speed2>=144.) return now.rgb;
+        if(abs(past.a*255.-1.)>.2) return now.rgb;
     } else {
         error=abs(exp2(18.*past.a-5.)/clip.w-1.);
         if(error>.081 || past.a<=1.5/255. || past.a>=248.5/255.) return now.rgb;
     }
     vec3 delta=abs(now.rgb-past.rgb);
     float change=max(delta.x,max(delta.y,delta.z));
-    if(change>=.36) return now.rgb;
+    if(change>=(water ? .30 : .36)) return now.rgb;
 
     vec3 a=textureLodOffset(presentImage,uv,0.,ivec2(1,0)).rgb;
     vec3 b=textureLodOffset(presentImage,uv,0.,ivec2(-1,0)).rgb;

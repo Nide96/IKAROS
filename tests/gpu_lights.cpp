@@ -103,6 +103,34 @@ static void verifyFleet(Grid &grid, const Metro &metro, F eye) {
                   "Traffic pose, body or brake flag mismatch");
         }
     }
+    // At a fixed pose, clear daylight removes only the light pools and
+    // beams. Check moving and parked shadows on both sides of the pivot.
+    std::vector<Uint8> dusk(grid.bytes());
+    grid.pack(dusk.data());
+    grid.update(metro, eye, 2.5, 0.f, 0.f, &fleet);
+    check(grid.bytes() < dusk.size(), "Daylight retained the illuminated neighbourhood");
+    for (const auto &tile : grid.tiles)
+        check(tile.fixed == 0, "Unpowered lamp still present");
+    for (const auto &pose : fleet) {
+        for (float along : {-2.4f, 0.f, 2.4f, 19.f}) {
+            const auto &lights = at(grid, pose.position + pose.axis * along).lights;
+            auto hit = std::find_if(lights.begin(), lights.end(),
+                                    [&](const Entry &e) { return F(e.source) == pose.position; });
+            if (along == 19.f)
+                check(hit == lights.end(), "Unlit beam left in daylight");
+            else
+                check(hit != lights.end() && (hit->axis.w >= 2.f) == pose.parked &&
+                          hit->source.w == (pose.parked ? 0.f : pose.brake),
+                      "Missing daytime contact shadow or changed vehicle flags");
+        }
+    }
+    grid.update(metro, eye, 2.5, .01f, .7f, &fleet);
+    std::vector<Uint8> wet(grid.bytes());
+    grid.pack(wet.data());
+    check(grid.header.originPower == glm::vec4(grid.anchor, .01f, .7f) &&
+              wet.size() == dusk.size() &&
+              std::equal(wet.begin() + sizeof(glm::vec4), wet.end(), dusk.begin() + sizeof(glm::vec4)),
+          "Lamps or headlights lost when rain starts without a camera move");
     // An empty neighbourhood is authoritative even in a busy IKS3 district.
     fleet.clear();
     grid.update(metro, eye, 2.5, 1.f, .7f, &fleet);

@@ -32,7 +32,7 @@ struct Grid {
     Header header{};
     std::array<Tile, cells> tiles;
     F2 anchor{1.e8f};
-    bool tracks = false, illuminated = false;
+    bool tracks = false, illuminated = false, lamps = false;
 
     // Test the footprint against each cell, not just its centre. Otherwise
     // adjacent pixels could see different lists halfway through a headlight.
@@ -55,14 +55,19 @@ struct Grid {
                 bool christmas = false) {
         F2 origin = (glm::round(F2(eye.x, eye.z) / pitch) - float(side / 2)) * pitch;
         header.originPower = {origin, power, rain};
-        if (origin != anchor || tracks != snow || illuminated != christmas) {
+        // lamps.glsl ignores bulb entries at zero power. Include the
+        // transition in the cache key even when the camera is stationary.
+        const bool powered = power > 0.f;
+        if (origin != anchor || tracks != snow || illuminated != christmas || lamps != powered) {
+            lamps = powered;
             illuminated = christmas;
             tracks = snow;
             anchor = origin;
             for (auto &t : tiles)
                 t.lights.clear();
-            for (F p : metro.lampPositions)
-                add({p.x, p.z}, 12.f, {{p, -1.f}, glm::vec4(0)});
+            if (lamps)
+                for (F p : metro.lampPositions)
+                    add({p.x, p.z}, 12.f, {{p, -1.f}, glm::vec4(0)});
             if (illuminated)
                 for (auto tree : festival::sapins) {
                     const float radius = tree.height * .76f;
@@ -89,10 +94,12 @@ struct Grid {
         auto vehicle = [&](const ParisTraffic::Pose &pose) {
             const F p = pose.position, axis = pose.axis;
             const float shape = pose.deuche ? 4.f : float(pose.variant < 12 && pose.variant % 4 == 2);
-            // A parked car needs just the contact shadow. Keep source.w
-            // nonnegative even when the actor uses -1 for unlit lenses.
-            if (pose.parked) {
-                add({p.x, p.z}, 3.f, {{p, 0.f}, {axis, 2.f + shape}});
+            // Without a beam only the contact shadow remains. The largest
+            // body corner is (1.63, .65) plus a sqrt(.63) falloff. The
+            // wheels are closer. Keep the parked flag and brake phase.
+            if (pose.parked || !powered) {
+                add({p.x, p.z}, 3.f, {{p, pose.parked ? 0.f : pose.brake},
+                                      {axis, (pose.parked ? 2.f : 0.f) + shape}});
                 return;
             }
             // A 16 m radius covers a 17 m forward beam and 5 m behind

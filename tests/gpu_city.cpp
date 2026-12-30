@@ -105,6 +105,14 @@ static void prediction() {
         return p;
     };
     auto a = district(790), b = district(-790), rear = district(-670);
+    check(a.bucket(eye) == b.bucket(eye) && rear.bucket(eye) < a.bucket(eye) &&
+              district(127.99f).bucket(eye) == 2 && district(128.f).bucket(eye) == 6,
+          "Changed distance buckets or tie order");
+    auto ground = a, building = a;
+    ground.layer = 0;
+    building.layer = 1;
+    check(building.bucket(eye) < ground.bucket(eye) && ground.bucket(eye) < a.bucket(eye),
+          "Building depth must precede terrain and details in each bucket");
     auto score = [&](const Forecast &plan, const city::Page &page) {
         return plan.priority(page, eye, page.gap(eye));
     };
@@ -775,14 +783,37 @@ static void archive(bool paris) {
             cursor += span.count;
             auto fan = part.distant;
             const auto &block = map.metro.blocks[part.block];
-            if (part.mirrorOccluder) {
+            const auto occluder = part.mirrorOccluder;
+            if (paris && part.block == 2093)
+                check(occluder.first == span.first + 2746 * 3 && occluder.count == 6134 * 3,
+                      "Missing or shifted dry wall at Pont Neuf");
+            if (occluder.count) {
                 ++mirrorOccluders;
                 check(paris && page.layer <= 1 && !page.detail && !part.glazed && part.castsShadow &&
-                          block.lo.y > .1f && !original.empty() && page.radius(F(0)) * .62f >= 180.f,
+                          !original.empty() && page.radius(F(0)) * .62f >= 180.f,
                       "Unsafe reflected depth block");
-                for (const auto &v : original)
-                    check(v.p.y > .1f && v.id != 24 && v.id != 30 && v.id != panorama::material &&
-                              v.id != panorama::blockMaterial, "Moving or clipped reflection occluder");
+                check(occluder.first >= span.first && occluder.first % 3 == 0 && occluder.count % 3 == 0 &&
+                          occluder.first + occluder.count <= span.first + span.count,
+                      "Reflected depth outside the original triangles");
+                auto [before, dry, after] = city::bankSpans(span, occluder);
+                check(before.first == span.first && before.first + before.count == dry.first &&
+                          dry.first == occluder.first && dry.count == occluder.count &&
+                          dry.first + dry.count == after.first && after.first + after.count == span.first + span.count,
+                      "Split bank lost, duplicated or reordered triangles");
+                if (block.lo.y <= .1f)
+                    check(page.layer == 0 && occluder.count >= 256 * 3,
+                          "Unexpected partial reflection depth block");
+                else
+                    check(occluder.first == span.first && occluder.count == span.count,
+                          "Truncated dry reflection depth block");
+                // data is the actual post-pack triangle stream, expanded
+                // through the index buffer when the page is indexed.
+                for (unsigned j = occluder.first; j < occluder.first + occluder.count; ++j) {
+                    const auto &v = data.at(j);
+                    const unsigned id = v.id & 63;
+                    check(v.p.y > .1f && id != 24 && id != 30 && id != panorama::material &&
+                              id != panorama::blockMaterial, "Moving or clipped reflection occluder");
+                }
             }
             if (paris && page.layer == 0 && block.lo.y <= .01f) {
                 ++wet;
