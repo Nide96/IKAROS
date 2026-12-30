@@ -68,3 +68,18 @@ Use a single lowercase marker and a matching package version. Mixed or repeated 
 For 0.30.0 the release also includes *Paris at three speeds* in 1080p60 and 720p30. The job checks both files against the [film manifest](../../docs/media/paris-030/release.json) before creating the tag. The fragment identifiers in the manifest are for the initial transfer only. For long-term access, download the complete MP4 files from [the release](https://github.com/Nide96/IKAROS/releases/tag/v0.30.0). The source checkout includes the 20-second preview and the stills.
 
 Existing tags and releases are never replaced. If a run stops after creating the tag, inspect the tag and any draft release before continuing. Rerunning the workflow cannot overwrite them. For a full verification, download all assets into one directory and run `sha256sum --check SHA256SUMS` there. For a single package, download it alongside `SHA256SUMS` and run `sha256sum --check --ignore-missing SHA256SUMS`. Check that the selected filename appears in the output with a successful result.
+
+## Passport compatibility
+
+Run `packaging/linux/legacy-profile.sh /path/to/0.54.0 build/passport-054`
+with the build dependencies available. This uses the original 0.54.0
+passport test to generate 19 personal bests and placeholder photos in a
+new directory. No player data is used. CI pins the original test sources.
+
+Run `packaging/linux/check-passport.sh squashfs-root/AppRun build/passport-054`
+or `packaging/linux/check-passport.sh --flatpak build/passport-054` after
+installing the bundle for the current user. Each check opens a new profile
+and a 71-objective passport twice. The original times, medals, ghost lengths
+and file contents must remain unchanged. Both Tuileries courses must be
+available with empty scores. The Flatpak test uses a temporary directory
+inside its normal data location.

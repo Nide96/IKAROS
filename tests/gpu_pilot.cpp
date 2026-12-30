@@ -15,6 +15,52 @@ static void check(bool ok, const char *reason) {
     if (!ok)
         throw std::runtime_error(reason);
 }
+static void trialSight() {
+    // Exercise both actual Sport lenses, without a graphics context. Use an
+    // independent pinhole calculation to catch the same sign bug in both.
+    Pilot p(true, 0, false, false);
+    p.startTrial(20);
+    const auto &track = p.f.rush.route();
+    check(track.cathedral() && track.markCount() == 12 && p.f.mode == SPORT, "Missing Notre-Dame trial");
+    constexpr float aspect = 1920.f / 1200;
+    int samples = 0, opposed = 0;
+    Camera gl;
+    for (int i = 0; i < track.markCount(); ++i) {
+        p.f.rush.checkpoint = i;
+        const V axis = track.markNormal(i), lateral = glm::cross(axis, up);
+        for (int roll : {-60, -30, 0, 30, 60}) {
+            Pose pose{};
+            pose.p = track.mark(i) - 3.2 * axis - .42 * lateral - .72 * up;
+            pose.v = 17. * axis;
+            pose.q = glm::angleAxis(atan2(-axis.x, -axis.z), up) * glm::angleAxis(-.39, right) *
+                     glm::angleAxis(glm::radians(double(roll)), -ahead);
+            p.observePose(pose, 2.);
+            gl.aim(pose, 2.f, aspect, false, 1, {}, {}, true, SPORT, true);
+            trial::CircuitCue cue(p.f.rush, pose.p, Flight::flatForward(pose.q));
+            check(!cue.waypoint && cue.target == track.mark(i), "Close approach lost the timing gate");
+            const F delta = F(cue.target) - p.eye;
+            const F side = glm::normalize(glm::cross(p.dir, p.vertical));
+            const F2 expected = F2(glm::dot(delta, side) / aspect, -glm::dot(delta, p.vertical)) /
+                                (glm::dot(delta, p.dir) * tanf(.5f * glm::radians(p.fov)));
+            for (const M &vp : {p.vpReverse(aspect), gl.vp}) {
+                const trial::Sight sight(vp, cue.target);
+                check(sight.visible() && glm::length(sight.ndc - expected) < .001f,
+                      "Sport FPV cue differs from optical projection");
+                check(sight.side == (abs(expected.x) <= .045f ? 0 : expected.x > 0.f ? 1 : -1),
+                      "Sport steering contradicts the lens");
+                if (cue.turn > 6. && sight.side < 0) {
+                    check(std::string_view(sight.label(cue)) == tr("Porte à gauche", "Gate left"),
+                          "Aircraft heading overrode a projected left gate");
+                    ++opposed;
+                }
+                ++samples;
+            }
+        }
+    }
+    check(samples == 120 && opposed > 0, "Missing bank-induced steering reversal");
+    std::cout << "FPV Sport • 12 balises × 5 roulis × 2 projections sur CPU • " << opposed
+              << " inversions de côté par rapport au cap\n";
+}
 static void tap(Pilot &p, SDL_Keycode key) {
     SDL_Event e{};
     e.type = SDL_EVENT_KEY_DOWN;
@@ -1455,6 +1501,7 @@ int main() {
             check(worldForecast(map == 0, map == 2, settings.weather, 6. * t) == F2(0), "Ciel dégagé en démo");
         }
     }
+    trialSight();
     predictiveCuts();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");

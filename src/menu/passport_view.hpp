@@ -8,7 +8,7 @@ inline void View::passportView(const PassportPage &page) {
     constexpr Color paper = 0x112536, gold = 0xffc571, silver = 0xd1dfef, bronze = 0xe59a71;
     c.emblem(left + 23, y + 53);
     c.label(tr("Passeport du pilote", "Pilot passport"), left + 62, y + 64, 34, text, Bold);
-    c.label("IKAROS    /    0.62.1", right - 238, y + 59, 16, mint, Mono, 1);
+    c.label("IKAROS    /    0.62.2", right - 238, y + 59, 16, mint, Mono, 1);
     mysteryButton({right - 210, y + 29, 210, 47}, SDLK_ESCAPE,
                   std::string(backKey()) + tr("    Retour", "    Back"), text);
     c.rule(left, y + 99, w);

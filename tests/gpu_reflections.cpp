@@ -26,6 +26,10 @@ static void sample(const Pilot &p, const Shoreline &coast, int w, int h) {
     const bool active = mask.distant(cone, rays, h, band);
     if (std::endian::native == std::endian::little && band.end - band.start > h / 2)
         check(active, "No dry pixels rejected during a bank");
+    auto masked = cone;
+    const auto mirrorVP = glm::scale(vp, F(1, -1, 1));
+    if (active)
+        masked.horizon = mask.horizonPlane(rays, mirrorVP, w, h);
     const F camera(eye.x, -eye.y, eye.z);
     const Bounds nearby{eye - F(5), eye + F(5)};
     check(!cone.visible(nearby), "Building above the reflection cone submitted");
@@ -59,6 +63,8 @@ static void sample(const Pilot &p, const Shoreline &coast, int w, int h) {
                             continue;
                         check(cone.visible({q, q}) && cone.visible({q - F(48, 9, 6), q + F(3, 5, 70)}),
                               "Visible reflection geometry culled");
+                        check(masked.reachesMask({q,q}) && masked.reachesMask({q-F(3),q+F(2)}),
+                              "Visible reflection geometry below masked horizon");
                         ++probes;
                     }
                 }
@@ -100,7 +106,38 @@ static void lowBanks(int w, int h) {
         check(clipped >= 12, "Banked low-altitude mask not exercised");
 }
 
+static void tiltedMask() {
+    // The bounds include every point in each set cell, even at grazing
+    // angles, regardless of how its bit was classified during a flight.
+    ReflectionMask mask;
+    DistantWater water;
+    const F origin(4250.f, -20.f, 423.f);
+    unsigned rejected = 0;
+    for (float roll : {-162.f, -90.f, -34.f, 0.f, 41.f, 90.f, 144.f}) {
+        const M camera = glm::rotate(M(1), glm::radians(roll), F(0,0,1));
+        const M rays = glm::scale(camera, F(1.6f,1,1));
+        const M clip = glm::inverse(rays) * glm::translate(M(1), -origin);
+        mask.kept.fill(0);
+        mask.kept[8] = (uint64_t(1) << 6) | (uint64_t(1) << 53);
+        mask.kept[25] = uint64_t(1) << 30;
+        water.horizon = mask.horizonPlane(rays, clip, 2112, 1320);
+        for (int i=0; i<mask.cols; ++i)
+            for (int j=0; j<mask.rows; ++j) {
+                for (int u : {i, i+1})
+                    for (int v : {j, j+1}) {
+                        const F q = origin + F(rays * glm::vec4(2.f*u/mask.cols-1, 1-2.f*v/mask.rows, 0, 1));
+                        if (mask.kept[j] & (uint64_t(1) << i))
+                            check(water.reachesMask({q,q}), "Protected corner clipped during roll");
+                        else
+                            rejected += !water.reachesMask({q,q});
+                    }
+            }
+    }
+    check(rejected > 0, "Mask rejected no occluded boxes");
+}
+
 int main() {
+    tiltedMask();
     lowBanks(2112, 1320);
     lowBanks(971, 563);
     ReflectionMask mask;

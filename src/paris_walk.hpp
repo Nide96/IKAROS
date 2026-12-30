@@ -151,6 +151,18 @@ inline void drawWalker(Mesh &m, F eye, const Place &p, float limit, double walk,
     person.draw(seed, phaseFor(walk, seed), strideFor(seed), weather, covered,
                 react(p, drone, seed, covered));
 }
+inline void visible(F eye, F view, double elapsed, float limit, bool race, ActorRange routes, auto emit) {
+    paris_walk::visit(
+        eye, elapsed, limit, race,
+        [&](const Place &p, double walk, unsigned seed, bool covered) {
+            // The water reflection shares only the horizontal cone.
+            const F d = p.point - eye;
+            if (d.x * view.x + d.z * view.z < -10.f - .70f * glm::length(d))
+                return;
+            emit(p, walk, seed, covered);
+        },
+        routes);
+}
 } // namespace ik::paris_walk
 
 namespace ik {
@@ -159,17 +171,11 @@ inline unsigned walkers(Mesh &m, F eye, double elapsed, int weather, int quality
     using namespace paris_walk;
     const float limit = walkRange(quality);
     unsigned count = 0;
-    paris_walk::visit(
-        eye, elapsed, limit, race,
-        [&](const Place &p, double walk, unsigned seed, bool covered) {
-            // The water reflection shares only the horizontal cone.
-            const F d = p.point - eye;
-            if (d.x * view.x + d.z * view.z < -10.f - .70f * glm::length(d))
-                return;
-            drawWalker(m, eye, p, limit, walk, seed, weather, quality, covered, drone);
-            ++count;
-        },
-        routes);
+    paris_walk::visible(eye, view, elapsed, limit, race, routes,
+                        [&](const Place &p, double walk, unsigned seed, bool covered) {
+                            drawWalker(m, eye, p, limit, walk, seed, weather, quality, covered, drone);
+                            ++count;
+                        });
     return count;
 }
 } // namespace ik

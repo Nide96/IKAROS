@@ -39,13 +39,14 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.62.1";
-constexpr auto usage = R"(IKAROS 0.62.1 • SDL GPU / Vulkan
+constexpr auto version = "0.62.2";
+constexpr auto usage = R"(IKAROS 0.62.2 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..94] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            vol libre vers le Sentier
   --facades-poses          vérifier les 16 cadrages sur CPU, sans affichage
   --facades-avant          huit façades de référence en plein écran, Extrême 110 %
   --facades-apres          mêmes cadrages avec les ressources révisées
+  --seine-hors-ecran       survols et trois chronos sans fenêtre, avec relevés mémoire
   --seine-poses            vérifier les survols des quais sur CPU
   --seine-{avant,apres}    vues de jour et du soir, chronos et mémoire en plein écran
   --film-cathedrale        filmer les 12 portes en FPV à 60 i/s sur 780M, avec FFmpeg
@@ -130,12 +131,13 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.62.1 • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.62.2 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..94] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            free flight towards Sentier
   --facades-poses          check all 16 camera positions on CPU, without a display
   --facades-avant          eight baseline facades in fullscreen, Extreme 110%
   --facades-apres          same cameras with revised resources
+  --seine-hors-ecran       flyovers and three timed laps without a window, with memory samples
   --seine-poses            check riverside camera paths on the CPU
   --seine-{avant,apres}    day and dusk views, full-screen flights and memory
   --film-cathedrale        record all 12 gates in FPV at 60 fps on 780M with FFmpeg
@@ -258,12 +260,14 @@ struct Options {
         paris059 = argc == 2 && (routeName == "--paris059-avant" || routeName == "--paris059-apres");
         paris060 = argc == 2 && (routeName == "--paris060-avant" || routeName == "--paris060-apres");
         paris061 = argc == 2 && (routeName == "--paris061-avant" || routeName == "--paris061-apres");
-        seineTest = argc == 2 && (routeName == "--seine-avant" || routeName == "--seine-apres");
+        const bool seineOffscreen = argc == 2 && routeName == "--seine-hors-ecran";
+        seineTest = seineOffscreen || (argc == 2 && (routeName == "--seine-avant" || routeName == "--seine-apres"));
         cathedralMovie = argc == 2 && routeName == "--film-cathedrale";
         if (seineTest || cathedralMovie || paris061 || paris060 || paris059 || paris058 ||
             (argc == 2 && (routeName == "--facades-avant" || routeName == "--facades-apres"))) {
             facades = bench = medium = taa = true;
-            facadesAfter = routeName.ends_with("-apres");
+            offscreen = seineOffscreen;
+            facadesAfter = seineOffscreen || routeName.ends_with("-apres");
             cinemaScale = 110;
             return;
         }

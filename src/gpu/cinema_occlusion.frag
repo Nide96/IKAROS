@@ -15,6 +15,22 @@ vec3 tangent(vec3 a,vec3 b) {
     // neighbour belongs to the centre surface.
     return abs(a.z)<abs(b.z)?a:-b;
 }
+// Only newly visible solid angle brings more light. Keep the same
+// horizon and colour summation order for every pixel of a moving shot.
+void accumulate(ivec2 at, vec3 v, vec3 n, float bias, float radius2,
+                inout float horizon, inout vec3 radiance) {
+    float d2=max(dot(v,v),.0000001);
+    float attenuation=clamp(1.-d2/radius2,0.,1.);
+    float angle=(dot(n,v)-bias)*inversesqrt(d2)-.075;
+    float added=max(0.,angle*attenuation-horizon);
+    if(added>.0001){
+        vec2 tap=(vec2(at)+.5)*extent.zw;
+        vec3 source=textureLod(sceneColour,tap,0.).rgb;
+        vec2 edge=min(tap,1.-tap);
+        radiance+=source*source*added*smoothstep(.0,.017,min(edge.x,edge.y));
+    }
+    horizon+=added;
+}
 float contacts(ivec2 p,float z,out vec3 indirect) {
     indirect=vec3(0.);
     if(z>120.) return 0.;
@@ -30,29 +46,23 @@ float contacts(ivec2 p,float z,out vec3 indirect) {
     // would sparkle at idle and at the edge of moving silhouettes.
     const vec2 axes[8]=vec2[8](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,.707),
                                vec2(-1,0),vec2(-.707,-.707),vec2(0,-1),vec2(.707,-.707));
+    vec4 reach=vec4(max(1.6,pixels*.064),pixels*vec3(.217,.51,.92));
+    float bias=max(.0022,z*.00027),radius2=radius*radius;
     float ao=0.;
     for(int i=0;i<8;++i) {
         vec2 axis=axes[i];
         float horizon=0.;
         vec3 radiance=vec3(0.);
-        for(int j=0;j<4;++j) {
-            float reach=j==0?max(1.6,pixels*.064):j==1?pixels*.217:j==2?pixels*.51:pixels*.92;
-            ivec2 offset=ivec2(round(reach*axis));
-            vec3 v=offsetAt(p,offset,slope,z);
-            float d2=max(dot(v,v),.0000001);
-            float attenuation=clamp(1.-d2/(radius*radius),0.,1.);
-            float angle=(dot(n,v)-max(.0022,z*.00027))*inversesqrt(d2)-.075;
-            // Only a newly visible solid angle brings more light. This
-            // keeps the energy bounded when several taps hit the same pane.
-            float added=max(0.,angle*attenuation-horizon);
-            if(added>.0001){
-                vec2 tap=(vec2(p+offset)+.5)*extent.zw;
-                vec3 source=textureLod(sceneColour,tap,0.).rgb;
-                vec2 edge=min(tap,1.-tap);
-                radiance+=source*source*added*smoothstep(.0,.017,min(edge.x,edge.y));
-            }
-            horizon+=added;
-        }
+        // Issue the independent depth taps together. Only the four
+        // horizon updates depend on the result of the preceding tap.
+        ivec2 a=ivec2(round(reach.x*axis)), b=ivec2(round(reach.y*axis));
+        ivec2 c=ivec2(round(reach.z*axis)), d=ivec2(round(reach.w*axis));
+        vec3 va=offsetAt(p,a,slope,z), vb=offsetAt(p,b,slope,z);
+        vec3 vc=offsetAt(p,c,slope,z), vd=offsetAt(p,d,slope,z);
+        accumulate(p+a,va,n,bias,radius2,horizon,radiance);
+        accumulate(p+b,vb,n,bias,radius2,horizon,radiance);
+        accumulate(p+c,vc,n,bias,radius2,horizon,radiance);
+        accumulate(p+d,vd,n,bias,radius2,horizon,radiance);
         ao+=horizon;
         indirect+=radiance;
     }

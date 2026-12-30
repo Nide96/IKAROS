@@ -1,6 +1,7 @@
 #pragma once
 #include "session.hpp"
 #include "iena_guide.hpp"
+#include "trial_guidance.hpp"
 namespace ik {
 // Radio::sticks reads physical key positions, independently of the UI language.
 inline bool azertyKeys() {
@@ -59,7 +60,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.62.1" : "LINUX  /  0.62.1", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.62.2" : "LINUX  /  0.62.2", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -484,6 +485,10 @@ inline void Session::trialHud(const Flight &a) {
     const int mark = race.nextMark();
     const V target = track.mark(mark), axis = track.markNormal(mark), side = glm::cross(axis, up);
     const auto cue = trial::CircuitCue(race, a.a.p, Flight::flatForward(a.a.q), horiz(a.a.v));
+    const bool fpv = r.cam.fpv && a.mode == SPORT && race.start >= 0.;
+    const trial::Sight sight(r.cam.vp, cue.target);
+    if (fpv && cue.waypoint && abs(cue.turn) <= 125.)
+        sight.waypoint(d, {d.w, d.h}, aqua, glass);
     double gap = glm::dot(target - a.a.p, axis);
     double height = cue.height;
     // Project the same plane and radius used by the physics thread.
@@ -520,6 +525,7 @@ inline void Session::trialHud(const Flight &a) {
             x - 157, 53, 14, tone, 1, 1.);
     d.label(fmt("%.3f s", race.elapsed(a.flying)), x + 157, 54, 18, white, 2, 0, 1);
     d.label(fmt(cue.crossing() ? tr("Rue à %.1f m", "Street in %.1f m")
+                : fpv && cue.waypoint ? tr("Repère à %.1f m", "Point in %.1f m")
                 : cue.waypoint ? tr("Virage à %.1f m", "Turn in %.1f m") : tr("Porte à %.1f m", "Gate in %.1f m"),
                 track.circuit() ? cue.gap : max(0., gap)), x - 157, 77, 13, white, 2);
     d.label(abs(height) < .24 ? "ALTITUDE OK"
@@ -533,7 +539,12 @@ inline void Session::trialHud(const Flight &a) {
     if (track.circuit()) {
         d.box(x - 177, 99, 354, 28, glass);
         d.label(fmt("%d/%d  %s", mark + 1, track.markCount(), cue.name), x - 166, 118, 12, tone, 2);
-        d.label(cue.steering(), x + 166, 118, 12, white, 2, 0, 1);
+        const C text = fpv ? fade(cue.bend ? gold : white, sight.opacity(cue)) : white;
+        d.label(fpv ? sight.label(cue) : cue.steering(), x + 166, 118, 12, text, 2, 0, 1);
+    } else if (fpv && !race.inGallery()) {
+        const float alpha = sight.opacity(cue);
+        d.box(x - 75, 99, 150, 26, fade(glass, glass.a * alpha));
+        d.label(sight.label(cue), x, 117, 13, fade(tone, alpha), 2, 0, .5);
     } else if (!race.inGallery() && abs(lateral) > .5 * track.radius) {
         const bool right = lateral > 0.;
         const float tag = x + (right ? 114 : -114);
@@ -543,7 +554,7 @@ inline void Session::trialHud(const Flight &a) {
                 tag, 117, 13, tone, 2, 0, .5);
     }
     if (race.next >= 2 && a.flying - race.last < 1.25 && race.split[race.next - 2] > 0) {
-        float y0 = track.circuit() ? 132.f : 99.f;
+        float y0 = track.circuit() || (fpv && !race.inGallery()) ? 132.f : 99.f;
         d.box(x - 50, y0, 100, 26, glass);
         d.label(fmt("S%d   %.3f s", race.next - 1, race.split[race.next - 2]), x, y0 + 18, 14, aqua, 2, 0, .5);
     }

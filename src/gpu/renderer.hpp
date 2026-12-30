@@ -35,6 +35,7 @@ class Renderer {
     std::optional<AlpineScene> lake;
     std::optional<Shoreline> shoreline;
     std::optional<CityImages> images;
+    std::optional<SpareDecoder> spareDecoder;
     Actors actors;
     Airframe drone;
     TrialDraw trialMarkers;
@@ -148,7 +149,7 @@ class Renderer {
             const size_t maxSide = paris ? AerialMap::side : StreetMap::side;
             spareUpload.emplace(dev, maxSide * maxSide * 4, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
         }
-        const auto *pixels = images->decode(tile);
+        const auto *pixels = spareDecoder->take();
         auto *buffer = spareUpload->buffer;
         auto *ptr = requireGPU(SDL_MapGPUTransferBuffer(dev, buffer, true), "Réserve de textures");
         std::memcpy(ptr, pixels, size_t(side) * side * 4);
@@ -749,6 +750,7 @@ class Renderer {
                 shoreline.emplace(perthMap(paris));
                 bytes = skyPixels(width, height);
                 images.emplace(paris);
+                spareDecoder.emplace(*images, lanes >= 4);
                 meshJob.wait();
                 groveJob.wait();
             }
@@ -1003,6 +1005,10 @@ class Renderer {
                     ++tiles.reused;
                 },
                 velocity, upcoming, f.flying);
+        // Decode the spare while recording the current camera and both
+        // views. The visible atlases have already consumed their updates.
+        if (spare)
+            spareDecoder->begin(*spare);
         // Even with the instruments hidden a locked takeoff needs an explanation.
         hud.radioOnly = !p.hud && !p.paused && !p.demo && !f.rush.active && !f.crashed && f.grounded &&
                         p.radio.armLocked();
@@ -1042,7 +1048,7 @@ class Renderer {
                       : lake->visibleDistance(p.eye, viewProjection);
         auto band = ReflectionBand::visible(rays, p.eye.y, distance, reflected.height, paris && !radial);
         ReflectionMask mask;
-        const auto water = !insideGallery && paris && !radial
+        auto water = !insideGallery && paris && !radial
                                ? DistantWater(rays, p.eye, distance, reflected.width, reflected.height)
                                : DistantWater{};
         // Looking straight down over the lake usually leaves the entire
@@ -1055,6 +1061,8 @@ class Renderer {
                                   : mask.banked(rays, p.eye.y, reflected.width, reflected.height, band) ||
                                     mask.distant(water, rays, reflected.height, band) || protectWater(*shoreline));
         const M mirrorVP = glm::scale(viewProjection, F(1, -1, 1));
+        if (paris && masked && p.eye.y >= 4.f)
+            water.horizon = mask.horizonPlane(rays, mirrorVP, reflected.width, reflected.height);
         actors.prepare(copy, viewProjection, band.frustum(mirrorVP, reflected.height));
         markFrame(trace, FrameTrace::Actors);
         if (!alpine)
@@ -1146,9 +1154,8 @@ class Renderer {
             SDL_EndGPURenderPass(pass);
         }
         markFrame(trace, FrameTrace::Resolve);
-        // The current views never sample spare layers. Decode while the
-        // GPU works on shadows and reflections. A later boundary copy is
-        // ordered after this upload on the same queue.
+        // Join before using the pixels. A later boundary copy is ordered
+        // after this upload on the same queue, even on a sudden reversal.
         if (spare)
             stageSpare(cmd, *spare);
         markFrame(trace, FrameTrace::Prefetch);

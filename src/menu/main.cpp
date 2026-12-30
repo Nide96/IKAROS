@@ -58,7 +58,7 @@ int main(int argc, char **argv) try {
         } else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.62.1 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
+            std::cout << "IKAROS 0.62.2 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
                          "Accueil / Home   I   Iéna   •   U   Tunnel des Tuileries / Tuileries Tunnel\n"

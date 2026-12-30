@@ -301,6 +301,9 @@ struct Flight {
         grounded = false;
         resting = Site::None;
         a.p = track.startPosition(rush.first);
+        // The airborne start can be in a different collision cell from the
+        // nearby launch pad. Resolve the ground-effect query before takeoff.
+        (void)groundBelow(2.5);
         if (track.tunnel() || track.cathedral())
             a.v = 5. * track.normal(rush.first);
         a.q = glm::angleAxis(atan2(-track.normal(rush.first).x, -track.normal(rush.first).z), up);

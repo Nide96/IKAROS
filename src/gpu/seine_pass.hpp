@@ -90,24 +90,32 @@ void run(Game &g, const std::string &stamp, bool after, Memory &memory, std::str
     auto &d = g.d;
     auto &draw = g.draw;
     auto &p = g.pilot;
-    if (!d.window || d.offscreen || !draw.medium || !draw.taa || draw.samples != SDL_GPU_SAMPLECOUNT_4 ||
+    const bool offscreen = d.offscreen != nullptr;
+    if (offscreen == (d.window != nullptr) ||
+        (offscreen && (!after || d.color != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM)) || !draw.medium || !draw.taa || draw.samples != SDL_GPU_SAMPLECOUNT_4 ||
         draw.budget.profile != Budget::Extreme110 || !p.traffic || p.demo || !p.f.paris ||
         d.renderer.find("AMD Radeon 780M Graphics") == std::string::npos ||
         std::string_view(cityTrials.at(20).key) != "cathedrale-sport-v1")
-        throw std::runtime_error("Comparaison de la Seine sur 780M en plein écran uniquement");
+        throw std::runtime_error("Configuration de la Seine sur 780M invalide");
     const int laps = after ? 3 : 1;
     const std::string variant = after ? "apres" : "avant";
     const std::string stem = "seine-" + variant + "-" + stamp;
     const auto out = "runs/" + stem, pics = "captures/" + stem + "-";
     std::filesystem::create_directories("runs");
     std::filesystem::create_directories("captures");
-    SDL_HideCursor();
+    if (!offscreen)
+        SDL_HideCursor();
     auto events = [&] {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
                 (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
                 throw std::runtime_error("Essai annulé");
+        }
+        if (offscreen) {
+            if (d.window || !d.offscreen)
+                throw std::runtime_error("Cible hors écran perdue");
+            return;
         }
         auto flags = SDL_GetWindowFlags(d.window);
         if (!(flags & SDL_WINDOW_FULLSCREEN) ||
@@ -291,7 +299,8 @@ void run(Game &g, const std::string &stamp, bool after, Memory &memory, std::str
     std::ofstream report(out + ".txt");
     report << "IKAROS = seine-1\nVersion = " << version << "\nAPI = vulkan\nRenderer = " << d.renderer
            << "\nDriver = " << d.driver << "\nVideo driver = " << d.video
-           << "\nPresent = immediate\nFullscreen = 1\nInternal = 2112x1320\nViewport = 1920x1200"
+           << (offscreen ? "\nPresent = offscreen\nFullscreen = 0" : "\nPresent = immediate\nFullscreen = 1")
+           << "\nInternal = 2112x1320\nViewport = 1920x1200"
               "\nTAA = 1\nMSAA = 4\nTraffic = 1\nVariant = "
            << variant << "\nGates = " << p.f.rush.nextMark() << "\nLaps = " << laps
            << "\nFrames = " << runs.size() << "\nFlightFrames = " << visits.size()

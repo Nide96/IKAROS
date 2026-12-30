@@ -469,6 +469,7 @@ class Metro {
             throw std::runtime_error("Paris • taille du quartier incohérente");
     }
     std::array<std::vector<QuayVertex>, 3> trees;
+    std::array<Bounds, 3> treeEnvelopes;
     void read(void *dst, size_t size) const {
         if (!file.read(static_cast<char *>(dst), size))
             throw std::runtime_error("Carte • secteur absent ou tronqué");
@@ -493,6 +494,7 @@ class Metro {
         std::unique_ptr<CollisionMesh> mesh;
         // Scoped to one immutable block and accessed only under cacheGuard.
         CollisionMesh::Neighborhood near{};
+        std::vector<Bounds> treeBoxes{};
     };
     mutable std::vector<Local> nearby;
     mutable std::vector<unsigned> traffic;
@@ -560,7 +562,7 @@ class Metro {
             while (old != nearby.end() && old->index < i)
                 ++old;
             if (old != nearby.end() && old->index == i)
-                slot.mesh = std::move(old++->mesh);
+                slot = std::move(*old++);
             next.push_back(std::move(slot));
         }
         nearby.swap(next);
@@ -572,13 +574,31 @@ class Metro {
         }
         return jump;
     }
+    // A block of trees can span both sides of a street. Only expand it
+    // into triangles if the query could touch an actual instance. Once a
+    // mesh exists (or a district worker prepares it), use its usual BVH.
+    bool candidate(Local &s, const Bounds &box) const {
+        const auto &block = blocks[s.index];
+        if (!block.overlaps(box))
+            return false;
+        if (block.layer != 3 || s.mesh || block.contactSlot)
+            return true;
+        if (s.treeBoxes.empty()) {
+            const auto instances = treeInstances(s.index);
+            s.treeBoxes.reserve(instances.size());
+            for (const auto &tree : instances)
+                s.treeBoxes.push_back(treeBounds(tree));
+        }
+        return std::any_of(s.treeBoxes.begin(), s.treeBoxes.end(),
+                           [&](const Bounds &tree) { return tree.overlaps(box); });
+    }
     // A long camera cut can invalidate every mesh under the rotors at once.
     // Decode the exact blocks that lower() must visit. The ordered triangle
     // queries still run on the calling thread under cacheGuard.
     void prepareJump(const Bounds &ray) const {
         std::vector<Local *> pending;
         for (auto &s : nearby)
-            if (blocks[s.index].overlaps(ray))
+            if (candidate(s, ray))
                 pending.push_back(&s);
         if (pending.size() < 4)
             return;
@@ -649,13 +669,20 @@ class Metro {
             throw std::runtime_error("Carte • index de la métropole invalide");
         atlas.resize(4096 * 4096 * 3);
         inflateBlock(atlas.data(), atlas.size(), bytes);
-        for (auto &tree : trees) {
+        for (size_t i = 0; i < trees.size(); ++i) {
+            auto &tree = trees[i];
             unsigned nv;
             read(&nv, 4);
             if (!nv || nv > 512 || nv % 3)
                 throw std::runtime_error("Carte • arbre invalide");
             tree.resize(nv);
             read(tree.data(), nv * sizeof(QuayVertex));
+            // A yaw rotation preserves horizontal radius and height.
+            for (const auto &v : tree) {
+                const float r = std::hypot(v.p.x, v.p.z);
+                treeEnvelopes[i].add({-r, v.p.y, -r});
+                treeEnvelopes[i].add({r, v.p.y, r});
+            }
         }
         cars.resize(ncars);
         for (unsigned i = 0; i < ncars; ++i) {
@@ -753,6 +780,12 @@ class Metro {
         float model;
     };
     static_assert(sizeof(Tree) == 36);
+    Bounds treeBounds(const Tree &tree) const {
+        const auto &model = treeEnvelopes[int(tree.model) - 5];
+        const F a = tree.pos + tree.scale * model.lo, b = tree.pos + tree.scale * model.hi;
+        // Allow for rotation and placement rounding in world coordinates.
+        return {glm::min(a, b) - F(.01f), glm::max(a, b) + F(.01f)};
+    }
     // Let GPU instancing read the exact same placements without expanding
     // hundreds of vertices per tree. CPU contacts still use load() below.
     std::vector<Tree> treeInstances(unsigned i) const {
@@ -871,14 +904,14 @@ class Metro {
         if (jump && paris)
             prepareJump(ray);
         for (auto &s : nearby)
-            if (blocks[s.index].overlaps(ray))
+            if (candidate(s, ray))
                 physics(s).lower(p, bottom, out, &s.near);
     }
     bool hit(const Bounds &box, V p, V inv, const Surface *floor, Surface *impact = nullptr) const {
         std::lock_guard lock(cacheGuard);
         focus(F(p));
         for (auto &s : nearby)
-            if (blocks[s.index].overlaps(box) && physics(s).hit(box, p, inv, floor, impact, &s.near))
+            if (candidate(s, box) && physics(s).hit(box, p, inv, floor, impact, &s.near))
                 return true;
         return false;
     }

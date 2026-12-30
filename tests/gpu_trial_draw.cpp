@@ -81,6 +81,10 @@ static void guidance() {
         check(!cue(2, 5, 3., 8.).bend && !cue(5, 17, 3., 8.).bend, "Turn cue at street crossing");
         check(cue(3, 9, 22., 12.).steering() == std::string_view(tr("Freine, puis gauche", "Brake, then left")),
               "Wrong localized action");
+        const trial::Sight opposite(M(1.f), {.35, 0., 0.});
+        check(std::string_view(opposite.label(cue(3, 9, 22., 12.))) ==
+                  tr("Freine, puis gauche", "Brake, then left"),
+              "Anticipated bend mislabelled as the current target");
         clock.next = 4;
         clock.checkpoint = it->markCount();
         check(trial::debrief(clock, {}, true).text ==
@@ -99,6 +103,50 @@ static void guidance() {
     check(HudLayout::nextMedal(times, 53.).medal == Medal::Silver &&
               HudLayout::nextMedal(times, 71.).medal == Medal::Bronze,
           "Next medal should be within reach");
+}
+
+static void sightLimits() {
+    // At 90° vertical FOV and square aspect, x/z and y/z give the projected fractions.
+    const auto vp = glm::perspective(glm::radians(90.f), 1.f, .038f, 5900.f);
+    auto sight = [&](double x, double y = 0., double z = -1.) { return trial::Sight(vp, {x, y, z}); };
+    check(!sight(.7, 0., 1.).front && !sight(.2, 0., 0.).front && !sight(.1, 0., -.1).front,
+          "Projection reflected across camera plane");
+    check(!sight(1.2).visible() && sight(1.2).side == 1 && !sight(0., -1.2).visible(),
+          "Off-screen projection");
+    check(!sight(-.03).side && !sight(.03).side && sight(.06).side == 1 && sight(-.06).side == -1,
+          "Unstable FPV centre band");
+    HudLayout hud;
+    auto marker = [&](trial::Sight point) {
+        hud.vertices.clear();
+        point.waypoint(hud, {1100.f, 660.f}, HudLayout::mint, HudLayout::ink);
+        for (const auto &v : hud.vertices)
+            check(v.position.x > 0 && v.position.x < 1100 && v.position.y > 160 && v.position.y < 500 &&
+                      glm::length(v.position - F2(550, 330)) > 18.f,
+                  "Route marker overlaps a panel or reticle");
+        return !hud.vertices.empty();
+    };
+    check(marker(sight(.35, .15)) && !marker(sight(.02)) && !marker(sight(0., .7)) &&
+              !marker(sight(1.25)) && !marker(sight(-.5, 0., 1.)),
+          "Front, central, panel, clipped or rear marker");
+    TrialClock clock;
+    clock.begin(20);
+    clock.checkpoint = 5;
+    const auto &track = clock.route();
+    const auto position = track.mark(4) + 2. * track.markNormal(4);
+    trial::CircuitCue cue(clock, position, track.markNormal(4));
+    check(cue.waypoint && cue.target == track.circuitGuidance(position, 5) && cue.target != track.mark(5),
+          "Blind turn was replaced by the straight line to the gate");
+    for (bool en : {false, true}) {
+        english = en;
+        check(std::string_view(sight(.3).label(cue)) == tr("Repère à droite", "Point right") &&
+                  std::string_view(sight(-.3).label(cue)) == tr("Repère à gauche", "Point left") &&
+                  std::string_view(sight(0., -2.).label(cue)) == tr("Hors champ", "Out of view"),
+              "Wrong localised waypoint label");
+        trial::CircuitCue reverse(clock, position, -track.markNormal(4));
+        check(std::string_view(sight(-.2).label(reverse)) == tr("Demi-tour", "Turn around"),
+              "Projected direction hid wrong-way warning");
+    }
+    english = false;
 }
 
 static void instruments() {
@@ -213,5 +261,6 @@ static void instruments() {
 int main() {
     geometry();
     guidance();
+    sightLimits();
     instruments();
 }

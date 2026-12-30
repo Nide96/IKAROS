@@ -318,6 +318,13 @@ struct ReflectionBand {
 // wave offset in river.frag has faded completely. Expand the cone for
 // MSAA, derivatives and every mip tap before testing it.
 struct DistantWater {
+    // Extra support plane derived from the exact cells kept by the mirror
+    // depth mask. Independent of the far-water approximation below.
+    glm::vec4 horizon{0.f};
+    bool reachesMask(const Bounds &b) const {
+        const F d = glm::max(F(horizon) * b.lo, F(horizon) * b.hi);
+        return d.x + d.y + d.z + horizon.w >= 0.f;
+    }
     F eye{}, margin{};
     float slope = 0.f;
 
@@ -403,6 +410,34 @@ struct ReflectionMask {
             count += std::popcount(kept[j]);
         }
         return count > 0 && count < (end - start) * cols * 7 / 8;
+    }
+
+    // A banked horizon can span nearly all rows. Clip static geometry to
+    // the lowest elevation retained anywhere by the mask, not just to its
+    // screen-aligned scissor. For positive W, a*x + b*y >= low in NDC is
+    // a*clip.x + b*clip.y - low*clip.w >= 0 in homogeneous coordinates.
+    // The extrema of a linear form over a row are at its two outer corners.
+    glm::vec4 horizonPlane(const M &rays, const M &mirrorVP, int w, int h) const {
+        const float a = rays[0].y, b = rays[1].y;
+        float low = abs(a) + abs(b);
+        bool any = false;
+        for (int j = 0; j < rows; ++j) {
+            if (!kept[j])
+                continue;
+            const int col = a >= 0.f ? std::countr_zero(kept[j]) : cols - std::countl_zero(kept[j]);
+            const float x = col * (2.f / cols) - 1.f;
+            const float y = 1.f - (j + int(b >= 0.f)) * (2.f / rows);
+            low = min(low, a * x + b * y);
+            any = true;
+        }
+        // The coverage mask already includes distortion and mip footprints.
+        // Leave two more pixels for rasterisation and 25 cm for survey/FP error.
+        low -= 4.f * (abs(a) / w + abs(b) / h);
+        if (!any || low <= -abs(a) - abs(b))
+            return glm::vec4(0.f);
+        glm::vec4 plane = glm::transpose(mirrorVP) * glm::vec4(a, b, 0, -low);
+        plane.w += .25f * glm::length(F(plane));
+        return plane;
     }
 
     void protect(const Grid &water, int dx, int dy) {

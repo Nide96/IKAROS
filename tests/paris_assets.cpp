@@ -69,12 +69,37 @@ int main() {
         {49931, 15}, {49943, 20}, {49951, 14}, {49956, 10}, {49981, 10}};
     std::array<size_t, 12> carvings{};
     size_t railing = 0, sculpted = 0, ledges = 0, pediment = 0;
+    // At the flying start the Sport ground-effect ray crosses two blocks
+    // of trees, but every individual tree is clear of the ray and hull.
+    const V launch = cityTrials.at(20).startPosition();
+    const Bounds ray{F(launch - 2.5 * up), F(launch)};
+    const Bounds clearance{F(launch - V(.5, 2.5, .5)), F(launch) + F(.5f)};
+    size_t skippedTriangles = 0;
     for (unsigned i = 0; i < metro.blocks.size(); ++i) {
         auto &b = metro.blocks[i];
-        if (b.layer == 3)
-            trees += b.count;
-        auto vertices = metro.load(i);
+        std::vector<Metro::Tree> instances;
+        auto vertices = metro.load(i, &instances);
         verify(!vertices.empty() && vertices.size() % 3 == 0, "Bloc invalide");
+        if (b.layer == 3) {
+            verify(instances.size() == b.count, "Arbres manquants dans le bloc");
+            trees += instances.size();
+            const bool atLaunch = b.overlaps(ray) && !b.contactSlot;
+            size_t cursor = 0;
+            for (const auto &tree : instances) {
+                const auto box = metro.treeBounds(tree);
+                const size_t end = cursor + metro.treeModels()[int(tree.model) - 5].size();
+                verify(end <= vertices.size(), "Arbre tronqué");
+                for (; cursor < end; ++cursor) {
+                    const auto p = vertices[cursor].p;
+                    verify(box.overlaps({p, p}), "Sommet réel hors du volume de contact de l’arbre");
+                }
+                if (atLaunch)
+                    verify(!box.overlaps(clearance), "Arbre au départ du chrono des Tuileries");
+            }
+            verify(cursor == vertices.size(), "Sommets sans arbre");
+            if (atLaunch)
+                skippedTriangles += vertices.size() / 3;
+        }
         if (b.detail) {
             unsigned retired = 0;
             if (auto coach = oldCoaches.find(i); coach != oldCoaches.end()) {
@@ -234,6 +259,7 @@ int main() {
     std::cout << elevations.count << " projections, " << awnings / 12 << " stores, " << gables / 6
               << " pans aveugles\n";
     verify(trees > 100000 && rails > 0, "Détail des rues absent");
+    verify(skippedTriangles == 7920, "Filtrage des deux blocs d’arbres au départ des Tuileries");
     verify(pools && lawns && std::all_of(spray.begin() + 1, spray.end(), [](auto n) { return n > 0; }),
            "Les éléments de la fontaine sont incomplets");
     for (size_t j = 0; j < arletty.size(); ++j) {

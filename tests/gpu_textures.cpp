@@ -163,6 +163,7 @@ static void inspect(bool paris) {
 // destination slot against the CPU path, including the far side of the torus.
 static void staged(bool paris) {
     gpu::CityImages cpu(paris), gpuCache(paris);
+    gpu::SpareDecoder decoder(gpuCache, true);
     using Atlas = std::array<std::array<uint32_t, 64>, 2>;
     Atlas expected{}, actual{}, reserve{};
     std::array<std::array<bool, 64>, 2> ready{};
@@ -210,7 +211,8 @@ static void staged(bool paris) {
         check(expected == actual, "Staged atlas differs from CPU reference");
         if (spare) {
             check(!uploads && !reused, "Staging on a crossing frame");
-            stage(spare->binding, spare->layer, spare->side(), gpuCache.decode(*spare));
+            decoder.begin(*spare);
+            stage(spare->binding, spare->layer, spare->side(), decoder.take());
         }
         return warmed;
     };
@@ -270,7 +272,33 @@ static void staged(bool paris) {
     frame({-2304, 0, -4096}, 12, 0); // Outside the survey, use clamped archive data.
 }
 
+static void checkDecoder(bool parallel) {
+    gpu::CityImages images(true);
+    const gpu::CityImages::SpareTile aerial{2, 0, 25, 16}, road{3, 0, 22, 15};
+    {
+        gpu::SpareDecoder decoder(images, parallel);
+        decoder.begin({3, 0, -1, 0});
+        bool rejected = false;
+        try {
+            decoder.take();
+        } catch (const std::out_of_range &) {
+            rejected = true;
+        }
+        check(rejected, "Lost tile decoding exception");
+        for (auto tile : {aerial, road, aerial}) {
+            decoder.begin(tile);
+            const auto bytes = tile.side() * tile.side() * 4;
+            const auto crc = crc32(0, decoder.take(), bytes);
+            check(crc == crc32(0, images.decode(tile), bytes), "Different reserve pixels");
+        }
+        decoder.begin(road); // Unwind with an unfinished job and reclaim the archive.
+    }
+    check(images.decode(aerial) != nullptr, "Archive unavailable after decoder retirement");
+}
+
 int main() {
+    checkDecoder(false);
+    checkDecoder(true);
     inspect(true);
     inspect(false);
     staged(true);

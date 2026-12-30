@@ -427,6 +427,22 @@ static void workers() {
     }
     check(combined, "Missing split Rivoli geometry");
     check(platform && locals[0] && locals[1] && furniture[0] && furniture[1], "Missing district geometry");
+    // Two routes converge in front of Notre-Dame. Compare every vertex,
+    // relocated index and pose, then leave the square to catch stale batches.
+    {
+        auto f = views[0].frame();
+        f.eye = {4279.1f, 20.66f, 419.37f};
+        f.direction = {1, 0, 0};
+        f.elapsed = 119.49;
+        f.race = true;
+        const auto &cars = perthMap(true).metro.cars;
+        compare(f, cars);
+        if (upload.activeJobs() == 8)
+            check(upload.result.thirdWalk.walkers && upload.result.fourthWalk.walkers, "Unsplit plaza");
+        f.eye = {3724, 2.6f, 64};
+        compare(f, cars);
+        check(!upload.result.thirdWalk.walkers && !upload.result.fourthWalk.walkers, "Stale plaza");
+    }
     // Exercise every intermediate worker budget, both halves of the cycle
     // track, a race, a disabled traffic layer and the return to a dense view.
     for (unsigned limit = 1; limit <= 8; ++limit) {

@@ -112,7 +112,8 @@ struct ParisActivity {
     struct alignas(64) Layer : Mesh {
         unsigned walkers = 0;
     };
-    Layer people, secondWalk, extra, crossings, passengers, waterfront, bikes[2], decor, local;
+    Layer people, secondWalk, thirdWalk, fourthWalk, extra, crossings, passengers, waterfront, bikes[2],
+        decor, local;
     // Index range relative to the waterfront layer. Offsets of earlier
     // layers are only known after all threads have joined.
     ActorRange iena{0, 0};
@@ -125,8 +126,8 @@ struct ParisActivity {
     std::vector<ParisTraffic::Pose> nearby;
 
     static auto layers(auto &s) {
-        return std::array{&s.people,     &s.secondWalk, &s.extra,    &s.crossings, &s.passengers,
-                          &s.waterfront, &s.bikes[0],   &s.bikes[1], &s.decor,     &s.local};
+        return std::array{&s.people, &s.secondWalk, &s.thirdWalk, &s.fourthWalk, &s.extra, &s.crossings,
+                          &s.passengers, &s.waterfront, &s.bikes[0], &s.bikes[1], &s.decor, &s.local};
     }
     auto parts() const { return layers(*this); }
     void resetMeshes() {
@@ -514,6 +515,8 @@ class ParisWorker {
         Road,
         WalkA,
         WalkB,
+        WalkC,
+        WalkD,
         BikesA,
         BikesB,
         People,
@@ -530,6 +533,14 @@ class ParisWorker {
     std::array<Task, unsigned(Task::Count)> tasks{};
     unsigned available = 0, workers = 1, count = 0;
     ActorRange routes{};
+    struct FigureJob {
+        paris_walk::Place place;
+        double walk;
+        unsigned seed, weight;
+        bool covered;
+    };
+    std::vector<FigureJob> figures;
+    std::array<ActorRange, 4> batches{};
     bool busy = false;
     const bool merge;
 
@@ -560,6 +571,32 @@ class ParisWorker {
         unsigned mid = (all.first + all.end) / 2;
         return part ? ActorRange{mid, all.end} : ActorRange{all.first, mid};
     }
+    // At plaza height a single route may contain most of the close-up
+    // figures. Plan motion once (including pair interactions), then balance
+    // geometry across contiguous spans. No sorting or change to draw order.
+    void planFigures() {
+        unsigned weight = 0;
+        paris_walk::visible(request.eye, request.direction, request.elapsed, paris_walk::walkRange(request.quality),
+                            request.race, routes, [&](const auto &place, double walk, unsigned seed, bool covered) {
+            const F d = place.point - request.eye;
+            const int lod = paris_walk::figureDetail(request.quality, glm::dot(d, d));
+            const unsigned cost = lod == 2 ? 16 : lod == 1 ? 4 : 1;
+            figures.push_back({place, walk, seed, cost, covered});
+            weight += cost;
+        });
+        constexpr Task jobs[]{Task::WalkA, Task::WalkB, Task::WalkC, Task::WalkD};
+        const unsigned n = std::min({4u, unsigned(figures.size()), (weight + 15) / 16});
+        unsigned next = 0, done = 0;
+        for (unsigned i = 0; i < n; ++i) {
+            const unsigned first = next;
+            do {
+                done += figures[next++].weight;
+            } while (next < figures.size() - (n - i - 1) &&
+                     (2 * done + figures[next].weight) * n < 2 * weight * (i + 1));
+            batches[i] = {first, next};
+            tasks[count++] = jobs[i];
+        }
+    }
     void plan() {
         count = 0;
         workers = 1;
@@ -570,7 +607,10 @@ class ParisWorker {
         // previous frame until all of its readers have finished.
         add(Task::Road);
         routes = nearWalkers(request);
-        if (routes.end) {
+        figures.clear();
+        if (routes.end && !merge && request.paris && request.quality == 2 && available >= 6)
+            planFigures();
+        else if (routes.end) {
             add(Task::WalkA);
             if (routes.end - routes.first > 1)
                 add(Task::WalkB);
@@ -608,9 +648,22 @@ class ParisWorker {
                 result.vehiclesAndBoats(request, *cars);
                 break;
             case Task::WalkA:
-            case Task::WalkB: {
-                unsigned part = task == Task::WalkB;
-                result.streets(request, part, partition(routes, part, routes.end - routes.first > 1 ? 2 : 1));
+            case Task::WalkB:
+            case Task::WalkC:
+            case Task::WalkD: {
+                const unsigned part = unsigned(task) - unsigned(Task::WalkA);
+                if (figures.empty()) {
+                    result.streets(request, part, partition(routes, part, routes.end - routes.first > 1 ? 2 : 1));
+                    break;
+                }
+                auto &mesh = *ParisActivity::layers(result)[part];
+                const auto batch = batches[part];
+                for (unsigned j = batch.first; j < batch.end; ++j) {
+                    const auto &p = figures[j];
+                    paris_walk::drawWalker(mesh, request.eye, p.place, paris_walk::walkRange(request.quality),
+                                           p.walk, p.seed, request.weather(), request.quality, p.covered, request.drone);
+                }
+                mesh.walkers = batch.end - batch.first;
                 break;
             }
             case Task::BikesA:

@@ -1071,7 +1071,8 @@ class City {
         for (size_t i = 0; i < cells.size(); ++i) {
             const auto &cell = cells[i];
             const auto &arch = arches[i];
-            if ((city::nearLandmark(cell, eye) || arch.nearby(cell, eye)) && water.visible(cell)) {
+            if ((city::nearLandmark(cell, eye) || arch.nearby(cell, eye)) && water.visible(cell) &&
+                water.reachesMask(cell)) {
                 auto span = view.resident(cell, true, true);
                 if (arch.full)
                     span.count = min(span.count, arch.full);
@@ -1089,7 +1090,7 @@ class City {
                 if (!part.mirrorOccluder)
                     continue;
                 const auto &b = map.metro.blocks[part.block];
-                if (b.distance2(eye) <= sq(180.f) && view.visible(b) && water.visible(b))
+                if (b.distance2(eye) <= sq(180.f) && view.visible(b) && water.visible(b) && water.reachesMask(b))
                     batch.append(page->buffer, part.vertices, page->indices);
             }
         }
@@ -1130,7 +1131,7 @@ class City {
                 if (prepass && map.metro.paris && !city::nearLandmark(cell, eye) && !arches[i].nearby(cell, eye))
                     continue;
                 auto span = view.resident(cell, map.metro.paris, prepass, depth ? nullptr : &lod[i][mirror]);
-                if (!span.count || (mirror && !water.visible(cell)))
+                if (!span.count || (mirror && (!water.visible(cell) || !water.reachesMask(cell))))
                     continue;
                 if (split && cell.lo.y <= .1f) {
                     const unsigned count = span.first == cell.first ? arches[i].full : arches[i].proxy;
@@ -1203,6 +1204,10 @@ class City {
                     // a change of side at a ridge must not swap overlapping sheets.
                     // Preserve visibility history before skipping a hidden draw.
                     // Exclude the skyline and moving foliage from this test.
+                    // Preserve hysteresis even for a page below the masked horizon.
+                    // Exclude the skyline, whose vertex shader moves its foundations.
+                    if (mirror && !water.reachesMask(b))
+                        continue;
                     if (hiddenBy.count && b.layer <= 2 && hiddenBy.hidden(b))
                         continue;
                     if (mask && part.glazed && !referencePanes)

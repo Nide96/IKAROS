@@ -70,7 +70,7 @@ inline void bridgeOpenGL() {
     win.requireBenchmarkGpu();
     check(g.r.quality == 2 && g.r.cityLight == 1 && g.r.temporal.enabled && g.r.temporal.accumulated > 0,
           "Qualité ou anticrénelage OpenGL incorrect");
-    std::cout << "IKAROS = 0.62.1\nVideo = " << SDL_GetCurrentVideoDriver()
+    std::cout << "IKAROS = 0.62.2\nVideo = " << SDL_GetCurrentVideoDriver()
               << "\nAPI = OpenGL\nRenderer = " << gpu << "\nDriver = " << driver
               << "\nProfile = High 100 TAA\n" << std::flush;
 }

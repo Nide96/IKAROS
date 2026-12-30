@@ -1088,7 +1088,7 @@ struct View {
         const float y = top;
         c.emblem(left + 22, y + 56);
         c.label("IKAROS", left + 62, y + 65, 26, text, Bold, 0, 4);
-        c.label("0.62.1", left + 213, y + 62, 15, muted, Mono);
+        c.label("0.62.2", left + 213, y + 62, 15, muted, Mono);
         const auto pill=[&](float x,float width,SDL_Keycode key,const std::string& msg,Color color){
             Rect r{x,y+34,width,42};
             bool hot=button(r,MysteryKey,key);

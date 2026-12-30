@@ -264,6 +264,7 @@ struct Personal {
 // Follow the local centreline before a blind turn. A direct bearing to
 // the timing plane would point straight through the wall at Jouffroy.
 struct CircuitCue {
+    V target;
     int index;
     const char *name;
     double gap, height, turn;
@@ -273,7 +274,7 @@ struct CircuitCue {
         const auto &track = clock.route();
         index = clock.nextMark();
         name = track.markName(index);
-        const V target = track.circuitGuidance(position, index);
+        target = track.circuitGuidance(position, index);
         waypoint = target != track.mark(index);
         const V offset = target - position;
         height = offset.y;

@@ -11,6 +11,7 @@
 #include "gpu/trial_session.hpp"
 #include "i18n.hpp"
 #include "iena_guide.hpp"
+#include "trial_guidance.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <string_view>
@@ -508,7 +509,7 @@ struct HudLayout {
                     : xbox ? "RB/E"
                            : "R1/E") {}
     };
-    void trialGuide(const Flight &f, bool pad, bool xbox) {
+    void trialGuide(const Flight &f, bool pad, bool xbox, bool fpv) {
         const auto &clock = f.rush;
         const auto &track = clock.route();
         const float x = extent.x * .5f, h = extent.y;
@@ -532,6 +533,9 @@ struct HudLayout {
             box(x - 278, h - 92, 556, 68, guideInk);
             // Keep the outside of the bend and the reticle clear. Only a
             // confirmed change of course earns the amber braking cue.
+            const trial::Sight sight(guideVP, cue.target);
+            if (fpv && cue.waypoint && abs(cue.turn) <= 125.)
+                sight.waypoint(*this, F2(extent), mint, ink);
             if (cue.bend) {
                 box(x + 63, h - 92, 215, 37, {.26, .15, .06, .98});
                 const float anchor = x + (cue.bend < 0 ? 85 : 256);
@@ -543,11 +547,17 @@ struct HudLayout {
                 point(1, -8);
                 point(1, 8);
                 label(cue.steering(), x + (cue.bend < 0 ? 184 : 157), h - 68, 16, orange, 1, .5f);
-            } else
-                label(cue.steering(), x + 260, h - 68, 16, white, 1, 1);
-            std::snprintf(value, sizeof value, "%s  %.1f m",
-                          cue.crossing() ? tr("Rue", "Street") : cue.waypoint ? tr("Virage", "Turn") : tr("Balise", "Gate"),
-                          cue.gap);
+            } else {
+                Color text = white;
+                if (fpv)
+                    text.a = sight.opacity(cue);
+                label(fpv ? sight.label(cue) : cue.steering(), x + 260, h - 68, 16, text, 1, 1);
+            }
+            const auto target = cue.crossing() ? tr("Rue", "Street")
+                                : !cue.waypoint ? tr("Balise", "Gate")
+                                : fpv           ? tr("Repère", "Point")
+                                                : tr("Virage", "Turn");
+            std::snprintf(value, sizeof value, "%s  %.1f m", target, cue.gap);
             label(value, x - 260, h - 68, 16, tint, 1);
             if (std::abs(cue.height) < .25)
                 label(tr("Altitude OK", "Height OK"), x - 34, h - 68, 15, mint, 1, .5f);
@@ -573,7 +583,13 @@ struct HudLayout {
                               std::abs(shift.y));
                 label(value, x, h - 61, 14, white, 1, .5f);
             }
-            if (std::abs(lateral) <= .35 * track.radius)
+            if (fpv) {
+                const trial::CircuitCue cue(clock, f.a.p, Flight::flatForward(f.a.q));
+                const trial::Sight sight(guideVP, cue.target);
+                Color text = sight.side || !sight.visible() || abs(cue.turn) > 125. ? white : mint;
+                text.a = sight.opacity(cue);
+                label(sight.label(cue), x + 196, h - 61, 14, text, 1, 1);
+            } else if (std::abs(lateral) <= .35 * track.radius)
                 label(tr("Dans l’axe", "On axis"), x + 196, h - 61, 14, mint, 1, 1);
             else {
                 std::snprintf(value, sizeof value,
@@ -919,7 +935,7 @@ struct HudLayout {
                     rewardHud(*this, race->reward, w, h);
                 return;
             }
-            trialGuide(f, pad, xbox);
+            trialGuide(f, pad, xbox, viewId == 1 && f.mode == SPORT);
             return reticle(viewId);
         }
         if (paused)

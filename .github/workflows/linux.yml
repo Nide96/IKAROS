@@ -93,6 +93,37 @@ jobs:
           # Check the staged copies as well as the source files. Lighting lives beside the shaders.
           sed -e 's@  @  share/ikaros/@' -e 's@  share/ikaros/assets/light/@  lib/ikaros/gpu/@' \
             packaging/linux/SHA256SUMS | (cd build/linux/AppDir/usr && sha256sum --strict --quiet --check)
+      - name: Read the original 0.54 passport test and headers
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 36fb5642d27e72ad9f5ed1d48bf0dd5934ec849a # v0.54.0
+          sparse-checkout: |
+            src
+            tests
+          path: build/legacy
+          persist-credentials: false
+      - name: Generate the synthetic 0.54 passport on the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$PWD/build/linux/prefix/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$PWD/build/linux/prefix/lib"
+          packaging/linux/legacy-profile.sh build/legacy build/passport-054
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: passport-054
+          path: build/passport-054
+          if-no-files-found: error
+          retention-days: 1
+      - name: Check both passports in the extracted AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=$(realpath dist/*.AppImage)
+          extracted=$(mktemp -d)
+          trap 'rm -rf -- "$extracted"' EXIT
+          (cd "$extracted" && "$app" --appimage-extract >/dev/null)
+          packaging/linux/check-passport.sh "$extracted/squashfs-root/AppRun" build/passport-054
       - name: Test the AppImage without FUSE
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/test game"
@@ -181,6 +212,10 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: appimage
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: passport-054
+          path: build/passport-054
       - name: Bundle the exact binaries tested in the AppImage
         run: |
           sudo apt-get update
@@ -193,6 +228,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive -y flathub org.freedesktop.Platform//25.08
           flatpak install --user --noninteractive -y --bundle dist/*.flatpak
+          packaging/linux/check-passport.sh --flatpak build/passport-054
           flatpak run --user io.github.Nide96.IKAROS --smoke
           flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=true io.github.Nide96.IKAROS --deck --check-maps
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -324,6 +360,10 @@ jobs:
             guide="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/v147"
             en="**Tuileries to Notre-Dame** · Fly a 2,021 m time trial through the tunnel and over the Seine. Press C in the launcher and choose Paris, then Tuileries to Notre-Dame. All 12 gates, the new Paris façades and the riverside improvements are included. [Flight video, controls and screenshots]($guide/README.en.md)"
             fr="**Des Tuileries à Notre-Dame** · Traversez le tunnel et remontez la Seine en FPV sur 2 021 m. Dans le lanceur, appuyez sur C et choisissez Paris puis Tuileries · Notre-Dame. Au programme, 12 balises, les façades de Paris, les quais et le parvis retravaillés. [Vidéo, commandes et captures]($guide/README.md)"
+          fi
+          if [[ $CHANNEL == stable && $VERSION == 0.62.2 ]]; then
+            en="**FPV guidance** · Bank into a turn and follow the gate as it appears in the camera. Paris now spreads crowd geometry across workers and skips more hidden reflections. The Linux packages check 0.54 saves before release."
+            fr="**Guidage FPV** · En virage, le guidage indique le côté de la porte dans la caméra. Paris répartit mieux le calcul des piétons et évite davantage de reflets masqués. Les paquets Linux vérifient les sauvegardes 0.54 avant publication."
           fi
           # Creating a ref is atomic. If another run creates the tag first, stop here.
           gh api --method POST "repos/$GH_REPO/git/refs" --silent \

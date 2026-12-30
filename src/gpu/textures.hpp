@@ -4,8 +4,12 @@
 #include "perth_materials.hpp"
 #include "paris_rameaux.hpp"
 #include <cstddef>
+#include <exception>
 #include <memory>
 #include <optional>
+#include <semaphore>
+#include <system_error>
+#include <thread>
 #include <type_traits>
 
 namespace ik::gpu {
@@ -334,6 +338,71 @@ class CityImages {
         first = crossing = projected = landing = guard = center;
         urgentAir = urgentRoad = {};
         return std::nullopt;
+    }
+};
+
+// At most one spare per frame. The render thread owns the archives until
+// stream() returns, lends them to this worker, then takes them back before
+// the upload. No SDL calls on the worker, no second atlas or frame of lag.
+class SpareDecoder {
+    CityImages &images;
+    CityImages::SpareTile tile{};
+    const uint8_t *pixels = nullptr;
+    std::exception_ptr failure;
+    std::binary_semaphore run{0}, done{0};
+    bool pending = false, stopping = false;
+    std::jthread worker;
+
+  public:
+    SpareDecoder(CityImages &source, bool parallel) : images(source) {
+        if (!parallel)
+            return;
+        try {
+            worker = std::jthread([this] {
+                for (;;) {
+                    run.acquire();
+                    if (stopping)
+                        return;
+                    failure = nullptr;
+                    try {
+                        pixels = images.decode(tile);
+                    } catch (...) {
+                        failure = std::current_exception();
+                    }
+                    done.release();
+                }
+            });
+        } catch (const std::system_error &) {
+            // A low thread quota retains the synchronous path.
+        }
+    }
+    ~SpareDecoder() {
+        if (worker.joinable()) {
+            if (pending)
+                done.acquire();
+            stopping = true;
+            run.release();
+            worker.join();
+        }
+    }
+    void begin(CityImages::SpareTile next) {
+        if (pending)
+            throw std::logic_error("Deux décodages de réserve simultanés");
+        tile = next;
+        pending = true;
+        if (worker.joinable())
+            run.release();
+    }
+    const uint8_t *take() {
+        if (!pending)
+            throw std::logic_error("Décodage de réserve absent");
+        pending = false;
+        if (!worker.joinable())
+            return images.decode(tile);
+        done.acquire();
+        if (failure)
+            std::rethrow_exception(failure);
+        return pixels;
     }
 };
 } // namespace ik::gpu
