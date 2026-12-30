@@ -17,6 +17,7 @@
 #include <exception>
 #include <functional>
 #include <map>
+#include <optional>
 #include <semaphore>
 #include <thread>
 #include <tuple>
@@ -585,6 +586,22 @@ inline bool shadowPages(std::vector<Page> &pages, F eye, std::vector<Page *> &se
     return true;
 }
 
+// A forecast produces at most one upload per frame. Keep the vertices and
+// optional 16-bit indices together so one mapping serves both GPU buffers.
+struct ForecastUpload {
+    static constexpr size_t capacity = 3u << 20;
+    size_t vertices, indices;
+
+    bool fits() const {
+        return vertices > 0 && vertices <= capacity && indices <= capacity - vertices;
+    }
+    void write(void *target, const void *points, const void *order) const {
+        std::memcpy(target, points, vertices);
+        if (indices)
+            std::memcpy(static_cast<uint8_t *>(target) + vertices, order, indices);
+    }
+};
+
 // Each decoder owns its scratch allocation for the whole flight. Its worker
 // touches only pages outside the active list, never the graphics device.
 class Decoder {
@@ -819,6 +836,7 @@ class City {
     city::ReliefLod reliefs;
     uint64_t savedReliefTriangles = 0, trimSubmitted = 0;
     std::array<city::Decoder, 2> decoders;
+    std::optional<Transfer> forecastUpload;
     std::vector<std::array<int8_t, 2>> lod;
     unsigned primed = 0;
     storefront::Groups shops;
@@ -833,19 +851,36 @@ class City {
         page.buffer = page.indices = nullptr;
         page.loaded = false;
     }
-    void transfer(SDL_GPUCopyPass *copy, city::Page &page, const city::Decoder &decoder) {
+    void transfer(SDL_GPUCopyPass *copy, city::Page &page, const city::Decoder &decoder,
+                  bool speculative = false) {
         const auto &data = decoder.data;
         if (!page.counted) {
             audit += page.audit;
             reordered += page.reordered;
             page.counted = true;
         }
-        if (!data.empty())
-            page.buffer = upload(device, copy, data.data(), data.size() * sizeof(QuayVertex));
         const auto &indices = decoder.cache.indices;
-        if (!indices.empty())
-            page.indices = upload(device, copy, indices.data(), indices.size() * sizeof(uint16_t),
-                                  SDL_GPU_BUFFERUSAGE_INDEX);
+        const city::ForecastUpload layout{data.size() * sizeof(QuayVertex), indices.size() * sizeof(uint16_t)};
+        if (speculative && layout.fits()) {
+            if (!forecastUpload)
+                forecastUpload.emplace(device, layout.capacity, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+            auto *buffer = forecastUpload->buffer;
+            // Cycle if a previous command still references this transfer.
+            void *mapped = requireGPU(SDL_MapGPUTransferBuffer(device, buffer, true), "Transfert de quartier");
+            layout.write(mapped, data.data(), indices.data());
+            SDL_UnmapGPUTransferBuffer(device, buffer);
+            page.buffer = uploadFrom(device, copy, buffer, 0, Uint32(layout.vertices), SDL_GPU_BUFFERUSAGE_VERTEX);
+            if (!indices.empty())
+                page.indices = uploadFrom(device, copy, buffer, Uint32(layout.vertices),
+                                          Uint32(layout.indices), SDL_GPU_BUFFERUSAGE_INDEX);
+        } else {
+            // A camera cut or the initial load can require many simultaneous
+            // transfers. Do not retain a full-size allocation per page.
+            if (!data.empty())
+                page.buffer = upload(device, copy, data.data(), layout.vertices);
+            if (!indices.empty())
+                page.indices = upload(device, copy, indices.data(), layout.indices, SDL_GPU_BUFFERUSAGE_INDEX);
+        }
         page.loaded = true;
     }
     void refresh(SDL_GPUCopyPass *copy, F eye, bool moved) {
@@ -1042,7 +1077,7 @@ class City {
             if (auto *ready = worker.collect(false)) {
                 if (!forecast.retain(*ready, ready->gap(moved ? eye : anchor), map.metro.paris))
                     continue;
-                transfer(copy, *ready, worker);
+                transfer(copy, *ready, worker, true);
                 nextWorker = (startWorker + offset + 1) % decoders.size();
                 ++stats.staged;
             }

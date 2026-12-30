@@ -121,14 +121,19 @@ struct Transfer {
     ~Transfer() { SDL_ReleaseGPUTransferBuffer(dev, buffer); }
 };
 
+inline SDL_GPUBuffer *uploadFrom(SDL_GPUDevice *dev, SDL_GPUCopyPass *copy, SDL_GPUTransferBuffer *buffer,
+                                Uint32 offset, Uint32 bytes, SDL_GPUBufferUsageFlags usage) {
+    SDL_GPUBufferCreateInfo info{usage, bytes, 0};
+    auto *out = requireGPU(SDL_CreateGPUBuffer(dev, &info), "Création du tampon GPU");
+    SDL_GPUTransferBufferLocation source{buffer, offset};
+    SDL_GPUBufferRegion dest{out, 0, bytes};
+    SDL_UploadToGPUBuffer(copy, &source, &dest, false);
+    return out;
+}
+
 inline SDL_GPUBuffer *upload(SDL_GPUDevice *dev, SDL_GPUCopyPass *copy, const void *data, size_t bytes,
                              SDL_GPUBufferUsageFlags usage = SDL_GPU_BUFFERUSAGE_VERTEX) {
     Transfer tmp(dev, bytes, data);
-    SDL_GPUBufferCreateInfo info{usage, Uint32(bytes), 0};
-    auto *out = requireGPU(SDL_CreateGPUBuffer(dev, &info), "Création du tampon GPU");
-    SDL_GPUTransferBufferLocation source{tmp.buffer, 0};
-    SDL_GPUBufferRegion dest{out, 0, Uint32(bytes)};
-    SDL_UploadToGPUBuffer(copy, &source, &dest, false);
-    return out;
+    return uploadFrom(dev, copy, tmp.buffer, 0, Uint32(bytes), usage);
 }
 } // namespace ik::gpu

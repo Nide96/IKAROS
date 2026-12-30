@@ -890,7 +890,30 @@ static void archive(bool paris) {
     decoder.submit(pages.front()); // Exit during a prefetch, with no pending GPU work.
 }
 
+static void forecastUpload() {
+    using Upload = city::ForecastUpload;
+    constexpr size_t span = 3 * sizeof(QuayVertex);
+    std::array<uint8_t, span> vertices{};
+    vertices[0] = 17;
+    vertices.back() = 239;
+    const uint16_t indices[]{2, 0, 1};
+    std::array<uint8_t, span + sizeof indices + 1> bytes;
+    bytes.fill(73);
+    const Upload indexed{span, sizeof indices};
+    check(indexed.fits() && Upload{Upload::capacity, 0}.fits() &&
+              !Upload{0, sizeof indices}.fits() && !Upload{Upload::capacity, 2}.fits() &&
+              !Upload{Upload::capacity + 1, 0}.fits(), "Forecast buffer size guard");
+    indexed.write(bytes.data(), vertices.data(), indices);
+    check(!std::memcmp(vertices.data(), bytes.data(), span) &&
+              !std::memcmp(indices, bytes.data() + span, sizeof indices) && bytes.back() == 73,
+          "Forecast vertex and index offsets");
+    bytes.fill(73);
+    Upload{span, 0}.write(bytes.data(), vertices.data(), nullptr);
+    check(bytes[span - 1] == 239 && bytes[span] == 73, "Unindexed forecast page");
+}
+
 int main(int argc, char **argv) {
+    forecastUpload();
     if (argc == 2 && std::string_view(argv[1]) == "--vegetation") {
         alpineVegetation();
         vegetation(true);
