@@ -58,4 +58,27 @@ inline bool seatIenaLamps(unsigned block, std::span<QuayVertex> vertices) {
         }
     return true;
 }
+// The stock four-sided IKL1 lanterns have no texture coordinates. Fit a
+// separate unit square on each glass pane of the drawing copy. The bronze
+// posts, bespoke bridge lamps (14), pivots and contact boxes stay intact.
+inline void dressLamps(unsigned block, std::span<QuayVertex> vertices) {
+    if (block == 46110)
+        seatIenaLamps(block, vertices);
+    for (size_t j = 0; j + 2 < vertices.size(); j += 3) {
+        const auto &v = vertices[j];
+        if (v.id != 7 || v.params)
+            continue;
+        const int u = v.n[0] ? 2 : 0, t = v.n[1] ? 2 : 1;
+        const F lo = glm::min(v.p, glm::min(vertices[j + 1].p, vertices[j + 2].p));
+        const F hi = glm::max(v.p, glm::max(vertices[j + 1].p, vertices[j + 2].p));
+        if (std::abs(hi[u] - lo[u] - .395f) > .002f ||
+            std::abs(hi[t] - lo[t] - (t == 1 ? .48f : .395f)) > .002f)
+            continue;
+        for (auto &q : vertices.subspan(j, 3)) {
+            q.params = 234;
+            q.uv[0] = q.p[u] == hi[u] ? 0x3c00 : 0; // Half float 1 or 0
+            q.uv[1] = q.p[t] == hi[t] ? 0x3c00 : 0;
+        }
+    }
+}
 } // namespace ik::quais_terrain

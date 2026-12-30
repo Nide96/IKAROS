@@ -30,6 +30,11 @@ void main(){
     float storm=options.z+options.w;
     bool summer=options.x<.5;
     float winter=summer?0.:smoothstep(.03,.93,options.w);
+    // Keep detail and twig weights tied to the real eye. Only atmospheric
+    // attenuation and view-dependent scattering use the longer mirror ray.
+    float detailDist=dist;
+    if(!summer && options.y>.5)
+        detailDist=length(delta+vec3(0.,2.*eyeTime.y,0.));
     vec3 albedo=tint.rgb;
     float transmission=0.;
     float frost=0.;
@@ -41,8 +46,17 @@ void main(){
         vec4 mask=texture(materials,vec3(st,float(kind-32+16)));
         if(summer && tint.a>.5)
             mask*=1.-smoothstep(27.,54.,dist*(options.y>.5?2.:1.));
+        if(!summer) {
+            // Grazing cards can otherwise leave a long straight green sliver
+            // against the sky. Fade only the most foreshortened projections.
+            // The ratio cancels distance and is independent of screen rotation.
+            vec2 ux=dFdx(st), uy=dFdy(st);
+            float area=abs(ux.x*uy.y-ux.y*uy.x);
+            float span=dot(ux,ux)+dot(uy,uy);
+            mask*=smoothstep(.021,.116,area/max(span,1.e-12));
+        }
         float leaf=mask.a*(1.-winter);
-        float wood=mask.g*(1.+.94*smoothstep(7.,102.,dist));
+        float wood=mask.g*(1.+.94*smoothstep(7.,102.,detailDist));
         float a=clamp(leaf+(1.-leaf)*wood,0.,1.);
         if(tiles.x>1.5){
             // Preserve logarithmic depth for the temporal filter. Hardware
@@ -56,7 +70,12 @@ void main(){
         }
         transmission=clamp(leaf/max(a,.001),0.,1.);
         vec3 bark=vec3(.308,.258,.204);
-        albedo=mix(bark,tint.rgb*(mask.r/max(mask.a,.01)*1.49),transmission);
+        float tissue=mask.r/max(mask.a,.01);
+        // Keep a cooler green in the folds of a spray and warmer new
+        // leaves at the rim, all derived from the existing leaflet atlas.
+        vec3 blade=tint.rgb*(1.49*tissue);
+        if(!summer) blade*=vec3(.96,1.,1.08)+vec3(.36,.09,-.24)*(tissue-.66);
+        albedo=mix(bark,blade,transmission);
         frost=(1.-transmission)*clamp(mask.b/max(.01,mask.g)*1.65,0.,1.);
     } else if(summer && kind==6) {
         // Keep the imported palm fronds and low shrubs. Their coordinates
@@ -69,15 +88,25 @@ void main(){
         albedo=mix(albedo,mix(albedo,leaf.rgb,.25)*(.97+.91*(leaf.a-.264)),detail);
         transmission=.54;
     } else {
-        if(dist<95.){
+        if(detailDist<95.){
             // Repeat whole periods around Paris trunks so the grain and
             // flaking bark also join across the UV seam.
             vec2 bark=summer?vec2(pos.x+pos.z*.71,-pos.y)*.61:st*vec2(2.,1.3);
+            // Slow drift of the fissures in the unwrapped wood. Both sides
+            // of the seam have the same phase, including where a bough bends.
+            if(!summer) bark.x+=.043*sin(6.283185*st.x+9.2*st.y)+.018*sin(19.4*st.y);
             vec4 grain=texture(materials,vec3(bark,7.));
-            vec4 mottling=texture(materials,vec3(st*vec2(2.,2.24),0.));
             vec3 c=albedo*(.6+.86*grain.a);
-            if(!summer && kind==0) c+=albedo*vec3(.37,.35,.302)*smoothstep(.38,.47,mottling.a+.22*(grain.a-.5));
-            albedo=mix(c,albedo,smoothstep(49.,95.,dist));
+            if(!summer && detailDist<55.) {
+                // Pick out large olive scales and fresh cream patches on
+                // the planes. A coarser mip keeps the flaking above grain size.
+                float plate=texture(materials,vec3(st*vec2(1.,1.27),0.),1.45).a+.14*(grain.a-.48);
+                float scales=(kind==0?.86:.40)*(1.-smoothstep(34.,55.,detailDist));
+                vec3 warm=c*mix(vec3(.72,.79,.69),vec3(1.),smoothstep(.271,.341,plate));
+                warm+=albedo*vec3(.435,.422,.35)*smoothstep(.347,.411,plate);
+                c=mix(c,warm,scales);
+            }
+            albedo=mix(c,albedo,smoothstep(49.,95.,detailDist));
         }
         frost=smoothstep(.24,.86,n.y);
     }

@@ -39,6 +39,9 @@ void cityCanopy(inout vec3 pos,inout vec3 normal,vec3 local,float scale,int mate
         vec2 wave=boughWave(base.xz);
         float strength=weight*(.013+.015*options.z+.006*options.w);
         vec2 bend=strength*breeze(vec2(wave.x,-.33*wave.y));
+        // Let the bole stiffen in strong gusts. A slope bounded by .08
+        // keeps the wide Paris crowns inside their existing culling sphere.
+        if(options.x>.5) bend*=inversesqrt(1.+156.25*dot(bend,bend));
         // Quadratic bending fixes the trunk foot and its tangent.
         float h=max(position.y,0.);
         float u=h/(5.+h);
@@ -48,8 +51,13 @@ void cityCanopy(inout vec3 pos,inout vec3 normal,vec3 local,float scale,int mate
     }
     if(material>=32 && uv.y>.5 && radius2<6400. && plantWind.z>0.) {
         float strength=1.-smoothstep(1225.,6400.,radius2);
-        float flutter=sin(dot(local,vec3(1.43,.88,.46))+dot(base.xz,vec2(.31,.17))-eyeTime.w*4.87);
-        pos.xz+=breeze(vec2(1.,.26))*(strength*flutter*scale*(.024+.022*options.z));
+        // A shared pulse at the twig and a small twist across its tips.
+        // Both views and the close caster use the same object-space phase.
+        float phase=dot(local,vec3(1.43,.88,.46))+dot(base.xz,vec2(.31,.17))-eyeTime.w*4.87;
+        if(options.x>.5) phase+=albedo.a*6.2831853;
+        float flutter=strength*sin(phase)*scale*(.024+.022*options.z);
+        pos.xz+=breeze(vec2(1.,.26))*flutter;
+        if(options.x>.5) pos.y+=plantWind.z*flutter*(uv.x-.5);
     }
     if(material>=32 || material==6) {
         float flex=material>=32 ? clamp(uv.y,0.,1.) : .42*smoothstep(.15,1.8,position.y);

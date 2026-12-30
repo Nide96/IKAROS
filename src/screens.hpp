@@ -60,7 +60,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.62.2" : "LINUX  /  0.62.2", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.67.0" : "LINUX  /  0.67.0", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -553,6 +553,17 @@ inline void Session::trialHud(const Flight &a) {
                     abs(lateral)),
                 tag, 117, 13, tone, 2, 0, .5);
     }
+    if (!testing && !autoFly && !a.crashed && !a.drillMiss && !a.done && a.mode == SPORT) {
+        if (const auto pace = trial::pace(race, a.a.p, a.flying, rival(), log.assisted)) {
+            const C tint = pace->delta < 0. ? aqua : pace->delta > 0. ? gold : white;
+            char value[64];
+            pace->describe(value);
+            d.box(d.w - 236, 83, 205, 47, glass);
+            d.box(d.w - 34, 83, 3, 47, tint);
+            d.label(pace->caption(trialGhost == trial::Imported), d.w - 47, 101, 12, dim, 2, 0, 1);
+            d.label(value, d.w - 47, 121, 15, tint, 2, 0, 1);
+        }
+    }
     if (race.next >= 2 && a.flying - race.last < 1.25 && race.split[race.next - 2] > 0) {
         float y0 = track.circuit() || (fpv && !race.inGallery()) ? 132.f : 99.f;
         d.box(x - 50, y0, 100, 26, glass);
@@ -646,9 +657,13 @@ inline void Session::display(const Flight &a) {
         d.label(fmt("%02u   /   %s", a.departure + 1, siteText(alpineSites[a.departure].name)), x, 58, 14,
                 aqua, 1, .95, .5);
     }
-    const auto firstArch = guide && !testing && !autoFly && !replaying && camera != 2 && camera != 4 &&
-                                   !radio.mapped() && !radio.armLocked() && !boundary
-                               ? iena::cue(a, bool(radio.dev), radio.xbox)
+    const bool ienaFlight = a.paris && a.departure == 0 && !a.rush.active && !testing && !autoFly &&
+                            !replaying && camera != 2 && camera != 4 && !boundary && !navigation.customHome;
+    const auto ienaNotice = ienaFlight ? radio.notice() : nullptr;
+    const auto firstArch = ienaFlight && guide && !radio.armLocked() && !ienaNotice
+                               ? iena::cue(a, bool(radio.dev), radio.xbox, radio.mapped(), azertyKeys(),
+                                           radio.armRequired() ? iena::RadioTakeoff::Armed
+                                                               : iena::RadioTakeoff::Ready)
                                : iena::Cue{};
     if (a.perth && !a.rush.active && !replaying && camera != 2) {
         V goal = a.port();
@@ -749,6 +764,9 @@ inline void Session::display(const Flight &a) {
                     : radio.dev       ? "Stick gauche   Redécoller"
                                       : "Espace   Redécoller",
                     x + 216, h - 79, 14, white, 1, 0, 1);
+        } else if (ienaNotice) {
+            d.box(x - 222, h - 104, 444, 37, glass);
+            d.label(ienaNotice, x, h - 80, 14, gold, 1, 0, .5);
         } else if (showApproach && !firstArch) {
             const char *status = s.kind == Site::Obstacle      ? "OBSTACLE"
                                  : s.kind == Site::Pool        ? "EAU"
@@ -767,11 +785,7 @@ inline void Session::display(const Flight &a) {
                     x - 202, h - 79, 14, white, 2);
             d.label(status, x + 202, h - 79, 13, color, 1, .65, 1);
         } else if (firstArch) {
-            const auto tone = firstArch.step == iena::Step::Invite ? gold : aqua;
-            d.box(x - 213, h - 100, 426, 36, glass);
-            d.box(x - 213, h - 100, 3, 36, tone);
-            d.label(firstArch.title, x - 199, h - 77, 14, tone, 1);
-            d.label(firstArch.hide, x + 199, h - 77, 12.5, dim, 2, 0, 1);
+            iena::drawCard(d, firstArch, x, h);
         } else if (autoFly || a.grounded || (a.flying < 7 && !testing)) {
             d.box(x - 240, h - 98, 480, 30, glass);
             const char *help =
@@ -903,7 +917,23 @@ inline void Session::display(const Flight &a) {
         d.label(j ? fmt("%+.1f m/s", a.a.v.y) : fmt("%05.0f tr/min", a.a.rpm), left + 15, h - 43, 12,
                 j && a.a.v.y < -1.65 ? warn : aqua, 2);
     }
-    if (replaying) {
+    if (replaying && reviewingIncident) {
+        const auto progress = sat((log.play - reviewStart) / max(.001, log.duration() - reviewStart));
+        d.box(x - 300, h - 154, 600, 128, glass);
+        d.box(x - 300, h - 154, float(600 * progress), 4, gold);
+        d.label(review_controls::hint(rate == 0.), x, h - 127, 14, white, 0, 0, .5);
+        auto heading = incident.reason + fmt("   /   %.0f km/h", incident.speed);
+        if (incident.gate)
+            heading += fmt(tr("   /   Porte %d", "   /   Gate %d"), incident.gate);
+        if (incident.offset > 0.)
+            heading += fmt("   +%.2f m", incident.offset);
+        d.label(heading, x, h - 99, 17, gold, 1, 0, .5);
+        d.label(incident.advice, x, h - 71, 16, white, 0, 0, .5);
+        d.label(radio.xbox ? tr("Y   Passer     A   Repartir", "Y   Skip     A   Restart")
+                : radio.dev ? tr("Triangle   Passer     ×   Repartir", "Triangle   Skip     ×   Restart")
+                            : tr("Espace   Passer     Entrée   Repartir", "Space   Skip     Enter   Restart"),
+                x, h - 44, 14, aqua, 1, 0, .5);
+    } else if (replaying) {
         d.box(x - 222, h - 87, 444, 4, glass);
         d.box(x - 222, h - 87, float(444 * playback().play / max(.001, playback().replayLength())), 4, gold);
         d.label(
@@ -912,7 +942,7 @@ inline void Session::display(const Flight &a) {
                     : "%.2f×    Espace   Pause     Haut / Bas   Vitesse     C   Caméra    Échap   Retour",
                 rate),
             x, h - 49, 14, white, 1, 0, .5);
-    } else {
+    } else if (!firstArch) {
         d.box(x - 213, h - 56, 426, 25, glass);
         const char *hint =
             a.perth && testing ? (radio.xbox ? "Mesure automatique   /   B pour annuler"
@@ -939,10 +969,7 @@ inline void Session::display(const Flight &a) {
                                                     : "Entrée    Quitter la mesure et piloter")
             : radio.dev              ? "Triangle  Caméra     Carré  Repartir     Options  Pause"
                                      : "C  Caméra    O  Photo    R  Repartir    Échap  Pause";
-        if (firstArch)
-            d.label(firstArch.action, x, h - 39, 13, white, 1, .1, .5);
-        else
-            d.label(glButtons(radio, hint), x, h - 39, 12.5, white, 0, .35, .5);
+        d.label(glButtons(radio, hint), x, h - 39, 12.5, white, 0, .35, .5);
     }
 }
 inline void Session::sequencePanel(WaterView wet, ImpactView hit) {
@@ -971,6 +998,17 @@ inline void Session::result() {
     float x = d.w / 2 - 395, y = d.h / 2;
     bool pause = page == Page::Pause;
     const bool recap = !pause && f.rush.active;
+    const bool ranked = recap && f.done && f.rush.complete() && !log.assisted && !f.rush.first &&
+                        !autoFly && f.mode == SPORT && !f.crashed && !f.drillMiss;
+    const auto advice = recap ? trial::debrief(f.rush, personal, !ranked) : trial::Debrief{};
+    if (canReviewIncident()) {
+        d.box(x, y + 230, 790, 46, glass);
+        d.label(Incident(f, &log.frames[log.frames.size() - 2].a.p).advice, x + 16, y + 259, 15, white, 1);
+        d.label(radio.xbox ? tr("Y   Revoir en FPV", "Y   Watch in FPV")
+                : radio.dev ? tr("Triangle   Revoir en FPV", "Triangle   Watch in FPV")
+                            : tr("Espace   Revoir en FPV", "Space   Watch in FPV"),
+                x + 774, y + 259, 14, aqua, 1, 0, 1);
+    }
     d.label(pause     ? "IKAROS   /   EN PAUSE"
             : autoFly ? "DÉMONSTRATION   /   BILAN"
                       : "CARNET DE VOL",
@@ -1014,11 +1052,9 @@ inline void Session::result() {
         const auto &track = f.rush.route();
         const double progress = track.station(f.a.p) - track.station(track.gates[f.rush.first]);
         values[1] = fmt("%.1f m", clamp(progress, 0., track.length(f.rush.first)));
-        if (recap && f.done && !log.assisted && !f.rush.first && trialGhost == trial::Imported &&
-            imported.course == f.rush.course && !imported.frames.empty()) {
-            keys[1] = tr("FANTÔME IMPORTÉ", "IMPORTED GHOST");
-            const auto delta = std::llround(1000. * (f.rush.elapsed(f.flying) - imported.seconds()));
-            values[1] = fmt("%+.3f s", .001 * delta);
+        if (advice.compared) {
+            keys[1] = tr("ÉCART TOTAL", "TOTAL GAP");
+            values[1] = fmt("%+.3f s", advice.totalDelta);
         }
         values[3] = fmt("%d / %d", f.rush.cleared() - f.rush.first, 3 - f.rush.first);
     }
@@ -1105,7 +1141,6 @@ inline void Session::result() {
     if (!pause && school.soft && school.finished)
         line1 = fmt("Posé de précision   /   %.2f m/s", f.landing);
     if (recap) {
-        const auto advice = trial::debrief(f.rush, personal, log.assisted);
         double best = bestTimes[f.rush.course];
         if (log.assisted || f.rush.first)
             line2 = tr("Entraînement hors classement.", "Unranked practice.");
@@ -1138,17 +1173,20 @@ inline void Session::result() {
             const double seconds = f.rush.split[i];
             d.label(seconds > 0 ? fmt("%.3f s", seconds) : "-", left + 14, y + 54, 19, white, 2);
             if (advice.compared)
-                d.label(fmt("%+.3f s", advice.delta[i]), left + 242, y + 54, 15,
-                        advice.delta[i] > 0 ? gold : aqua, 2, 0, 1);
+                d.label(advice.gap(i), left + 242, y + 26, 13, advice.delta[i] > 0 ? gold : aqua, 1, 0, 1);
         }
         d.label(advice.text, x, y + 94, 16, advice.sector >= 0 ? gold : white, 1);
         if (advice.compared)
-            d.label(fmt(tr("Écarts sur ton record précédent   %.3f s", "Against your previous best   %.3f s"),
+            d.label(fmt(tr("Record précédent   %.3f s", "Previous best   %.3f s"),
                         trial::total(personal.previous)),
                     x + 790, y + 94, 13, dim, 1, 0, 1);
         else if (!advice.checkpoint.empty())
             d.label(advice.checkpoint, x + 790, y + 94, 13, dim, 1, 0, 1);
-        if (f.done && f.rush.complete() && !log.assisted && !f.rush.first && log.frames.size() > 1)
+        if (ranked && !testing && trialRecord && trialStored && trialGhost == trial::Own)
+            d.label(trial::ghostSaved(personal.previous), x, y + 119, 13, aqua, 1);
+        else if (saved)
+            d.label(tr("Blackbox enregistrée", "Blackbox saved"), x, y + 119, 13, aqua, 1);
+        if (ranked && log.frames.size() > 1)
             d.label(fmt(tr("Exporter le fantôme   %s puis %s", "Export ghost   %s then %s"),
                         radio.dev ? glButtons(radio, "L1 / J").c_str() : "J",
                         radio.dev ? glButtons(radio, "R1 / E").c_str() : "E"),
@@ -1176,7 +1214,7 @@ inline void Session::result() {
         d.label(line1, x, y + 40, 19, white, 1);
         d.label(line2, x, y + 77, 16, dim);
     }
-    if (!pause && saved)
+    if (!pause && !recap && saved)
         d.label("Télémétrie CSV et bilan JSON enregistrés dans runs/", x, y + 119, 13, aqua, 2);
     if (pause && !autoFly && !testing && (radio.armRequired() || radio.missing())) {
         const char *status = radio.missing()     ? radio.notice()

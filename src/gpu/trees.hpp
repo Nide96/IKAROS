@@ -19,13 +19,23 @@ static_assert(canopy::shapes * 2 <= species);
 struct MovingShade {
     static constexpr unsigned limit = 12;
     static constexpr float reach = 22.f;
-    using Command = SDL_GPUIndirectDrawCommand;
-    using Table = std::array<Command, species>;
+    using Table = std::array<SDL_GPUIndirectDrawCommand, species>;
+    // A single indexed draw starts at each slot. Two uvec4s in trees.comp
+    // keep the std140 storage array aligned. Only word 1 is mutable.
+    struct alignas(16) Command {
+        SDL_GPUIndexedIndirectDrawCommand draw;
+        Uint32 padding[3];
+    };
+    static_assert(sizeof(Command) == 32 && offsetof(SDL_GPUIndexedIndirectDrawCommand, num_instances) == 4);
     using Split = std::array<Command, 2 * species + 1>;
     static Split reset(const Table &src) {
         Split commands{};
-        std::copy(src.begin(), src.end(), commands.begin());
-        std::copy(src.begin(), src.end(), commands.begin() + species);
+        for (unsigned k = 0; k < species; ++k) {
+            // Indexing preserves every triangle in both passes. Draw
+            // offsets now refer to indices, starting at base vertex zero.
+            commands[k].draw = {src[k].num_vertices, 0, src[k].first_vertex, 0, 0};
+            commands[k + species] = commands[k];
+        }
         return commands;
     }
     static glm::vec4 selection(bool depth, bool mirror, bool animated) {
@@ -53,7 +63,7 @@ struct Forest {
     // riverside grove can be 135 m farther from the eye than its near side.
     std::vector<glm::vec4> bounds;
     std::vector<Uint32> districts;
-    std::array<SDL_GPUIndirectDrawCommand, species> commands{};
+    MovingShade::Table commands{};
     Params params{};
     unsigned slots = 0;
     float radius = 0;
@@ -126,6 +136,10 @@ struct Forest {
                         // the two packed vec4s consumed by the compute pass.
                         const float reference = .22f * t.scale;
                         tint.z = clamp(inventory->radius(t.pos, reference) / reference, .48f, 1.58f);
+                        // The girth is strictly positive. Its sign can select
+                        // the pilot row in every pass without another attribute.
+                        if (canopy::vertGalant(t.pos))
+                            tint.z = -tint.z;
                     }
                     batches[k].push_back({glm::vec4(t.pos, t.scale), glm::vec4(t.angle, tint)});
                     districtIDs[k].push_back(district);
@@ -215,11 +229,12 @@ class Trees {
     SDL_GPUDevice *device = nullptr;
     SDL_GPUComputePipeline *pipeline = nullptr;
     SDL_GPUBuffer *source = nullptr, *bounds = nullptr, *districts = nullptr, *geometry = nullptr,
-                  *visible = nullptr, *commands = nullptr, *moving = nullptr, *movingCommands = nullptr;
+                  *indices = nullptr, *visible = nullptr, *commands = nullptr, *moving = nullptr,
+                  *movingCommands = nullptr;
     std::unique_ptr<Transfer> reset;
     forest::Params params{};
     float radius = 0;
-    static constexpr Uint32 commandBytes = forest::species * sizeof(SDL_GPUIndirectDrawCommand);
+    static constexpr Uint32 commandBytes = forest::species * sizeof(forest::MovingShade::Command);
     static constexpr Uint32 movingBytes =
         forest::MovingShade::limit * forest::species * sizeof(forest::DrawInstance);
     Uint32 visibleBytes = 0;
@@ -229,7 +244,7 @@ class Trees {
     }
 
     void retainMoving(SDL_GPUCommandBuffer *cmd) {
-        // Never read back placements or dispatch an extra sort. Only 8,880
+        // Never read back placements or dispatch an extra sort. Only 9,120
         // bytes are copied on the GPU at a close shadow recenter, including
         // empty tables when leaving the last tree.
         if (!moving) {
@@ -254,7 +269,7 @@ class Trees {
     Trees(const Trees &) = delete;
     Trees &operator=(const Trees &) = delete;
     ~Trees() {
-        for (auto *buffer : {source, bounds, districts, geometry, visible, commands, moving, movingCommands})
+        for (auto *buffer : {source, bounds, districts, geometry, indices, visible, commands, moving, movingCommands})
             if (buffer)
                 SDL_ReleaseGPUBuffer(device, buffer);
         if (pipeline)
@@ -274,7 +289,10 @@ class Trees {
                            SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ);
         source = upload(dev, copy, data.instances.data(), data.instances.size() * sizeof(forest::Instance),
                         SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ);
-        geometry = upload(dev, copy, data.vertices.data(), data.vertices.size() * sizeof(QuayVertex));
+        auto compact = data.vertices;
+        const auto order = city::IndexCache::resident(compact);
+        geometry = upload(dev, copy, compact.data(), compact.size() * sizeof(QuayVertex));
+        indices = upload(dev, copy, order.data(), order.size() * sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX);
         const auto initial = forest::MovingShade::reset(data.commands);
         reset = std::make_unique<Transfer>(dev, sizeof(initial), initial.data());
         // atomicAdd reads the reset counter as well as writing it.
@@ -344,6 +362,8 @@ class Trees {
             return;
         SDL_GPUBufferBinding vertex{geometry, 0};
         SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
+        SDL_GPUBufferBinding elements{indices, 0};
+        SDL_BindGPUIndexBuffer(pass, &elements, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         for (unsigned k = 0; k < forest::species; ++k) {
             const auto &span = params.span[k];
             if (!span.w || (animated && span.x == (k ? params.span[k - 1].x : 0u)))
@@ -354,8 +374,8 @@ class Trees {
             SDL_GPUBufferBinding instances{animated ? moving : visible,
                                            Uint32(offset * sizeof(forest::DrawInstance))};
             SDL_BindGPUVertexBuffers(pass, 1, &instances, 1);
-            SDL_DrawGPUPrimitivesIndirect(pass, animated ? movingCommands : commands,
-                                          k * sizeof(SDL_GPUIndirectDrawCommand), 1);
+            SDL_DrawGPUIndexedPrimitivesIndirect(pass, animated ? movingCommands : commands,
+                                                 k * sizeof(forest::MovingShade::Command), 1);
         }
     }
 };

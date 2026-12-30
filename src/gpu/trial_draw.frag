@@ -35,7 +35,6 @@ void main() {
     if(dye.x>.5)
         ring=mix(led,vec3(1.),.43);
     ring*=mix(.60,1.,signal.y);
-    if(signal.z>2.5) ring*=.54; // reflected housing below the pilot's target
     // Mirrors require height; opaque TAA uses the same depth encoding as
     // architecture. Timing gates are fixed world geometry.
     float alpha=1.;

@@ -429,11 +429,7 @@ void main(){
 #endif
    if(mat==17) {
      rgb+=vec3(.26,.177,.09)*pow(max(0.,dot(reflect(d,n),solar)),23.)*shadow;
-     if(lighting==2) {
-       float decks=exp(-abs(pos.y-65.)*.16)+exp(-abs(pos.y-123.)*.18);
-       float shape=.65+.35*abs(n.y)+.41*decks;
-       rgb+=vec3(.83,.349,.072)*shape;
-     }
+     if(lighting==2) rgb+=ironFloodlight(pos,n);
    }
    if(mat==18 || mat==19) {
      rgb+=vec3(.43,.34,.23)*pow(max(0.,dot(reflect(d,n),solar)),35.)*shadow;
@@ -603,6 +599,8 @@ void main(){
         gloss=.13+.22*rim;
     }
  }
+ if(paris==1 && mat==7 && arcTag==234)
+    rgb=parisLantern(uv,c,n,d,bounce+direct,lighting,climate);
  if(storm>0.) {
     float exposure=smoothstep(.35,.91,n.y);
     if(paris==1 && mat==20 && quayCourses(pos))

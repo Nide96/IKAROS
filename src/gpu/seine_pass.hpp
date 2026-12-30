@@ -5,6 +5,12 @@
 #include <iomanip>
 #include <sstream>
 
+#ifdef IKAROS_SEINE_FILM
+namespace ik::gpu::seine_film {
+template<class Game> void record(Game &, const std::string &);
+}
+#endif
+
 namespace ik::gpu::seine_pass {
 using Memory = facade_benchmark::FlightMemory;
 constexpr int sweepFrames = 96, lapFrames = 3608, samples = 4;
@@ -312,6 +318,42 @@ void run(Game &g, const std::string &stamp, bool after, Memory &memory, std::str
                << '\n';
     if (!report.flush())
         throw std::runtime_error("Rapport Seine incomplet");
+    // Review adjacent 60 Hz film frames only after the timed sweeps and
+    // memory sampling have ended. Frame numbers include the one-second slate.
+    if (offscreen) {
+        constexpr int centres[] = {1168, 2212, 2672, 2800, 3180, 3920, 4730, 6010};
+        constexpr int half = 6;
+        std::ofstream review(out + "-revue.csv");
+        review << "centre,frame,gate,x,y,z,dx,dy,dz,time\n" << std::setprecision(12);
+        p.startTrial(20, 0, false);
+        int centre = 0;
+        for (int frame = 60; centre < int(std::size(centres)); ++frame) {
+            if (frame % 16 == 0)
+                events();
+            p.advanceTrial(referenceCircuit(p.f, .94), 8);
+            if (p.trialFinished() || p.race.userFlight() || p.race.saved || p.race.record || !p.race.assisted)
+                throw std::runtime_error("Trajet de revue interrompu");
+            const int delta = frame - centres[centre];
+            if (delta < -half - 48)
+                continue;
+            if (delta < -half) {
+                render(0, true);
+                continue;
+            }
+            render(0, true, nullptr, pics + "revue-" + std::to_string(frame) + ".png");
+            review << centres[centre] << ',' << frame << ',' << p.f.rush.nextMark() << ','
+                   << p.eye.x << ',' << p.eye.y << ',' << p.eye.z << ',' << p.dir.x << ',' << p.dir.y
+                   << ',' << p.dir.z << ',' << p.f.flying << '\n';
+            if (delta == half - 1)
+                ++centre;
+        }
+        if (!review.flush())
+            throw std::runtime_error("Écriture incomplète de la revue");
+#ifdef IKAROS_SEINE_FILM
+        seine_film::record(g, stamp);
+#endif
+        d.verify(true);
+    }
     std::cout << "Rapport • " << out << ".txt" << std::endl;
 }
 } // namespace ik::gpu::seine_pass

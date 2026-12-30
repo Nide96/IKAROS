@@ -307,14 +307,15 @@ inline void Session::overlays(const Flight &a) {
         auto &s = l.frames[l.cursor(l.play)];
         const auto sticks = radio.physical({s.u.yaw, -s.u.gas, s.u.roll, -s.u.pitch});
         for (int i = 0; i < 2; ++i) {
-            F2 center(d.w * .5f + (i ? 66 : -66), d.h - 157);
+            F2 center(d.w * .5f + (i ? 66 : -66), d.h - (reviewingIncident ? 193 : 157));
             d.circle(center, 48, glass);
             d.circle(center, 45, fade(dim, .75), 1.2);
             d.line(center - F2(38, 0), center + F2(38, 0), 1, fade(dim, .4));
             d.line(center - F2(0, 38), center + F2(0, 38), 1, fade(dim, .4));
             d.circle(center + F2(sticks[2 * i], sticks[2 * i + 1]) * 34.f, 6, i ? gold : aqua);
         }
-        d.label(fmt("%.2f s", l.play), d.w * .5, d.h - 218, 14, white, 2, 0, .5);
+        d.label(fmt("%.2f s", reviewingIncident ? l.play - l.duration() : l.play),
+                d.w * .5, d.h - (reviewingIncident ? 254 : 218), 14, white, 2, 0, .5);
     }
     if (r.phantom && page == Page::Fly) {
         auto clip = r.cam.vp * glm::vec4(F(r.ghost.p), 1);
@@ -327,13 +328,13 @@ inline void Session::overlays(const Flight &a) {
                     at.x, at.y - radius - 8, 11, aqua, 2, .4, .5);
         }
         d.box(31, 83, 238, 25, glass);
-        const double distance = glm::distance(a.a.p, r.ghost.p);
         if (auto pace = rival(); a.rush.active && pace)
-            d.label(fmt(tr("Fantôme   %.3f s   %.1f m", "Ghost   %.3f s   %.1f m"), pace->seconds(), distance),
-                    46, 100, 12, aqua, 2);
+            d.label(fmt(trialGhost == trial::Imported ? tr("Fantôme importé   %.3f s", "Imported ghost   %.3f s")
+                                                      : tr("Fantôme perso   %.3f s", "Personal ghost   %.3f s"),
+                        pace->seconds()), 46, 100, 12, aqua, 2);
         else
-            d.label(fmt(tr("Fantôme    %d pts    %.1f m", "Ghost    %d pts    %.1f m"), bestScore, distance),
-                    46, 100, 12, aqua, 2);
+            d.label(fmt(tr("Fantôme    %d pts    %.1f m", "Ghost    %d pts    %.1f m"), bestScore,
+                        glm::distance(a.a.p, r.ghost.p)), 46, 100, 12, aqua, 2);
     }
     if (page == Page::Fly && !testing && !autoFly && (a.freeFly || school.id >= 0)) {
         const char *notice = radio.notice();

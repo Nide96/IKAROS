@@ -59,6 +59,12 @@ struct TrialSession {
         return pace->at(t);
     }
 
+    std::optional<trial::Pace> pace(const Flight &f) const {
+        if (closed || f.crashed || f.drillMiss || f.done || f.mode != SPORT)
+            return {};
+        return trial::pace(f.rush, f.a.p, f.flying, rival(f), assisted || log.assisted);
+    }
+
     void sample(const Flight &f, const Sticks &u) {
         if (closed)
             return;

@@ -39,11 +39,26 @@ dist/*.AppImage --appimage-extract >/dev/null
 packaging/linux/package.sh squashfs-root . dist flatpak
 (cd dist && sha256sum *.AppImage *.flatpak > SHA256SUMS)
 flatpak install --user -y --bundle dist/*.flatpak
-flatpak run io.github.Nide96.IKAROS --smoke
-flatpak run io.github.Nide96.IKAROS --deck --check-maps
+flatpak run --user io.github.Nide96.IKAROS --smoke
+flatpak run --user io.github.Nide96.IKAROS --deck --check-maps
 ```
 
 The Flatpak requests GPU, input devices, audio, Wayland and fallback X11 access. It does not request host files or network access. The optional HTTP instructor is unavailable there. Use the source scripts for FFmpeg exports.
+
+### Flatpak branches and shared profile
+
+The packager reads [VERSION](VERSION). Versions matching `X.Y.Z-rc.N`, such as `0.67.0-rc.1`, use the `rc` branch. All other versions keep the `stable` branch. Both can be installed together. A newer candidate updates the `rc` branch and leaves the stable build installed.
+
+Flatpak makes the last branch installed current. The desktop shortcut and the checks above use that branch. To select a branch for one launch, use the matching command.
+
+| Branch | Command |
+| --- | --- |
+| Release candidate | `flatpak run --user --branch=rc io.github.Nide96.IKAROS` |
+| Stable | `flatpak run --user --branch=stable io.github.Nide96.IKAROS` |
+
+If both are installed, `flatpak make-current --user io.github.Nide96.IKAROS stable` restores the stable shortcut. Replace `stable` with `rc` to switch back.
+
+**Both branches share your pilot profile.** They use the same application ID and store settings, records, captures and flight logs under `~/.var/app/io.github.Nide96.IKAROS/data/ikaros/`. Switching branches keeps any changes made to that data.
 
 ## Graphics checks
 

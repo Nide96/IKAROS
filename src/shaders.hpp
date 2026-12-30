@@ -196,12 +196,15 @@ void main(){
     vec3 rate=(footprint/pixel.y)*vec3(.0085,.037,.105);
     vec3 keep=inversesqrt(1.+rate*rate);
     vec2 swell=sin(vec2(dot(p,vec2(.22,-.38)),dot(p,vec2(.61,.14)))-vec2(.92,.78)*t);
+    float gustPatch=seineGust(swell,eye.y,footprint);
+    vec2 piers=seinePiers(p,t,span,swell);
+    localSlope+=.066*piers;
     vec2 wind=sin(vec2(dot(p,vec2(2.68,.54)),dot(p,vec2(-.88,3.05)))-vec2(4.93,5.21)*t+swell.yx);
     vec2 surface=(.40*swell+.17*swell.yx)*keep.x*(1.-smoothstep(.75,3.6,footprint));
-    surface+=(.22+.26*climate.x)*wind*keep.y*(1.-smoothstep(.26,.82,span));
+    surface+=((.22+.26*climate.x+.14*gustPatch)*wind*(1.-smoothstep(.26,.82,span))+piers)*keep.y;
     mirrorSlope=.061*surface+capillary*(.13+.25*fine)*keep.z+.68*rotor.xy;
     mirrorWeight=(1.-smoothstep(35.,440.,len))*smoothstep(0.,.09,abs(d.y));
-    unresolved=(1.-keep.y)*mirrorWeight;
+    unresolved=(1.-keep.y)*(1.+gustPatch)*mirrorWeight;
     offset=vec2(0.);
   }
   vec2 slope=vec2(0.);

@@ -6,6 +6,7 @@
 #include "tuileries_path.hpp"
 #include "quai_louvre.hpp"
 #include "quai_petit_pont.hpp"
+#include "quais_alignement.hpp"
 #include "parvis_notre_dame.hpp"
 #include <thread>
 // Included after CollisionMesh. The core stays resident. The archive is seekable
@@ -49,7 +50,34 @@ struct Car {
             return center.z > 600.f ? 17.f : -8.f;
         return 0.f;
     }
-    double circuit() const { return 2. * (period - 68.) + 2. * pi * 14.; }
+    static constexpr double dockClearance = 34., turnRadius = 14., turnLength = pi * turnRadius;
+    double straight() const { return period - 2. * dockClearance; }
+    double circuit() const { return 2. * (straight() + turnLength); }
+    double station(double travel) const {
+        double u = fmod(start + travel, circuit());
+        return u < 0. ? u + circuit() : u;
+    }
+    // At most one turn in the 61 m of water behind a Paris boat. Describe
+    // that bend from its incoming tangent, including across the lap seam.
+    struct WakePath {
+        glm::vec4 bend{};   // centre XZ, incoming heading XZ
+        glm::vec4 cruise{}; // distance from turn entry, radius, speed, reserved
+    };
+    WakePath wakePath(double travel) const {
+        const double line = straight();
+        if (!barge() || line <= 0.)
+            return {};
+        double u = station(travel);
+        if (u < line)
+            u += circuit();
+        const bool far = u < 2. * line + turnLength;
+        const F lateral(direction.z, 0, -direction.x);
+        const F pivot = center + direction * float(dockClearance + (far ? line : 0.) - start) +
+                        lateral * riverOffset();
+        const F axis = far ? direction : -direction;
+        return {{pivot.x, pivot.z, axis.x, axis.z},
+                {u - (far ? line : 2. * line + turnLength), turnRadius, -speed, 0.f}};
+    }
     Motion motion(double seconds, bool paris = false) const {
         if (!barge()) {
             double progress = seconds * speed;
@@ -64,13 +92,11 @@ struct Car {
         }
         // Continuous cruise on two parallel legs, joined by half circles.
         // Leave room for the bow and stern throughout each turn.
-        const double r = 14., line = period - 68., arc = pi * r;
+        const double r = turnRadius, line = straight(), arc = turnLength;
         double progress = -seconds * speed;
         if (line <= 0.)
             return {center, direction, 0.};
-        double u = fmod(start + progress, circuit());
-        if (u < 0.)
-            u += circuit();
+        const double u = station(progress);
         double along, side, heading;
         if (u < line) {
             along = u;
@@ -90,7 +116,7 @@ struct Car {
             side = r * cos(heading);
         }
         const F lateral(direction.z, 0, -direction.x);
-        return {center + direction * float(34. + along - start) + lateral * float(side + riverOffset()),
+        return {center + direction * float(dockClearance + along - start) + lateral * float(side + riverOffset()),
                 direction * float(cos(heading)) - lateral * float(sin(heading)), progress};
     }
     F shift(double seconds, bool paris = false) const { return motion(seconds, paris).position - center; }
@@ -764,14 +790,30 @@ class Metro {
         for (const auto &t : instances)
             if (!(t.model >= 5 && t.model <= 7))
                 throw std::runtime_error("Carte • essence invalide");
-        // Petit-Pont. Two saplings stood on the inclined retaining wall.
-        // Set their collars on the level bank (IKS3 terrain block 2288).
-        // Keep the original X, model, scale and orientation. OpenGL,
-        // Vulkan and contact expansion all consume this placement.
+        // Eiffel-side towpath, west of Iéna. Three survey points were
+        // on the retaining slope. The adjacent shelf has < 3° of grade,
+        // clear of the pedestrian circuit. Both draw paths and the contact
+        // mesh use these exact ground intersections.
+        if (paris && i == 39627 && instances.size() == 37 &&
+            crc32(0, reinterpret_cast<const Bytef *>(instances.data()), 37 * sizeof(Tree)) == 0x2bee77f7u)
+            instances[35].pos = F(99.01250f, 2.558787f, -159.344f);
+        if (paris && i == 42883 && instances.size() == 10 &&
+            crc32(0, reinterpret_cast<const Bytef *>(instances.data()), 10 * sizeof(Tree)) == 0xf5b09e5au) {
+            instances[5].pos = F(91.625f, 2.532495f, -151.660f);
+            instances[6].pos = F(79.01250f, 2.558152f, -137.344f);
+        }
+        // Petit-Pont. Continue the two rows on the level bank, away from
+        // the retaining wall (IKS3 terrain blocks 2224 and 2288). Check
+        // each unmodified block before moving the roots. OpenGL, Vulkan
+        // and contact expansion all consume this placement.
+        if (paris && i == 38856 && instances.size() == 16 &&
+            crc32(0, reinterpret_cast<const Bytef *>(instances.data()), 16 * sizeof(Tree)) == 0x3caa5ebdu)
+            instances[15].pos = F(4112.9f, 8.24593f, 361.4f);
         if (paris && i == 41369 && instances.size() == 9 &&
             crc32(0, reinterpret_cast<const Bytef *>(instances.data()), 9 * sizeof(Tree)) == 0x8cdd8b98u) {
             instances[0].pos = F(instances[0].pos.x, 9.02227f, 420.4f);
             instances[5].pos = F(instances[5].pos.x, 9.27825f, 421.8f);
+            instances[8].pos = F(4163.1f, 8.67257f, 389.5f);
         }
         // Some trees were planted below the upper quay. Keep even the
         // deepest trunk flare (0.43 times the instance scale) above the
@@ -813,6 +855,7 @@ class Metro {
             // Correct the original stonework before the drawable and the
             // collision cache diverge. Leave replacement surveys untouched.
             if (paris && !b.layer) {
+                quais_profils::fit(i, vertices);
                 if (i == 2288 || i == 2289)
                     quai_petit_pont::fit(i, vertices);
                 if (i == 2225 || i == 2289)

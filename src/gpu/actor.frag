@@ -173,15 +173,21 @@ void main() {
         rgb*=1.+(.52*grain+.36*patina)*(1.-smoothstep(27.,60.,dist));
     }
     if(surface==12) {
-        // Grain fixed to the stone. Fade the detail before undersampling.
-        vec2 st=(pos.xz+pos.y*vec2(.781,.869))*45.;
-        vec2 w=fwidth(st);
-        float fine=1.-smoothstep(.26,1.27,max(w.x,w.y));
-        vec2 cell=floor(st);
-        vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
-        p+=dot(p,p.yzx+33.33);
-        float speck=fract((p.x+p.y)*p.z);
-        rgb*=1.+fine*(speck-.5)*.216;
+        // A metre-based frame for the vertical facing and the flat coping.
+        // Match neighbouring blocks. Use the fixed normal, never the view.
+        bool top=abs(n.y)>.68;
+        vec2 st=top ? pos.xz : vec2(abs(n.z)>abs(n.x)?pos.x:pos.z,pos.y);
+        float grain=texture(stoneMaps,vec3(st*.327,1.)).a-.67;
+        float patina=texture(stoneMaps,vec3(st*.088,1.)).a-.67;
+        float runoff=texture(stoneMaps,vec3(st*vec2(.132,.017),0.)).a-.32;
+        float streak=smoothstep(.04,.185,-runoff-.63*patina);
+        float tide=pos.y+1.17*patina+.74*grain-.27*streak;
+        float wet=top?0.:1.-smoothstep(.10,.82,tide);
+        float moss=wet*smoothstep(-.044,.097,-runoff-.51*patina);
+        float salt=top?0.:1.-smoothstep(.012,.124,abs(tide-.66));
+        float grit=1.054+.86*grain+.59*patina-.125*streak+.091*salt;
+        vec3 hue=mix(vec3(1.),vec3(.71,.91,.60),moss);
+        rgb*=mix(vec3(1.),hue*max(.44,grit),1.-smoothstep(42.,105.,dist));
     }
     rgb*=mix(vec3(.72,.79,1.),vec3(1.),day)*day;
     if(surface==0 || surface==12) rgb+=c*seineLight(pos,h.y,dist);

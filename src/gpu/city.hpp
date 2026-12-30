@@ -4,6 +4,7 @@
 #include "paris_horizon.hpp"
 #include "gpu/indexed.hpp"
 #include "quais_terrain.hpp"
+#include "tuileries_space.hpp"
 #include "gpu/draw_order.hpp"
 #include "gpu/relief_lod.hpp"
 #include "gpu/surfaces.hpp"
@@ -41,6 +42,11 @@ inline float reach(unsigned layer, float altitude) {
 
 struct Range {
     unsigned first = 0, count = 0;
+};
+
+struct ResidentMesh {
+    std::vector<QuayVertex> vertices;
+    std::vector<uint32_t> indices;
 };
 
 // Low roofs become visible progressively as the camera clears the CBD.
@@ -169,6 +175,45 @@ struct View {
         // nested prefixes. Substituting one convention for the other leaves
         // partial buildings in the distance.
         return {paris && !level ? cell.proxy : cell.first, cell.levels[level]};
+    }
+};
+
+// A single monument sector can span several hundred metres. Subdivide
+// the original triangle stream without sorting it. Both LODs, the bridge
+// prefix and its wet remainder keep their exact offsets. A partial slice
+// gets the full box, so an edge can only retain extra geometry.
+struct ResidentSlices {
+    static constexpr unsigned stride = 3 * 512;
+    std::vector<Bounds> boxes;
+    void build(const std::vector<QuayVertex> &vertices) {
+        boxes.assign((vertices.size() + stride - 1) / stride, {});
+        for (size_t i = 0; i < vertices.size(); ++i) {
+            auto &box = boxes[i / stride];
+            const auto &v = vertices[i];
+            box.add(v.p);
+            // city.vert can lower the foundations of panorama materials.
+            if (v.id == panorama::material || v.id == panorama::blockMaterial)
+                box.add(v.p - F(0.f, v.params, 0.f));
+        }
+        for (auto &box : boxes) {
+            box.lo -= F(.25f);
+            box.hi += F(.25f);
+        }
+    }
+    void visit(Range span, const View &view, const DistantWater &water, auto emit) const {
+        if (boxes.empty() || span.count < 4 * stride || span.first % 3) {
+            emit(span);
+            return;
+        }
+        const unsigned end = span.first + span.count;
+        for (unsigned first = span.first; first < end;) {
+            const unsigned index = first / stride;
+            const unsigned next = std::min(end, (index + 1) * stride);
+            const auto &b = boxes[index];
+            if (view.visible(b) && (!view.mirror || water.reachesMask(b)))
+                emit(Range{first, next - first});
+            first = next;
+        }
     }
 };
 
@@ -344,6 +389,15 @@ inline void dressTuileries(unsigned block, std::span<QuayVertex> data) {
             continue;
         const unsigned strip = (soffit ? top++ : road++) / 6;
         const float u = 64.f * float(block - 54519) + 2.f * float(strip) + glm::unpackHalf1x16(v.uv[1]);
+        // Same longitudinal profile as the painted walls and luminaires.
+        // Only the drawing copy is tinted. No new fragment work or light map.
+        const int side = glm::unpackHalf1x16(v.uv[0]) > (soffit ? 4.f : 0.f) ? 1 : -1;
+        const float bias = tuileries::stripBias(u, side);
+        if (bias != 0.f) {
+            float gain = 1.f + (soffit ? .16f : .28f) * bias;
+            for (auto &channel : v.rgb)
+                channel = uint8_t(std::min(255.f, channel * gain + .5f));
+        }
         v.uv[1] = glm::packHalf1x16(u);
         v.id = 41;
         v.params = soffit ? 231 : 230;
@@ -388,8 +442,8 @@ struct Page : Bounds {
                 section.resize(filter.triangles(section.data(), unsigned(section.size())));
             if (metro.paris && !layer)
                 quais_terrain::dress(metro.blocks[part.block], section);
-            else if (metro.paris && part.block == 46110)
-                quais_terrain::seatIenaLamps(part.block, section);
+            else if (metro.paris && layer == 2 && !detail)
+                quais_terrain::dressLamps(part.block, section);
             if (metro.paris && rivoli_gallery::candidate(metro.blocks[part.block])) {
                 if (layer == 1 && !detail)
                     rivoli_gallery::dressPlinths(section);
@@ -839,7 +893,14 @@ class City {
     unsigned treeBegin = 0, treeEnd = 0;
     std::vector<city::Page> pages;
     SDL_GPUDevice *device = nullptr;
-    SDL_GPUBuffer *core = nullptr;
+    SDL_GPUBuffer *core = nullptr, *coreIndices = nullptr;
+    city::ResidentSlices slices;
+    void drawCore(city::Batch &batch, city::Range span, const city::View &view,
+                  const DistantWater &water) const {
+        slices.visit(span, view, water, [&](city::Range part) {
+            batch.append(core, part, coreIndices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        });
+    }
     SDL_GPUBuffer *skyline = nullptr, *skylineIndices = nullptr;
     std::vector<panorama::Tile> skylineTiles;
     F anchor{1e8f};
@@ -1031,6 +1092,8 @@ class City {
             release(page);
         if (core)
             SDL_ReleaseGPUBuffer(device, core);
+        if (coreIndices)
+            SDL_ReleaseGPUBuffer(device, coreIndices);
         if (skyline)
             SDL_ReleaseGPUBuffer(device, skyline);
         if (skylineIndices)
@@ -1038,8 +1101,9 @@ class City {
     }
     // Build the immutable mesh on the CPU while the device is preparing
     // shaders and textures. The collision vertices always remain untouched.
-    std::vector<QuayVertex> buildCore() {
-        std::vector<QuayVertex> vertices;
+    city::ResidentMesh buildCore() {
+        city::ResidentMesh mesh;
+        auto &vertices = mesh.vertices;
         vertices.reserve(map.vertices.size() - (treeEnd - treeBegin) + storefront::capacity(map.metro.paris) +
                          (map.metro.paris ? notre_dame::capacity : 0u));
         vertices.insert(vertices.end(), map.vertices.begin(), map.vertices.begin() + treeBegin);
@@ -1057,12 +1121,19 @@ class City {
                 arches[i] = city::Arch::collect(vertices, cells[i]);
         }
         storefront::paint(vertices, shops, map.metro.paris);
-        return vertices;
+        if (map.metro.paris) {
+            slices.build(vertices);
+            mesh.indices = city::IndexCache::resident(vertices);
+        }
+        return mesh;
     }
-    void init(SDL_GPUDevice *dev, SDL_GPUCopyPass *copy, const std::vector<QuayVertex> &vertices,
+    void init(SDL_GPUDevice *dev, SDL_GPUCopyPass *copy, const city::ResidentMesh &mesh,
               panorama::Mesh &background) {
         device = dev;
-        core = upload(dev, copy, vertices.data(), vertices.size() * sizeof(QuayVertex));
+        core = upload(dev, copy, mesh.vertices.data(), mesh.vertices.size() * sizeof(QuayVertex));
+        if (!mesh.indices.empty())
+            coreIndices = upload(dev, copy, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t),
+                                 SDL_GPU_BUFFERUSAGE_INDEX);
         if (!background.tiles.empty()) {
             skyline = upload(dev, copy, background.vertices.data(),
                              background.vertices.size() * sizeof(QuayVertex));
@@ -1130,7 +1201,7 @@ class City {
                 if (arch.full)
                     span.count = min(span.count, arch.full);
                 if (span.count)
-                    batch.append(core, span);
+                    drawCore(batch, span, view, water);
             }
         }
         for (const auto *page : active) {
@@ -1190,7 +1261,7 @@ class City {
                     const unsigned count = span.first == cell.first ? arches[i].full : arches[i].proxy;
                     if (count && count <= span.count) {
                         select(true);
-                        batch.append(core, {span.first, count});
+                        drawCore(batch, {span.first, count}, view, water);
                         if (count == span.count)
                             continue;
                         span.first += count;
@@ -1199,14 +1270,14 @@ class City {
                 }
                 if (split)
                     select(cell.lo.y > .1f);
-                batch.append(core, span);
+                drawCore(batch, span, view, water);
             }
         if (!mask && !prepass)
             for (const auto &g : shops)
                 if (auto n = g.count(eye, mirror); n && view.visible(g) && (!mirror || water.visible(g))) {
                     if (split)
                         select(g.lo.y > .1f);
-                    batch.append(core, {g.first, n});
+                    drawCore(batch, {g.first, n}, view, water);
                 }
         for (auto *page : mode == Draw::FutureShadow ? upcomingShadow : active) {
             if (!page->buffer || (mask && !page->cutouts) || (prepass && page->layer > 1 && !page->trim) ||

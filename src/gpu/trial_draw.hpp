@@ -70,7 +70,12 @@ struct TrialGeometry {
         matrix[3] = glm::vec4(F(pose.p - V(eye)), 1);
         return matrix;
     }
-    static float opacity(float distance) { return glm::smoothstep(.32f, 1.4f, distance) * .46f; }
+    static float opacity(float distance) {
+        // Keep the lens clear during an overtake and the smaller silhouette
+        // readable further up the route.
+        const float alpha = .46f + .2f * glm::smoothstep(3.f, 12.f, distance);
+        return glm::smoothstep(.32f, 1.4f, distance) * alpha;
+    }
 };
 
 class TrialDraw {
@@ -140,15 +145,18 @@ class TrialDraw {
         indices = upload(dev, copy, m.idx.data(), m.idx.size() * sizeof(unsigned), SDL_GPU_BUFFERUSAGE_INDEX);
     }
 
+    static bool visible(const Scene &s, const TrialClock &clock) {
+        // Even a dim hoop makes a second target at the Vert-Galant.
+        // Keep the Seine's colour and height free of course markers.
+        return clock.active && !clock.complete() && !(s.options.x == 1.f && s.options.y > .5f);
+    }
+
     void draw(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, const Scene &s, const TrialClock &clock,
               const std::optional<trial::Frame> &rival, float arm) const {
-        if (!clock.active || clock.complete())
+        if (!visible(s, clock))
             return;
         const F eye(s.eyeTime);
         const bool mirror = s.options.y > .5f;
-        // The aiming marks belong only to the actual gate, never to its
-        // reflection in the Seine. Preserve its housing and dimmer lamp.
-        const bool riverImage = mirror && s.options.x == 1.f;
         struct alignas(16) Transform {
             M projection, model;
             glm::vec4 mark;
@@ -168,9 +176,9 @@ class TrialDraw {
             bool active = g == next;
             const int gate = track.timedGate(g);
             const float color = gate < 0 ? -1.f : float(gate == clock.first);
-            data.mark = {color, float(active), riverImage ? 3.f : mirror ? 2.f : s.effects.z, eye.y};
+            data.mark = {color, float(active), mirror ? 2.f : s.effects.z, eye.y};
             SDL_PushGPUVertexUniformData(cmd, 0, &data, sizeof data);
-            SDL_DrawGPUIndexedPrimitives(pass, active && !riverImage ? pointerEnd : hoopCount, 1, 0, 0, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, active ? pointerEnd : hoopCount, 1, 0, 0, 0);
         }
         if (mirror || !rival)
             return;

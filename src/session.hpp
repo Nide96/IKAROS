@@ -8,6 +8,8 @@
 #include "i18n.hpp"
 #include "performance.hpp"
 #include "instructor.hpp"
+#include "incident.hpp"
+#include "review_controls.hpp"
 #include "radio.hpp"
 #include "sound.hpp"
 #include "ui.hpp"
@@ -47,6 +49,9 @@ struct Session {
     bool run = true, autoFly = false, hud = true, fullscreen = false, showFps = false, saved = false,
          captureRequested = false, muted = false;
     bool fromLauncher = false, adaptiveRequested = false;
+    bool autoReviewEnabled = false, reviewingIncident = false;
+    Incident incident;
+    double reviewStart = 0;
     bool returningToLauncher() const { return fromLauncher && page == Page::Title; }
     static constexpr std::array<int, 9> titleOrder{0, 1, 7, 8, 2, 3, 4, 5, 6};
     int chosen = 0, setting = 0, camera = 0, previousCamera = 0, beforeVertical = 0;
@@ -460,6 +465,7 @@ struct Session {
         school.load();
     }
     void reset(bool free = false, bool demo = false, int course = -1, bool city = false, bool paris = false) {
+        reviewingIncident = false;
         if(sound.stream) sound.silence();
         r.temporal.invalidate();
         clock.stop();
@@ -566,7 +572,26 @@ struct Session {
             }
             sound.impact = 1;
         }
+        finishSequence();
+    }
+    void finishSequence() {
         showResult();
+        reviewIncident();
+    }
+    bool canReviewIncident() const {
+        return autoReviewEnabled && page == Page::Result && !testing && !autoFly && !studioAuto &&
+               school.id < 0 && (f.crashed || f.drillMiss) && log.frames.size() > 1 && log.duration() > 0.;
+    }
+    void reviewIncident() {
+        if (!canReviewIncident())
+            return;
+        // Use the last two Blackbox samples, without rewinding the live flight or recording it again.
+        incident = Incident(f, &log.frames[log.frames.size() - 2].a.p);
+        replay();
+        reviewingIncident = true;
+        reviewStart = log.play = max(0., log.duration() - 5.);
+        camera = 1;
+        r.temporal.invalidate();
     }
     void showResult(bool automatic = true) {
         page = Page::Result;
@@ -589,6 +614,10 @@ struct Session {
         camera = 2;
     }
     void exitReplay() {
+        if (reviewingIncident) {
+            reviewingIncident = false;
+            r.temporal.invalidate();
+        }
         page = returnPage;
         camera = previousCamera;
     }
@@ -728,7 +757,10 @@ struct Session {
             photoFrom = Page::Pause;
         if (!testing && page == Page::Fly)
             page = Page::Pause;
-        flash(radio.mapped() ? tr("Signal radio indisponible", "Radio signal lost") : "Manette déconnectée");
+        if (page == Page::Replay && reviewingIncident)
+            rate = 0.;
+        flash(radio.mapped() ? tr("Signal radio indisponible", "Radio signal lost")
+                             : tr("Manette déconnectée", "Controller disconnected"));
     }
     void statusInput(const char *origin) const {
         std::string status = testing   ? "BENCHMARK"
@@ -964,6 +996,24 @@ struct Session {
         announceTrack();
     }
     void key(SDL_Keycode k) {
+        if (k == SDLK_SPACE && canReviewIncident())
+            return reviewIncident();
+        if (page == Page::Replay && reviewingIncident) {
+            bool held = rate == 0.;
+            if (review_controls::move(k, log.play, reviewStart, log.duration(), held)) {
+                rate = held ? 0. : 1.;
+                r.temporal.invalidate();
+                return;
+            }
+            if (k == SDLK_ESCAPE || k == SDLK_SPACE)
+                return exitReplay();
+            if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_R) {
+                exitReplay();
+                return k == SDLK_R ? restart() : select();
+            }
+            if (k != SDLK_F11 && k != SDLK_F12)
+                return;
+        }
         if (navigation.expanded) {
             if (navigation.key(k))
                 return;
@@ -1300,6 +1350,19 @@ struct Session {
             finishFlight();
     }
     void padKey(SDL_GamepadButton b) {
+        if (b == SDL_GAMEPAD_BUTTON_NORTH && canReviewIncident())
+            return reviewIncident();
+        if (page == Page::Replay && reviewingIncident) {
+            if (const auto k = review_controls::key(b); k != SDLK_UNKNOWN)
+                return key(k);
+            if (b == SDL_GAMEPAD_BUTTON_SOUTH)
+                return key(SDLK_RETURN);
+            if (b == SDL_GAMEPAD_BUTTON_WEST)
+                return key(SDLK_R);
+            if (b == SDL_GAMEPAD_BUTTON_NORTH || b == SDL_GAMEPAD_BUTTON_EAST || b == SDL_GAMEPAD_BUTTON_START)
+                return key(SDLK_SPACE);
+            return;
+        }
         if (navigation.expanded)
             return key(nav::mapKey(b, navigation.editing));
         if (b == SDL_GAMEPAD_BUTTON_BACK && radio.button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
@@ -1567,11 +1630,14 @@ struct Session {
             if (!sequenceFirst)
                 sequenceTime += dt;
             if (sequenceTime >= log.sequenceLength())
-                showResult();
+                finishSequence();
         } else if (page == Page::Replay) {
             auto &a = playback();
             a.play += dt * rate;
-            if (a.play >= a.replayLength()) {
+            if (reviewingIncident && rate > 0. && a.play >= a.duration()) {
+                a.play = a.duration();
+                exitReplay();
+            } else if (a.play >= a.replayLength()) {
                 a.play = a.replayLength();
                 rate = 0;
             }
@@ -1674,6 +1740,18 @@ struct Session {
             return;
         }
         Flight a = page == Page::Replay ? playback().at(f) : f;
+        if (page == Page::Replay && reviewingIncident) {
+            a.drillMiss = false;
+            // A Blackbox pose alone has no split data. The live rewind buffer
+            // still contains the judge's state at each of these samples.
+            if (f.rush.active) {
+                for (auto it = memory.rbegin(); it != memory.rend(); ++it)
+                    if (it->f.flying <= a.flying) {
+                        a.rush = it->f.rush;
+                        break;
+                    }
+            }
+        }
         if (page == Page::Title && (chosen == 7 || chosen == 8)) {
             a.perth = true;
             a.paris = chosen == 8;

@@ -36,6 +36,37 @@ inline const std::array<Reach, 12> reaches{{
     {{208.94725f, 1.785f, -472.49998f}, {237.60604f, 1.785f, -506.09554f}, 6.45f, -1},
     {{11.35341f, 1.480f, -252.76876f}, {31.54370f, 1.480f, -277.86179f}, 4.00f, -1},
 }};
+// Stations in metres from the first stone of each landing. Keep the
+// ladders below the lip, clear of the gangways, lines and towpath.
+struct Fittings {
+    unsigned bank;
+    float ladder, left, right;
+};
+inline constexpr Fittings fittings[]{
+    {0, 17.2f, 9.5f, 26}, {1, 64.2f, 55, 72}, {8, 6.3f, 12.5f, 19},
+    {9, 10.6f, 5, 20}, {10, 28, 20, 34}, {11, 19, 15, 28.5f}};
+
+// Local frame (chainage, elevation, inward). Both renderers and the
+// contact probe use the same rungs, risers and wall brackets.
+enum class Iron { Rail, Rung, Anchor, Plate };
+template<class Bar>
+inline void ladder(const Fittings &f, Bar bar) {
+    const float h = reaches[f.bank].height(f.ladder);
+    constexpr float half = .242f, front = -.159f;
+    for (float x : {f.ladder - half, f.ladder + half}) {
+        bar(F(x, -.28f, front), F(x, h - .083f, front), .026f, Iron::Rail);
+        for (float y : {h - .124f, .233f}) {
+            bar(F(x, y, front), F(x, y, .032f), .023f, Iron::Anchor);
+            bar(F(x, y, -.022f), F(x, y, .028f), .058f, Iron::Plate);
+        }
+    }
+    for (float y = h - .194f; y > -.253f; y -= .284f)
+        bar(F(f.ladder - half, y, front), F(f.ladder + half, y, front), .019f, Iron::Rung);
+}
+inline constexpr float ringRadius = .126f, ringBar = .019f;
+inline F ringCentre(const Reach &r, float u) {
+    return {u, r.height(u) - .55f, -.053f};
+}
 inline ActorHit contact(V p, V radius) {
     if (p.y > 2.7 || p.y < -.65 || p.x < 0 || p.x > 3560 || p.z < -703 || p.z > -198 ||
         (p.x > 300 && p.x < 1600))
@@ -48,6 +79,30 @@ inline ActorHit contact(V p, V radius) {
         double height = r.height(float(d.point.x)), half = r.length() * .5;
         if (d.box({half, (height - .4) * .5, r.width * .5}, {half, (height + .4) * .5, r.width * .5}))
             return {"Impact sur la rive en pierre", frame * d.normal};
+        if (d.point.z < -.20 - radius.z || d.point.z > radius.z)
+            continue;
+        for (const auto &f : fittings) {
+            if (&reaches[f.bank] != &r)
+                continue;
+            if (abs(d.point.x - f.ladder) < .31 + radius.x) {
+                bool hit = false;
+                ladder(f, [&](F a, F b, float width, Iron) { hit = hit || d.capsule(a, b, width); });
+                if (hit)
+                    return {"Impact sur une échelle de quai", frame * d.normal};
+            }
+            for (float u : {f.left, f.right}) {
+                if (abs(d.point.x - u) > .15 + radius.x)
+                    continue;
+                V centre = ringCentre(r, u), pin = centre + double(ringRadius) * up;
+                V radial = (d.point - centre) * V(1, 1, 0);
+                double len = glm::length(radial);
+                V nearest = centre + double(ringRadius) * (len > 1.e-9 ? radial / len : right);
+                V reach = radius + V(ringBar);
+                if (d.resolve((d.point - nearest) / reach, reach) ||
+                    d.capsule(pin, pin + V(0, 0, .06), .036))
+                    return {"Impact sur un anneau d’amarrage", frame * d.normal};
+            }
+        }
     }
     return {};
 }

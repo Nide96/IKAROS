@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.62.2 LANGUAGES CXX)
+project(Ikaros VERSION 0.67.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -194,7 +194,7 @@ target_link_libraries(crowd_test PRIVATE glm::glm Threads::Threads)
 add_test(NAME crowd COMMAND crowd_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 foreach(check IN ITEMS people mobility rail gares ponts champs guichets chatelet navarre hallespie halles_social forum forum_surface brady royal89 foy89 temple89 gares90 quais90 sentier90 marais90 caire port91 canopee91 raoul91 halles92 berges92 sentier92 gares92 vero93 prado93 jacobins93 halles93 vincent93 inspection93 louvre94 forum94 innocents94 verdun94 neuf96 cinq98 sept99 rues100 vivienne boulevards boulevards_gabarit verrieres ventre sentier navigation blue_hour train_follow street_launch mystery mystery_records passport flight_stats galeries galeries_gabarit bourse_sol turbigo montmartre_sud canal canal_walks canal_footbridge cadet_walks montorgueil montorgueil_walks marais maraisnord maraissud maraisrues marais_vie
         sens miron morland village asnier passages rive_sites rivedroite voyageurs deuche city_walks furniture storefront sumo_queue
-                       terrace_paths street_intentions gestures street_views corridors parvis_notre_dame)
+                       terrace_paths street_intentions gestures street_views corridors parvis_notre_dame paris_arbres)
     add_executable(${check}_test tests/${check}.cpp)
     target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps Threads::Threads)
     add_test(NAME ${check} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
@@ -408,6 +408,15 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
     add_custom_target(ikaros_city_cache DEPENDS "${shader_dir}/paris.i7c" "${shader_dir}/paris.iko" "${shader_dir}/paris.ikl2"
                                                "${shader_dir}/rivoli.ikm")
     add_executable(ikaros_gpu EXCLUDE_FROM_ALL src/gpu/main.cpp)
+    option(IKAROS_SEINE_FILM "Record a silent 60 Hz film after the offscreen Seine inspection" OFF)
+    option(IKAROS_BERGES_FILM "Review matched details of the banks, after the timing windows" OFF)
+    if(IKAROS_BERGES_FILM)
+        target_compile_definitions(ikaros_gpu PRIVATE IKAROS_BERGES_FILM=1)
+    endif()
+    if(IKAROS_SEINE_FILM OR IKAROS_BERGES_FILM)
+        find_program(IKAROS_FFMPEG ffmpeg REQUIRED)
+        target_compile_definitions(ikaros_gpu PRIVATE IKAROS_SEINE_FILM=1)
+    endif()
     add_executable(ikaros_anneaux EXCLUDE_FROM_ALL src/gpu/anneaux.cpp)
     add_dependencies(ikaros_anneaux ikaros_gpu)
     target_link_libraries(ikaros_anneaux PRIVATE ikaros_light_inputs glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
@@ -416,12 +425,14 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
     target_link_libraries(ikaros_gpu PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
     foreach(check IN ITEMS gpu_stability gpu_reflections gpu_city gpu_districts gpu_pilot gpu_textures gpu_indexed gpu_temporal gpu_budget gpu_birds gpu_lights gpu_lighting
                            gpu_vans gpu_cycles gpu_festival gpu_traffic gpu_promeneurs
-                           gpu_trial_draw gpu_trials iena_guide gpu_endurance gpu_continuity gpu_district_pbr preview_path living_motion
+                           gpu_trial_draw gpu_trials gpu_replay ghost_pace iena_guide gpu_endurance gpu_continuity gpu_district_pbr preview_path living_motion
+                           replay_cases sector_review input_recovery
                            alpine_scene gpu_perth_life gpu_alpine_life)
         add_executable(${check}_test tests/${check}.cpp)
         target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)
         add_test(NAME ${check} COMMAND ${check}_test WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     endforeach()
+    set_tests_properties(input_recovery PROPERTIES SKIP_RETURN_CODE 77)
     foreach(check IN ITEMS paris_modenatures paris_visuel rue_terrasses rue_mobilier quartier_route quartier_commerces marches odeon presbytere paris_streets)
         add_executable(${check}_test tests/${check}.cpp)
         target_link_libraries(${check}_test PRIVATE glm::glm PkgConfig::FlightDeps PkgConfig::LocalAPI Threads::Threads)

@@ -159,6 +159,63 @@ void playback() {
     require(s.page == Page::Fly && !s.f.crashed && !s.collision() && !s.log.impact.valid(),
             "Redémarrage manette");
 }
+void automaticReview() {
+    Session s;
+    s.autoReviewEnabled = true;
+    drop(s);
+    auto duration = s.log.duration();
+    const auto camera = s.camera;
+    const auto n = s.log.frames.size();
+    s.tick(2., false);
+    require(s.page == Page::Replay && s.reviewingIncident && s.log.play == 0 &&
+                duration < 5 && !s.incident.advice.empty(), "Relecture d'une chute courte");
+    s.tick(duration + .05, false);
+    require(s.page == Page::Result && !s.reviewingIncident && s.camera == camera &&
+                s.log.frames.size() == n && s.f.crashed, "Retour de relecture sans modifier le vol");
+    s.key(SDLK_P);
+    require(s.page == Page::Replay && !s.reviewingIncident && s.log.play == 0, "Relecture manuelle");
+    s.key(SDLK_ESCAPE);
+    drop(s);
+    s.key(SDLK_SPACE);
+    require(s.page == Page::Result, "Pas de relecture imposée après avoir passé le choc");
+    s.reset(true);
+    s.f.grounded = false;
+    s.f.started = true;
+    for (int i = 0; i <= 70; ++i) {
+        s.f.flying = .1 * i;
+        s.log.push(s.f, {}, true);
+    }
+    s.f.drillMiss = true;
+    s.f.cause = "Porte manquée";
+    s.finishFlight();
+    require(s.reviewingIncident && s.log.play == 2, "Fenêtre des cinq dernières secondes");
+    s.key(SDLK_LEFT);
+    require(s.log.play == 2 && s.rate == 0., "Limite du retour automatique");
+    s.padKey(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    s.tick(.2, false);
+    require(s.log.play == 2.25 && s.rate == 0., "Arrêt après avance de 250 ms");
+    for (int i = 0; i < 21; ++i)
+        s.key(SDLK_RIGHT);
+    s.tick(.2, false);
+    require(s.reviewingIncident && s.log.play == 7. && s.rate == 0., "Arrêt sur la dernière image");
+    s.padKey(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    s.padKey(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    require(s.log.play == 6.75 && s.rate == 1., "Reprise à la manette");
+    s.radioDisconnected();
+    s.tick(.2, false);
+    require(s.reviewingIncident && s.rate == 0. && s.log.play == 6.75, "Déconnexion pendant la relecture");
+    s.key(SDLK_DOWN);
+    require(s.rate == 1., "Reprise au clavier après déconnexion");
+    s.padKey(SDL_GAMEPAD_BUTTON_NORTH);
+    require(s.page == Page::Result && !s.reviewingIncident, "Passer à la manette");
+    s.key(SDLK_SPACE);
+    require(s.page == Page::Replay && s.reviewingIncident && s.log.play == 2, "Revoir le dernier incident");
+    s.key(SDLK_ESCAPE);
+    drop(s);
+    s.tick(2., false);
+    s.padKey(SDL_GAMEPAD_BUTTON_SOUTH);
+    require(s.page == Page::Fly && !s.reviewingIncident && !s.f.crashed, "Nouvel essai direct");
+}
 void terrain() {
     Flight f;
     f.a.p = stations[0] + V(1.74, 4.865, 0);
@@ -230,6 +287,7 @@ int main(int argc, char **argv) {
     std::filesystem::create_directories("runs");
     terrain();
     playback();
+    automaticReview();
     streetCrash();
     std::cout << "Contacts solides, rebond, immersion secondaire, caméra, photo, reprise et relecture OK\n";
 }

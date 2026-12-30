@@ -365,6 +365,11 @@ jobs:
             en="**FPV guidance** · Bank into a turn and follow the gate as it appears in the camera. Paris now spreads crowd geometry across workers and skips more hidden reflections. The Linux packages check 0.54 saves before release."
             fr="**Guidage FPV** · En virage, le guidage indique le côté de la porte dans la caméra. Paris répartit mieux le calcul des piétons et évite davantage de reflets masqués. Les paquets Linux vérifient les sauvegardes 0.54 avant publication."
           fi
+          if [[ $CHANNEL == stable && $VERSION == 0.67.0 ]]; then
+            guide="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/v154"
+            en="**In the drone’s wake** · Take off at Pont d’Iéna, race your ghost and replay a missed gate with the sticks visible. In Vulkan, fly low to see the rotors disturb the Seine. [Controls, screenshots and known limitations]($guide/README.en.md)"
+            fr="**Dans le sillage du drone** · Décollez à Iéna, défiez votre fantôme et revoyez une porte manquée avec les manches à l’écran. Sous Vulkan, frôlez la Seine pour voir le souffle des hélices sur l’eau. [Commandes, captures et limites connues]($guide/README.md)"
+          fi
           # Creating a ref is atomic. If another run creates the tag first, stop here.
           gh api --method POST "repos/$GH_REPO/git/refs" --silent \
             -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"

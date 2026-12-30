@@ -1,6 +1,7 @@
 #pragma once
 #include "flight_map.hpp"
 #include "gpu/train_hud.hpp"
+#include "gpu/failure_replay_hud.hpp"
 #include "gpu/reward_hud.hpp"
 #include "gpu/blue_hud.hpp"
 #include "gpu/mystery_hud.hpp"
@@ -11,6 +12,7 @@
 #include "gpu/trial_session.hpp"
 #include "i18n.hpp"
 #include "iena_guide.hpp"
+#include "radio.hpp"
 #include "trial_guidance.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -23,6 +25,7 @@ struct HudLayout {
     // Like the display language, this is fixed for the lifetime of the game.
     static inline bool fromLauncher = false;
     const TrainSession *follow = nullptr;
+    const FailureReplay *replay = nullptr;
     const PhotoSession *photo = nullptr;
     const MysterySession *mysteryGame = nullptr;
     nav::FlightMap *navigation = nullptr;
@@ -30,6 +33,8 @@ struct HudLayout {
     const char *radioNotice = nullptr;
     const char *armStatus = nullptr;
     bool mappedRadio = false, radioOnly = false;
+    bool inputInterrupted = false;
+    iena::RadioTakeoff takeoff = iena::RadioTakeoff::Locked;
     bool ienaGuide = true;
     M guideVP{0.f};
     using Color = glm::vec4;
@@ -205,6 +210,29 @@ struct HudLayout {
             x += g.advance * scale;
         }
     }
+    void radioState(const Radio &radio, bool demo, bool paused, bool interrupted) {
+        inputInterrupted = paused && interrupted;
+        mappedRadio = radio.mapped();
+        radioNotice = radio.notice();
+        armStatus = nullptr;
+        takeoff = iena::RadioTakeoff::Locked;
+        if (!demo && radio.armRequired())
+            armStatus = radio.armLocked() ? tr("Drone désarmé", "Drone disarmed")
+                        : paused || radioNotice
+                            ? tr("Drone armé", "Drone armed")
+                            : tr("Drone armé     Gaz   Décoller", "Drone armed     Throttle   Take off");
+        else if (!demo && radio.missing() && paused)
+            armStatus = radioNotice;
+        else if (inputInterrupted)
+            armStatus = radioNotice ? radioNotice
+                        : radio.active()
+                            ? tr("Manette reconnectée", "Controller reconnected")
+                            : tr("Manette déconnectée · Clavier actif", "Controller lost · Keyboard active");
+        // Never replace a neutral-stick, throttle or arming warning with a
+        // takeoff instruction. An armed transmitter still names its state.
+        if (mappedRadio && !radioNotice && !radio.armLocked())
+            takeoff = radio.armRequired() ? iena::RadioTakeoff::Armed : iena::RadioTakeoff::Ready;
+    }
     void help(bool pad, bool xbox, bool dynamic, const char *music, bool atIena = false) {
         float height = 500.f + (dynamic ? 28.f : 0.f) + (fromLauncher ? 38.f : 0.f);
         if (armStatus)
@@ -217,6 +245,7 @@ struct HudLayout {
         box(left, y, 504, 3, mint);
         label(tr("Vol en pause", "Paused"), left + 24, y + 44, 24, white, 2);
         label(fromLauncher ? tr("Échap / P    Reprendre", "Esc / P    Resume")
+              : !pad       ? tr("P    Reprendre", "P    Resume")
               : xbox       ? tr("P  /  MENU    Reprendre", "P  /  MENU    Resume")
                            : tr("P  /  OPTIONS    Reprendre", "P  /  OPTIONS    Resume"),
               left + 480, y + 42, 13, mint, 0, 1);
@@ -244,8 +273,9 @@ struct HudLayout {
                         : tr("Espace / Ctrl   ou   Stick G", "Space / Ctrl   or   Left stick"));
         if (atIena)
             row(tr("Guide GPS à Iéna", "Iéna GPS guide"),
-                xbox ? tr("G   ou   LB + B", "G   or   LB + B")
-                     : tr("G   ou   L1 + Rond", "G   or   L1 + Circle"));
+                !pad || mappedRadio ? "G"
+                : xbox              ? tr("G   ou   LB + B", "G   or   LB + B")
+                                    : tr("G   ou   L1 + Rond", "G   or   L1 + Circle"));
         row(tr("Mode de vol", "Flight mode"), tr("F   ou   Droite", "F   or   D-pad right"));
         row(tr("Sport / GPS en vol", "Sport / GPS in flight"),
             xbox ? tr("B   ou   LB + Haut", "B   or   LB + Up")
@@ -272,8 +302,11 @@ struct HudLayout {
             row(tr("Décor de Noël", "Christmas lights"), tr("F6   Afficher / masquer", "F6   Show / hide"));
         row(tr("Lumière", "Lighting"), xbox ? tr("L   ou   LB + Gauche", "L   or   LB + Left")
                                             : tr("L   ou   L1 + Gauche", "L   or   L1 + Left"));
-        row(tr("Démo / pilotage", "Demo / manual flight"),
-            xbox ? tr("Entrée   ou   A", "Enter   or   A") : tr("Entrée   ou   Croix", "Enter   or   Cross"));
+        row(inputInterrupted ? tr("Reprendre le vol", "Resume flight")
+                             : tr("Démo / pilotage", "Demo / manual flight"),
+            !pad   ? tr("Entrée", "Enter")
+            : xbox ? tr("Entrée   ou   A", "Enter   or   A")
+                   : tr("Entrée   ou   Croix", "Enter   or   Cross"));
         if (fromLauncher)
             row(tr("Repartir", "Restart"), "R");
         else {
@@ -410,10 +443,7 @@ struct HudLayout {
     // Only completed sectors can be compared. A restart skips the preceding
     // sectors of the rival and never compares its partial time to a full lap.
     static double trialDelta(const TrialClock &clock, const trial::Splits &reference) {
-        double seconds = 0.;
-        for (int i = clock.first; i < clock.cleared(); ++i)
-            seconds += clock.split[i] - reference[i];
-        return std::llround(seconds * 1000.) * .001;
+        return trial::splitDelta(clock, reference);
     }
     void trialStatus(const Flight &f, const TrialSession &race) {
         const auto &clock = f.rush;
@@ -454,7 +484,7 @@ struct HudLayout {
         }
 
         box(w - 246, 24, 222, 52);
-        const auto ref = trial::total(race.reference);
+        const auto ref = race.ghost == trial::Off ? 0. : trial::total(race.reference);
         const bool imported = race.ghost == trial::Imported;
         // Short split confirmation on the same axis as the timer.
         const int count = clock.cleared();
@@ -464,33 +494,34 @@ struct HudLayout {
             std::snprintf(value, sizeof value, "S%d   %.3f s", count, clock.split[count - 1]);
             label(value, x, 99, 14, mint, 0, .5f);
         }
-        const bool compare = ref > 0. && count > clock.first;
+        if (const auto pace = race.pace(f)) {
+            const Color tint = pace->delta < 0. ? mint : pace->delta > 0. ? orange : white;
+            box(w - 27, 24, 3, 52, tint);
+            label(pace->caption(imported), w - 39, 43, 12, pale, 0, 1);
+            pace->describe(value);
+            label(value, w - 39, 65, 16, tint, 0, 1);
+            return;
+        }
         const char *caption = imported && !ref ? tr("IMPORT INDISPONIBLE", "IMPORT UNAVAILABLE")
                               : imported       ? tr("FANTÔME IMPORTÉ", "IMPORTED GHOST")
                               : ref > 0.       ? tr("FANTÔME PERSO", "PERSONAL GHOST")
-                                               : track.circuit()  ? tr("CIRCUIT SPORT", "SPORT CIRCUIT")
-                                               : tr("OBJECTIF OR", "GOLD TARGET");
+                              : track.circuit() ? tr("CIRCUIT SPORT", "SPORT CIRCUIT")
+                                                : tr("OBJECTIF OR", "GOLD TARGET");
         label(caption, w - 39, 43, 12, pale, 0, 1);
-        if (compare) {
-            const double delta = trialDelta(clock, race.reference);
-            std::snprintf(value, sizeof value, tr("Cumul   %+.3f s", "Total   %+.3f s"), delta);
-            label(value, w - 39, 65, 17, delta > 0. ? orange : mint, 0, 1);
-        } else {
-            if (ref > 0.) {
-                double remaining = ref;
-                for (int i = 0; i < clock.first; ++i)
-                    remaining -= race.reference[i];
-                std::snprintf(value, sizeof value, "%.3f s", remaining);
-            } else if (track.circuit() && !race.assisted && !start && track.medals.gold > 0.)
-                std::snprintf(value, sizeof value, tr("Or   %.1f s", "Gold   %.1f s"), track.medals.gold);
-            else if (track.circuit())
-                std::snprintf(value, sizeof value, tr("%d balises   %.0f m", "%d gates   %.0f m"),
-                              track.markCount() - track.markForGate(clock.first), track.length(clock.first));
-            else
-                std::snprintf(value, sizeof value, imported ? tr("Or  %.1f s", "Gold  %.1f s") : "%.1f s",
-                              track.medals.gold);
-            label(value, w - 39, 65, 17, ref > 0. ? mint : orange, 0, 1);
-        }
+        if (ref > 0.) {
+            double remaining = ref;
+            for (int i = 0; i < clock.first; ++i)
+                remaining -= race.reference[i];
+            std::snprintf(value, sizeof value, "%.3f s", remaining);
+        } else if (track.circuit() && !race.assisted && !start && track.medals.gold > 0.)
+            std::snprintf(value, sizeof value, tr("Or   %.1f s", "Gold   %.1f s"), track.medals.gold);
+        else if (track.circuit())
+            std::snprintf(value, sizeof value, tr("%d balises   %.0f m", "%d gates   %.0f m"),
+                          track.markCount() - track.markForGate(clock.first), track.length(clock.first));
+        else
+            std::snprintf(value, sizeof value, imported ? tr("Or  %.1f s", "Gold  %.1f s") : "%.1f s",
+                          track.medals.gold);
+        label(value, w - 39, 65, 17, ref > 0. ? mint : orange, 0, 1);
     }
 
     struct TrialKeys {
@@ -628,7 +659,8 @@ struct HudLayout {
         const float x = extent.x * .5f, left = x - 266, right = x + 266;
         const TrialKeys keys(pad, xbox);
         const bool finished = f.done && clock.complete();
-        const bool ranked = finished && !race.assisted && !clock.first;
+        const bool ranked = finished && !race.assisted && !race.log.assisted && !clock.first &&
+                            f.mode == SPORT && !f.crashed && !f.drillMiss;
         const bool automatic = finished && race.assisted && !race.userFlight() && !clock.first && track.circuit();
         const bool medal = ranked && race.medal != Medal::None;
         const auto goal = ranked && track.circuit() ? nextMedal(track.medals, clock.elapsed(f.flying))
@@ -715,18 +747,20 @@ struct HudLayout {
             label(reason, left, top + 78, 24, tone, 2);
             label(track.hint(clock.cleared()), left, top + 109, 15, white, 1);
         }
-        if (finished && trial::total(race.reference) > 0.) {
-            const auto delta = trialDelta(clock, race.reference);
-            std::snprintf(value, sizeof value,
-                          race.ghost == trial::Imported
-                              ? tr("Fantôme importé  %+.3f s", "Imported ghost  %+.3f s")
-                              : tr("Fantôme perso  %+.3f s", "Personal ghost  %+.3f s"),
-                          delta);
-            label(value, right, top + 109, 14, delta > 0. ? orange : mint, 0, 1);
+        const auto advice = trial::debrief(clock, race.personal, !ranked);
+        if (advice.compared) {
+            std::snprintf(value, sizeof value, tr("Écart total  %+.3f s", "Total gap  %+.3f s"),
+                          advice.totalDelta);
+            label(value, right, top + 109, 14, advice.totalDelta > 0. ? orange : mint, 0, 1);
         }
 
-        const auto advice = trial::debrief(clock, race.personal, race.assisted);
-        if (advice.compared) {
+        if (ranked && race.record && race.stored && race.ghost == trial::Own) {
+            const auto tip = trial::ghostSaved(race.personal.previous);
+            if (advice.compared)
+                std::snprintf(value, sizeof value, tr("%s   Écarts sur %.3f s", "%s   Gaps to %.3f s"),
+                              tip, trial::total(race.personal.previous));
+            label(advice.compared ? value : tip, left, top + 138, 13, mint, 1);
+        } else if (advice.compared) {
             std::snprintf(value, sizeof value,
                           tr("Écarts sur le précédent record personnel   %.3f s",
                              "Differences from your previous personal best   %.3f s"),
@@ -736,7 +770,7 @@ struct HudLayout {
             label(tr("Temps par secteur", "Sector times"), left, top + 138, 13, pale, 1);
         for (int i = 0; i < 3; ++i) {
             const float cx = x + (i - 1) * 180;
-            const double seconds = clock.split[i], best = race.personal.sectors[i];
+            const double seconds = clock.split[i];
             const bool focus = i == advice.sector;
             box(cx - 86, top + 149, 172, 78, focus ? Color(.20, .15, .12, 1) : Color(.04, .13, .17, 1));
             if (focus)
@@ -749,13 +783,8 @@ struct HudLayout {
             if (seconds > 0.)
                 std::snprintf(value, sizeof value, "%.3f s", seconds);
             label(seconds > 0. ? value : "-", cx, top + 195, 18, seconds > 0. ? white : pale, 0, .5f);
-            if (advice.compared) {
-                std::snprintf(value, sizeof value, "%+.3f s", advice.delta[i]);
-                label(value, cx, top + 216, 14, advice.delta[i] > 0. ? orange : mint, 0, .5f);
-            } else if (best > 0. && race.stored) {
-                std::snprintf(value, sizeof value, tr("Record  %.3f s", "Best  %.3f s"), best);
-                label(value, cx, top + 216, 12, mint, 0, .5f);
-            }
+            if (advice.compared)
+                label(advice.gap(i), cx, top + 216, 14, advice.delta[i] > 0. ? orange : mint, 1, .5f);
         }
         if (automatic) {
             label(tr("Tour complet en mode Sport", "Full lap in Sport mode"), x, top + 267, 18, mint, 1, .5f);
@@ -803,12 +832,7 @@ struct HudLayout {
 
     void firstArch(const iena::Cue &cue) {
         const float x = extent.x * .5f, h = extent.y;
-        const auto tone = cue.step == iena::Step::Invite ? orange : mint;
-        box(x - 222, h - 94, 444, 70);
-        box(x - 222, h - 94, 3, 70, tone);
-        label(cue.title, x - 204, h - 70, 13, tone, 1);
-        label(cue.hide, x + 204, h - 70, 12, pale, 0, 1);
-        label(cue.action, x - 204, h - 43, 16, white, 1);
+        iena::drawCard(*this, cue, x, h);
         if (cue.step != iena::Step::Approach && cue.step != iena::Step::Clear)
             return;
         // Project into the actual camera, keeping the flight reticle unobstructed.
@@ -839,6 +863,8 @@ struct HudLayout {
             return;
         float w = width / scale, h = height / scale, x = w * .5f, y = h * .5f;
         extent = {w, h, 0, 0};
+        if (replay && !paused && (replay->pending() || replay->playing()))
+            return replayHud(*this, *replay, pad, xbox, w, h);
         if (navigation && paused && navigation->expanded)
             return navigation->draw(*this, f, w, h);
         if (tour) {
@@ -931,6 +957,8 @@ struct HudLayout {
         if (timed) {
             if (paused || f.crashed || f.drillMiss || f.done) {
                 trialCard(f, *race, pad, xbox, paused);
+                if (replay && !paused)
+                    replayPrompt(*this, replay->info, pad, xbox, x, h);
                 if (f.done && !demo && !paused)
                     rewardHud(*this, race->reward, w, h);
                 return;
@@ -947,10 +975,12 @@ struct HudLayout {
             std::snprintf(value, sizeof value, tr("Musique  /  %s", "Music  /  %s"), music);
             label(value, x, 105, 13, mint, 1, .5f);
         }
-        const auto cue = ienaGuide && !demo && !mappedRadio && !armStatus && !radioNotice &&
-                                 viewId != 2 && viewId != 4
-                             ? iena::cue(f, pad, xbox)
-                             : iena::Cue{};
+        iena::Cue cue;
+        if (ienaGuide && f.paris && f.departure == 0 && !demo && !radioNotice &&
+            (!armStatus || mappedRadio) && viewId != 2 && viewId != 4) {
+            const auto key = SDL_GetKeyFromScancode(SDL_SCANCODE_Q, SDL_KMOD_NONE, false);
+            cue = iena::cue(f, pad, xbox, mappedRadio, key == SDLK_UNKNOWN ? !english : key == SDLK_A, takeoff);
+        }
         if (cue)
             firstArch(cue);
         else if (f.crashed || f.done || f.grounded || demo || f.flying < 5.) {
@@ -972,6 +1002,8 @@ struct HudLayout {
                   x, y + 6, 17, orange, 1, .5f);
             if (explain)
                 label(causeText(f.cause), x, y + 29, 13, white, 0, .5f);
+            if (replay)
+                replayPrompt(*this, replay->info, pad, xbox, x, h);
             return;
         }
         reticle(viewId);
@@ -990,15 +1022,14 @@ struct HudLayout {
 };
 
 struct Hud : private HudLayout {
+    using HudLayout::replay;
     using HudLayout::follow;
     using HudLayout::photo;
     using HudLayout::mysteryGame;
     using HudLayout::navigation;
-    using HudLayout::armStatus;
-    using HudLayout::mappedRadio;
+    using HudLayout::radioState;
     using HudLayout::ienaGuide;
     using HudLayout::guideVP;
-    using HudLayout::radioNotice;
     using HudLayout::radioOnly;
     using HudLayout::streetName;
     using HudLayout::tour;

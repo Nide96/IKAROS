@@ -46,6 +46,9 @@ struct Ghost {
     double seconds() const { return total(split); }
 
     bool validate() {
+        // Expose the alignment only once all gates and official splits agree.
+        gate = {};
+        std::array<double, 4> crossings{};
         if (course < 0 || course >= int(cityTrials.size()) || frames.size() < 4 ||
             frames.size() > maxFrames ||
             !std::all_of(split.begin(), split.end(), [](double s) { return s > 0. && s < 1200.; }))
@@ -75,7 +78,7 @@ struct Ghost {
             if (clock.advance(prev.p, a.p, a.t, dt))
                 return false;
             if (next != clock.next)
-                gate[next] = clock.last;
+                crossings[next] = clock.last;
         }
         if (!clock.complete())
             return false;
@@ -84,11 +87,12 @@ struct Ghost {
         for (int i = 0; i < 3; ++i)
             if (std::abs(clock.split[i] - split[i]) > .004)
                 return false;
+        gate = crossings;
         return true;
     }
 
     // Map race time onto each recorded segment, independently of the delay on
-    // the launch pad. Only the renderer consumes the returned pose.
+    // the launch pad. The silhouette and the HUD share this pose.
     std::optional<Frame> at(double t) const {
         if (frames.empty() || !(t >= 0. && t <= seconds()))
             return {};
@@ -108,6 +112,69 @@ struct Ghost {
         return Frame{t, glm::mix(a.p, b->p, part), glm::slerp(a.q, b->q, part)};
     }
 };
+
+// Same sign and precision as the result card. Only the official crossings
+// can give a time gap, never infer seconds from the drones' current speed.
+inline double splitDelta(const TrialClock &clock, const Splits &reference) {
+    double seconds = 0.;
+    for (int i = clock.first; i < clock.cleared(); ++i)
+        seconds += clock.split[i] - reference[i];
+    return std::llround(seconds * 1000.) * .001;
+}
+
+struct Pace {
+    enum Kind { Distance, Split, Finished } kind;
+    double delta; // Negative when the player leads.
+
+    const char *caption(bool imported) const {
+        if (kind == Finished)
+            return tr("FANTÔME ARRIVÉ", "GHOST FINISHED");
+        if (kind == Split)
+            return imported ? tr("CUMUL VS IMPORTÉ", "TOTAL VS IMPORTED")
+                            : tr("CUMUL VS RECORD", "TOTAL VS BEST");
+        return imported ? tr("FANTÔME IMPORTÉ", "IMPORTED GHOST")
+                        : tr("FANTÔME PERSO", "PERSONAL GHOST");
+    }
+    template <size_t N> void describe(char (&value)[N]) const {
+        if (!delta) {
+            std::snprintf(value, N, "%s", kind == Distance ? tr("À hauteur", "Level")
+                                                            : tr("Égalité   0.000 s", "Tied   0.000 s"));
+            return;
+        }
+        const char *state = delta < 0. ? tr("Avance", "Ahead") : tr("Retard", "Behind");
+        std::snprintf(value, N, kind == Distance ? "%s   %.1f m" : "%s   %.3f s", state, std::abs(delta));
+    }
+};
+
+// A ghost loaded by read() or fromLog() has been checked against the entire
+// course. Use its actual trajectory, never the independent sector records.
+inline std::optional<Pace> pace(const TrialClock &clock, V position, double now, const Ghost *ghost,
+                                bool assisted) {
+    if (assisted || !clock.active || clock.first || clock.next < 1 || clock.complete() ||
+        clock.start < 0. || now < clock.start || !ghost || ghost->course != clock.course ||
+        ghost->frames.size() < 4 || !(ghost->gate[3] > ghost->gate[2]))
+        return {};
+    const double t = clock.elapsed(now);
+    if (t >= ghost->seconds())
+        return Pace{Pace::Finished, std::llround((t - ghost->seconds()) * 1000.) * .001};
+    if (clock.cleared() && now - clock.last < 1.65)
+        return Pace{Pace::Split, splitDelta(clock, ghost->split)};
+    const auto pose = ghost->at(t);
+    if (!pose)
+        return {};
+    // Project on the route so altitude, lane changes and blind corners do
+    // not count as a lead. A small dead band keeps the cue stable.
+    const auto &track = clock.route();
+    const double metres = track.station(pose->p) - track.station(position);
+    return Pace{Pace::Distance, std::abs(metres) < .5 ? 0. : std::round(metres * 10.) * .1};
+}
+
+inline const char *ghostSaved(const Splits &previous) {
+    return total(previous) == 0.
+               ? tr("Premier chrono validé. Repars face à ton fantôme.",
+                    "First time set. Race your ghost on the next run.")
+               : tr("Fantôme mis à jour avec ton record.", "Ghost updated with your new best.");
+}
 
 inline fs::path name(int id, bool personal) {
     auto base = std::string(cityTrials.at(id).key) + "-sport-clean";
@@ -316,8 +383,20 @@ struct CircuitCue {
 struct Debrief {
     int sector = -1; // Zero-based practice target, or no sector to single out.
     bool compared = false;
+    double totalDelta = 0.;
     Splits delta{};
     std::string text, checkpoint;
+
+    // An interrupted trial also singles out one sector, but has no gap.
+    // Use the same wording and precision on both result cards.
+    std::string gap(int i) const {
+        if (!compared)
+            return {};
+        char value[48];
+        std::snprintf(value, sizeof value, "%s%+.3f s",
+                      i == sector ? tr("Plus lent   ", "Slower   ") : "", delta[i]);
+        return value;
+    }
 };
 
 // A time difference identifies a sector, not the cause of the delay. Suggest
@@ -327,8 +406,8 @@ inline const char *sectorTip(const CityTrial &track, int sector) {
         if (sector == 0)
             return tr("Reste dans l’axe des fresques.", "Hold the line between the murals.");
         if (sector == 1)
-            return tr("Ralentis au Louvre pour doubler la pointe de la Cité.",
-                      "Slow down at the Louvre to round the tip of the island.");
+            return tr("Ralentis au Louvre avant la pointe de la Cité.",
+                      "Slow down at the Louvre before the turn.");
         return tr("Remonte dès la sortie du Petit-Pont.", "Climb as soon as you clear Petit-Pont.");
     }
     if (track.tunnel()) {
@@ -415,10 +494,12 @@ inline Debrief debrief(const TrialClock &clock, const Personal &personal, bool a
     if (personal.best.course != clock.course ||
         !std::all_of(personal.previous.begin(), personal.previous.end(), valid) ||
         !std::all_of(clock.split.begin(), clock.split.end(), valid)) {
-        out.text = sectorTip(clock.route(), 0);
+        out.text = tr("Toutes les portes franchies.", "All gates cleared.");
         return out;
     }
     out.compared = true;
+    // Round the full flight once, independently of the three displayed gaps.
+    out.totalDelta = splitDelta(clock, personal.previous);
     for (int i = 0; i < 3; ++i) {
         // Compare at HUD precision. Tiny timing differences must not prompt
         // a retry for an apparent +0.000 s, or display a negative zero.

@@ -4,7 +4,10 @@ struct Tree { vec4 base; vec4 angleTint; };
 layout(std140,set=0,binding=0) readonly buffer Grove { Tree source[]; };
 layout(std140,set=0,binding=1) readonly buffer Boxes { vec4 limits[]; };
 layout(std140,set=0,binding=2) readonly buffer Districts { uvec4 groups[]; };
-layout(std140,set=1,binding=0) buffer Commands { uvec4 command[]; };
+// One indexed indirect draw per 32-byte slot. Keep vertex offset and
+// first instance at zero. The same layout backs the close shadow cache.
+struct Command { uvec4 indexed; uvec4 instanceAndPadding; };
+layout(std140,set=1,binding=0) buffer Commands { Command command[]; };
 struct DrawTree { Tree tree; vec4 transition; };
 layout(std140,set=1,binding=1) writeonly buffer Visible { DrawTree outputTree[]; };
 layout(std140,set=2,binding=0) uniform Cull {
@@ -16,7 +19,7 @@ layout(std140,set=2,binding=0) uniform Cull {
     uvec4 species[15];
 };
 void storeTree(uint kind, Tree tree, float weight) {
-    uint index=species[kind].y+atomicAdd(command[kind].y,1u);
+    uint index=species[kind].y+atomicAdd(command[kind].indexed.y,1u);
     outputTree[index]=DrawTree(tree,vec4(weight,0.,0.,0.));
 }
 void main() {
@@ -59,9 +62,9 @@ void main() {
     // commands and poses are retained until the same cascade is refreshed.
     if(blending.y>0. && dd<=blending.y) {
         uint cap=uint(blending.z);
-        uint slot=atomicAdd(command[30].y,1u);
+        uint slot=atomicAdd(command[30].indexed.y,1u);
         if(slot<cap) {
-            uint index=atomicAdd(command[15u+kind].y,1u);
+            uint index=atomicAdd(command[15u+kind].indexed.y,1u);
             uint baseSlot=species[14].y+species[14].w;
             outputTree[baseSlot+kind*cap+index]=DrawTree(tree,vec4(0.));
             return;

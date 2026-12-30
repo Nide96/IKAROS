@@ -39,6 +39,14 @@ constexpr unsigned genus(unsigned k) {
     return k == 6 ? 0u : k;
 }
 
+// Low towpath on the south side of the Square du Vert-Galant only.
+// The opposite row and the higher plane trees of Pont Neuf stay intact.
+inline bool vertGalant(F p) {
+    if (p.x < 3625.f || p.x > 3720.f || p.y > 3.f)
+        return false;
+    return std::abs(p.z + 16.f - .8f * (p.x - 3700.f)) < 4.f;
+}
+
 struct Branches {
     std::vector<QuayVertex> vertices;
     uint32_t seed;
@@ -94,15 +102,27 @@ struct Branches {
                 quad(point(i, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1));
     }
 
+    void join(const QuayVertex *lo, int lower, const QuayVertex *hi, int upper) {
+        for (int i = 0, k = 0; i < lower || k < upper;) {
+            const auto &a = lo[i], &b = hi[k];
+            if ((i + 1) * upper <= (k + 1) * lower)
+                vertices.insert(vertices.end(), {a, lo[++i], b});
+            else
+                vertices.insert(vertices.end(), {b, a, hi[++k]});
+        }
+    }
+
     // Paris close mesh. Follow five uneven root ridges from just below the
     // paving to the first fork. The radial normals also drive the measured
     // girth in shapeTree, so bake crevice shading into the wood instead.
     void parisTrunk(F joint) {
         // A wide, rounded shoulder on each side of the root, undercut at the
         // valley. Keep the high angular resolution below knee height.
-        constexpr int around[] = {25, 25, 25, 9, 9};
-        constexpr float profile[] = {1.f, .69f, .20f, .14f, .61f};
-        constexpr int rings = 5;
+        constexpr int around[] = {25, 25, 25, 9, 10, 10, 9};
+        constexpr float profile[] = {1.f, .60f, .15f, .09f, .53f};
+        constexpr int rings = std::size(around);
+        const F bow = radial(1.39f + 2.4f * type);
+        const F offset(joint.x, 0.f, joint.z);
         QuayVertex grid[rings][26];
         for (int j = 0; j < rings; ++j) {
             for (int i = 0; i <= around[j]; ++i) {
@@ -111,32 +131,44 @@ struct Branches {
                 const float wave = std::sin(a * 2.f + phase);
                 const float strength = .81f + .19f * std::cos(a * 3.f - phase);
                 const float ridge = j < 3 ? profile[k % 5] * strength : .5f + .5f * wave;
-                const F center[] = {F(.01f, -.43f, 0), F(0, .027f + .019f * wave, 0),
-                                    F(-.01f, .126f + .142f * ridge, .01f),
-                                    F(-.012f, .74f + .105f * wave, .024f), joint};
-                const float radii[] = {.334f + .222f * ridge, .304f + .224f * ridge,
-                                       .265f + .127f * ridge, .222f + .019f * ridge, .184f};
+                const F center[] = {F(.01f, -.43f, 0),
+                                    F(0, .065f + .024f * wave + .084f * ridge, 0),
+                                    F(-.01f, .16f + .197f * ridge, .01f),
+                                    F(0.f, .74f + .105f * wave, 0.f) + .024f * bow + .079f * offset,
+                                    1.30f * U + .054f * bow + .21f * offset,
+                                    joint - (.32f + .07f * wave) * U - .23f * offset,
+                                    joint + (.081f * wave + .041f * std::cos(3.f * a)) * U};
+                const float collar = .5f + .5f * std::cos(3.f * a + phase);
+                const float radii[] = {.314f + .481f * ridge * ridge,
+                                       .294f + .425f * ridge * ridge,
+                                       .265f + .147f * ridge,
+                                       .222f + .019f * ridge,
+                                       .22f,
+                                       .186f + .015f * collar,
+                                       .178f + .029f * collar};
                 const float flare = clamp(1.f - center[j].y, 0.f, 1.f);
-                const F n = radial(a + .074f * wave + .095f * flare);
+                // The exposed roots turn out from the flutes, then dip
+                // into the ground. Vary their run independently of girth.
+                const float twist = j < 3 ? (.17f - .065f * j) * std::sin(a + phase) : 0.f;
+                const F n = radial(a + .074f * wave + .095f * flare + twist);
                 const F p = center[j] + n * radii[j];
-                const float shade = .98f + .05f * wave + flare * (.41f * ridge - .38f)
-                                  - .21f * clamp(1.f - p.y / .19f, 0.f, 1.f);
-                grid[j][i] = vertex(p, n, bark() * shade, float(i) / around[j], p.y * .41f,
-                                    genus(type), radii[j]);
+                const float shade = .98f + .05f * wave + flare * (.41f * ridge - .38f) -
+                                    .21f * clamp(1.f - p.y / .19f, 0.f, 1.f) -
+                                    (j >= 5 ? .19f * (1.f - collar) : 0.f);
+                grid[j][i] =
+                    vertex(p, n, bark() * shade, float(i) / around[j], p.y * .41f, genus(type), radii[j]);
             }
         }
         // Join unequal loops by advancing the next angle in either ring.
         // At the seam position and normal repeat exactly, while u reaches one.
-        for (int j = 0; j + 1 < rings; ++j) {
-            const int lower = around[j], upper = around[j + 1];
-            for (int i = 0, k = 0; i < lower || k < upper;) {
-                const auto &a = grid[j][i], &b = grid[j + 1][k];
-                if ((i + 1) * upper <= (k + 1) * lower)
-                    vertices.insert(vertices.end(), {a, grid[j][++i], b});
-                else
-                    vertices.insert(vertices.end(), {b, a, grid[j + 1][++k]});
-            }
-        }
+        for (int j = 0; j + 1 < rings; ++j)
+            join(grid[j], around[j], grid[j + 1], around[j + 1]);
+        // Close the collar underneath the narrower leading stem, visible
+        // when diving through the crown. Its centre has no radial offset.
+        constexpr int last = rings - 1;
+        const auto cap = vertex(joint, U, bark() * .72f, .5f, joint.y * .41f, genus(type), .004f);
+        for (int i = 0; i < around[last]; ++i)
+            vertices.insert(vertices.end(), {grid[last][i], grid[last][i + 1], cap});
     }
 
     // The width channel lets a single mesh follow the measured girth of
@@ -151,24 +183,63 @@ struct Branches {
             F n = x * std::cos(u * 6.2831853f) + z * std::sin(u * 6.2831853f);
             // Old planes have pale patches. Undersides of branches collect
             // more occlusion than the lit bark along their ridges.
-            F tint = wood * (.92f + .12f * n.y + .055f * std::cos(18.84956f * u));
+            F tint = wood * (.954f + .108f * n.y + .055f * std::cos(18.84956f * u));
             return vertex(p + n * r, n, tint, u, p.y * .41f, genus(type), r);
         };
         for (int i = 0; i < sides; i++)
             quad(ring(i, a, r0), ring(i + 1, a, r0), ring(i, b, r1), ring(i + 1, b, r1));
     }
 
+    // Sweep one continuous tapered limb through the fork. Using three
+    // sides on the four fine twigs pays for the extra ring on the bough.
+    // The branch carries the same UV seam and frame through both bends.
+    void bough(F base, F bend, F end, float t) {
+        const F pull = bend - glm::mix(base, end, .48f);
+        const F path[] = {base, glm::mix(base, bend, .56f) + .033f * pull, bend, end};
+        const float width[] = {.151f - .054f * t, .121f - .04f * t, .091f - .022f * t, .043f};
+        constexpr int sides[] = {4, 4, 3, 3};
+        F along = glm::normalize(end - base);
+        F x = glm::normalize(glm::cross(along, abs(along.y) > .89f ? F(0, 0, 1) : U));
+        QuayVertex ring[4][5];
+        float v = base.y * .41f;
+        for (int j = 0; j < 4; ++j) {
+            F axis = glm::normalize(path[std::min(j + 1, 3)] - path[std::max(j - 1, 0)]);
+            x = glm::normalize(x - axis * glm::dot(axis, x));
+            F z = glm::cross(x, axis);
+            if (j)
+                v += .54f * glm::length(path[j] - path[j - 1]);
+            for (int i = 0; i <= sides[j]; ++i) {
+                float u = float(i) / sides[j], a = i == sides[j] ? 0.f : u * 6.2831853f;
+                F n = x * std::cos(a) + z * std::sin(a);
+                F tint = bark() * ((j ? .962f : .76f) + .135f * n.y);
+                ring[j][i] = vertex(path[j] + n * width[j], n, tint, u, v, genus(type), width[j]);
+            }
+        }
+        for (int j = 0; j < 3; ++j)
+            join(ring[j], sides[j], ring[j + 1], sides[j + 1]);
+    }
+
     // Anchor each spray at the actual end of a twig. Its normals describe
     // the crown volume, never the plane of the cutout. The silhouettes stay
     // fixed in object space, including in the Seine and in the shadow pass.
-    void spray(F origin, F out, F side, float spread, float length, F green) {
+    void spray(F origin, F out, F side, float spread, float length, F green, float roll = 0.f,
+               float phase = 0.f) {
         F tip = origin + out * length;
         F across = side * spread;
         auto point = [&](float u, float v) {
             F p = glm::mix(origin, tip, v) + across * (u * 2.f - 1.f);
             F n = glm::normalize(p - F(0, 6.17f, 0) + out * .85f);
             float light = .63f + .31f * v + .048f * (p.y - 5.f);
-            return vertex(p, n, green * light, u, v, firstSpray + forms[type].mask, 0.f);
+            if (roll != 0.f) {
+                // Cup the outer pair of corners around the shoot. The
+                // midpoint of the lower edge stays attached to its twig.
+                float edge = (2.f * u - 1.f) * roll;
+                p += glm::cross(out, across) * (edge * v);
+                F lobe = glm::normalize(p - origin + .57f * out);
+                n = glm::normalize(n + .68f * lobe);
+                light *= .96f + .11f * edge;
+            }
+            return vertex(p, n, green * light, u, v, firstSpray + forms[type].mask, phase);
         };
         quad(point(0, 0), point(1, 0), point(0, 1), point(1, 1));
     }
@@ -177,19 +248,22 @@ struct Branches {
         const Form &form = forms[type];
         const float width = form.spread, fork = form.fork;
         const F drift = radial(.71f + 1.44f * type) * form.lean;
-        const F joint(.025f, fork, -.048f), leader = F(-.13f, 5.6f, .06f) + .58f * drift;
+        const F joint = fork * U + .46f * drift + .063f * radial(1.8f * type);
+        const F leader = F(-.13f, 5.6f, .06f) + .58f * drift;
         if (near)
             parisTrunk(joint);
         else
             stem(F(0, -.43f, 0), joint, .25f, .186f, 5);
-        stem(joint, leader, .181f, .09f, near ? 7 : 4);
+        // Tuck the leader beneath the uneven collar instead of butting
+        // two bright horizontal edges against each other at the fork.
+        stem(joint - .158f * U, leader, .184f, .09f, near ? 7 : 4);
         const int count = 10;
         for (int j = 0; j < count; ++j) {
             float a = 2.399963f * j + signedUnit() * .26f;
             F d = radial(a), side(-d.z, 0, d.x);
             bool top = j == count - 1;
             float t = float(j) / (count - 1);
-            F base = glm::mix(joint, leader, .5f * (t + t * t));
+            F base = glm::mix(joint, leader, .5f * (t + t * t)) - (.104f * (1.f - t)) * U;
             // The broad trees carry heavier lateral boughs and lower tips.
             // Alternate short and long sweeps to break up the helical outline.
             float profile = std::sqrt(1.f - t * t);
@@ -197,18 +271,22 @@ struct Branches {
                 profile *= 1.f - .24f * t;
             if (type == 1 || type == 5)
                 profile *= .88f + .29f * std::sin(t * 3.1f);
-            float reach = top ? .20f : width * (1.94f + .39f * signedUnit()) * profile;
-            float height = top ? 7.89f : glm::mix(fork + form.rise, 7.44f, t) + .39f * signedUnit();
+            // The same side of each branch fan grows into the light.
+            // Retain a high central shoot on limes and upright planes.
+            const float fan = std::cos(2.f * a + 1.21f * type);
+            const float extension = type == 2 || type == 6 ? .08f : .19f;
+            float reach =
+                top ? .20f : width * (1.90f + .37f * signedUnit()) * profile * (1.f + extension * fan);
+            float height =
+                top ? 7.89f : glm::mix(fork + form.rise, 7.44f, t) + .37f * signedUnit() + .26f * fan;
             F end = d * reach + height * U + drift * (.4f + .7f * t);
-            F bend = glm::mix(base, end, .48f) + side * (.43f * signedUnit()) + d * form.shoulder +
-                     U * (.24f * std::sin(a * 3.4f) + form.drop * (1.f - t) * .35f);
-            if (near) {
-                // Trade 40 triangles on the upper branches for 40 at street level.
-                stem(base, bend, .116f, .081f, 5);
-                stem(bend, end, .083f, .043f, 4);
-            } else {
-                stem(base, bend, .115f, .081f, 3);
-                stem(bend, end, .082f, .047f, 3);
+            F bend = glm::mix(base, end, .48f) + side * (.325f * signedUnit()) + d * (.76f * form.shoulder) +
+                     U * (.196f * std::sin(a * 3.4f) + form.drop * (1.f - t) * .35f);
+            if (near)
+                bough(base, bend, end, t);
+            else {
+                stem(base, bend, .142f - .05f * t, .089f - .022f * t, 3);
+                stem(bend, end, .092f - .022f * t, .043f, 3);
             }
             // Both levels use the same origins, colours and axes. No card
             // pops and no change of random sequence when the wood simplifies.
@@ -223,7 +301,7 @@ struct Branches {
                     glm::normalize(lateral * (top ? .63f : width) + U * (rise + .21f * signedUnit()));
                 F start = anchor + direction * (top ? .34f : .42f + .29f * unit());
                 if (near)
-                    stem(anchor, start, .051f, .022f, 4);
+                    stem(anchor, start, .051f, .022f, 3);
                 else {
                     // A triangular rib is enough at subpixel diameters.
                     F r = glm::normalize(glm::cross(direction, side)) * .051f;
@@ -240,13 +318,23 @@ struct Branches {
                 F tint = form.leaf * (.91f + .12f * t + .145f * signedUnit()) + flush * F(14, 7, -4);
                 // Keep neighbouring sprays in a coherent colour family. Cool
                 // the inner twigs and warm the exposed rim, identical at both LODs.
-                const float exposure = clamp((reach - .8f) * .52f + .7f * t - (k == 3 ? .68f : 0.f),
-                                             0.f, 1.f);
+                const float exposure =
+                    clamp((reach - .8f) * .52f + .7f * t - (k == 3 ? .68f : 0.f), 0.f, 1.f);
                 tint += glm::mix(F(-13, -5, 6), F(11, 5, -4), exposure);
-                spray(start, direction, x * std::cos(tilt) + y * std::sin(tilt), size * .63f, size, tint);
+                // Uneven lobes leave skylights between neighbouring fans.
+                // Balance their projected area without adding leaf cards.
+                const float roll = .31f * std::cos(2.4f * j + .77f * k + type);
+                tint = glm::mix(tint, F(104, 127, 79), .12f);
+                F crossbar = x * std::cos(tilt) + y * std::sin(tilt);
+                // The radius byte is free on leaves. Interleave phases by
+                // a step coprime to 255, identical at both LODs.
+                const int index = 2 * (j * 4 + k);
+                auto phase = [](int i) { return float((i * 157 + 47) % 255) / 255.f; };
+                spray(start, direction, crossbar, size * .62f, size, tint, roll, phase(index));
                 F axis = glm::normalize(direction + (k % 2 == 0 ? .42f : -.42f) * x + (.30f + .16f * t) * U);
-                F across = glm::normalize(glm::cross(axis, x * std::cos(tilt) + y * std::sin(tilt)));
-                spray(start, axis, across, size * .58f, size * .94f, tint * 1.07f);
+                F across = glm::normalize(glm::cross(axis, crossbar));
+                spray(start, axis, across, size * .55f, size * (.89f - .23f * roll), tint * 1.04f, -roll,
+                      phase(index + 1));
             }
         }
     }
@@ -254,13 +342,17 @@ struct Branches {
 inline std::vector<QuayVertex> tree(unsigned type, bool detailed) {
     Branches model{{}, 29357u + type * 337u, type, detailed};
     model.grow();
-    // Respect the original measured height. Both LODs have identical tips.
+    // One affine rescale above the girth ring. Never split the lower
+    // edge of a spray across the breakpoint, as that pulls the midpoint
+    // away from its twig, especially on nearly vertical fans.
     float top = 0.f;
     for (const auto &v : model.vertices)
         top = max(top, v.p.y);
+    constexpr float ring = 1.30f;
+    const float stretch = (10.f - ring) / (top - ring);
     for (auto &v : model.vertices)
-        if (v.p.y > 5.f)
-            v.p.y = 5.f + (v.p.y - 5.f) * (5.f / (top - 5.f));
+        if (v.p.y > ring)
+            v.p.y = ring + (v.p.y - ring) * stretch;
     return std::move(model.vertices);
 }
 } // namespace ik::canopy

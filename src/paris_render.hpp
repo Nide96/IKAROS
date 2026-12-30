@@ -8,6 +8,47 @@ uniform int parisDetail;
 float parisNoise(vec2 p) {
  return fract(52.982 * fract(dot(p,vec2(.06711,.005837))));
 }
+// Opaline lantern with a flared bronze frame. Keep the lamp's old anchor;
+// the bright part is the small mantle behind the glass. The seams converge
+// to their mean coverage as a lantern becomes smaller than a few pixels.
+vec3 parisLantern(vec2 uv,vec3 glass,vec3 n,vec3 ray,vec3 light,int hour,vec2 weather) {
+    vec2 p=2.*uv-1.;
+    vec2 footprint=fwidth(p);
+    float aa=clamp(.53*max(footprint.x,footprint.y),.016,.31);
+    float farMix=smoothstep(.22,.91,max(footprint.x,footprint.y));
+    float side=1.-abs(n.y);
+    float edge=max(abs(p.x)-.105*p.y*side,abs(p.y));
+    float pane=1.-smoothstep(.824-aa,.824+aa,edge);
+    float band=1.-smoothstep(.035,.035+aa,abs(p.y-.52));
+    pane*=1.-.91*band*side;
+    pane=mix(pane,.60,farMix);
+    float storm=clamp(.53*weather.x+.33*weather.y,0.,1.);
+    float power=hour==2?1.:storm+(hour==1?.18:0.);
+    float rim=1.-abs(dot(n,ray));
+    float sky=.5+.5*reflect(ray,n).y;
+    vec3 paneTint=vec3(.236,.286,.31)+vec3(.19,.254,.308)*(sky+.31*rim*rim);
+    vec3 bronze=vec3(.132,.162,.151)*light;
+    float core=exp2(-dot(p*p,vec2(8.,4.)));
+    core=mix(core,.18,farMix);
+    vec3 glow=mix(vec3(1.,.565,.213),vec3(.909,.926,1.),step(.75,glass.b));
+    vec3 lit=paneTint*(.57+.32*light)+glow*power*(.56+1.66*core);
+    return mix(bronze,lit,pane);
+}
+// Uplight the ironwork from the successive platforms. The inside of
+// the four legs catches more of the wash than the outward bracing.
+// Evaluate the same static lighting for direct and reflected views.
+vec3 ironFloodlight(vec3 p,vec3 n) {
+ vec2 centre=vec2(337.05,-156.18)-p.xz;
+ float inward=dot(n.xz,centre)*inversesqrt(1.+dot(centre,centre));
+ float faces=clamp(.53+.37*inward-.45*n.y,.08,1.);
+ float landings=exp2(-.28*abs(p.y-64.6))+exp2(-.32*abs(p.y-122.7))+
+                exp2(-.23*abs(p.y-283.));
+ float upper=smoothstep(104.,147.,p.y);
+ float wash=.28+.73*faces+.40*landings+.17*upper;
+ vec3 lamp=mix(vec3(.94,.449,.114),vec3(1.13,.731,.272),
+               clamp(.46*faces+.31*upper+.42*landings,0.,1.));
+ return lamp*wash;
+}
 // Warm the high end of dry flagstone and gravel. The curve is evaluated
 // on the stone itself so shadow and light get the same material response.
 // Leave dark joints, road paint, illuminated inlays and snow to their passes.
@@ -663,6 +704,58 @@ vec3 westPortal(vec3 rgb,vec3 p,vec3 n,int group,float dist) {
  }
  return mix(rgb,result,mask);
 }
+// Pont Neuf. The underside shares the deck's aerial UVs in IKP2. Unroll
+// the two elliptical barrels in metres instead. The bearing and pier
+// stations match seinePiers. Coordinates are independent of mesh normals,
+// so courses join across facets, including in the reflected view.
+vec3 neufVault(vec3 base,vec3 p,float dist) {
+ bool south=p.z>15.;
+ vec2 axis=south?vec2(.86317,.50491):vec2(.87676,.48092);
+ vec2 d=p.xz-(south?vec2(3741.008,53.030):vec2(3839.810,-120.538));
+ float pitch=south?13.525:21.188;
+ float along=dot(d,axis), station=dot(d,vec2(-axis.y,axis.x));
+ float bay=floor(station/pitch);
+ // The end ramps replace the elliptical profile at the outer abutments.
+ if(south ? (bay< -1. || bay>2.) : (bay<0. || bay>5.)) return base;
+ float x=station-(bay+.5)*pitch;
+ float radius=south?4.963:8.794;
+ // First two terms of the elliptic arc length, measured from the crown.
+ // Keep the extension at the springing finite on skew abutments.
+ float theta=atan(x*(4.7/radius),max(.04,p.y-2.3));
+ float arc=.5*(radius+4.7)*theta+.25*(radius-4.7)*sin(2.*theta);
+ vec2 uv=vec2(along,arc);
+ vec2 block=uv/vec2(.94,.39)+vec2(.0,.5);
+ vec2 aa=max(vec2(.0001),fwidth(block));
+ // Stagger the short joints only after measuring the continuous footprint.
+ block.x+=.5*mod(floor(block.y),2.);
+ float seam=max(stripeCoverage(block.x,.014,aa.x),stripeCoverage(block.y,.032,aa.y));
+ vec2 edge=(.5-abs(fract(block)-.5))/aa;
+ float resolved=1.-smoothstep(.19,.86,max(aa.x,aa.y));
+ float grain=(noise21(floor(block)+bay*vec2(5.,29.))-.5)*
+             smoothstep(0.,.77,min(edge.x,edge.y))*resolved;
+ vec2 tile=uv+vec2(3.21,1.77)*bay;
+ float pores=layer(tile*.41,1.).a-.67;
+ float wash=layer(tile*vec2(.116,.17),1.).a-.67;
+ float mouth=smoothstep(5.1,9.42,abs(along)+2.*wash);
+ float stain=smoothstep(.055,.34,-wash-.16*pores-.078*grain);
+ float finish=1.+.57*pores+.43*wash+.122*grain-.196*seam-(.084+.21*mouth)*stain;
+ vec3 stone=base*vec3(.97,1.065,1.20)*(1.-.10*mouth);
+ // A narrow diffuser under the crown, with the spill broader than
+ // the source. Suppress the fitting entirely in unlit daylight views.
+ if(lighting==2) {
+    float strip=1.-smoothstep(8.67,9.68,abs(along));
+    float spill=exp2(-.24*arc*arc)*(.91+.09*wash)*strip;
+    stone+=vec3(.37,.267,.153)*spill;
+    float lens=band(arc,.054,.5*aa.y*.39)*strip;
+    stone=mix(stone,vec3(1.04,.82,.52),lens);
+ }
+ // Do not carry the strip onto the hidden underside of the deck or
+ // the bottom faces of the projecting cutwaters that share this tag.
+ float weight=(1.-smoothstep(82.,182.,dist))*smoothstep(2.31,3.54,p.y)*
+              (1.-smoothstep(8.07,8.24,p.y))*(1.-smoothstep(9.96,10.05,abs(along)))*
+              (1.-smoothstep(radius,radius+.13,abs(x)));
+ return mix(base,stone*finish,weight);
+}
 // One material tag per triangle. See tools/paris_monuments.py. The regular
 // city batches use the same byte for other purposes and bypass this path.
 vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
@@ -675,6 +768,7 @@ vec3 monumentFinish(vec3 rgb,vec3 p,vec3 n,vec3 ray,vec2 st,int tag,
  if(group==1) {
     // De-lit roof detail is premultiplied about neutral. Ignore any
     // horizontal projection on a fascia or the underside of a bridge.
+    if(site==25 && n.y<-.32 && dist<185.) return neufVault(rgb,p,dist);
     vec4 delta=texture(monumentMaps,vec3(st,float(site)));
     float cover=smoothstep(.22,.62,n.y);
     rgb*=1.+(delta.rgb*1.9921875-1.)*cover*.92;
@@ -1227,11 +1321,15 @@ vec3 rivoliStreet(vec3 original,vec2 p,float dist,inout float gloss) {
 // bevel and the wall share a single vertical projection even on a ramp
 // whose normal crosses the horizontal or dominant-axis thresholds.
 bool quayCourses(vec3 p) {
-    if(p.x>164. && p.x<254.) {
+    if(p.x> -78. && p.x<346.) {
         vec2 d=p.xz-vec2(106.34782,-385.68108);
         float s=dot(d,vec2(.703092,.711099));
-        return s>126. && s<162. && abs(dot(d,vec2(.711099,-.703092)))<31.;
+        return s> -36. && s<171. && abs(dot(d,vec2(.711099,-.703092)))<151.;
     }
+    // Both sides of the short arm, and the south wall of Vert-Galant.
+    // Avoid flipping from XY to ZY on every other survey triangle.
+    if(p.x>3992. && p.x<4205. && abs(p.z-429.-.5*(p.x-4181.))<43.) return true;
+    if(p.x>3625. && p.x<3724. && abs(p.z+16.-.8*(p.x-3700.))<15.) return true;
     if(p.x>3678. && p.x<3715.)
         return abs(p.z+188.-.32*(p.x-3690.))<6.5;
     if(p.x>4193. && p.x<4226. && abs(p.z-422.-.55*(p.x-4204.))<7.) return true;
@@ -1240,8 +1338,61 @@ bool quayCourses(vec3 p) {
 vec2 quayUV(vec3 p) {
     // At Iéna the river runs diagonally. Use the same chainage as
     // the apron, so neither axis dominates when the normal rotates.
-    if(p.x<254.) return vec2(dot(p.xz-vec2(106.34782,-385.68108),vec2(.711099,-.703092)),p.y);
-    return p.xy;
+    if(p.x<346.) return vec2(dot(p.xz-vec2(106.34782,-385.68108),vec2(.711099,-.703092)),p.y);
+    // Flat caps and short perpendicular returns are part of the survey
+    // mesh. Do not collapse their second coordinate onto a vertical wall.
+    // The geometric plane is constant over a triangle, unlike the blended
+    // shading normals on the shoulders. Keep courses level across corners.
+    vec3 plane=abs(cross(dFdx(p),dFdy(p)));
+    if(plane.y>1.55*max(plane.x,plane.z)) {
+        vec2 axis=p.x>3900.?vec2(.894427,.447214):vec2(.780869,.624695);
+        return vec2(dot(p.xz,axis),dot(p.xz,vec2(-axis.y,axis.x)));
+    }
+    return vec2(plane.x>1.65*plane.z?p.z:p.x,p.y);
+}
+// Cut stone on the river walls only. Work in metres up to the last step:
+// continuous derivatives for the staggered joints, mipmapped scan for
+// the chips and streaks, no dependence on the camera or water animation.
+vec3 quayStone(vec3 base,vec3 p,float dist) {
+    vec2 uv=quayUV(p);
+    vec2 fw=max(fwidth(uv),vec2(.0005));
+    float pores=layer(uv*.327,1.).a-.67;
+    float stain=layer(uv*vec2(.064,.091),1.).a-.67;
+    float run=layer(uv*vec2(.092,.012),0.).a-.32;
+    // Each course has its own pitch. Dampen the short joints as a pixel
+    // starts to straddle two courses, preserving the long horizontal bed.
+    float row=floor(uv.y/.436);
+    float pitch=1.03+.29*noise21(vec2(row,3.8));
+    vec2 scale=vec2(pitch,.436);
+    vec2 tile=uv/scale;
+    vec2 aa=fw/scale;
+    tile.x+=.5*mod(row,2.);
+    vec2 edge=(.5-abs(fract(tile)-.5))/aa;
+    float resolved=1.-smoothstep(.20,.79,max(aa.x,aa.y));
+    float tone=(noise21(floor(tile))-.5)*smoothstep(.0,.71,min(edge.x,edge.y))*resolved;
+    float erosion=smoothstep(.04,.19,-pores-.53*stain);
+    float width=.016+.017*erosion;
+    float bed=stripeCoverage(tile.y,width/scale.y,aa.y);
+    float end=stripeCoverage(tile.x,width/pitch,aa.x)*smoothstep(0.,.61,edge.y);
+    float joint=max(bed,end);
+    // A brighter worn upper arris, shadow immediately below the next
+    // projecting stone. Both converge to the same mean at grazing angles.
+    float lip=stripeCoverage(tile.y+.062,.069,aa.y)-stripeCoverage(tile.y-.062,.069,aa.y);
+    float wash=smoothstep(.044,.193,-run-.54*stain);
+    float stone=1.027+.76*pores+.51*stain+.138*tone-.34*joint-.094*lip-.131*wash;
+    // Capillary wetting is wider than the green growth. Salt dries just
+    // above it. The joint stays damp longer than the cut face.
+    float rise=p.y+1.46*stain+.76*pores-.27*wash-.06*joint;
+    float damp=1.-smoothstep(.18,1.42,rise);
+    float moss=(1.-smoothstep(.28,.92,rise))*smoothstep(-.093,.083,-run-.69*pores+.04*joint);
+    // Moss remains in shaded, damp mortar well above the water mark.
+    float growth=joint*smoothstep(.03,.24,-stain-.52*pores+.12*wash);
+    moss=max(moss,.78*growth*resolved);
+    float salt=band(rise-1.09,.076,.085+.56*fw.y)*(1.-wash);
+    vec3 tint=vec3(1.)+vec3(.04,.016,-.05)*tone+vec3(.079,.074,.054)*salt;
+    tint*=mix(vec3(1.),vec3(.52,.564,.539),damp);
+    tint*=mix(vec3(1.),vec3(.687,.818,.572),moss);
+    return base*mix(vec3(1.),tint*max(.34,stone),1.-smoothstep(80.,220.,dist));
 }
 // Long courses of limestone follow the piers down to the wet line.
 // Project downwards-facing vaults on the deck plane to avoid stretched joints.
@@ -1259,7 +1410,8 @@ vec3 limestone(vec3 base, vec3 pos, vec2 plane, float dist) {
 }
 vec3 parisStone(vec3 base,vec3 p,vec3 n,float dist,bool bank) {
     vec2 axis=abs(n.x)>abs(n.z)?p.zy:p.xy;
-    vec2 plane=bank && quayCourses(p) ? quayUV(p) : (abs(n.y)>.69?p.xz:axis);
+    if(bank && quayCourses(p)) return quayStone(base,p,dist);
+    vec2 plane=abs(n.y)>.69?p.xz:axis;
     return limestone(base,p,plane,dist);
 }
 vec3 parisStone(vec3 base,vec3 p,vec3 n,float dist) {
@@ -1542,7 +1694,7 @@ vec3 petitPontPaving(vec3 p,vec3 n,float dist,inout float gloss,out float wall) 
     vec3 walk=mix(coping,slabs,line)*(1.+.84*grit+.50*patina-.35*(inner+back)*fade);
     if(wall>0.) {
         vec3 face=vec3(.575,.539,.478);
-        if(dist<220.) face=limestone(face,p,quayUV(p),dist);
+        if(dist<220.) face=quayStone(face,p,dist);
         walk=mix(walk,face,wall);
     }
     return walk;
@@ -1551,7 +1703,7 @@ vec3 petitPontPaving(vec3 p,vec3 n,float dist,inout float gloss,out float wall) 
 // Pedestrian lower banks. The centre lines are those used to lay out the
 // walking circuits. Gate on elevation to leave the bridge decks and high
 // quays untouched. Transverse curb, warm setts and finer central aggregate.
-vec3 quaisPaving(vec3 base, vec3 point, float dist, inout float gloss) {
+vec3 quaisWalk(vec3 base, vec3 point, float dist, inout float gloss) {
     if(point.y>4.0 || point.y<.56 || point.x< -138. || point.x>5190. || dist>240.)return base;
     vec2 p=point.xz;
     float x=p.x, side=1., width=10., edge=0.;
@@ -1630,6 +1782,54 @@ vec3 quaisPaving(vec3 base, vec3 point, float dist, inout float gloss) {
     paving*=1.+grain*.73-.38*drain*farfade;
     gloss*=1.-.86*weight;
     return mix(base,paving,weight);
+}
+
+// Small open tree pits in the paving. Match the actual trunk centres,
+// including the uneven gaps in the row on the upper Petit-Pont walk.
+// Evaluate on the ground itself so the dirt and contact shade cannot float.
+vec3 quaisPaving(vec3 base, vec3 p, float dist, inout float gloss) {
+    base=quaisWalk(base,p,dist,gloss);
+    if(dist>112.) return base;
+    vec2 root;
+    float radius;
+    if(p.x>4044. && p.x<4115. && p.y>7.5 && p.y<8.7 &&
+       abs(p.z-347.66-.566*(p.x-4088.656))<2.) {
+        if(p.x<4079.9) {
+            if(p.x<4061.3)
+                root=p.x<4049.3?vec2(4046.229,323.652):p.x<4055.3?vec2(4052.396,327.032):vec2(4058.277,330.323);
+            else
+                root=p.x<4067.3?vec2(4064.288,333.848):p.x<4073.5?vec2(4070.425,337.342):vec2(4076.53,340.841);
+        } else {
+            if(p.x<4097.7)
+                root=p.x<4086.?vec2(4083.291,344.472):p.x<4091.7?vec2(4088.656,347.66):vec2(4094.687,350.912);
+            else
+                root=p.x<4103.8?vec2(4100.795,354.503):p.x<4110.?vec2(4106.862,357.915):vec2(4112.9,361.4);
+        }
+        radius=1.07;
+    } else if(p.x>78. && p.x<100. && p.z> -161. && p.z< -136. && p.y>2.2 && p.y<2.9) {
+        root=p.x<85.?vec2(79.0125,-137.344):p.x<95.?vec2(91.625,-151.66):vec2(99.0125,-159.344);
+        radius=.54;
+    } else return base;
+    vec2 q=(p.xz-root)/radius;
+    float reach=length(q);
+    if(reach>1.45) return base;
+    float fade=1.-smoothstep(68.,112.,dist);
+    float grain=layer(p.xz*.87,1.).a-.67;
+    float wear=layer(p.xz*.32,1.).a-.67;
+    // Let the exposed soil follow individual roots. Vary the width
+    // and angle per tree and keep a soft grassy edge in the distance.
+    float seed=parisNoise(floor(root*8.));
+    vec2 axis=vec2(sin(6.283*seed),cos(6.283*seed));
+    vec2 along=vec2(dot(axis,q),dot(vec2(-axis.y,axis.x),q));
+    float hollow=length(along*vec2(.93,1.14)+vec2(.086,-.043));
+    float furrows=dot(sin(along*vec2(8.7,11.3)+6.28*seed),vec2(.064,.046));
+    float lip=hollow+.81*wear+.35*grain+furrows+.14*(seed-.5);
+    float dirt=(1.-smoothstep(.67,1.09,lip))*(1.-smoothstep(1.09,1.36,reach));
+    float moss=smoothstep(.43,.88,lip)*smoothstep(-.14,.085,wear-.28*grain+.42*furrows);
+    vec3 earth=mix(vec3(.286,.226,.173),vec3(.238,.288,.137),moss)*(1.+1.33*grain+.77*wear);
+    float contact=1.-smoothstep(.24,1.13,reach+.48*furrows);
+    gloss*=1.-dirt*fade;
+    return mix(base,mix(base,earth,dirt)*(1.-.53*contact),fade);
 }
 
 // A small palette of cut limestone, laid at the angle of the palace or

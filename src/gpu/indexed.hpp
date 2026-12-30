@@ -1,6 +1,7 @@
 #pragma once
 #include "perth.hpp"
 #include <bit>
+#include <limits>
 
 namespace ik::gpu::city {
 // Scratch owned by one decoder. Keep the original order of every triangle,
@@ -18,6 +19,29 @@ class IndexCache {
 
   public:
     std::vector<uint16_t> indices;
+
+    // The permanent meshes can exceed 65536 unique vertices. Use a small
+    // direct-mapped cache for local reuse (quad corners, adjacent rings)
+    // without allocating a hash table as large as the entire city.
+    // A collision only misses a reuse. Never merge by position alone.
+    static std::vector<uint32_t> resident(std::vector<QuayVertex> &data) {
+        if (data.size() > std::numeric_limits<uint32_t>::max())
+            throw std::length_error("Maillage résident trop volumineux");
+        std::array<uint32_t, 1024> recent{};
+        std::vector<uint32_t> result;
+        result.reserve(data.size());
+        uint32_t used = 0;
+        for (const auto &q : data) {
+            auto &slot = recent[hash(q) & (recent.size() - 1)];
+            if (!slot || std::memcmp(&data[slot - 1], &q, sizeof q)) {
+                data[used++] = q;
+                slot = used;
+            }
+            result.push_back(slot - 1);
+        }
+        data.resize(used);
+        return result;
+    }
 
     void pack(std::vector<QuayVertex> &data) {
         constexpr size_t limit = 1u << 16;

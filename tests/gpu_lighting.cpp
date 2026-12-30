@@ -1,6 +1,7 @@
 // CPU only. Exercise the bake, the installed file format and the shadow transform.
 #include "gpu/bake.hpp"
 #include "gpu/lighting.hpp"
+#include "gpu/rail_visibility.hpp"
 
 using namespace ik;
 using namespace ik::gpu;
@@ -46,6 +47,47 @@ static void shadowTest() {
     check(glm::length(cells - glm::round(cells)) < .01f, "Recenter shifted texel phase");
 }
 
+static void movingShadowTest() {
+    const F eye(3717.f, 2.5f, 59.f);
+    for (int side : {nearSide, 3072})
+        for (auto sun : {glm::normalize(F(-.93, .48, .64)), glm::normalize(F(-.685, .291, -1.))}) {
+            const F u = glm::normalize(glm::cross(U, sun)), v = glm::cross(sun, u);
+            for (F shift : {F(0), u, -u, v, -v}) {
+                const M vp = solarMatrix(eye + shift * sharedFrameDistance, sun, nearRadius, side);
+                const MovingShadowArea area(vp, eye, side);
+                const auto view = railView(area.culling);
+                check(glm::all(glm::greaterThanEqual(area.lo, glm::ivec2(0))) &&
+                          glm::all(glm::lessThanEqual(area.hi, glm::ivec2(side))) &&
+                          glm::all(glm::lessThan(area.hi - area.lo, glm::ivec2(side * 3 / 4))),
+                      "Invalid moving shadow scissor");
+                auto sampled = [&](F receiver) {
+                    // Bound three whole texels in both directions, including
+                    // the outer ring and bilinear neighbours.
+                    const F2 q(vp * glm::vec4(receiver, 1));
+                    const F2 pixel = (F2(.5f) + q * F2(.5f, -.5f)) * float(side);
+                    check(glm::all(glm::greaterThan(pixel - F2(3), F2(area.lo))) &&
+                              glm::all(glm::lessThan(pixel + F2(3), F2(area.hi))),
+                          "Receiver taps clipped by the moving shadow scissor");
+                };
+                for (F dir : {u, -u, v, -v}) {
+                    sampled(eye + 32.055f * dir);
+                    // The hull can be visible from under the water plane.
+                    F hull = F(eye.x, -.01f, eye.z) + 31.9f * dir;
+                    if (hull.y >= -.01f)
+                        sampled(hull);
+                    // An off-camera caster can extend into the sampled
+                    // area while its centre is far outside the rectangle.
+                    const F pivot = eye + 38.f * dir + 90.f * sun;
+                    check(!view.intersects({pivot, F(.1f), 0, 0}) && view.intersects({pivot, F(7), 0, 0}),
+                          "Caster crossing the edge rejected by its centre");
+                }
+                const auto below = MovingShadowArea(vp, F(eye.x, -1, eye.z), side);
+                check(below.lo == glm::ivec2(0) && below.hi == glm::ivec2(side) && below.culling == vp,
+                      "Submerged camera must retain the full moving shadow map");
+            }
+        }
+}
+
 // lighting.glsl combines the two visibility maps with min(). Check
 // the shortcut on a grid and on either side of the rounding margin.
 static void shadowMinimumTest() {
@@ -70,6 +112,7 @@ static void shadowMinimumTest() {
 int main(int, char **argv) {
     probeTest();
     shadowTest();
+    movingShadowTest();
     shadowMinimumTest();
     auto dir = std::filesystem::absolute(argv[0]).parent_path() / "gpu";
     for (auto d : {gi::paris, gi::perth, gi::lake}) {

@@ -4,7 +4,28 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
 
-**[Version stable 0.62.1](docs/v147/README.md)** · Linux x86-64 · [AppImage et Flatpak](#jouer-sans-compiler) · [Compiler le jeu](#compiler-le-jeu) · [Version précédente 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
+**Linux x86-64** · [Version stable](https://github.com/Nide96/IKAROS/releases/latest) · [Installer la 0.67.0](#jouer-sans-compiler) · [Compiler la 0.67.0](#compiler-le-jeu)
+
+## [0.67.0 · Dans le sillage du drone](docs/v154/README.md)
+
+**Linux x86-64** · [Guide de vol](docs/v154/README.md) · [Mesures et limites](docs/v154/README.md#repères-de-performance-et-limites) · [Relecture FPV](docs/v154/README.md#comprendre-une-porte-manquée)
+
+Vise une arche du pont d’Iéna en GPS. Passe en Sport FPV et tente les **8,2 s** de la médaille d’or. Si tu rates une porte, remonte le vol par pas d’un quart de seconde pour revoir ton geste. À l’arrivée, le bilan te propose un secteur à retravailler en fonction de ton record.
+
+| À Iéna · Le sillage suit la péniche | Vert-Galant · Virage en FPV |
+| :---: | :---: |
+| [![Une péniche laisse deux bras d’écume sous la tour Eiffel](docs/v154/images/sillage.jpg)](docs/v154/images/sillage.jpg) | [![Le drone prend de l’angle devant la balise bleue du Vert-Galant](docs/v154/images/vert-galant.jpg)](docs/v154/images/vert-galant.jpg) |
+
+- **Premier vol** · Depuis l’accueil, **I** ouvre **Découvrir Iéna**. Appuie sur **Espace**, monte à 2 m et suis le guide. **F4** lance le chrono du pont.
+- **Vol libre Vulkan** · En vue extérieure, approche-toi de l’eau, glisse de côté puis remonte. Le souffle des quatre hélices suit le mouvement du drone et s’efface au-delà de 3,50 m.
+- **Chrono complet** · Depuis l’accueil, **C** ouvre les défis. Choisis **Paris → Tuileries · Notre-Dame**, puis **Entrée** et **Espace**. Garde les instruments visibles pour lire **ALT. SEINE** et affiche les FPS avec **F9** sous Vulkan.
+
+*Le tournage et les mesures de la 0.67 proviennent de la version de développement 0.67.0-dev. Les résultats dépendent du trajet et du matériel.*
+
+© IGN · Immergis / Ville de Paris · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits de Paris](CREDITS.md) · [Données adaptées](assets/paris/NOTICE.txt) · [ODbL](assets/paris/)
+
+<details>
+<summary>Film et guide de la 0.62.1 · Tuileries et Notre-Dame</summary>
 
 ## Du tunnel des Tuileries à Notre-Dame · 0.62.1
 
@@ -16,9 +37,11 @@
 
 Depuis l’accueil, appuie sur **C** et choisis **Paris → Tuileries · Notre-Dame**. Valide avec **Entrée**, puis lance le vol avec **Espace**. Depuis les sources, `./jouer.sh --cathedrale` ouvre le plan de vol sur le parcours complet.
 
-[**Voir le défi complet · 2 min 04 · 720p60**](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-Tuileries-Notre-Dame.mp4) · [**Guide de vol et six captures**](docs/v147/README.md) · [S’entraîner dans le tunnel](docs/v147/README.md#voler-dans-le-tunnel)
+[**Film 0.62.1 · Vol assisté · 2 min 04 · 720p60**](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-Tuileries-Notre-Dame.mp4) · [Assembler le film depuis les sources](docs/v147/film/README.md) · [**Guide de vol et six captures**](docs/v147/README.md) · [S’entraîner dans le tunnel](docs/v147/README.md#voler-dans-le-tunnel)
 
 © IGN · Immergis / Ville de Paris · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits de Paris](CREDITS.md) · [Données adaptées](assets/paris/NOTICE.txt) · [ODbL](assets/paris/)
+
+</details>
 
 <details>
 <summary>Versions de développement précédentes · 0.62 et 0.61</summary>
@@ -306,7 +329,7 @@ Depuis la 0.19, le lanceur permet de choisir entre [OpenGL](docs/v21/README.md) 
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
 | 2 pontons et 3 anneaux | 113 km² et 6 départs | Environ 53,81 km² et 95 départs |
 
-Le tableau indique les zones de vol et les départs de la 0.40.0. Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
+Le tableau indique les zones de vol et les départs de la 0.67.0. Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
 <details>
 <summary>Six vols à essayer depuis le terminal</summary>
@@ -381,7 +404,7 @@ Ouvre directement le profil avec `./jouer.sh --passeport`. Si une mission réser
 
 - **Ctrl + F** recherche un lieu, un numéro ou un défi. Les accents sont facultatifs. **Tab** fait défiler les filtres et **F** ajoute ou retire un favori. Avec une manette, utilise **Triangle / Y** pour les filtres et **L3** pour les favoris.
 - Zoome avec la molette ou les flèches gauche et droite. Fais glisser la carte agrandie, ou parcours les lieux avec les flèches haut et bas. **C** change de ville.
-- Survole un repère pour voir son [aperçu FPV](docs/v73/README.md). **P** ou le stick droit **R3** permet de le mettre en pause ou de le revoir. Les quatre nouveaux sites parisiens affichent un plan rapproché en attendant leur vidéo.
+- Survole un repère pour voir son [aperçu FPV](docs/v73/README.md). **P** ou le stick droit **R3** permet de le mettre en pause ou de le revoir. À Paris, les départs 1 à 55 ont une vidéo. De 56 à 95, un plan rapproché situe le départ en vol libre.
 - Clique une fois pour garder le lieu sélectionné. Choisis **Vol libre** ou le défi en orange. Pour t’entraîner, sélectionne **Reprise 2** ou **Reprise 3**, puis valide le défi. **S** fait défiler les secteurs. De retour au plan de vol, **Espace** lance la session. Au Val d’Or, utilise la liste **Départ**.
 
 Dans **Vol**, utilise les touches **1 à 4** pour préparer une **Balade** (GPS et FPV), un vol **Sport** (poursuite), une session **Acro** (FPV sans stabilisation) ou une **Démo** (cinéma). **Carré** sur DualSense et **X** sur Xbox font défiler ces profils. Le vol attend ta validation.
@@ -433,9 +456,11 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**IKAROS 0.62.1 stable · Linux x86-64**
+**IKAROS 0.67.0 · Linux x86-64**
 
-[Fiche de la version 0.62.1](https://github.com/Nide96/IKAROS/releases/tag/v0.62.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Version précédente 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
+Prends le paquet et le fichier de contrôle dans la [même publication](https://github.com/Nide96/IKAROS/releases/latest). Si le cycle Linux est encore en cours, tu peux [compiler la 0.67.0](#compiler-le-jeu).
+
+[Fiche de la version 0.67.0](https://github.com/Nide96/IKAROS/releases/tag/v0.67.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archives 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
 Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Paris compte **95 départs**. Le passeport regroupe **73 défis**, dont **19 chronos à Paris et 2 à Perth**. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
@@ -443,10 +468,10 @@ Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois car
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-0.62.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/IKAROS-0.62.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.67.0/IKAROS-0.67.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.67.0/IKAROS-0.67.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.62.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.67.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -455,16 +480,16 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.62.1-x86_64.AppImage
-./IKAROS-0.62.1-x86_64.AppImage
+chmod +x IKAROS-0.67.0-x86_64.AppImage
+./IKAROS-0.67.0-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.62.1-x86_64.flatpak
-flatpak run --user io.github.Nide96.IKAROS
+flatpak install --user --bundle IKAROS-0.67.0-x86_64.flatpak
+flatpak run --user --branch=stable io.github.Nide96.IKAROS
 ```
 
 L’option `--diagnostic` affiche le pilote SDL, le GPU et la qualité retenue. `--check-maps` enregistre quatre captures de contrôle. Les données utilisateur sont sous `$XDG_DATA_HOME/ikaros` (par défaut `~/.local/share/ikaros`) pour l’AppImage et `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` pour le Flatpak. Les sauvegardes du projet source restent dans son dossier. [Fabrication et vérification des paquets](packaging/linux/README.md)
@@ -507,13 +532,14 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 **Prévois quelques minutes pour la première compilation**, selon la puissance de ta machine. IKAROS compile le jeu, prépare les cartes et, si Vulkan est activé, compile les shaders. Tu peux suivre la progression dans le terminal, puis sous le film. Laisse le lanceur ouvert jusqu’à l’apparition du menu.
 
-Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Si tu as déjà le dépôt, vérifie la version dans `packaging/linux/VERSION`, puis exécute `./jouer.sh` à la racine. Pour compiler la version stable, utilise son tag.
+Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Dans le dossier des sources que tu souhaites compiler, vérifie le numéro de version puis lance le jeu. Pour cette version, la première commande doit afficher **0.67.0**.
 
 ```bash
-git clone --depth 1 --branch v0.62.1 https://github.com/Nide96/IKAROS.git
-cd IKAROS
+cat packaging/linux/VERSION
 ./jouer.sh
 ```
+
+Le lanceur s’ouvre sur l’accueil. **I** sélectionne le [vol guidé à Iéna](docs/v154/README.md#premier-passage-à-iéna). Depuis un terminal, `./jouer.sh --cathedrale` prépare directement le parcours Tuileries · Notre-Dame.
 
 Le [lanceur bilingue](#lanceur-bilingue) nécessite une révision contenant `src/menu/`. CMake active Vulkan s’il détecte **SDL 3.4 ou plus récent** et **`glslc`** (Shaderc). Un pilote Vulkan est nécessaire pour jouer avec ce moteur. Sans ces dépendances, **Auto** utilise OpenGL. Si la compilation de Vulkan échoue, `./jouer.sh` essaie de construire le lanceur et OpenGL seuls.
 
@@ -558,7 +584,7 @@ Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la
 
 Depuis l’accueil, appuie sur **C** pour ouvrir la carte des chronos. Choisis un parcours et valide avec **Entrée**. **Espace** lance le vol. Les reprises des secteurs 2 et 3 permettent de s’entraîner hors classement. Pour préparer un tour depuis les sources, essaie `./jouer.sh --menu --verrieres`.
 
-**Paris · 0.62.1** · Choisis [Tuileries · Notre-Dame](docs/v147/README.md) pour les 12 balises ou **Tunnel des Tuileries** pour le sprint de huit portes. Chaque parcours a son propre record. Ces deux trajets portent le total à 21 chronos entre Paris et Perth. Le passeport suit 73 défis. Les 71 objectifs de la 0.54 suffisent toujours pour obtenir le grade « As du ciel ».
+**Paris · Les deux parcours des Tuileries** · Choisis [Tuileries · Notre-Dame](docs/v147/README.md) pour les 12 balises ou **Tunnel des Tuileries** pour le sprint de huit portes. Chaque parcours a son propre record. Ces deux trajets portent le total à 21 chronos entre Paris et Perth. Le passeport suit 73 défis. Les 71 objectifs de la 0.54 suffisent toujours pour obtenir le grade « As du ciel ».
 
 | Circuit Sport FPV | Distance approximative | Trajet |
 | --- | ---: | --- |
@@ -598,6 +624,8 @@ Sur ces trois circuits, franchis les huit anneaux dans l’ordre. La première p
 
 Sur les sprints, le drone attend en stationnaire, en **Sport FPV sans vent**. Franchis la porte turquoise pour démarrer le chrono, puis les trois portes dorées. **R** reprend le secteur en cours. Au bilan, **Entrée** relance le parcours complet. Vulkan et OpenGL partagent ton record et tes meilleurs secteurs pour chaque défi. Seuls les vols complets sans assistance comptent. Dans la **Blackbox** d’OpenGL, compare ta trace aux portes et appuie sur **N** pour refaire le défi.
 
+**[Relecture FPV](docs/v154/README.md#comprendre-une-porte-manquée)** · Après un choc ou une porte manquée, reviens jusqu’à cinq secondes en arrière. **←** et **→** arrêtent l’image et déplacent la lecture de 0,25 s. **↓** reprend la lecture. **Espace**, **Triangle** ou **Y** permettent de passer au bilan et de revoir le vol.
+
 **Quel secteur retravailler ?** Le bilan indique le plus gros retard par rapport à ton précédent record personnel complet, même si tu voles contre un fantôme importé. Quand un secteur est proposé, **R**, **Carré** ou **X** lancent un entraînement hors classement. **Entrée**, **Croix** ou **A** relancent le défi entier. Au premier essai, le bilan donne un conseil sans inventer d’écart.
 
 **Médailles et fantômes** · Le lanceur affiche les temps du bronze, de l’argent et de l’or. Sous **Vol → Défis chrono → Fantôme**, choisis **Désactivé**, **Record personnel** ou **Importé**. Après un vol complet sans assistance, exporte le fantôme avec **E** ou **R1 / RB** au bilan Vulkan ou dans la Blackbox OpenGL. Dépose le fichier `.ikg` de `runs/partage/` sur le lanceur. Il sélectionne le parcours et le fantôme importé, tout en conservant ton record. [Mode d’emploi et chronos](docs/v71/README.md).
@@ -622,7 +650,7 @@ Sur les sprints, le drone attend en stationnaire, en **Sport FPV sans vent**. Fr
 
 Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **95 départs** sur environ **53,81 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
 
-**Où passer en FPV** · Choisis un repère sur la carte. Les départs 21 à 30 datent de la 0.22. La 0.40.0 ajoute les départs 44 à 59. Les sites 56 à 59 affichent un plan rapproché à la place de l’aperçu vidéo.
+**Où passer en FPV** · Choisis un repère sur la carte. Les départs 21 à 30 datent de la 0.22. La 0.40.0 ajoute les départs 44 à 59. En vol libre, les sites 56 à 95 affichent un plan rapproché à la place de l’aperçu vidéo.
 
 | Départ | À essayer en FPV |
 | --- | --- |
@@ -870,7 +898,7 @@ GPS, Altitude et Angle partagent quatre titres. Sport et Acro en ont quatre autr
 |---|---|---|---|
 | Piste suivante | Maj + N | L1 + L3 | LB + LS |
 | Musique adaptative, coupée ou constante | Maj + M | L1 + R3 | LB + RS |
-| Couper ou rétablir tout le son | M | | |
+| Couper ou rétablir tout le son | M (ouvre la carte si la navigation est disponible) | | |
 
 ### Commandes Vulkan
 
@@ -940,7 +968,7 @@ Sur Steam Deck, le jeu affiche les noms des boutons Xbox. Lis la dernière colon
 | Demander un conseil à Qwen4 | Q dans la Blackbox | Triangle | Y | Y |
 | Photo en vol ou en relecture | O ou F8 | Clic du pavé tactile | RB | R1 |
 | Plein écran, capture PNG | F11, F12 | | Clavier | Clavier |
-| Couper le son | M | | Clavier | Clavier |
+| Couper le son | M (carte si navigation disponible) | | Clavier | Clavier |
 
 Les touches de direction utilisent leur position physique. Les légendes correspondent à un clavier AZERTY français. La version clavier des gaz est filtrée pour éviter des impulsions brutales.
 

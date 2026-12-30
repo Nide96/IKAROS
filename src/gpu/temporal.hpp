@@ -201,8 +201,8 @@ class Temporal : public TemporalHistory {
 
     SDL_GPUTexture *resolve(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const Scene &scene, const Pilot &p,
                             const VehicleMotion &motion, bool adaptive) {
-        advance({scene.vp, p.eye, p.dir, p.vertical, p.sceneTime(), p.fov, p.lighting, p.weather, p.f.paris,
-                 p.demo, p.f.crashed, p.christmas, p.viewId(), motion});
+        advance({scene.vp, p.eye, p.dir, p.vertical, p.sceneTime(), p.fov, p.renderLight(), p.renderWeather(), p.f.paris,
+                 p.demo, p.renderFlight().crashed, p.christmas, p.viewId(), motion});
         struct alignas(16) Params {
             M previousClip;
             glm::vec4 extent, state, water;

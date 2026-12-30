@@ -6,17 +6,23 @@
 
 namespace shader {
 using glm::abs;
+using glm::atan;
 using glm::clamp;
 using glm::dot;
 using glm::floor;
 using glm::fract;
+using glm::inversesqrt;
+using glm::length;
 using glm::max;
+using glm::min;
 using glm::mix;
+using glm::sin;
 using glm::smoothstep;
 using glm::sqrt;
 using glm::step;
 using glm::vec2;
 using glm::vec3;
+using glm::vec4;
 #define IK_MASK_ONLY
 #include "gpu/transition.glsl"
 #undef IK_MASK_ONLY
@@ -107,6 +113,38 @@ static void perthClimb(bool mirror) {
     std::cout << "Perth " << (mirror ? "mirror" : "main") << " max sector jump " << jump << '\n';
 }
 
+static void reflectionEllipse() {
+    // Generate independent mirror and screen rotations of a known stretch.
+    // The pair of taps is unordered, so compare it modulo a sign change.
+    float worst = 0.f;
+    for (float a : {0.f, 1.f, 4.f, 9.f, 128.f}) {
+        for (float ratio : {0.f, .2f, .8f, 1.f}) {
+            const float b = a * ratio;
+            const float split = a * a - b * b;
+            const float radius = std::sqrt(split / (3.f + .06f * split));
+            const float base = (2.f * a * a + b * b) / 3.f;
+            for (int angle = 0; angle < 180; angle += 3) {
+                const float t = glm::radians(float(angle));
+                const F2 u(std::cos(t), std::sin(t)), v(-u.y, u.x);
+                for (int roll = 0; roll < 360; roll += 5) {
+                    float c = std::cos(glm::radians(float(roll))), s = std::sin(glm::radians(float(roll)));
+                    F kernel = shader::riverEllipse(a * c * u + b * s * v, b * c * v - a * s * u);
+                    F2 tap(kernel);
+                    check(kernel.z >= base * .99999f && kernel.z <= (base + b * b / 3.f) * 1.00001f &&
+                              glm::length(tap) < 4.09f,
+                          "Invalid mirror footprint or tap outside filter support");
+                    if (a > 0.f && ratio <= .2f)
+                        check(kernel.z < .70f * a * a, "Elongated reflection blurred across the crest");
+                    worst = std::max(worst, std::min(glm::length(tap - radius * u),
+                                                    glm::length(tap + radius * u)));
+                }
+            }
+        }
+    }
+    check(worst < .0001f, "Reflection taps moved during camera roll");
+    std::cout << "River ellipse max tap error " << worst << " texels\n";
+}
+
 static void water() {
     // Intersect neighbouring camera rays with the lake in double precision.
     // The projected major axis must not change during a complete FPV roll.
@@ -138,11 +176,47 @@ static void water() {
                                                       (float(metres) / scale) * scale);
                 worst =
                     std::max({worst, std::abs(actual / reference - 1.), std::abs(actual / expected - 1.)});
+                const F keep = shader::riverCoherence(.55f * actual * (1200.f * scale) / scale);
+                const F base = shader::riverCoherence(float(.55 * reference * 1200.));
+                check(std::abs(shader::riverScatter(keep, .8f) - shader::riverScatter(base, .8f)) < .00002f,
+                      "Reflection diffusion changes with FPV roll or internal scale");
             }
         }
     }
     check(oldWorst > .25 && worst < .00001, "Roll-dependent water footprint");
     std::cout << "Water relative footprint error " << worst << " (max screen axis " << oldWorst << ")\n";
+
+    // Sample both sides of each temporal cutoff. A moving crest and an
+    // observer travelling at the same velocity must retain full contrast.
+    for (float k : {6.78f, 9.97f, 13.74f, 19.69f}) {
+        float lastSpace = 1.f, lastTime = 1.f;
+        for (int j = 0; j <= 4096; ++j) {
+            const float phase = j / 1024.f;
+            const float spatial = shader::riverBand(k, phase / k, 0.f);
+            const float temporal = shader::riverBand(k, .001f, phase);
+            check(temporal == shader::riverBand(k, .001f, -phase), "Signed travel bias");
+            check(spatial >= 0.f && spatial <= lastSpace && lastSpace - spatial < .001f &&
+                      temporal >= 0.f && temporal <= lastTime && lastTime - temporal < .001f,
+                  "Discontinuous short-wave attenuation");
+            lastSpace = spatial;
+            lastTime = temporal;
+        }
+        check(lastSpace == 0.f && lastTime == 0.f && shader::riverBand(k, .01f, 0.f) == 1.f,
+              "Ripple passband or cutoff missing");
+    }
+
+    check(shader::riverScatter(shader::riverCoherence(0.f), 1.f) == 0.f,
+          "Resolved mirror smeared by wind");
+    float previous = 0.f;
+    for (int i = 1; i <= 4096; ++i) {
+        const F keep = shader::riverCoherence(i * .25f);
+        float calm = shader::riverScatter(keep, 0.f), rough = shader::riverScatter(keep, 1.f);
+        check(std::abs(calm - (1.62f * (1.f - keep.y) + .72f * (1.f - keep.z))) < .00001f,
+              "Calm pockets lost the previous mirror footprint");
+        check(calm < rough && rough >= previous && rough - previous < .05f && rough < 4.75f,
+              "Abrupt or unbounded wind diffusion");
+        previous = rough;
+    }
 
     // Check the shoreline gradient against the derivative of the actual
     // saturating displacement. Include zero displacement and grazing rays.
@@ -156,6 +230,92 @@ static void water() {
             check(glm::length(actual - expected) < 1.e-9, "Invalid shoreline differential");
         }
     }
+}
+
+static void riverJets() {
+    using glm::vec4;
+    auto jet = [](F2 at, float t, F2 velocity, F2 right, vec4 loads, float strength = .8f,
+                  float pixel = .002f) {
+        return shader::riverJet(at, t, pixel, 1.f / 48.f, .33f, strength, velocity, right, .084f, loads);
+    };
+    const F2 still(0), right(1, 0), speed(5, 0);
+    const vec4 all(1.f);
+    check(jet(still, 1.f, still, right, all, 0.f) == vec4(0.f) &&
+              jet(still, 1.f, still, right, all, .7f, .14f) == vec4(0.f),
+          "Stopped or unresolved rotor jets still disturb the river");
+    check(jet({-3, 0}, 1.f, speed, right, all).w > 0.f &&
+              jet({3, 0}, 1.f, speed, right, all).w == 0.f &&
+              jet({-3, 0}, 1.f, still, right, all).w == 0.f,
+          "Trailing rotor wash does not follow horizontal velocity");
+    const F2 hub(-.03f, -.084f);
+    const auto one = jet(hub, 1.f, still, right, vec4(4, 0, 0, 0));
+    const auto other = jet(hub, 1.f, still, right, vec4(0, 0, 4, 0));
+    check(glm::length(F2(one) - F2(other)) > .08f, "Individual rotor pressure missing");
+    float motion = 0.f;
+    for (int i = 0; i < 128; ++i) {
+        const F2 point(.009f * i, -.005f * i);
+        const float t = i / 60.f;
+        const auto a = jet(point, t, speed, right, all);
+        const auto b = jet({-point.y, point.x}, t, {0, 5}, {0, 1}, all);
+        check(glm::length(a - vec4(b.y, -b.x, b.z, b.w)) < 1.e-5f, "Rotor axes lost the aircraft heading");
+        check(glm::length(a) < 1.5f && a.z >= 0.f && a.w >= 0.f && a.w <= .8f,
+              "Unbounded slope or aeration in the jet");
+        motion += glm::length(a - jet(point, t + 1.f / 60.f, speed, right, all));
+        check(a == jet(point, t, speed, right, all), "Jet depends on frame history");
+        check(glm::length(a - jet(point, t + .00001f, speed, right, all)) < .001f,
+              "Rotor wave phase discontinuity");
+    }
+    check(motion > 1.f, "Stationary ripple pattern");
+}
+
+static void riverTracks() {
+    // The local interpolation must meet exactly on lattice lines,
+    // including negative cells and the wrapped hash coordinates.
+    float variation = 0.f;
+    for (int i = -610; i <= 610; ++i) {
+        const F2 p(float(i), .397f * i);
+        const float h = shader::riverFoamPatch(p);
+        const float l = shader::riverFoamPatch(p - F2(.0003f, 0.f));
+        const float r = shader::riverFoamPatch(p + F2(.0003f, 0.f));
+        check(std::abs(h) <= 1.f && std::abs(l - h) + std::abs(r - h) < .00002f,
+              "Foam jumps at a cell edge");
+        variation += std::abs(h - shader::riverFoamPatch(p + F2(.57f, -.3f)));
+    }
+    check(variation > 150.f, "Foam field is constant");
+    // Test a complete lap including both 14 m turns, a shifted course,
+    // negative time and the loop seam. Recover material points left in
+    // the water by the same vessel 26 to 60 metres earlier.
+    const Car boat{{645.f, 0, -642.f}, {.8f, 0, -.6f}, 23.f, 155.f, -2.5f};
+    auto xz = [](F v) { return F2(v.x, v.z); };
+    float worst = 0.f;
+    for (int i = -10; i <= 1024; ++i) {
+        const double t = i * boat.circuit() / (-boat.speed * 1024.);
+        const auto current = boat.motion(t, true);
+        const auto path = boat.wakePath(current.travel);
+        const F2 incoming(path.bend.z, path.bend.w);
+        for (float back : {26.f, 41.f, 60.f}) {
+            const auto prior = boat.motion(t + back / boat.speed, true);
+            const F2 across(prior.axis.z, -prior.axis.x);
+            for (float side : {-2.25f, 0.f, 2.25f}) {
+                const F2 sample = xz(prior.position) + side * across;
+                const auto track = shader::riverTrack(sample - xz(current.position), xz(current.axis),
+                                                      sample - F2(path.bend), incoming, path.cruise.x,
+                                                      path.cruise.y);
+                worst = std::max(worst, glm::distance(F2(track), F2(back, side)));
+                check(glm::distance(F2(track.z, track.w), across) < .0001f, "Wake turned with the hull");
+            }
+        }
+    }
+    check(worst < .001f, "Barge wake detached from its earlier course");
+    auto wake = [](float aft, float side, float speed) {
+        return shader::riverBarge({aft, side, 1, 0}, speed, 8.f, .01f, .01f, F2(0));
+    };
+    check(wake(16, 3.17f, 2.5f).z > .1f && wake(16, -3.17f, 2.5f).z > .1f &&
+              wake(16, 0, 2.5f).z > 0.f,
+          "Diverging crests or propeller foam missing");
+    check(wake(16, 3, 0) == F(0) && wake(61, 2, 2.5f) == F(0) && wake(-16, 2, 2.5f) == F(0),
+          "Wake in front of the hull, behind a stopped boat or beyond the decay distance");
+    std::cout << "River track maximum error " << worst << " m\n";
 }
 
 static void offices() {
@@ -206,4 +366,7 @@ int main() {
         perthClimb(mirror);
     }
     water();
+    riverJets();
+    riverTracks();
+    reflectionEllipse();
 }

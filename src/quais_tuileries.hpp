@@ -23,6 +23,7 @@ struct Bay {
     double start;
     explicit Bay(int id) : start(first + id * pitch) {}
     F at(double x, double side, double h) const { return F(tuileries::point(start + x, side, h)); }
+    float bias(float x, int side) const { return tuileries::stripBias(float(start - first) + x, side); }
 };
 
 // Clip each coloured facet to the same 2 m longitudinal cuts as the
@@ -71,8 +72,14 @@ struct Print {
             // A unit normal on the actual luminaires cannot match +/-2.
             F tint = dye * (side > 0 ? F(1, .95, .89) : F(.88, .96, 1));
             unsigned base = m.v.size();
-            for (int i = 0; i < k; i++)
-                m.add(p(i), F(out[i], 2.f * side), tint * (.37f + .058f * out[i].y), 8);
+            // Interpolate on the shell's 2 m grid. Fine lettering and its
+            // background then receive exactly the same wash at every cut.
+            const float a = bay.bias(2.f * j, side), b = bay.bias(2.f * j + 2.f, side);
+            for (int i = 0; i < k; i++) {
+                float bias = std::lerp(a, b, out[i].x * .5f - j);
+                F c = tint * (.37f + .058f * out[i].y);
+                m.add(p(i), F(out[i], 2.f * side), c * (1.f + .19f * bias), 8);
+            }
             for (int i = 2; i < k; i++) {
                 F a = m.v[base].p, b = m.v[base + i - 1].p, c = m.v[base + i].p;
                 if (glm::length(glm::cross(b - a, c - a)) > 2.e-6f)
@@ -358,6 +365,7 @@ inline void build(Mesh &m, int id, int lod) {
             if (lod)
                 band(x - .50f, x + .50f, v - .216f, v + .216f, 4.304f, carbon);
             F light = s < 0 ? F(.557, .675, .784) : F(.877, .714, .469);
+            light *= 1.f + .13f * b.bias(x, s);
             band(x - .411f, x + .411f, v - .117f, v + .117f, 4.268f, light, 8);
             if (lod == 2) {
                 for (float a : {x - .498f, x + .498f})

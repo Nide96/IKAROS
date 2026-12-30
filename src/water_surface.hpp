@@ -4,6 +4,69 @@ namespace ik::water {
 // Shared by the GL world material and the SDL GPU river pass. Positions are
 // in metres, footprint is the larger screen derivative on the water plane.
 constexpr char surfaceGLSL[] = R"GL(
+// Keep the calm pockets between wind streaks. Fade the extra detail before
+// the swell that carries it stops being resolved on the water plane.
+float seineGust(vec2 swell,float altitude,float footprint) {
+    float patchStrength=smoothstep(-.45,1.30,swell.x-.78*swell.y);
+    return patchStrength*(1.-smoothstep(4.,18.,abs(altitude)))*(1.-smoothstep(.75,3.6,footprint));
+}
+
+// IKP2 waterline centres after the Iena deck correction. Stations follow
+// each span's own bearing. The southern and northern arms at Pont Neuf
+// have different pitches. Only the nearest pier can reach a given point.
+vec3 seinePierFlow(vec2 p,float t,float span,vec2 swell) {
+    if(span>=.27) return vec3(0.);
+    vec2 delta,axis;
+    float pitch,last,side,skew=0.;
+    if(abs(p.x-161.)<58. && abs(p.y+330.)<58.) {
+        delta=p-vec2(128.004,-363.211);
+        axis=vec2(.70982,-.70439);
+        pitch=31.167; last=3.; side=16.9; skew=.343;
+    } else if(abs(p.x-3734.)<35. && abs(p.y-65.)<35.) {
+        delta=p-vec2(3741.008,53.030);
+        axis=vec2(.86317,.50491);
+        pitch=13.525; last=2.; side=9.9;
+    } else if(abs(p.x-3819.)<42. && abs(p.y+83.)<55.) {
+        delta=p-vec2(3839.810,-120.538);
+        axis=vec2(.87676,.48092);
+        pitch=21.188; last=4.; side=9.9;
+    } else return vec3(0.);
+    vec2 across=vec2(-axis.y,axis.x);
+    float x=dot(delta,across);
+    float station=clamp(floor(x/pitch+.5),0.,last);
+    float y=dot(delta,axis)-station*skew;
+    x-=station*pitch;
+    // Rounded cutwaters, with a longer tail on the downstream end.
+    float tip=y-clamp(y,-side,side);
+    tip*=tip<0.?.65:1.;
+    float r2=x*x+tip*tip;
+    if(r2>=36.) return vec3(0.);
+    float r=sqrt(r2);
+    float envelope=(1.-smoothstep(2.2,6.,r))*(1.-smoothstep(.08,.27,span));
+    // Two dispersive trains run down the stone and bend around each tip.
+    // Break the phase between piers without introducing a time or roll cut.
+    float wave=sin(7.7*r-1.42*y-8.6*t+.97*swell.x+2.17*station);
+    float ripple=sin(13.9*r-3.1*y-11.9*t+1.35*swell.y-1.31*station);
+    vec2 dir=(x*across+tip*axis)/max(1.,r)-.18*axis;
+    float fine=1.-smoothstep(.045,.15,span);
+    vec2 flow=dir*(.27*wave+.15*ripple*fine);
+    // The upstream face splits the flow. Alternating vortices emerge
+    // behind the downstream nose and drift away with the current.
+    float phase=2.7*tip+3.1*t+2.17*station;
+    float lee=smoothstep(.0,2.1,-tip);
+    float swirl=sin(phase+.71*swell.y);
+    float flank=abs(x+.44*swirl)-1.48+.34*tip;
+    float tail=lee*(1.-smoothstep(.06,1.58,abs(flank)));
+    flow+=tail*(.47*swirl*across+.26*ripple*fine*axis);
+    float bow=smoothstep(.0,1.2,tip)*(1.-smoothstep(2.1,4.1,r));
+    float air=(.26*tail+.15*bow)*smoothstep(-.4,1.35,wave+.46*ripple*fine);
+    return vec3(flow,air)*envelope;
+}
+
+vec2 seinePiers(vec2 p,float t,float span,vec2 swell) {
+    return seinePierFlow(p,t,span,swell).xy;
+}
+
 vec2 waterChop(vec2 p,float t,float footprint) {
     if(footprint>=.46) return vec2(0.);
     // Oblique, dispersive wave trains. Drop each octave before its crests

@@ -2,6 +2,7 @@
 #include "gpu/trees.hpp"
 #include "gpu/reflection.hpp"
 #include "quais_tuileries.hpp"
+#include "cathedrale.hpp"
 #include <bit>
 
 using namespace ik;
@@ -49,6 +50,22 @@ static void tunnelCoverage(const Metro &metro, const std::vector<city::Page> &pa
 
 static void fixedMurals() {
     namespace paint = ik::quais_tuileries;
+    for (int i : {2, 3}) {
+        const float gate = float(tuileries::locate(cathedrale::mark(i)).u - paint::first);
+        const int side = i == 2 ? 1 : -1;
+        check(tuileries::stripBias(gate, side) == 1.f &&
+                  tuileries::stripBias(gate - 16.f, side) < -.99f &&
+                  tuileries::stripBias(gate + 16.f, side) < -.99f, "Missing alternating tunnel lights");
+    }
+    float previous = 0.f;
+    for (int step = 0; step <= 808 * 8; ++step) {
+        float u = step * .125f, bias = tuileries::stripBias(u, 1);
+        check(std::abs(bias) <= 1.f && std::abs(previous - bias) < .027f &&
+                  bias == -tuileries::stripBias(u, -1), "Tunnel lighting step or imbalance");
+        if (u <= 236.f || u >= 692.f || (u >= 348.f && u <= 580.f))
+            check(bias == 0.f, "Light spill outside Galerie and Méandre");
+        previous = bias;
+    }
     paint::Gallery gallery;
     Mesh packed;
     packed.tri(F(0), U, Z, ink); // simulate an existing static batch
@@ -253,11 +270,95 @@ static void reflection() {
         }
 }
 
-static void checkParisTrees(const gpu::forest::Forest &f) {
+// Probe the same triangles as the skids. Include x=4096, where the
+// Petit-Pont retaining wall changes tiles, at several points across the lip.
+static void checkParisBanks(const Metro &metro) {
+    CollisionMesh surface;
+    for (unsigned id : {2028u, 2223u, 2224u}) {
+        auto tile = metro.load(id);
+        const auto &bounds = metro.blocks[id];
+        for (auto &v : tile)
+            check(bounds.overlaps({v.p, v.p}), "Reprofiled bank outside district bounds");
+        surface.vertices.insert(surface.vertices.end(), tile.begin(), tile.end());
+    }
+    surface.buildIndex();
+    for (auto bank : {quais_profils::galant, quais_profils::petitPont}) {
+        for (float x = bank.first + 9; x < bank.last - 9; x += .125f) {
+            for (float dz : {-.21f, .21f}) {
+                Surface ground;
+                double bottom = -1.;
+                surface.lower({x, bank.level(x) + 1., bank.rim(x) + dz}, bottom, ground);
+                if (dz < 0.f)
+                    check(ground.supports() && std::abs(bottom - bank.level(x)) < .105,
+                          "Uneven or missing coping");
+                else
+                    check(ground && !ground.supports() && ground.normal.y < .8,
+                          "Wall folded or walk extending over water");
+            }
+        }
+    }
+
+    auto lamps = metro.load(47579);
+    auto original = lamps;
+    quais_terrain::dressLamps(47579, lamps);
+    unsigned panes = 0;
+    for (size_t j = 0; j < lamps.size(); ++j) {
+        const auto &v = lamps[j];
+        check(v.p == original[j].p && v.id == original[j].id, "Lantern contact shifted");
+        if (v.id == 7) {
+            check(v.params == 234 && (v.uv[0] == 0 || v.uv[0] == 0x3c00) &&
+                      (v.uv[1] == 0 || v.uv[1] == 0x3c00), "Incorrect glass coordinates");
+            ++panes;
+        }
+    }
+    check(panes == 12 * 36, "Missing Vert-Galant lanterns");
+}
+
+static void checkParisTrees(const gpu::forest::Forest &f, const Metro &metro) {
+    // Both trunks used to grow out of the sloping retaining wall. Confirm
+    // the corrected origins reached the instance buffer used by the game.
+    for (const F root : {F(4112.9f, 8.24593f, 361.4f), F(4163.1f, 8.67257f, 389.5f)})
+        check(std::count_if(f.instances.begin(), f.instances.end(), [&](const auto &tree) {
+                  return glm::distance(F(tree.base), root) < .02f;
+              }) == 1, "Petit-Pont tree missing from the upper bank");
+    // Iéna, Eiffel side. The three trees seen from the barge stand on
+    // the towpath. Check the footprint as well as the centre of each bole.
+    CollisionMesh towpath;
+    for (unsigned id = 0; id < metro.blocks.size(); ++id) {
+        const auto &b = metro.blocks[id];
+        if (b.layer || !b.overlaps({{78, 0, -161}, {101, 6, -136}}))
+            continue;
+        auto vertices = metro.load(id);
+        towpath.vertices.insert(towpath.vertices.end(), vertices.begin(), vertices.end());
+    }
+    check(!towpath.vertices.empty(), "Missing Eiffel towpath terrain");
+    towpath.buildIndex();
+    for (F root : {F(99.0125f, 2.558787f, -159.344f), F(91.625f, 2.532495f, -151.66f),
+                   F(79.0125f, 2.558152f, -137.344f)}) {
+        check(std::count_if(f.instances.begin(), f.instances.end(), [&](const auto &tree) {
+                  return glm::distance(F(tree.base), root) < .002f;
+              }) == 1, "Iéna tree missing from towpath");
+        for (int k = 0; k <= 12; ++k) {
+            double angle = k * pi / 6.;
+            V offset = k ? .62 * V(std::cos(angle), 0., std::sin(angle)) : V(0);
+            Surface ground;
+            double height = 0.;
+            towpath.lower(V(root) + offset + up, height, ground);
+            check(ground.supports() && std::abs(height - root.y) < (k ? .05 : .001),
+                  "Iéna roots do not meet the walkable surface");
+        }
+    }
     ParisEssences inventory;
     const ParisEssences old("assets/paris/absent.ike");
     check(old.model(F(0), 6) == 6 && old.radius(F(0), .25f) == .25f, "IKS fallback");
-    unsigned matched = 0, measured = 0;
+    unsigned matched = 0, measured = 0, row = 0;
+    std::vector<glm::vec4> roots;
+    for (unsigned i = 0; i < metro.blocks.size(); ++i)
+        if (metro.blocks[i].layer == 3)
+            for (const auto &t : metro.treeInstances(i))
+                if (canopy::vertGalant(t.pos))
+                    roots.emplace_back(t.pos, t.scale);
+    check(roots.size() == 15, "Vert-Galant towpath extent");
     std::array<unsigned, canopy::shapes> matchedByShape{};
     for (unsigned k = 0; k < canopy::shapes; ++k) {
         unsigned begin = k ? f.params.span[k - 1].x : 0;
@@ -276,7 +377,14 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
             if (radius > 0)
                 ++measured;
             float ratio = radius > 0 ? clamp(radius / (.22f * t.base.w), .48f, 1.58f) : 1.f;
-            check(abs(t.rotationTint.w - ratio) < 1.e-5f, "Invalid individual trunk girth");
+            check(abs(abs(t.rotationTint.w) - ratio) < 1.e-5f, "Invalid individual trunk girth");
+            check((t.rotationTint.w < 0.f) == canopy::vertGalant(p), "Wrong Paris crown group");
+            if (t.rotationTint.w < 0.f) {
+                auto it = std::find(roots.begin(), roots.end(), t.base);
+                check(it != roots.end(), "Moved or duplicated Vert-Galant trunk");
+                roots.erase(it);
+                ++row;
+            }
         }
         check(span.z == k + canopy::shapes && span.z < f.commands.size(), "Missing distant tree");
         check(f.params.span[span.z].w == span.x - begin, "Paris tree LOD capacity");
@@ -309,6 +417,7 @@ static void checkParisTrees(const gpu::forest::Forest &f) {
                       "Foliage jumps on LOD change");
         }
     }
+    check(roots.empty() && row == 15, "Missing Vert-Galant crowns");
     if (std::filesystem::exists(resource("assets/paris/essences.ike"))) {
         check(matched > 70000 && measured > 100000, "Paris Data coordinates misaligned");
         check(matchedByShape[3] > 8200 && matchedByShape[4] > 6300 && matchedByShape[5] > 4400 &&
@@ -530,7 +639,7 @@ static void vegetation(bool paris) {
     }
     check(offset == f.slots && first == f.instances.size(), "Incomplete instance table");
     if (paris)
-        checkParisTrees(f);
+        checkParisTrees(f, metro);
     else
         checkPerthTrees(f);
     std::cout << (paris ? "Paris" : "Perth") << " · " << first << " arbres, " << f.vertices.size()
@@ -593,8 +702,10 @@ static void archive(bool paris) {
         for (const auto &v : map.vertices)
             check(v.id != 24 && v.id != 30, "Cutout in opaque resident geometry");
     auto pages = city::layout(map.metro);
-    if (paris)
+    if (paris) {
+        checkParisBanks(map.metro);
         tunnelCoverage(map.metro, pages);
+    }
     city::Decoder decoder(map.metro);
     std::vector<unsigned char> used(map.metro.blocks.size());
     std::array<bool, 4> decoded{};
@@ -679,8 +790,8 @@ static void archive(bool paris) {
                     bankVertices += v.params != 0;
                 }
             }
-            if (paris && part.block == 46110)
-                quais_terrain::seatIenaLamps(part.block, original);
+            if (paris && page.layer == 2 && !page.detail)
+                quais_terrain::dressLamps(part.block, original);
             // Validate the actual indexed copy against the flight path.
             // Account for exactly the permitted byte changes in the full
             // archive comparison below, independently of the UV generator.
@@ -702,6 +813,12 @@ static void archive(bool paris) {
                         auto station = tuileries::point(86.18 + u, side);
                         check(u >= 0. && u <= 808. && std::abs(station.x - v.p.x) < .002 &&
                                   std::abs(station.z - v.p.z) < .002, "Tunnel lamp station drift");
+                        float bias = tuileries::stripBias(float(u), side > 0. ? 1 : -1);
+                        for (int c = 0; c < 3; ++c) {
+                            float expected = source.rgb[c] * (1.f + (road ? .28f : .16f) * bias);
+                            check(std::abs(v.rgb[c] - expected) <= .501f, "Floor and strip lights diverge");
+                            source.rgb[c] = v.rgb[c];
+                        }
                         source.uv[1] = v.uv[1];
                         source.id = 41;
                         source.params = road ? 230 : 231;

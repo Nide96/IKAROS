@@ -118,6 +118,7 @@ struct ParisActivity {
     // layers are only known after all threads have joined.
     ActorRange iena{0, 0}, moored{0, 0};
     std::array<glm::vec4, 4> wakes{};
+    std::array<Car::WakePath, 4> wakePaths{};
     int wakeCount = 0;
     struct Stats {
         unsigned cars = 0, vans = 0, festive = 0, walkers = 0, birds = 0, boats = 0, trains = 0;
@@ -195,8 +196,10 @@ struct ParisActivity {
             float d2 = glm::dot(delta, delta);
             if (d2 > sq(1000.f))
                 continue;
-            if (d2 < sq(410.) && wakeCount < int(wakes.size()))
+            if (d2 < sq(410.) && wakeCount < int(wakes.size()) && car.straight() > 0.) {
+                wakePaths[wakeCount] = car.wakePath(distance);
                 wakes[wakeCount++] = {p.x, p.z, axis.x, axis.z};
+            }
             if (glm::dot(F2(view.x, view.z), F2(delta.x, delta.z)) < -.75f * sqrtf(d2) - 15.f)
                 continue;
             bool fine = d2 < sq(220. * (quality == 0 ? .58 : quality == 1 ? .8 : 1.));

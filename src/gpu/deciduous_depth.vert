@@ -12,10 +12,10 @@ layout(location=0) out vec2 st;
 layout(location=1) flat out int kind;
 void main(){
     float c=base.w, s=rotationTint.x;
-    vec3 p=shapeTree(position,normalId.xyz,albedo.a,rotationTint,base.xyz);
+    kind=int(round(normalId.w*127.));
+    vec3 p=shapeTree(position,normalId.xyz,albedo.a,rotationTint,base.xyz,uv.y,kind);
     vec3 pos=base.xyz+vec3(mat2(c,-s,s,c)*p.xz,p.y*length(vec2(c,s))).xzy;
     st=uv;
-    kind=int(round(normalId.w*127.));
     if(options.x>=0.) {
         vec3 unused=normalId.xyz;
         cityCanopy(pos,unused,p,length(vec2(c,s)),kind);

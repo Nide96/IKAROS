@@ -93,8 +93,48 @@ static void checkVaultDepth() {
             check(scene.iena.first == 0 && scene.iena.end == 0, "Plage conservée après un changement de vue");
         }
 }
+static void checkQuayIronwork() {
+    using namespace quais_margelles;
+    for (const auto &f : fittings) {
+        const auto &r = reaches.at(f.bank);
+        Mesh mesh;
+        ironwork(mesh, f);
+        valid(mesh);
+        const V aircraft(.197, .079, .197);
+        for (float u : {f.ladder, f.left, f.right}) {
+            check(u > .6f && u < r.length() - .6f, "Fixation hors de la margelle");
+            check(!contact(r.at(u, -.52f, r.height(u) - .19f), aircraft).cause &&
+                      !contact(r.at(u, 0, r.height(u) + .2f), aircraft).cause,
+                  "Obstacle invisible devant le quai ou sur le chemin");
+            for (const auto &s : quais_ports::sites) {
+                if (s.kiosk() || s.bank != f.bank)
+                    continue;
+                auto gap = [&](F point) { return abs(glm::dot(r.axis(), s.at(point) - r.p) - u); };
+                check(gap({s.bridge, 0, s.edge(s.bridge)}) > 1.5f && gap(s.bollard(1)) > 1.f &&
+                          gap(s.bollard(-1)) > 1.f, "Fixation dans une passerelle ou une amarre");
+            }
+        }
+        ladder(f, [&](F a, F b, float radius, Iron part) {
+            if (part != Iron::Rail && part != Iron::Rung)
+                return;
+            F c = (a + b) * .5f;
+            auto hit = contact(r.at(c.x, c.z - radius - .18f, c.y), aircraft);
+            check(hit.cause && glm::dot(hit.normal, -V(r.inward())) > .99, "Contact d’échelle mal orienté");
+        });
+        for (float u : {f.left, f.right}) {
+            F c = ringCentre(r, u);
+            check(!contact(r.at(c.x, c.z, c.y), V(.015)).cause, "Anneau d’amarrage obturé");
+            for (int i = 0; i < 16; ++i) {
+                float a = float(i * pi / 8.);
+                F p = c + ringRadius * F(cosf(a), sinf(a), 0);
+                check(contact(r.at(p.x, p.z - .025f, p.y), V(.01)).cause, "Anneau sans contact");
+            }
+        }
+    }
+}
 static void checkMooredDepth() {
     ParisActivity scene;
+    unsigned festoon[2]{};
     for (unsigned id = 0; id < quais_ports::sites.size(); ++id) {
         const auto &site = quais_ports::sites[id];
         if (site.kiosk())
@@ -120,7 +160,16 @@ static void checkMooredDepth() {
                         const auto &original = part->v.at(index);
                         check(v.p == original.p && v.mat == original.mat, "Maillage de bateau décalé");
                         // The depth shader clips all three vertices of a light together.
-                        check((v.mat == 0 || v.mat == 1 || v.mat == 4 || v.mat == 8 || v.mat == 13 ||
+                        // actor.vert rounds kind to the nearest integer for the
+                        // depth pass. Only the glass bulbs use the 8.25 variant.
+                        const bool bulb = v.mat == 8.25f;
+                        if (bulb) {
+                            check(int(v.mat + .5f) == 8 && v.c == F(1.f, .82f, .47f) &&
+                                      part == &quais_ports::cached(id, 2),
+                                  "Ampoule de guirlande incompatible avec la prépasse");
+                            ++festoon[light - 1];
+                        }
+                        check((v.mat == 0 || v.mat == 1 || v.mat == 4 || v.mat == 8 || bulb || v.mat == 13 ||
                                v.mat == 14) && v.mat == vertices.at(indices.at(first - first % 3)).mat,
                               "Matériau de bateau incompatible avec la prépasse");
                         ++first;
@@ -129,6 +178,7 @@ static void checkMooredDepth() {
                 check(first == end, "Plage de bateau incomplète ou prolongée");
             }
     }
+    check(festoon[0] > 0 && festoon[0] == festoon[1], "Guirlande absente ou différente selon la lumière");
     scene.resetMeshes();
     check(!scene.moored.first && !scene.moored.end, "Ancienne coque conservée");
     scene.environment({quais_ports::sites[5].origin + F(0, 54, 0), F(upstream), 1., F2(0), 2, false});
@@ -137,6 +187,7 @@ static void checkMooredDepth() {
 }
 int main() {
     checkVaultDepth();
+    checkQuayIronwork();
     checkMooredDepth();
     const auto &map = perthMap(true);
     checkWalks(map);

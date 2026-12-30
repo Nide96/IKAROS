@@ -2,6 +2,10 @@
 #extension GL_GOOGLE_include_directive : require
 #include "water.glsl"
 #include "water_pixel.glsl"
+struct WakePath {
+    vec4 bend;
+    vec4 cruise;
+};
 layout(std140,set=3,binding=0) uniform River {
     mat4 vp; vec4 eyeTime; vec4 sunLight; vec4 options; mat4 sunVP; vec4 tiles;
     vec4 effects;
@@ -9,7 +13,9 @@ layout(std140,set=3,binding=0) uniform River {
     vec4 jet;
     vec4 motion;
     vec4 velocityViewport; // horizontal travel velocity, scene width and height
-    vec4 exposure; // shutter duration, cinematic filter enabled, internal scale
+    vec4 exposure; // shutter duration, cinematic filter enabled, internal scale, rotor arm
+    WakePath wakePaths[4];
+    vec4 loads; // relative motor thrust, in Flight mixer order
 };
 layout(set=2,binding=0) uniform sampler2D reflected;
 layout(set=2,binding=1) uniform sampler2DShadow shade;
@@ -32,6 +38,22 @@ vec2 rainRing(vec2 p,float t) {
     float envelope=smoothstep(.0,.14,age)*(1.-smoothstep(.42,1.,age));
     float ring=(1.-smoothstep(.015,.078,abs(crest)))*sin(crest*56.);
     return q*(ring*envelope/max(.028,r));
+}
+
+// Staggered short gravity waves on the Seine. The existing long waves
+// steer and bunch the fronts. Nothing is sampled in screen coordinates.
+vec2 riverShortWaves(vec2 p,float t,float footprint,vec2 drift,vec2 fronts) {
+    if(footprint>=.40) return vec2(0.);
+    const vec2 a=vec2(4.31,-5.24), b=vec2(9.78,-1.92);
+    const vec2 c=vec2(-3.76,-13.21), d=vec2(12.04,-15.58);
+    const vec4 omega=vec4(8.16,9.89,11.61,13.90);
+    vec2 speed=velocityViewport.xy;
+    vec4 travel=(vec4(dot(a,speed),dot(b,speed),dot(c,speed),dot(d,speed))-omega)*exposure.x;
+    vec4 passBand=vec4(riverBand(6.78,footprint,travel.x),riverBand(9.97,footprint,travel.y),
+                       riverBand(13.74,footprint,travel.z),riverBand(19.69,footprint,travel.w));
+    vec4 phase=vec4(dot(a,p),dot(b,p),dot(c,p),dot(d,p))-omega*t;
+    phase+=drift.xyyx+fronts.xyxy*vec4(.74,-.89,1.19,1.46)+.51*fronts.yxxy;
+    return mat4x2(.021,-.026, .027,-.005, -.006,-.022, .011,-.014)*(sin(phase)*passBand);
 }
 
 void main(){
@@ -67,14 +89,26 @@ void main(){
     float broad=1.-smoothstep(.75,3.6,footprint);
     vec2 wave=(.40*swell+.17*swell.yx)*broad;
     vec2 windRipple=(.22+.26*options.z)*noise*middle;
+    vec2 crossing=vec2(0.);
+    float gustPatch=0.;
+    float foam=0.;
     if(seine) {
-        float chopStrength=.33+.26*options.z+.062*swell.x-.052*swell.y;
+        gustPatch=seineGust(swell,eyeTime.y,footprint);
+        float chopStrength=.33+.26*options.z+.062*swell.x-.052*swell.y+.14*gustPatch;
         // The two slopes point along their respective wave vectors.
         windRipple=mat2(.98,.20,-.28,.96)*noise*(chopStrength*middle);
+        vec3 pier=seinePierFlow(p,t,span,swell);
+        windRipple+=pier.xy;
+        foam=pier.z;
+        // A longer oblique pair remains visible in grazing reflections
+        // when individual capillary crests are already smaller than a pixel.
+        vec2 phase=vec2(dot(p,vec2(1.37,1.22)),dot(p,vec2(1.09,-1.92)));
+        vec2 train=sin(phase-vec2(4.24,4.65)*t+1.24*drift-.51*swell);
+        crossing=mat2(.75,.67,.49,-.87)*train*
+                 ((.013+.011*gustPatch)*(1.-smoothstep(.23,1.04,span)));
     }
     wave+=windRipple;
     if(lake) wave*=.55;
-    float foam=0.;
     if(dynamicWater) {
         float gust=sin(dot(p,vec2(.159,.042))-1.61*t);
         float breeze=.11+.18*options.z+.07*options.w;
@@ -89,6 +123,15 @@ void main(){
         vec2 axis=wakes[i].zw;
         if(dot(axis,axis)<.01) break;
         vec2 delta=p-wakes[i].xy;
+        if(seine) {
+            if(dot(delta,delta)>=64.*64. || wakePixel>=1.8) continue;
+            vec4 bend=wakePaths[i].bend, cruise=wakePaths[i].cruise;
+            vec4 track=riverTrack(delta,axis,p-bend.xy,bend.zw,cruise.x,cruise.y);
+            vec3 wake=riverBarge(track,cruise.z,t,span,wakePixel,background);
+            wave+=wake.xy;
+            foam+=wake.z;
+            continue;
+        }
         float back=-dot(axis,delta);
         if(lake) back*=4.5;
         // Both the crest and foam are exactly zero outside these bounds.
@@ -111,12 +154,30 @@ void main(){
     }
     foam*=1.-.28*options.z-.09*options.w;
     if(lake) foam*=.42;
-    vec3 rotor=rotorRipples(p,t,footprint,jet,motion);
+    vec4 rotor=vec4(0.);
+    if(!seine) {
+        rotor=vec4(rotorRipples(p,t,footprint,jet,motion),0.);
+    } else if(jet.w>0. && footprint<.14) {
+        // Clipping the 5.4 km water triangle can perturb its interpolated
+        // position by centimetres along the clip diagonal. Reconstruct the
+        // jet from a ray through the jittered pixel, relative to the lens.
+        vec2 screen=gl_FragCoord.xy/velocityViewport.zw*vec2(2.,-2.)+vec2(-1.,1.);
+        vec3 depthAxis=vec3(vp[0].w,vp[1].w,vp[2].w);
+        vec3 ray=cross(rows[0]-screen.x*depthAxis,rows[1]-screen.y*depthAxis);
+        vec2 local=ray.xz*(-eyeTime.y/ray.y)+(eyeTime.xz-jet.xy);
+        rotor=riverJet(local,t,footprint,exposure.x,jet.z,jet.w,motion.xy,motion.zw,exposure.w,loads);
+    }
     vec2 chop=waterChop(p,t,span)*((lake?.76:1.)+.38*options.z);
     // Fine ripples still affect lighting. Their displacement of the reflected
     // skyline is smaller, particularly at grazing angles and in the far field.
     float fine=1.-smoothstep(.003,.084,footprint);
-    vec2 slope=.066*wave+chop*(.42+.37*fine)+rotor.xy;
+    vec2 ruffles=vec2(0.);
+    if(seine) {
+        float strength=.80+.55*gustPatch+.17*noise.x-.12*noise.y;
+        ruffles=(strength*(riverShortWaves(p,t,footprint,drift,noise)+1.18*chop)+crossing)
+                *(1.-.52*rotor.w);
+    }
+    vec2 slope=.066*wave+chop*(.42+.37*fine)+rotor.xy+ruffles;
     vec3 n=normalize(vec3(slope.x,1.,slope.y));
     vec2 extent=vec2(textureSize(reflected,0));
     vec2 uv=gl_FragCoord.xy/velocityViewport.zw;
@@ -131,21 +192,22 @@ void main(){
         // Swell, small wind waves and capillaries carry different amounts
         // of coherent displacement. Keep the full signal in the lighting
         // normal above, as well as local boat and rotor wakes here.
-        vec2 surface=(background-windRipple)*keep.x+windRipple*keep.y;
+        vec2 surface=(background-windRipple)*keep.x+windRipple*(.54+.46*keep.y);
         // Keep distant masonry quiet, but let resolved wavelets break
         // vertical highlights on the boats before they reach the horizon.
         float close=1.-smoothstep(8.,45.,distanceToEye);
         mirrorSlope=(.062+.014*close)*surface+.061*(wave-background)
-                    +chop*(.35+.40*fine)*keep.z+.68*rotor.xy;
+                    +chop*(.35+.40*fine)*keep.z+(.32+.16*fine)*rotor.xy
+                    +ruffles*(.58+.46*keep.y+.14*keep.z);
         // Transfer lost wind waves and capillaries into the existing mip
         // chain. Keep a crisp contact at the quay via the shore mask below.
-        scatter=(1.62*(1.-keep.y)+.72*(1.-keep.z))*fade*(extent.y/1200.);
+        scatter=riverScatter(keep,gustPatch)*fade*(extent.y/1200.);
     }
     vec3 mirrorNormal=normalize(vec3(mirrorSlope.x,1.,mirrorSlope.y));
     vec3 bend=reflect(-v,mirrorNormal)-vec3(-v.x,v.y,-v.z);
     bend.y=-bend.y; // reflection.vp mirrors world Y before projecting.
     vec2 offset=vec2(dot(right,bend),-dot(up,bend));
-    offset*=vec2(.125,.20)*fade*smoothstep(0.,.09,abs(v.y));
+    offset*=vec2(.125,.20)*fade*smoothstep(0.,seine?.067:.09,abs(v.y));
     vec2 edge=min(uv,1.-uv);
     offset*=smoothstep(vec2(0.),vec2(.046),edge);
     vec2 bendX=dFdx(offset), bendY=dFdy(offset);
@@ -165,14 +227,23 @@ void main(){
     vec2 axis=offset/limit;
     vec2 dx=(vec2(1./velocityViewport.z,0.)+bendGradient(bendX,axis,damping))*extent*pixelSpan;
     vec2 dy=(vec2(0.,1./velocityViewport.w)+bendGradient(bendY,axis,damping))*extent*pixelSpan;
-    float span2=majorSpan2(dx,dy);
     float shore=smoothstep(.0,.08,gap);
+    bool ellipse=seine && exposure.y>.5;
+    vec3 kernel=ellipse ? riverEllipse(dx,dy) : vec3(0.,0.,majorSpan2(dx,dy));
+    float span2=kernel.z;
     float lod=clamp(.5*log2(max(1.,span2+scatter*scatter))+.20+.24*(1.-smoothstep(.02,.17,abs(v.y))),.0,3.)*shore;
     vec3 reflectedLight=textureLod(reflected,center,lod).rgb;
-    // Integrate over both axes continuously. Picking one axis per frame
-    // would cause jumps at equally long derivatives while rolling. Offset
-    // samples across a pier or bank are rejected using projected height.
-    if(exposure.y>.5) {
+    // Split only the excess stretch along a crest across the two outer
+    // taps. The shared mip handles the short axis and unresolved waves.
+    // Keep the old 1/3 central weight, excluding taps across the bank.
+    if(ellipse) {
+        float tapLod=min(3.,max(lod+.28*shore,1.03*shore));
+        vec2 radius=kernel.xy*shore/extent;
+        vec4 a=textureLod(reflected,center-radius,tapLod);
+        vec4 b=textureLod(reflected,center+radius,tapLod);
+        vec2 w=1.-smoothstep(vec2(.028),vec2(.16),abs(vec2(a.a,b.a)-gap));
+        reflectedLight=(reflectedLight+w.x*a.rgb+w.y*b.rgb)/(1.+w.x+w.y);
+    } else if(exposure.y>.5) {
         float tapLod=min(3.,max(lod+.28*shore,1.03*shore));
         float scale=.43*shore*inversesqrt(1.+span2*.014);
         vec3 sum=2.*reflectedLight;
@@ -211,7 +282,13 @@ void main(){
     float fresnel=.115+.16*(1.-facing)+.66*grazing;
     vec3 c=mix(deep,reflectedLight,fresnel);
     c+=light*(1.-storm)*lit*(.15*pow(sun,75.)+.64*sparkle*pow(sun,840.*sharpness))*vec3(1.,.80,.55);
-    float white=min(1.,foam*fade)*(.58+.23*middle*noise.y)+.34*rotor.z;
+    if(seine) {
+        // Entrain patches of air along boat wakes. The same filtered
+        // wave field controls the gaps and the specular response.
+        float bubbles=dot(ruffles,vec2(9.,-7.))+.42*middle*noise.x;
+        foam*=.72+.51*smoothstep(-.55,.65,bubbles);
+    }
+    float white=min(1.,foam*fade)*(.58+.23*middle*noise.y)+(seine?.32:.34)*rotor.z;
     c+=white*vec3(.78,.932,.943)*light*(.6+.4*lit);
     c=mix(c,reflectedLight,1.-exp(-distanceToEye*(.00068+.002*storm)));
     // Code 1 identifies the horizontal water plane, 0 excludes translucent actors.

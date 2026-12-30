@@ -88,7 +88,7 @@ struct Builder {
             if (j < n) {
                 F tip = v - U * .086f;
                 rod(v, tip, .026f, tar, 5);
-                m.tubeBetween(tip, tip - U * .111f, .041f, {1.f, .82f, .47f}, 7, 8, .066f);
+                m.tubeBetween(tip, tip - U * .111f, .041f, {1.f, .82f, .47f}, 7, 8.25f, .066f);
             }
             last = v;
         }

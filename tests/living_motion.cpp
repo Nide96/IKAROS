@@ -114,7 +114,7 @@ void rowing() {
 void shadows() {
     static_assert(Shade::reach > gpu::recenterDistance + 4.f);
     static_assert(Shade::reach < gpu::nearRadius);
-    static_assert(forest::species == 15 && sizeof(Shade::Split) == 31 * 16);
+    static_assert(forest::species == 15 && sizeof(Shade::Split) == 31 * 32);
     check(!Shade::selection(true, false, false).y && !Shade::selection(false, false, true).y &&
               !Shade::selection(false, true, true).y,
           "Animated caster in a regular pass");
@@ -127,12 +127,12 @@ void shadows() {
     for (float displacement : {0.f, .001f, -.001f, 4.f, -4.f, 120.f}) {
         auto list = Shade::reset(original);
         const auto policy = Shade::selection(true, false, true);
-        check(list.back().num_instances == 0, "Previous cell retained");
+        check(list.back().draw.num_instances == 0, "Previous cell retained");
         for (unsigned i = 0; i < count; ++i) {
             const float distance = Shade::reach + displacement - .004f * (i % 7);
             const unsigned k = i % 3;
-            bool mobile = distance * distance <= policy.y && list.back().num_instances++ < policy.z;
-            auto &draw = list[(mobile ? forest::species : 0u) + k];
+            bool mobile = distance * distance <= policy.y && list.back().draw.num_instances++ < policy.z;
+            auto &draw = list[(mobile ? forest::species : 0u) + k].draw;
             if (mobile)
                 check(k * Shade::limit + draw.num_instances < forest::species * Shade::limit,
                       "Out-of-bounds tree pose");
@@ -140,10 +140,13 @@ void shadows() {
         }
         unsigned mobile = 0, total = 0;
         for (unsigned k = 0; k < forest::species; ++k) {
-            const auto &moving = list[k + forest::species];
-            check(moving.num_vertices == list[k].num_vertices && moving.first_vertex == list[k].first_vertex,
+            const auto &moving = list[k + forest::species].draw;
+            const auto &fixed = list[k].draw;
+            check(moving.num_indices == fixed.num_indices && moving.first_index == fixed.first_index &&
+                      moving.num_indices == original[k].num_vertices && moving.first_index == original[k].first_vertex &&
+                      !(moving.first_instance || moving.vertex_offset || fixed.first_instance || fixed.vertex_offset),
                   "Wrong caster geometry");
-            total += moving.num_instances + list[k].num_instances;
+            total += moving.num_instances + fixed.num_instances;
             mobile += moving.num_instances;
         }
         check(total == count && mobile == (displacement < 1.f ? Shade::limit : 0u),

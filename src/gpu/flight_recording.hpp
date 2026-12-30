@@ -18,7 +18,7 @@ class FlightMovie {
     bool ok = false;
     std::jthread writer;
     const std::string sound, movie;
-    bool sport = false;
+    bool sixtyHz = false;
     void finish() {
         if (!writer.joinable())
             return;
@@ -35,9 +35,10 @@ class FlightMovie {
     // audio track. The file cadence is independent of the host's clock.
     static constexpr int inspectionHz = 30;
     explicit FlightMovie(const std::string &stem) : movie("captures/" + stem + ".mp4"),
-                                                   sport(stem.starts_with("verrieres-sport-") ||
-                                                         stem.starts_with("cathedrale-sport-")) {
-        if ((!sport && !stem.starts_with("inspection-")) ||
+                                                   sixtyHz(stem.starts_with("verrieres-sport-") ||
+                                                           stem.starts_with("cathedrale-sport-") ||
+                                                           stem.starts_with("rives-seine-")) {
+        if ((!sixtyHz && !stem.starts_with("inspection-")) ||
             stem.find_first_not_of("abcdefghijklmnopqrstuvwxyz-0123456789") != std::string::npos ||
             std::filesystem::exists(movie))
             throw std::runtime_error("Nom du contrôle visuel invalide");
@@ -73,16 +74,25 @@ class FlightMovie {
             throw std::runtime_error("Écriture de la piste sonore impossible");
         }
     }
-    void start(bool bgra) {
+    void start(bool bgra, int duskFrame = 0) {
         if (sound.empty()) {
-            if (!bgra && !sport)
+            if (!bgra && !sixtyHz)
                 throw std::runtime_error("Format de contrôle incorrect");
+            // Optional day-to-dusk dip in the raw frames. No retiming,
+            // blending across camera paths, or second encoding generation.
+            std::string dip;
+            if (duskFrame >= 16) {
+                const auto cut = std::to_string(duskFrame);
+                dip = ",fade=t=out:s=" + std::to_string(duskFrame - 16) +
+                      ":n=16:c=0x080F1C:enable='lt(n," + cut + ")',fade=t=in:s=" + cut +
+                      ":n=16:c=0x080F1C:enable='gte(n," + cut + ")'";
+            }
             encode(std::string("ffmpeg -v error -nostdin -n -filter_threads 2 -f rawvideo -pix_fmt ") +
                    (bgra ? "bgra" : "rgba") + " -s 1920x1200 -framerate " +
-                   std::to_string(sport ? 60 : inspectionHz) +
-                   " -i pipe:0 -an -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p "
+                   std::to_string(sixtyHz ? 60 : inspectionHz) +
+                   " -i pipe:0 -an -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" + dip + "\" "
                    "-colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:v libx264 "
-                   "-threads:v 6 -preset veryfast -crf " + (sport ? "14" : "16") +
+                   "-threads:v 6 -preset veryfast -crf " + (sixtyHz ? "14" : "16") +
                    " -g 60 -movflags +faststart " +
                    movie);
             return;

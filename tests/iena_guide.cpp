@@ -5,6 +5,7 @@
 
 using namespace ik;
 using ik::gpu::Pilot;
+using ik::iena::Motion;
 using ik::iena::Step;
 
 static void check(bool result, const char *why) {
@@ -29,7 +30,8 @@ static void checkGuideLayout(const Pilot &p) {
         bool frame = false;
         for (const auto &v : h.vertices) {
             check(v.position.x >= 0 && v.position.y >= 0 && v.position.x <= h.extent.x &&
-                      v.position.y <= h.extent.y, "Guide outside viewport");
+                      v.position.y <= h.extent.y,
+                  "Guide outside viewport");
             // Amber brackets projected left of the reticle, clear of the HUD panels.
             frame |= v.tint == HudLayout::orange && v.position.x < h.extent.x * .5f - 30.f &&
                      std::abs(v.position.y - h.extent.y * .5f) < 120.f;
@@ -43,13 +45,118 @@ static void checkGuideLayout(const Pilot &p) {
     check(!visible(), "Marker remained when hidden");
     h.ienaGuide = true;
     h.mappedRadio = true;
-    check(!visible(), "Keyboard prompt on a mapped radio");
+    h.armStatus = "Armed";
+    check(visible(), "No arch marker with a mapped radio in flight");
+    h.radioNotice = "Centre both sticks";
+    check(!visible(), "A mapped radio notice must take precedence");
+    h.radioNotice = nullptr;
     h.mappedRadio = false;
     h.armStatus = "Locked";
     check(!visible(), "Guide concealed the arming status");
     h.armStatus = nullptr;
     h.radioNotice = "Controller disconnected";
     check(!visible(), "Guide concealed a controller notice");
+}
+
+// A novice reacts to a single cue every 200 ms, without a route, auto-pilot,
+// or any access to a waypoint. The second pilot chooses the other opening.
+static void followPrompts(Pilot &p, bool chooseRight) {
+    p.startFree(0, GPS);
+    auto &f = p.f;
+    f.env.breeze = false;
+    bool sawBrake = false, sawApproach = false, sawExit = false;
+    bool steeringRight = chooseRight;
+    for (int i = 0; i < 180 && !f.crashed; ++i) {
+        const auto c = iena::cue(f, chooseRight, false);
+        check(c && *c.title && *c.action && *c.feedback && *c.hide, "Incomplete flight card");
+        check(c.progress >= 0 && c.progress <= 4, "Progress outside the four steps");
+        if (c.step == Step::Invite) {
+            check(c.progress == 4 && sawBrake && sawApproach && sawExit, "Incomplete guided flight");
+            check(!f.rush.active && f.mode == GPS, "Trial launched without pilot input");
+            return;
+        }
+        sawBrake |= c.step == Step::Brake && c.progress > 1.f && c.progress < 2.f;
+        sawApproach |= c.step == Step::Approach && c.progress > 2.f && c.progress < 3.f;
+        if (c.step == Step::Clear) {
+            check(f.iena.entrance == (chooseRight ? 1 : -1), "Wrong arch");
+            sawExit |= c.progress > 3.f && c.progress < 4.f;
+        }
+        Sticks u;
+        const double amount = chooseRight ? .5 : .74;
+        switch (c.motion) {
+        case Motion::Climb:
+            u.gas = .54;
+            break;
+        case Motion::Descend:
+            u.gas = -.54;
+            break;
+        case Motion::Hover:
+            break;
+        case Motion::TurnLeft:
+            u.yaw = -.53;
+            break;
+        case Motion::TurnRight:
+            u.yaw = .53;
+            break;
+        case Motion::SlideLeft:
+            u.roll = steeringRight ? amount : -amount;
+            break;
+        case Motion::SlideRight:
+            steeringRight = false;
+            u.roll = amount;
+            break;
+        case Motion::Forward:
+            u.pitch = amount;
+            break;
+        default:
+            throw std::runtime_error("No usable flight instruction");
+        }
+        p.advanceSticks(u, 96);
+    }
+    throw std::runtime_error("Following the prompts did not clear the arch");
+}
+
+static void checkCorrections(Pilot &p) {
+    p.startFree(0, GPS);
+    auto &f = p.f;
+    auto cue = [&]() { return iena::cue(f, false, false); };
+    check(!iena::cue(f, true, true, true), "Do not replace radio controls on the ground");
+    f.started = true;
+    f.grounded = false;
+    f.flying = 22.;
+    f.a.p.y = 1.75;
+    check(cue().step == Step::Takeoff && cue().progress > 0 && cue().progress < 1,
+          "The guide skipped a slow takeoff");
+    f.a.p.y = 2.4;
+    f.iena.lifted = true;
+    check(cue().step == Step::Brake, "The guide skipped a slow hover");
+    f.iena.braked = true;
+    check(cue().motion == Motion::SlideLeft, "The launch pad faces the pier, not the opening");
+    check(std::string_view(iena::cue(f, true, false, true).action) == "Décale-toi à gauche",
+          "A mapped radio was assumed to use a specific layout");
+    const auto heading = f.a.q;
+    f.a.q = glm::angleAxis(-1., up) * heading;
+    check(cue().motion == Motion::TurnLeft, "No turn back toward the bridge");
+    for (bool azerty : {false, true})
+        check(*iena::cue(f, false, false, false, azerty).action == (azerty ? 'A' : 'Q'), "Yaw key");
+    f.a.q = glm::angleAxis(1., up) * heading;
+    check(cue().motion == Motion::TurnRight, "Wrong turn back toward the bridge");
+    f.a.q = heading;
+    f.a.p = ienaPier - 23. * upstream + 2.4 * up;
+    f.a.v = 7. * upstream;
+    check(cue().motion == Motion::Hover, "No warning before the pier");
+    f.a.v = V(0);
+    f.a.p += 8. * acrossIena;
+    check(cue().motion == Motion::SlideRight, "No guidance for the right arch");
+    f.a.p.y = 5.;
+    check(cue().motion == Motion::Descend, "Too high");
+    f.a.p.y = 1.;
+    check(cue().motion == Motion::Climb, "Too low");
+    f.a.p += 10. * upstream;
+    f.a.p.y = 9.;
+    check(cue().step == Step::Retry && *cue().action == 'R', "Do not guide back into the bridge");
+    tap(p, SDLK_R);
+    check(cue().step == Step::Takeoff && cue().progress == 0, "Retry did not reset the guide");
 }
 
 int main() try {
@@ -78,7 +185,13 @@ int main() try {
           "No optional Sport invitation");
     for (bool lang : {false, true}) {
         english = lang;
+        check(std::string_view(cue().feedback) == (lang ? "4 gates" : "4 portes"), "Trial preview");
         check(std::string_view(cue().action).find("F4") != std::string_view::npos, "Keyboard binding");
+        for (bool xbox : {false, true}) {
+            const auto card = iena::cue(f, true, xbox);
+            check(std::string_view(card.action).find("F4") != std::string_view::npos && *card.hide == 'G',
+                  "The keyboard is still active when a gamepad is connected");
+        }
         check(std::string_view(iena::cue(f, true, true).action).find("LB + X") != std::string_view::npos,
               "Xbox binding");
         check(std::string_view(iena::cue(f, true, false).action).find("L1 + ") != std::string_view::npos,
@@ -102,6 +215,9 @@ int main() try {
     check(!cue(), "Guide during Sport");
     p.startFree(1, GPS);
     check(!cue(), "Iena guide at an unrelated site");
+    checkCorrections(p);
+    for (bool right : {false, true})
+        followPrompts(p, right);
     // A beginner can also fly either opening without chasing lap beacons.
     // Drive only the two sticks, keeping the initial heading over the river.
     for (int side : {-1, 1}) {
@@ -111,8 +227,8 @@ int main() try {
             const double offset = side * IenaCrossing::halfSpan - glm::dot(f.a.p - ienaPier, acrossIena);
             const double climb = clamp((2.5 - f.a.p.y) * .5, -.27, .45);
             const bool go = f.iena.braked;
-            p.advanceSticks({climb, 0., go ? clamp(offset * .8, -3., 3.) / f.c.speed : 0.,
-                             go ? 4. / f.c.speed : 0.}, 8);
+            p.advanceSticks(
+                {climb, 0., go ? clamp(offset * .8, -3., 3.) / f.c.speed : 0., go ? 4. / f.c.speed : 0.}, 8);
             if (f.iena.entrance)
                 check(side * glm::dot(cue().target - ienaPier, acrossIena) > 0., "Switched arch mid-flight");
         }

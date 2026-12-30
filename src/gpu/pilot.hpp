@@ -14,6 +14,7 @@
 #include "weather.hpp"
 #include "launch_fpv.hpp"
 #include "gpu/trial_session.hpp"
+#include "gpu/failure_replay.hpp"
 #include <optional>
 
 namespace ik::gpu {
@@ -38,21 +39,27 @@ struct Pilot {
     mutable nav::FlightMap navigation;
     std::string padGuide; // Nonempty only during the untimed gamepad check.
     TrialSession race;
+    FailureReplay replay;
+    const Flight &renderFlight() const { return replay.playing() ? replay.shown : f; }
     bool returnToRamp = false;
     int lastTrial = -1; // Several routes may share a free-flight launch pad.
     Radio radio;
     Pose body;
     F eye{}, dir{}, vertical{};
     int camera = 1;
-    int viewId() const { return downView ? 4 : camera; }
+    int viewId() const { return replay.playing() ? 1 : downView ? 4 : camera; }
     int cameraPreference() const { return preferredView; }
     bool external() const {
         // Keep the lens clear if a wall pushes it up against the rotors.
-        return !downView && camera != 1 && body.p.y > -.31 && glm::distance(eye, F(body.p)) > .28f;
+        return !replay.playing() && !downView && camera != 1 && body.p.y > -.31 &&
+               glm::distance(eye, F(body.p)) > .28f;
     }
     float fov = 79.f;
     int lighting = 1, weather = 0;
+    int renderLight() const { return replay.playing() ? replay.shown.actorLight : lighting; }
+    int renderWeather() const { return replay.playing() ? replay.shown.actorWeather : weather; }
     bool paused = false, demo = false, quit = false, hud = true, muted = false;
+    bool inputInterrupted = false;
     bool ienaGuide = true;
     bool traffic, christmas = true, downView = false;
     double volume = .72;
@@ -79,7 +86,9 @@ struct Pilot {
             sound.track.nextTrack();
         soundInfoUntil = now + 2.;
     }
-    double sceneTime() const { return f.streetTime() + (f.crashed ? elapsed : 0.); }
+    double sceneTime() const {
+        return replay.playing() ? replay.shown.streetTime() : f.streetTime() + (f.crashed ? elapsed : 0.);
+    }
     bool rivoli() const { return path == CityRoute::Rivoli; }
     bool alpine() const { return path == CityRoute::Alpine; }
 
@@ -214,7 +223,7 @@ struct Pilot {
                 observedTimer = true;
                 study::note("chrono", f.rush.route().key);
             }
-            if (trialFinished() && !observedResult) {
+            if (trialFinished() && !observedResult && !replay.pending() && !replay.playing()) {
                 observedResult = true;
                 study::note("result", f.rush.route().key, race.assisted ? "sector" : f.done ? "finish" : "fail");
             }
@@ -259,6 +268,8 @@ struct Pilot {
             throw std::invalid_argument("Invalid stick sequence");
         if (paused || follow.waiting)
             return;
+        if (ticks)
+            scripted = true;
         if (ticks && f.rush.active && !trialFinished())
             race.scripted();
         now += ticks * step;
@@ -273,6 +284,7 @@ struct Pilot {
     // Benchmark entry point. Evaluating a pose never polls a controller,
     // advances physics or samples the system clock.
     void route(double seconds) {
+        scripted = true;
         cityRoute(f, path, seconds, traffic);
         f.rpm.fill(f.a.rpm);
         aim(f.a, F2(0));
@@ -280,6 +292,7 @@ struct Pilot {
     // Sample all four regular camera rigs from the same observation
     // course. Nothing is written to the pilot's input or preferences.
     void observePose(const Pose &pose, double seconds, bool gpsMount = false) {
+        scripted = true;
         f.flying = seconds;
         f.started = true;
         f.grounded = false;
@@ -379,7 +392,7 @@ struct Pilot {
         case SDL_EVENT_GAMEPAD_REMOVED:
         case SDL_EVENT_GAMEPAD_REMAPPED:
             if (!offline && radio.deviceEvent(e, adaptive))
-                pause(true);
+                lostController();
             break;
         case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
         case SDL_EVENT_JOYSTICK_BUTTON_UP:
@@ -387,7 +400,7 @@ struct Pilot {
                 radio.switchButton(e.jbutton);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            if (radio.accepts(e.gbutton))
+            if (radio.accepts(e.gbutton) && !(inputInterrupted && radio.needCentre))
                 button(SDL_GamepadButton(e.gbutton.button));
             break;
         }
@@ -398,7 +411,7 @@ struct Pilot {
         now += dt;
         if (!offline && SDL_WasInit(SDL_INIT_GAMEPAD)) {
             if (radio.update(dt, now))
-                pause(true);
+                lostController();
             // Sample even during a pause so a held switch cannot fire on resume.
             // The usual keys implement mode restrictions and sector restarts.
             const auto action = radio.switches(!paused && !demo && !quit, f.grounded);
@@ -409,7 +422,18 @@ struct Pilot {
         }
         if (paused || photo.request || mysteryGame.request || follow.waiting)
             return;
-        if (demo) {
+        if (replay.pending() || replay.playing()) {
+            // The original impact (including a possible immersion) runs to
+            // its own end. The five-second clock starts only afterwards.
+            if (replay.pending())
+                fly({}, 0, dt, !offline);
+            const bool wasPlaying = replay.playing();
+            replay.advance(dt);
+            if (wasPlaying != replay.playing())
+                cutReplay();
+            else if (replay.playing())
+                aim(replay.shown.a, replay.look, {}, {}, true);
+        } else if (demo) {
             elapsed += dt;
             const double loop = std::fmod(elapsed, 30.);
             f.streetOffset = elapsed - loop;
@@ -429,14 +453,16 @@ struct Pilot {
             }
             fly(input, ticks, dt, !offline);
         }
-        if (sound.stream && !muted) {
-            F2 sky = worldForecast(f.paris, alpine(), weather, sceneTime() * (traffic && demo ? 6. : 1.));
-            sound.track.prepare(f,
-                                f.crashed ? Listening::Crash
-                                : demo    ? Listening::Demo
-                                          : Listening::Pilot,
+        if (sound.stream && !muted && !replay.held()) {
+            F2 sky = worldForecast(f.paris, alpine(), renderWeather(), sceneTime() * (traffic && demo ? 6. : 1.));
+            sound.track.prepare(renderFlight(),
+                                replay.playing() ? Listening::Replay
+                                : f.crashed      ? Listening::Crash
+                                : demo           ? Listening::Demo
+                                                 : Listening::Pilot,
                                 sky, 0, 0, traffic);
-            sound.pump(f, !f.crashed && !trialFinished(), camera == 1 || downView, volume,
+            sound.pump(renderFlight(), replay.playing() || (!f.crashed && !trialFinished()),
+                       viewId() == 1 || downView, volume,
                        viewId() == 2 ? .54f * sinf(.29f * float(sceneTime())) : 0.f);
         }
     }
@@ -444,6 +470,7 @@ struct Pilot {
   private:
     CityRoute path;
     const bool offline;
+    bool scripted = false;
     bool freeHud = true;
     CameraRig rig;
     int preferredView = 1;
@@ -454,6 +481,17 @@ struct Pilot {
     double soundInfoUntil = 0;
     double now = 0, fractionalTicks = 0, elapsed = 0;
 
+    void cutReplay() {
+        rig.last = -10;
+        sound.silence();
+        sound.follow({});
+        sound.followImpact({});
+        if (replay.playing())
+            aim(replay.shown.a, replay.look, {}, {}, true);
+        else
+            fly({}, 0, 0., false); // restore the end of the actual impact
+    }
+
     void fly(const Sticks &input, int ticks, double dt, bool live) {
         bool hit = false;
         if (f.crashed) {
@@ -461,9 +499,14 @@ struct Pilot {
         } else if (!trialFinished()) {
             f.actorWeather = weather;
             f.actorLight = lighting;
+            const bool record = live && ticks && !scripted && !follow.enabled && !photo.active() &&
+                                !mysteryGame.active() && (!f.rush.active || race.userFlight());
+            if (record)
+                replay.seed(f, input, radio.head);
             for (int i = 0; i < ticks; ++i) {
                 if (follow.enabled && f.flying >= train::duration - 1.e-8)
                     break;
+                const V before = f.a.p;
                 f.tick(input);
                 if (f.rush.active)
                     race.sample(f, input);
@@ -477,9 +520,13 @@ struct Pilot {
                         crash.water.start(f.a, f.w, f.c.totalMass(), f.c.arm, f.waterRpm, f.perth);
                     else if (f.impactRpm >= 0)
                         crash.start(f);
-                    break;
                 }
-                if (trialFinished())
+                if (record) {
+                    const double delay = crash.valid() ? crash.duration()
+                                         : crash.water.valid() ? Immersion::length : .35;
+                    replay.record(f, input, radio.head, before, delay);
+                }
+                if (f.crashed || trialFinished())
                     break;
             }
         }
@@ -502,12 +549,14 @@ struct Pilot {
         aim(f.a, F2(0), {}, {}, true);
     }
     void resetView(bool automatic) {
+        replay.reset();
+        scripted = false;
         navigation.reset();
         follow.start(follow.enabled);
         photo.start(photo.active());
         mysteryGame.retry();
         streetPad.reset();
-        paused = false;
+        inputInterrupted = paused = false;
         demo = automatic;
         rig.last = -10;
         downView = fromLauncher && preferredView == LaunchSettings::topDown;
@@ -568,9 +617,19 @@ struct Pilot {
         else
             setupManual();
     }
+    void lostController() {
+        // The results card is already stationary. Pausing it would turn the
+        // sector retry button into "leave flight" after a reconnection.
+        if (paused || (trialFinished() && !replay.pending() && !replay.playing()))
+            return;
+        pause(true);
+        inputInterrupted = true;
+    }
     void pause(bool wanted) {
         if (paused && !wanted)
             radio.discardSwitches();
+        if (!wanted)
+            inputInterrupted = false;
         navigation.closeMap();
         paused = wanted;
         if (wanted)
@@ -591,6 +650,22 @@ struct Pilot {
         f.select(f.mode == SPORT ? GPS : SPORT);
     }
     void key(SDL_Keycode k) {
+        // Confirming a controller interruption should never replace a live
+        // flight with the demo, even if the player resumes on the keyboard.
+        if (inputInterrupted && (k == SDLK_RETURN || k == SDLK_KP_ENTER))
+            return pause(false);
+        const bool showing = !paused && (replay.pending() || replay.playing());
+        if (showing && replay.control(k))
+            return cutReplay();
+        if ((!paused && k == SDLK_SPACE && replay.available()) || (showing && k == SDLK_ESCAPE)) {
+            const bool wasPlaying = replay.playing();
+            replay.toggle();
+            if (wasPlaying != replay.playing())
+                cutReplay();
+            return;
+        }
+        if (showing && !f.rush.active && (k == SDLK_RETURN || k == SDLK_KP_ENTER))
+            k = SDLK_R;
         if (follow.enabled) {
             if (k == SDLK_R)
                 launch(train::site, false);
@@ -763,6 +838,9 @@ struct Pilot {
         }
     }
     void button(SDL_GamepadButton b) {
+        if (!paused && replay.playing())
+            if (const auto k = review_controls::key(b); k != SDLK_UNKNOWN)
+                return key(k);
         if (mysteryGame.active()) {
             switch (b) {
             case SDL_GAMEPAD_BUTTON_LEFT_STICK: return key(SDLK_M);
@@ -815,6 +893,8 @@ struct Pilot {
         case SDL_GAMEPAD_BUTTON_START:
             return key(SDLK_P);
         case SDL_GAMEPAD_BUTTON_EAST:
+            if (!shift && !paused && (replay.pending() || replay.playing()))
+                return key(SDLK_SPACE);
             // The pause card advertises this chord. Handle it before East
             // alone, which exits a paused flight.
             if (shift && f.paris && !f.departure && !f.rush.active && !demo)
@@ -829,6 +909,8 @@ struct Pilot {
         case SDL_GAMEPAD_BUTTON_SOUTH:
             return key(SDLK_RETURN);
         case SDL_GAMEPAD_BUTTON_NORTH:
+            if (!paused && replay.available())
+                return key(SDLK_SPACE);
             key(shift ? SDLK_V : SDLK_C);
             break;
         case SDL_GAMEPAD_BUTTON_WEST:
@@ -887,8 +969,9 @@ struct Pilot {
         }
         // Aspect only affects the OpenGL title shot. Projection is built
         // separately at the actual swapchain aspect ratio.
-        rig.place(pose, float(sceneTime()), 1.f, false, camera, look, wet, f.perth, f.mode, f.paris, hit,
-                  f.acro, gpsMount ? &f.c : nullptr);
+        const auto &view = renderFlight();
+        rig.place(pose, float(sceneTime()), 1.f, false, viewId(), look, wet, view.perth, view.mode, view.paris,
+                  hit, view.acro, gpsMount ? &view.c : nullptr);
         eye = rig.eye;
         dir = rig.dir;
         vertical = rig.vertical;

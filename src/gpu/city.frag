@@ -446,7 +446,9 @@ void main() {
         rgb=office(rgb,n,ray,light,dist,vis,mat,tag,ambient,incident);
     if(mat>=45 && mat<=49 && !mirror)
         rgb=streetFront(rgb,st,mat,tag,pos,n,ray,dist,lighting,gloss);
-    if(mat==7 || mat==14) rgb=pow(c,vec3(1.68))*(lighting==2?3.9:2.55);
+    if(paris==1 && mat==7 && tag==234)
+        rgb=parisLantern(st,c,n,ray,light,lighting,options.zw);
+    else if(mat==7 || mat==14) rgb=pow(c,vec3(1.68))*(lighting==2?3.9:2.55);
     if(mat==9) rgb+=vec3(.45,.38,.27)*pow(max(0.,dot(reflect(ray,n),solar)),34.)*vis*
                     (hardware?legacyWeight(dist):1.);
     if(paris==1) {
@@ -497,7 +499,7 @@ void main() {
             rgb=mix(rgb,turf.rgb*light,.44*(1.-smoothstep(66.,187.,dist)));
         }
         if(mat==17 && lighting==2)
-            rgb+=vec3(.83,.349,.072)*(.65+.35*abs(n.y)+.41*exp(-abs(pos.y-65.)*.16));
+            rgb+=ironFloodlight(pos,n);
         if(mat==19) {
             vec3 r=reflect(ray,n);
             float rim=pow(1.-clamp(-dot(ray,n),0.,1.),3.);

@@ -7,6 +7,15 @@ struct Wash {
     glm::vec4 motion{}; // Vitesse XZ en m/s, axe droit unitaire projeté sur XZ.
 };
 
+// Keep the total pressure from wash(). Split it among the four jets using
+// the individual RPMs in Flight and replay, in the same X/Z order as the
+// mixer. Scripted poses may only specify the mean RPM.
+inline glm::vec4 rotorLoads(const Flight &f) {
+    glm::vec4 rpm(f.rpm[0], f.rpm[1], f.rpm[2], f.rpm[3]);
+    const float energy = glm::dot(rpm, rpm);
+    return energy > 1.f ? rpm * rpm * (4.f / energy) : glm::vec4(1.f);
+}
+
 // Evaluate from the displayed flight alone, including replays and camera cuts.
 inline Wash wash(const Flight &f) {
     const Pose &a = f.a;

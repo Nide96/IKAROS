@@ -2,6 +2,7 @@
 #include "gpu/endurance_flight.hpp"
 #include "gpu/flight_recording.hpp"
 #include "gpu/ground_inspection.hpp"
+#include "gpu/review_inspection.hpp"
 #include "gpu/frame_trace.hpp"
 
 namespace ik::gpu::long_flight {
@@ -231,15 +232,17 @@ template <class Game> void urban(Game &g, const std::string &stamp, bool ground 
         int under = 0;
         for (int i = 0; i < 2700 && p.f.iena.clearedAt < 0.; ++i) {
             p.advanceSticks(p.f.quayTutor(), 8);
-            if (p.f.iena.entrance && under < 6) {
+            if (p.f.iena.entrance && under < 4) {
                 if (!g.frame(true, prefix + "arche-" + std::to_string(++under) + ".png", true))
                     throw std::runtime_error("Traversée interrompue");
                 verify();
             }
         }
-        if (p.f.crashed || under != 6 || p.f.iena.clearedAt < 0. || p.f.mode != GPS)
+        if (p.f.crashed || under != 4 || p.f.iena.clearedAt < 0. || p.f.mode != GPS)
             throw std::runtime_error("Passage sous le pont non validé");
         shot("invitation");
+        // Inspect the replay and both finish cards after all timed sweeps.
+        inspectReview(p, shot);
         d.verify(true);
     }
     std::cout << "Rapport • " << out << ".txt\n";

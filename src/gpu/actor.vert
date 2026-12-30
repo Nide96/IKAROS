@@ -132,7 +132,12 @@ void main() {
     brake=axis.w-2.*float(vehicle);
     // Fractional material codes are reserved for road models. Keep
     // ordinary lamps, train windows and festive meshes independent.
-    if(kind==2.25) {
+    // Festoon glass on the river terraces takes sunlight during the
+    // day. Retain the warm emissive skin only at blue hour.
+    if(kind==8.25 && sunLight.w<1.5) {
+        surface=0;
+        c=vec3(.67,.635,.55);
+    } else if(kind==2.25) {
         int code=wheelCode();
         bool on=code>=27 && (code>=52)==(localPos.x>0.);
         surface=3;

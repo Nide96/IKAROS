@@ -65,8 +65,8 @@ struct MetroRenderer {
         auto vertices = m.load(i, &batch.trees);
         if (m.paris && !m.blocks[i].layer)
             quais_terrain::dress(m.blocks[i], vertices);
-        else if (m.paris && i == 46110)
-            quais_terrain::seatIenaLamps(i, vertices);
+        else if (m.paris && m.blocks[i].layer == 2 && !m.blocks[i].detail)
+            quais_terrain::dressLamps(i, vertices);
         // Tag outer trunks only on the GPU copy. Physics keeps the original material IDs.
         if (!batch.trees.empty())
             for (auto &v : vertices)

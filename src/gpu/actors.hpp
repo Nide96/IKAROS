@@ -42,6 +42,7 @@ struct Actors {
 
     SDL_GPUTextureSamplerBinding shadow{}, shelter{}, stoneMaps{};
     std::array<glm::vec4, 4> wakes{};
+    std::array<Car::WakePath, 4> wakePaths{};
     void init(SDL_GPUDevice *dev, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
               SDL_GPUSampleCount samples) {
         device = dev;
@@ -101,6 +102,8 @@ struct Actors {
         stats = data.stats;
         wakes.fill(glm::vec4(0.f));
         std::copy_n(data.wakes.begin(), data.wakeCount, wakes.begin());
+        if (paris)
+            std::copy_n(data.wakePaths.begin(), data.wakeCount, wakePaths.begin());
 
         // Instance zero keeps vertices already posed by the CPU in world space.
         const Instance identity{{0, 0, 0, 0}, {0, 0, 1, 0}};
@@ -178,7 +181,8 @@ struct Actors {
                                  [&](Uint8 *dst) { data.writeIndices(dst); });
         }
     }
-    void cast(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const M &vp, auto drawCanopy) const {
+    void cast(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, const M &vp, F eye, int side,
+              auto drawCanopy) const {
         // Keep the static cascade cached. Only the current actor poses are
         // projected every frame. Always clear, including the last departure.
         SDL_GPUDepthStencilTargetInfo z{};
@@ -189,10 +193,17 @@ struct Actors {
         z.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         z.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         auto *pass = requireGPU(SDL_BeginGPURenderPass(cmd, nullptr, 0, &z), "Ombres mobiles");
+        const MovingShadowArea area(vp, eye, side);
+        if (paris) {
+            // Clip fragments, never the centre of a hull. The full boat
+            // mesh stays in the animated stream even across this edge.
+            SDL_Rect rect{area.lo.x, area.lo.y, area.hi.x - area.lo.x, area.hi.y - area.lo.y};
+            SDL_SetGPUScissor(pass, &rect);
+        }
         if (hasTraffic || peopleCount || showGallery) {
             SDL_BindGPUGraphicsPipeline(pass, caster);
             SDL_PushGPUVertexUniformData(cmd, 0, &vp, sizeof vp);
-            drawMeshes(pass, vp, true, false);
+            drawMeshes(pass, paris ? area.culling : vp, true, false);
         }
         drawCanopy(pass);
         SDL_EndGPURenderPass(pass);

@@ -8,19 +8,24 @@ layout(set=2,binding=3) uniform sampler2D reflectedLight;
 // against the wall instead of leaking a fringe onto the sky.
 vec4 contactAt(vec2 uv,float z) {
     if(z>120.)return vec4(0.);
-    vec2 q=uv*vec2(textureSize(contacts,0))-.5;
+    ivec2 size=textureSize(contacts,0);
+    vec2 q=uv*vec2(size)-.5;
     ivec2 corner=ivec2(floor(q));
     vec2 f=fract(q);
-    vec4 sum=vec4(0.);
-    float weight=0.;
-    for(int j=0;j<2;++j)for(int i=0;i<2;++i){
-        ivec2 at=clamp(corner+ivec2(i,j),ivec2(0),textureSize(contacts,0)-1);
-        vec4 v=texelFetch(contacts,at,0);
-        float dz=(v.w-z)/(.026+.024*z);
-        float w=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)/(1.+dz*dz);
-        sum+=w*texelFetch(reflectedLight,at,0);
-        weight+=w;
-    }
+    // Gather the four guide depths at the centre of their footprint,
+    // a half-texel from any change of neighbourhood. CLAMP_TO_EDGE also
+    // duplicates border texels. Recover the original row-major order.
+    vec2 centre=vec2(corner+1)/vec2(size);
+    vec4 depth=textureGather(contacts,centre,3).wzxy;
+    vec4 dz=(depth-z)/(.026+.024*z);
+    vec4 w=vec4(1.-f.x,f.x,1.-f.x,f.x)*vec4(1.-f.y,1.-f.y,f.y,f.y)/(1.+dz*dz);
+    ivec2 a=clamp(corner,ivec2(0),size-1);
+    ivec2 b=clamp(corner+1,ivec2(0),size-1);
+    vec4 sum=w.x*texelFetch(reflectedLight,a,0);
+    sum+=w.y*texelFetch(reflectedLight,ivec2(b.x,a.y),0);
+    sum+=w.z*texelFetch(reflectedLight,ivec2(a.x,b.y),0);
+    sum+=w.w*texelFetch(reflectedLight,b,0);
+    float weight=w.x+w.y+w.z+w.w;
     return sum/(.028+weight);
 }
 void main() {

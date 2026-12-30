@@ -16,6 +16,13 @@ int main() {
     check(wash(f).jet.w == 0, "Drone posé");
     f.grounded = false;
     const auto still = wash(f);
+    check(water::rotorLoads(f) == glm::vec4(1.f), "Pose avec régime moyen seulement");
+    f.rpm = {10000., 5000., 0., 5000.};
+    const auto loads = water::rotorLoads(f);
+    check(loads.x == 4.f * loads.y && loads.z == 0.f && loads.w == loads.y &&
+              abs(glm::dot(loads, glm::vec4(1.f)) - 4.f) < 1.e-6f,
+          "Répartition quadratique de la poussée sur les quatre moteurs");
+    f.rpm.fill(f.a.rpm);
     check(still.jet.x == 0 && still.jet.y == -20 && still.jet.w > .6f &&
               still.motion == glm::vec4(0, 0, 1, 0),
           "Stationnaire sur le lac");

@@ -556,10 +556,13 @@ class Renderer {
                 ik::water::Wash wash;
                 glm::vec4 velocityViewport;
                 glm::vec4 exposure;
-            } data{s, actors.wakes, rotor, {p.f.a.v.x, p.f.a.v.z, frame.width, frame.height},
+                std::array<Car::WakePath, 4> wakePaths;
+                glm::vec4 loads;
+            } data{s, actors.wakes, rotor, {p.renderFlight().a.v.x, p.renderFlight().a.v.z, frame.width, frame.height},
                    {budget.cinematic() ? 1.f / 48.f : 1.f / 60.f, budget.cinematic() ? 1.f : 0.f,
-                    sceneScale * .01f, 0.f}};
-            static_assert(sizeof(data) == sizeof(Scene) + 8 * sizeof(glm::vec4));
+                    sceneScale * .01f, float(p.renderFlight().c.arm)}, actors.wakePaths,
+                   ik::water::rotorLoads(p.renderFlight())};
+            static_assert(sizeof(data) == sizeof(Scene) + 17 * sizeof(glm::vec4));
             SDL_BindGPUGraphicsPipeline(pass, river);
             SDL_PushGPUVertexUniformData(cmd, 0, &s, sizeof s);
             SDL_PushGPUFragmentUniformData(cmd, 0, &data, sizeof data);
@@ -575,8 +578,9 @@ class Renderer {
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         if (p.external() && (!reflection || p.body.p.y < 55.))
             drone.draw(cmd, pass, s, bindings[0], p.body, float(p.f.c.arm));
-        if (p.f.rush.active)
-            trialMarkers.draw(cmd, pass, s, p.f.rush, reflection ? std::nullopt : p.ghostPose(),
+        if (p.renderFlight().rush.active)
+            trialMarkers.draw(cmd, pass, s, p.renderFlight().rush,
+                              reflection || p.replay.playing() ? std::nullopt : p.ghostPose(),
                               float(p.f.c.arm));
         if (!reflection && !insideGallery && glazing && city->hasPanes()) {
             bindCity(glazing);
@@ -735,7 +739,7 @@ class Renderer {
         std::optional<forest::Forest> forestData;
         const int width = alpine ? 1024 : 2048, height = width / 4;
         std::vector<uint8_t> bytes;
-        std::vector<QuayVertex> core;
+        city::ResidentMesh core;
         panorama::Mesh background;
         Mesh terrain;
         startup::signal(startup::Stage::Map);
@@ -910,11 +914,12 @@ class Renderer {
 
     void draw(SDL_GPUCommandBuffer *present, SDL_GPUTexture *dst, Uint32 w, Uint32 h, const Pilot &p,
               bool benchmark, bool fpsVisible, float fps, FrameTrace *trace = nullptr) {
-        auto &f = p.f;
+        const auto &f = p.renderFlight();
+        const int light = p.renderLight(), weather = p.renderWeather();
         rotor = ik::water::wash(f);
         air = vegetation::sample(f);
         const double tick = p.sceneTime();
-        climate = worldForecast(paris, alpine, p.weather, tick * (p.traffic && p.demo ? 6. : 1.));
+        climate = worldForecast(paris, alpine, weather, tick * (p.traffic && p.demo ? 6. : 1.));
         const bool active = paris && p.traffic;
         budget.pitchSweep(adaptivePitch && medium && paris && !p.demo && !p.paused && p.viewId() == 1 &&
                               f.mode == ACRO && !f.crashed,
@@ -923,7 +928,7 @@ class Renderer {
         actors.begin({p.eye, p.dir, tick, climate, detail, f.rush.inGallery(), paris, false, p.traffic,
                       active ? &parisTraffic() : nullptr,
                       active && p.christmas ? &perthMap(true).metro.lampPositions : nullptr, alpine,
-                      p.christmas, f.env, f.streetDrone(), p.lighting, p.weather == 3});
+                      p.christmas, f.env, f.streetDrone(), light, weather == 3});
         // Keep each size resident once used. A reflection-only change
         // leaves the scene history intact. Never reuse a stale size's TAA.
         sceneScale = medium ? budget.scale(false) : 100;
@@ -1015,28 +1020,20 @@ class Renderer {
         // Even with the instruments hidden a locked takeoff needs an explanation.
         hud.radioOnly = !p.hud && !p.paused && !p.demo && !f.rush.active && !f.crashed && f.grounded &&
                         p.radio.armLocked();
-        const bool showHud =
-            hud.tour || (!benchmark && (p.hud || p.paused || f.crashed || f.rush.active || hud.radioOnly));
+        hud.replay = !benchmark && p.replay.available() ? &p.replay : nullptr;
+        const bool showHud = hud.tour || hud.replay ||
+                             (!benchmark && (p.hud || p.paused || f.crashed || f.rush.active || hud.radioOnly));
         hud.follow = p.follow.enabled && !p.follow.reference && !benchmark ? &p.follow : nullptr;
         hud.mysteryGame = p.mysteryGame.active() && !benchmark ? &p.mysteryGame : nullptr;
         hud.photo = p.photo.active() && !benchmark ? &p.photo : nullptr;
         hud.navigation = !benchmark && p.navigation.available(f, p.demo) ? &p.navigation : nullptr;
         hud.streetName = p.navigation.customHome && p.streetPlan ? p.streetPlan->label.c_str()
                          : p.streetPad ? p.streetPads[*p.streetPad].name : nullptr;
-        hud.radioNotice = p.radio.notice();
-        hud.armStatus = nullptr;
-        if (!p.demo && p.radio.armRequired())
-            hud.armStatus = p.radio.armLocked() ? tr("Drone désarmé", "Drone disarmed")
-                            : p.paused || hud.radioNotice
-                                ? tr("Drone armé", "Drone armed")
-                                : tr("Drone armé     Gaz   Décoller", "Drone armed     Throttle   Take off");
-        else if (!p.demo && p.radio.missing() && p.paused)
-            hud.armStatus = hud.radioNotice;
-        hud.mappedRadio = p.radio.mapped();
-        hud.ienaGuide = p.ienaGuide && !p.navigation.customHome;
+        hud.radioState(p.radio, p.demo, p.paused, p.inputInterrupted);
+        hud.ienaGuide = p.ienaGuide && !p.navigation.customHome && !p.radio.armLocked();
         hud.guideVP = viewProjection;
         if (showHud)
-            hud.prepare(copy, f, w, h, p.lighting, p.weather, p.demo, p.paused, fpsVisible, fps, p.rivoli(),
+            hud.prepare(copy, f, w, h, light, weather, p.demo, p.paused, fpsVisible, fps, p.rivoli(),
                         bool(p.radio.dev), p.radio.xbox, taa, p.traffic ? detail : -1, budget.cost,
                         p.viewId(), p.soundInfo(), f.rush.active ? &p.race : nullptr, p.padGuide);
         markFrame(trace, FrameTrace::Scene);
@@ -1069,12 +1066,12 @@ class Renderer {
         actors.prepare(copy, viewProjection, band.frustum(mirrorVP, reflected.height));
         markFrame(trace, FrameTrace::Actors);
         if (!alpine)
-            lights.prepare(dev, copy, p.eye, tick, p.traffic, p.lighting, climate,
+            lights.prepare(dev, copy, p.eye, tick, p.traffic, light, climate,
                            alpine ? nullptr : &actors.nearby(), active && p.christmas, paris);
         SDL_EndGPUCopyPass(copy);
         if (ortho)
             SDL_GenerateMipmapsForGPUTexture(cmd, bindings[2].texture);
-        F sun = glm::normalize(p.lighting == 2 ? F(-.685, .291, -1.)
+        F sun = glm::normalize(light == 2 ? F(-.685, .291, -1.)
                                : paris         ? F(-.93, .48, .64)
                                : alpine        ? F(-.78, .68, -.42)
                                                : F(-.685, .82, -1.));
@@ -1084,7 +1081,7 @@ class Renderer {
         shadows(cmd, p.eye, sun, climate.x + climate.y > 0, upcoming);
         Scene s{viewProjection,
                 glm::vec4(p.eye, tick),
-                glm::vec4(sun, p.lighting),
+                glm::vec4(sun, light),
                 glm::vec4(alpine  ? 2
                           : paris ? 1
                                   : 0,
@@ -1092,8 +1089,8 @@ class Renderer {
                 sunVP,
                 glm::vec4(1u << samples, cover.x, cover.y, frame.height),
                 glm::vec4(p.traffic, budget.cinematic() ? 240.f : medium ? 122.f + 38.f * budget.load : 160.f, 0.f,
-                          p.traffic && p.christmas && (alpine || p.lighting == 2) ? 1.f : 0.f)};
-        actors.cast(cmd, bindings[10].texture, field.closeVP, [&](SDL_GPURenderPass *pass) {
+                          p.traffic && p.christmas && (alpine || light == 2) ? 1.f : 0.f)};
+        actors.cast(cmd, bindings[10].texture, field.closeVP, p.eye, shadowSide, [&](SDL_GPURenderPass *pass) {
             if (budget.cinematic() && trees.enabled)
                 shadeTrees(cmd, pass, field.closeVP, &s);
         });
@@ -1138,7 +1135,7 @@ class Renderer {
         // water masks before TAA. Draw instruments at display resolution.
         if (budget.cinematic())
             film.resolve(cmd, sceneTarget, frame.z, frame.contacts, frame.bounce, dst, frame.width, frame.height, w, h,
-                         s, bindings[0], p.fov, alpine, p.lighting == 2, climate.x + climate.y);
+                         s, bindings[0], p.fov, alpine, light == 2, climate.x + climate.y);
         else if (upscale) {
             SDL_GPUBlitInfo blit{};
             blit.source = {sceneTarget, 0, 0, 0, 0, frame.width, frame.height};

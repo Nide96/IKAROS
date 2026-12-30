@@ -17,6 +17,9 @@
 #include "gpu/facades_060.hpp"
 #include "gpu/facades_061.hpp"
 #include "gpu/seine_pass.hpp"
+#ifdef IKAROS_SEINE_FILM
+#include "gpu/seine_film.hpp"
+#endif
 #include "gpu/film_cathedrale.hpp"
 #include "gpu/startup_benchmark.hpp"
 #include "gpu/launch_previews.hpp"
@@ -39,9 +42,9 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.62.2";
-constexpr auto usage = R"(IKAROS 0.62.2 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..94] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto version = "0.67.0";
+constexpr auto usage = R"(IKAROS 0.67.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..95] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            vol libre vers le Sentier
   --facades-poses          vérifier les 16 cadrages sur CPU, sans affichage
   --facades-avant          huit façades de référence en plein écran, Extrême 110 %
@@ -125,14 +128,15 @@ constexpr auto usage = R"(IKAROS 0.62.2 • SDL GPU / Vulkan
   --benchmark-perth --medium     Elizabeth Quay et Swan River
   --benchmark-alpine --medium    lac alpin et parcours
 G  guide d’Iéna    F4  défi / vol libre
+Relecture FPV   Gauche / Droite  pas de 0,25 s   Bas  pause ou reprise   Espace  passer ou revoir
 F  modes   B  Sport   N  départ   R  repartir   L  lumière
 C  caméra (poursuite / FPV / cinéma)   V  vue verticale / retour
 F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
-P  pause   H  HUD   M  muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
+P  pause   H  HUD   M  carte si disponible, sinon muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.62.2 • SDL GPU / Vulkan
-./jouer.sh --sdl-gpu [--paris [1..94] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+constexpr auto englishUsage = R"(IKAROS 0.67.0 • SDL GPU / Vulkan
+./jouer.sh --sdl-gpu [--paris [1..95] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --montorgueil            free flight towards Sentier
   --facades-poses          check all 16 camera positions on CPU, without a display
   --facades-avant          eight baseline facades in fullscreen, Extreme 110%
@@ -216,11 +220,12 @@ constexpr auto englishUsage = R"(IKAROS 0.62.2 • SDL GPU / Vulkan
   --benchmark-perth --medium     Elizabeth Quay and the Swan River
   --benchmark-alpine --medium    alpine lake and course
 G  Iéna guide    F4  trial / free flight
+FPV replay   Left / Right  step by 0.25 s   Down  pause or resume   Space  skip or replay
 F  modes   B  Sport   N  site   R  restart   L  lighting
 C  camera (chase / FPV / cinema)   V  top-down / return
 F5  weather   F6  Christmas lights (Medium and Standard)
 Shift + M  music (L1 + R3 / LB + RS)   Shift + N  next track (L1 + L3 / LB + LS)
-P  pause   H  HUD   M  mute   F9  FPS   F11  fullscreen   F12  screenshot   Esc  exit
+P  pause   H  HUD   M  map if available, otherwise mute   F9  FPS   F11  fullscreen   F12  screenshot   Esc  exit
 )";
 struct Options {
     bool visitQuarter = false;
@@ -769,7 +774,7 @@ struct Game {
         draw.init();
         startup::signal(startup::Stage::Terrain);
         return Pilot(options.paris, options.site, options.demo, options.rivoli, options.dynamicWorld(),
-                     options.alpine, options.facades || options.bridgeTest || options.longFlight != nullptr || options.makePreviews || options.verrieresSport || options.blueTest || options.trainTest || options.streetTest || options.mysteryTest);
+                     options.alpine, options.facades || options.bridgeTest || options.longFlight != nullptr || options.makePreviews || options.verrieresSport || options.blueTest || options.trainTest || options.streetTest || options.mysteryTest || options.urbanTest);
     }
     Game(Display &display, const Options &options)
         : d(display), draw(d.dev, options.paris, d.color, options.eco, options.alpine),
@@ -2177,6 +2182,9 @@ int main(int argc, char **argv) try {
     }
     if (argc == 2 && std::string_view(argv[1]) == "--seine-poses") {
         seine_pass::checkPoses();
+#ifdef IKAROS_SEINE_FILM
+        seine_film::check();
+#endif
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--paris061-poses") {

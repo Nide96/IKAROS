@@ -36,6 +36,19 @@ static void geometry() {
     }
     check(std::abs(aperture - 1.f) < 1.e-5f && back < -.02f && front > .02f,
           "The timing circle must be a hollow 3D hoop");
+    Scene view{};
+    TrialClock clock;
+    check(!TrialDraw::visible(view, clock), "Course markers in free flight");
+    clock.begin(0);
+    for (float map : {0.f, 1.f, 2.f}) {
+        view.options = {map, 0.f, 0.f, 0.f};
+        check(TrialDraw::visible(view, clock), "Missing marker in direct view");
+        view.options.y = 1.f;
+        check(TrialDraw::visible(view, clock) == (map != 1.f), "Wrong marker visibility in mirror");
+    }
+    clock.next = 4;
+    view.options = {1.f, 0.f, 0.f, 0.f};
+    check(!TrialDraw::visible(view, clock), "Course markers after the finish");
     for (const auto &track : cityTrials) {
         const F eye = F(track.gates.front() - 3. * track.forward);
         for (int gate = 0; gate < track.markCount(); ++gate) {

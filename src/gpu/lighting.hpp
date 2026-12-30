@@ -55,4 +55,30 @@ inline M solarMatrix(F eye, F sun, float radius = 320.f, int resolution = 3072) 
     return glm::orthoRH_ZO(-radius, radius, -radius, radius, 0.f, 2600.f) *
            glm::translate(M(1), -p - F(0, 0, 1300)) * orientation;
 }
+
+// Only the moving depth map is redrawn at every pose. All its receivers
+// fade out by 32 m (sceneVisibility and hullVisibility). In the reflection
+// a hull above y=-.01 is at most 2 cm closer to the reflected camera than
+// to the real one. Keep another metre for that, the 5.5 cm normal offset,
+// both PCF rings, bilinear filtering and roundoff. Orthographic projection
+// preserves this bound along each light-space axis, at any caster depth.
+struct MovingShadowArea {
+    M culling;
+    glm::ivec2 lo{}, hi;
+    MovingShadowArea(const M &vp, F eye, int side) : culling(vp), hi(side) {
+        if (eye.y < 0.f || side < nearSide)
+            return;
+        const F2 centre(vp * glm::vec4(eye, 1));
+        if (!glm::all(glm::lessThan(glm::abs(centre), F2(.34f))))
+            return; // Unexpected anchor. Keep the entire footprint.
+        constexpr float radius = 33.f / nearRadius;
+        const F2 uv = F2(.5f) + centre * F2(.5f, -.5f);
+        lo = glm::max(glm::ivec2(0), glm::ivec2(glm::floor((uv - .5f * radius) * float(side))));
+        hi = glm::min(glm::ivec2(side), glm::ivec2(glm::ceil((uv + .5f * radius) * float(side))));
+        // Enclose the rounded scissor in the CPU clip volume. Never use
+        // this matrix for drawing, as the static and moving texels coincide.
+        const float scale = 1.f / (radius + 2.f / side);
+        culling = glm::scale(M(1), F(scale, scale, 1)) * glm::translate(M(1), F(-centre, 0)) * vp;
+    }
+};
 } // namespace ik::gpu

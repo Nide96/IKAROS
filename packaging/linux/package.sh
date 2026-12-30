@@ -23,6 +23,12 @@ HASHES
         "$app" "$out/$stem.AppImage"
 fi
 if [[ $format == flatpak || $format == both ]]; then
+    # Match the release workflow's X.Y.Z-rc.N syntax for both Flatpak steps.
+    number='(0|[1-9][0-9]*)'
+    branch=stable
+    if [[ $VERSION =~ ^$number[.]$number[.]$number-rc[.]$number$ ]]; then
+        branch=rc
+    fi
     mkdir game
     cp -a "$app/usr" game/files
     cat >game/metadata <<METADATA
@@ -33,9 +39,9 @@ sdk=org.freedesktop.Sdk/x86_64/25.08
 METADATA
     flatpak build-finish --command=ikaros --share=ipc --socket=wayland --socket=fallback-x11 \
         --socket=pulseaudio --device=dri --device=input game
-    flatpak build-export --arch=x86_64 repo game stable
+    flatpak build-export --arch=x86_64 repo game "$branch"
     flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-        repo "$out/$stem.flatpak" "$id" stable
+        repo "$out/$stem.flatpak" "$id" "$branch"
 fi
 if [[ $format == both ]]; then
     (cd "$out" && sha256sum "$stem.AppImage" "$stem.flatpak" > SHA256SUMS)

@@ -2,6 +2,18 @@
 #include "tuileries_path.hpp"
 
 namespace ik::tuileries {
+// Metres from the first print (u = 86.18). Banks of four fixtures
+// alternate on opposite walls at gates 3 and 4 of the Notre-Dame route. Equal and
+// opposite changes keep the centreline steady. Fade before either portal.
+inline float stripBias(float metres, int side) {
+    const float gallery = std::abs(metres - 292.f), bend = std::abs(metres - 636.f);
+    const float d = std::min(gallery, bend);
+    if (d >= 56.f)
+        return 0.f;
+    const float envelope = 1.f - glm::smoothstep(24.f, 56.f, d);
+    return (gallery < bend ? side : -side) * envelope * std::cos(d * float(pi / 16.));
+}
+
 // Find the cross-section by projecting into the local (chainage, offset)
 // frame. Station X is strictly increasing, including in the eastern bend.
 struct Interior {
