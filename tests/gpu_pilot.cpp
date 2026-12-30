@@ -15,6 +15,33 @@ static void check(bool ok, const char *reason) {
     if (!ok)
         throw std::runtime_error(reason);
 }
+static void contactWindow() {
+    Pilot p(true, 0, false, false);
+    check(!p.contactWindow(), "Stationary pad prefetch");
+    p.startTrial(20);
+    const V origin = p.f.a.p;
+    const auto radius = p.f.actorRadius();
+    p.f.a.v = V(-10., 0., 0.);
+    auto west = p.contactWindow();
+    check(west && west->lo == F(origin - V(.8, 0., 0.) - V(radius.x, 2.5, radius.z)) &&
+              west->hi == F(origin + radius),
+          "Short approach changed the contact window");
+    p.warmContacts();
+    check(p.f.a.p == origin && p.f.a.v == V(-10., 0., 0.) && !p.f.crashed && !p.f.done &&
+              p.f.rush.nextMark() == 0, "Speculation changed the flight");
+    p.f.a.v = V(0., 0., 70.);
+    auto fast = p.contactWindow();
+    check(fast && fast->hi == F(origin + V(0., 0., 2.) + radius), "Unbounded contact prefetch");
+    p.f.a.v = V(0., -5., 0.);
+    auto dive = p.contactWindow();
+    check(dive && dive->lo.y == float(origin.y - .4 - 2.5) && dive->hi.y == float(origin.y + radius.y),
+          "Future ground effect query outside the contact window");
+    p.paused = true;
+    check(!p.contactWindow(), "Paused contact prefetch");
+    p.paused = false;
+    p.f.crashed = true;
+    check(!p.contactWindow(), "Crashed contact prefetch");
+}
 static void trialSight() {
     // Exercise both actual Sport lenses, without a graphics context. Use an
     // independent pinhole calculation to catch the same sign bug in both.
@@ -1501,6 +1528,7 @@ int main() {
             check(worldForecast(map == 0, map == 2, settings.weather, 6. * t) == F2(0), "Ciel dégagé en démo");
         }
     }
+    contactWindow();
     trialSight();
     predictiveCuts();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");

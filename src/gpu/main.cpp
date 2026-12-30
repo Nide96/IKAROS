@@ -1009,6 +1009,16 @@ struct Game {
                 // wait in the frame interval but out of the adaptation signal.
                 auto *fence = requireGPU(SDL_SubmitGPUCommandBufferAndAcquireFence(cmd),
                                          tr("Image Vulkan", "Vulkan frame"));
+                // This only warms the spatial cache. The normal 480 Hz queries
+                // remain authoritative. Include CPU work in the host interval.
+                if (!bench || pilot.f.rush.active) {
+                    try {
+                        pilot.warmContacts();
+                    } catch (...) {
+                        SDL_ReleaseGPUFence(d.dev, fence);
+                        throw;
+                    }
+                }
                 const auto issued = SDL_GetTicksNS();
                 markFrame(trace, FrameTrace::Submit);
                 const bool ready = SDL_WaitForGPUFences(d.dev, true, &fence, 1);

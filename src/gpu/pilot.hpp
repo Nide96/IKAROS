@@ -321,6 +321,27 @@ struct Pilot {
     M vp(float aspect) const { return projection(aspect, false); }
     M vpReverse(float aspect) const { return projection(aspect, true); }
 
+    // Warm collision meshes during rendering without advancing the simulation.
+    // Keep the focus (and the traffic cache) at the actual aircraft position.
+    // Only the broad phase covers the next 80 ms, capped at two metres.
+    std::optional<Bounds> contactWindow() const {
+        if (!f.paris || demo || paused || !f.started || f.grounded || f.crashed || f.done || f.drillMiss)
+            return {};
+        const double speed = glm::length(f.a.v);
+        if (!(speed > 1.))
+            return {};
+        const V p = f.a.p, q = p + f.a.v * min(.08, 2. / speed);
+        const V r = f.actorRadius();
+        // Cover the complete ground-effect probe as well as the hull.
+        // A rooftop can enter the 2.5 m ray before it touches the body.
+        const V below(r.x, max(r.y, 2.5), r.z);
+        return Bounds{F(glm::min(p, q) - below), F(glm::max(p, q) + r)};
+    }
+    void warmContacts() const {
+        if (auto window = contactWindow())
+            (void)perthMap(true).metro.hit(*window, f.a.p, 1. / f.actorRadius(), nullptr);
+    }
+
     void event(const SDL_Event &e) {
         switch (e.type) {
         case SDL_EVENT_QUIT:

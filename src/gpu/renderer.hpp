@@ -982,12 +982,11 @@ class Renderer {
         const F velocity(f.a.v);
         tiles = {};
         auto viewProjection = p.vpReverse(float(w) / h);
-        bool lateForecast = false;
         if (alpine) {
             lake->passed = f.passed;
             lake->prepare(viewProjection, p.eye, velocity);
         } else {
-            lateForecast = city->prepare(copy, p.eye, velocity, upcoming, f.flying);
+            city->prepare(copy, p.eye, velocity, upcoming, f.flying);
             tiles.directBlocks = city->stats.direct;
             tiles.stagedBlocks = city->stats.staged;
         }
@@ -1162,12 +1161,6 @@ class Renderer {
         // after this upload on the same queue, even on a sudden reversal.
         if (spare)
             stageSpare(cmd, *spare);
-        // The final frame fence includes this upload. Even a camera cut
-        // on the next frame sees the new pages in queue order.
-        if (lateForecast) {
-            city->finishForecast(cmd);
-            tiles.stagedBlocks = city->stats.staged;
-        }
         markFrame(trace, FrameTrace::Prefetch);
     }
 };

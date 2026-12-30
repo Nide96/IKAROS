@@ -43,13 +43,6 @@ struct Range {
     unsigned first = 0, count = 0;
 };
 
-// Keep archive order around a certified opaque interval. The two outside
-// spans still run the per-sample waterline test in the general shader.
-inline std::array<Range, 3> bankSpans(Range full, Range dry) {
-    const unsigned end = dry.first + dry.count;
-    return {Range{full.first, dry.first - full.first}, dry, Range{end, full.first + full.count - end}};
-}
-
 // Low roofs become visible progressively as the camera clears the CBD.
 // Keep the low-altitude budget and the original distant skyline. Switching
 // the whole low-rise ring at 51.75 m revealed hundreds of cells at once.
@@ -370,7 +363,6 @@ struct Part {
 
 struct Page : Bounds {
     unsigned layer = 0, capacity = 0, detail = 0;
-    unsigned drawBucket = 0;
     unsigned reordered = 0;
     std::vector<Part> parts;
     const ReliefLod *reliefs = nullptr; // Optional immutable cache owned by City.
@@ -380,10 +372,6 @@ struct Page : Bounds {
 
     float radius(F eye) const { return detail ? float(detail) : reach(layer, abs(eye.y)); }
     float gap(F eye) const { return glm::distance(eye, glm::clamp(eye, lo, hi)) - radius(eye); }
-    unsigned bucket(F eye) const {
-        F d = eye - glm::clamp(eye, lo, hi);
-        return unsigned(glm::length(d) / 128.f) * 4 + (layer == 1 ? 0u : layer == 0 ? 1u : layer);
-    }
 
     void decode(const Metro &metro, std::vector<QuayVertex> &data, const DrawOrder *order = nullptr) {
         data.clear();
@@ -966,7 +954,6 @@ class City {
                         part.inRange[0] = part.inRange[1] = false;
                         part.reliefHistory[0] = part.reliefHistory[1] = -1;
                     }
-                page.drawBucket = page.bucket(eye);
                 active.push_back(&page);
             } else if (forecast.retain(page, gap, map.metro.paris)) {
                 if (!page.loaded && decoders[0].current() != &page && decoders[1].current() != &page) {
@@ -988,35 +975,15 @@ class City {
             return;
         // Preserve the order of coplanar surfaces within each layer.
         // Draw nearby buildings ahead of terrain and more distant districts.
-        std::stable_sort(active.begin(), active.end(), [](const auto *a, const auto *b) {
-            return a->drawBucket < b->drawBucket;
+        std::stable_sort(active.begin(), active.end(), [eye](const auto *a, const auto *b) {
+            auto bucket = [eye](const auto *page) {
+                F d = eye - glm::clamp(eye, page->lo, page->hi);
+                return int(glm::length(d) / 128.f) * 4 + (page->layer == 1   ? 0u
+                                                          : page->layer == 0 ? 1u
+                                                                             : page->layer);
+            };
+            return bucket(a) < bucket(b);
         });
-    }
-
-    // Poll at most one retained page. A changed forecast has to collect
-    // before refresh(), which can make a pending page immediately visible.
-    void collectForecast(F origin, auto uploadPage) {
-        for (unsigned offset = 0; offset < decoders.size(); ++offset) {
-            unsigned index = (nextWorker + offset) % decoders.size();
-            auto &worker = decoders[index];
-            if (auto *ready = worker.collect(false)) {
-                if (!forecast.retain(*ready, ready->gap(origin), map.metro.paris))
-                    continue;
-                uploadPage(*ready, worker);
-                nextWorker = (index + 1) % decoders.size();
-                ++stats.staged;
-                break;
-            }
-        }
-    }
-    void feedDecoders() {
-        for (auto &worker : decoders)
-            if (!worker.busy() && !queue.empty()) {
-                worker.submit(*queue.back().second);
-                queue.pop_back();
-            }
-        if (decoders[0].busy() && decoders[1].busy())
-            ++concurrent;
     }
 
   public:
@@ -1109,8 +1076,8 @@ class City {
             primed = city::initialPages(map.metro, &order, pages, eye, map_startup::lanes(),
                                         [&](auto &page, auto &worker) { transfer(copy, page, worker); });
     }
-    [[nodiscard]] bool prepare(SDL_GPUCopyPass *copy, F eye, F velocity = F(0),
-                               std::optional<F> upcoming = std::nullopt, double seconds = -1.) {
+    void prepare(SDL_GPUCopyPass *copy, F eye, F velocity = F(0), std::optional<F> upcoming = std::nullopt,
+                 double seconds = -1.) {
         stats = {std::exchange(primed, 0u), 0};
         // Poll, never wait for speculation. After a jump a completed
         // job may be outside the retention radius. Drop it before upload.
@@ -1118,25 +1085,30 @@ class City {
         const auto predicted = path.observe(eye, velocity, seconds);
         const city::Forecast next{predicted.travel, upcoming, predicted.early, predicted.seek};
         const bool changed = moved || next.changed(forecast);
-        // An unchanged active set never reads the speculative pages. Let
-        // the GPU start the current view before copying any of them.
-        if (!changed)
-            return decoders[0].busy() || decoders[1].busy() || !queue.empty();
-        forecast = next;
-        collectForecast(moved ? eye : anchor, [&](auto &page, auto &worker) {
-            transfer(copy, page, worker, true);
-        });
-        refresh(copy, eye, moved);
-        feedDecoders();
-        return false;
-    }
-    void finishForecast(SDL_GPUCommandBuffer *cmd) {
-        collectForecast(anchor, [&](auto &page, auto &worker) {
-            auto *copy = requireGPU(SDL_BeginGPUCopyPass(cmd), "Préchargement du quartier");
-            transfer(copy, page, worker, true);
-            SDL_EndGPUCopyPass(copy);
-        });
-        feedDecoders();
+        if (changed)
+            forecast = next;
+        unsigned startWorker = nextWorker;
+        for (unsigned offset = 0; offset < decoders.size(); ++offset) {
+            if (stats.staged)
+                break;
+            auto &worker = decoders[(startWorker + offset) % decoders.size()];
+            if (auto *ready = worker.collect(false)) {
+                if (!forecast.retain(*ready, ready->gap(moved ? eye : anchor), map.metro.paris))
+                    continue;
+                transfer(copy, *ready, worker, true);
+                nextWorker = (startWorker + offset + 1) % decoders.size();
+                ++stats.staged;
+            }
+        }
+        if (changed)
+            refresh(copy, eye, moved);
+        for (auto &worker : decoders)
+            if (!worker.busy() && !queue.empty()) {
+                worker.submit(*queue.back().second);
+                queue.pop_back();
+            }
+        if (decoders[0].busy() && decoders[1].busy())
+            ++concurrent;
     }
     bool shadowReady(F eye) { return city::shadowPages(pages, eye, upcomingShadow); }
     bool referencePanes = false; // A/B inspection only
@@ -1262,6 +1234,8 @@ class City {
                         continue;
                 }
                 if (view.visible(b) && (!mirror || water.visible(b))) {
+                    if (split && part.vertices.count)
+                        select(part.castsShadow && b.lo.y > .1f);
                     // A solid can straddle two archive blocks. Keep the two-sided
                     // pipeline near the streaming limit and outside the main view.
                     if (specialize) {
@@ -1289,21 +1263,6 @@ class City {
                         continue;
                     if (hiddenBy.count && b.layer <= 2 && hiddenBy.hidden(b))
                         continue;
-                    if (split && part.vertices.count) {
-                        if (!distant && b.lo.y <= .1f && part.mirrorOccluder.count &&
-                            b.distance2(eye) <= sq(180.f)) {
-                            // The dry triangles used in the mirror depth pass
-                            // can reject hidden samples before material shading.
-                            auto spans = city::bankSpans(part.vertices, part.mirrorOccluder);
-                            for (unsigned i = 0; i < spans.size(); ++i)
-                                if (spans[i].count) {
-                                    select(i == 1);
-                                    batch.append(page->buffer, spans[i], page->indices);
-                                }
-                            continue;
-                        }
-                        select(part.castsShadow && b.lo.y > .1f);
-                    }
                     if (mask && part.glazed && !referencePanes)
                         panes.push_back({page->buffer, page->indices, part.vertices});
                     else

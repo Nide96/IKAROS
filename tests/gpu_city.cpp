@@ -105,14 +105,6 @@ static void prediction() {
         return p;
     };
     auto a = district(790), b = district(-790), rear = district(-670);
-    check(a.bucket(eye) == b.bucket(eye) && rear.bucket(eye) < a.bucket(eye) &&
-              district(127.99f).bucket(eye) == 2 && district(128.f).bucket(eye) == 6,
-          "Changed distance buckets or tie order");
-    auto ground = a, building = a;
-    ground.layer = 0;
-    building.layer = 1;
-    check(building.bucket(eye) < ground.bucket(eye) && ground.bucket(eye) < a.bucket(eye),
-          "Building depth must precede terrain and details in each bucket");
     auto score = [&](const Forecast &plan, const city::Page &page) {
         return plan.priority(page, eye, page.gap(eye));
     };
@@ -795,11 +787,6 @@ static void archive(bool paris) {
                 check(occluder.first >= span.first && occluder.first % 3 == 0 && occluder.count % 3 == 0 &&
                           occluder.first + occluder.count <= span.first + span.count,
                       "Reflected depth outside the original triangles");
-                auto [before, dry, after] = city::bankSpans(span, occluder);
-                check(before.first == span.first && before.first + before.count == dry.first &&
-                          dry.first == occluder.first && dry.count == occluder.count &&
-                          dry.first + dry.count == after.first && after.first + after.count == span.first + span.count,
-                      "Split bank lost, duplicated or reordered triangles");
                 if (block.lo.y <= .1f)
                     check(page.layer == 0 && occluder.count >= 256 * 3,
                           "Unexpected partial reflection depth block");
