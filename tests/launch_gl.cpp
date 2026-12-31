@@ -281,7 +281,7 @@ static void fallbackFlights() {
         }
         return false;
     };
-    for (int id : {LaunchSettings::blueHour, LaunchSettings::trainFollow, LaunchSettings::parisMystery}) {
+    for (int id : {LaunchSettings::blueHour, LaunchSettings::trainFollow, LaunchSettings::lastTrain, LaunchSettings::parisMystery}) {
         s.activity = id;
         check(refused(s), "Never normalize a Vulkan mission to regular OpenGL free flight");
     }

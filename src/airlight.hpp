@@ -22,6 +22,17 @@ vec3 ikCloudRim(float snow,bool blue) {
 vec3 ikRim(vec3 ray,vec3 sun,bool blue,vec2 wet) {
     return mix(ikClearRim(ray,sun,blue),ikCloudRim(wet.y,blue),clamp(wet.x+wet.y,0.,1.));
 }
+// Mie scattering near the horizon is less blue than the upper sky.
+// Keep the lower hemisphere at the same radiance as the vanishing ground.
+vec3 ikParisClear(vec3 ray,vec3 sun,bool blue) {
+    float sunward=clamp(dot(ray,sun),0.,1.);
+    float glow=sunward*sunward;
+    vec3 pearl=mix(vec3(.758,.751,.741),vec3(.998,.779,.592),glow*glow);
+    return mix(ikClearRim(ray,sun,blue),pearl,blue?0.:.82);
+}
+vec3 ikParisRim(vec3 ray,vec3 sun,bool blue,vec2 wet) {
+    return mix(ikParisClear(ray,sun,blue),ikCloudRim(wet.y,blue),clamp(wet.x+wet.y,0.,1.));
+}
 // Approximate extinction along the ray at its mean height. A high
 // viewpoint sees through less of the dense surface layer. Only the
 // diffuse upper sky, never the solar disc, contributes to in-scattering.
@@ -36,7 +47,7 @@ float ikExtinction(float metres,float middle,vec2 wet,bool blue,int region) {
 vec3 ikAir(vec3 rgb,vec3 ray,vec3 sun,bool blue,vec2 wet,int region,
            float dist,float middle,float endFade) {
     float amount=ikExtinction(dist,middle,wet,blue,region);
-    vec3 rim=ikRim(ray,sun,blue,wet);
+    vec3 rim=region==1?ikParisRim(ray,sun,blue,wet):ikRim(ray,sun,blue,wet);
     // Air above the roofs is cooler than the narrow horizon band. Keep
     // real steel, glass and masonry colours visible through clear air.
     float slope=smoothstep(.008,.22,ray.y);
@@ -47,6 +58,35 @@ vec3 ikAir(vec3 rgb,vec3 ray,vec3 sun,bool blue,vec2 wet,int region,
 float ikCityFade(float distanceM,float altitude,int region) {
     float limit=region==1?5730.:min(5210.,2920.+abs(altitude)*1.85);
     return smoothstep((region==1?.905:.66)*limit,limit,distanceM);
+}
+// Optical transition at the *scenery* perimeter, not the pilot's geofence.
+// The north apron extends the terrain behind Clignancourt by 768 m. Ease
+// into the overlap to avoid projecting the tile corners into the sky.
+float ikParisMist(vec2 p,float dist,vec2 wet) {
+    float apron=smoothstep(1536.,2640.,p.x)*(1.-smoothstep(5080.,6144.,p.x));
+    float north=4096.+768.*apron;
+    vec2 gap=min(p+vec2(2048.,north),vec2(10240.,4096.)-p);
+    float edge=min(gap.x,gap.y);
+    // Keep detail close to the camera. Longer sight lines traverse more
+    // of the damp boundary layer, especially during rain and snow.
+    float spread=clamp(dist*1.14,56.,1310.)*(1.+dot(wet,vec2(.21,.32)));
+    float fade=1.-smoothstep(10.,spread,edge);
+    // Secondary layer above the sloping roofs north of the Butte. Attenuate
+    // simplified towers gradually, even from the closest legal viewpoint.
+    float valley=smoothstep(4340.,4820.,-p.y)*apron*smoothstep(90.,360.,dist);
+    return 1.-(1.-fade*fade*(2.-fade))*(1.-.78*valley);
+}
+// The new ground is partitioned into real road and pavement polygons.
+// Keep their joints stable at grazing angles without wrapping the old atlas.
+vec3 ornanoFinish(vec3 paint,vec2 p,int kind,float dist) {
+    vec2 k=p*.5;
+    vec2 f=abs(fract(k)-.5);
+    vec2 w=clamp(fwidth(k),vec2(.0001),vec2(.5));
+    vec2 joint=1.-smoothstep(vec2(.003),vec2(.006)+w,f);
+    float seam=max(joint.x,joint.y)*(1.-smoothstep(.055,.32,max(w.x,w.y)));
+    float fleck=sin(p.x*.431+p.y*.037)*sin(p.y*.82-p.x*.17)+.52*cos(p.y*1.6+p.x*.2);
+    float strength=1.-smoothstep(36.,127.,dist);
+    return paint*(1.+strength*((kind==4?.074:.036)*fleck-(kind==2?.115:0.)*seam));
 }
 // Roof tone and wall colour come from the same lot. A zero mean identifies
 // the older IKB1 mesh. No texture reads or sharp speculars in the far field.
@@ -80,11 +120,11 @@ vec3 ikBlockColour(vec3 stone,vec3 pos,vec3 ray,vec3 sun,bool blue,vec2 wet,vec2
     }
     return base;
 }
-vec3 ikBackdrop(vec3 base,vec3 ray,vec3 sun,bool blue,vec2 wet,float dist,float height) {
+vec3 ikBackdrop(vec3 base,vec2 xz,vec3 ray,vec3 sun,bool blue,vec2 wet,float dist,float height) {
     vec3 rgb=base*(blue?vec3(.32,.355,.454):vec3(.895,.86,.848));
     rgb=mix(rgb,base*vec3(.75,.79,.87),wet.x*.54);
     rgb=mix(rgb,blue?vec3(.34,.38,.48):vec3(.799,.81,.82),wet.y*.88);
-    return ikAir(rgb,ray,sun,blue,wet,1,dist,height,ikCityFade(dist,height,1));
+    return ikAir(rgb,ray,sun,blue,wet,1,dist,height,max(ikCityFade(dist,height,1),ikParisMist(xz,dist,wet)));
 }
 )GL";
 } // namespace ik

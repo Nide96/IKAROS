@@ -43,7 +43,7 @@ status() {
     test -s "$profile/flight.cfg"
 }
 status
-grep -Fq ' | 0/73 | 0 | 0 0 0' "$tmp/status"
+grep -Fq ' | 0/74 | 0 | 0 0 0' "$tmp/status"
 cp "$tmp/status" "$tmp/empty"
 hash > "$tmp/initial"
 status
@@ -59,8 +59,8 @@ cp -a "$source_dir/." "$profile/"
 hash > "$tmp/before"
 for pass in 1 2; do
     status
-    grep -Fq ' | 71/73 | 5 | ' "$tmp/status"
-    head -20 "$tmp/status" | sed '1s@71/73@71/71@' > "$tmp/legacy"
+    grep -Fq ' | 71/74 | 5 | ' "$tmp/status"
+    head -20 "$tmp/status" | sed '1s@71/74@71/71@' > "$tmp/legacy"
     diff -u "$expected" "$tmp/legacy"
     hash > "$tmp/after"
     cmp "$tmp/before" "$tmp/after"

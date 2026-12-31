@@ -2066,6 +2066,13 @@ vec3 parisWall(vec3 base,vec3 tint,vec3 pos,vec3 n,vec3 view,vec2 st,int kind,in
  bool modern=style>=4&&style<=6;
  bool stonework=style==1 || style==8;
  bool door=!zinc&&!shop&&id.y==0.&&id.x==0.;
+ // Only terrain-fitted walls use bit 5. Their uphill and downhill
+ // foundation depths differ. Do not repeat lit windows below the sill.
+ if(!zinc && (pattern&32)!=0 && st.y<0.) {
+   shine=0.;
+   float joint=band(p.y+.46,.015,aa.y);
+   return base*(.735+.07*joint*near+.09*smoothstep(-.8,0.,st.y));
+ }
 
  vec2 size=zinc?vec2(.159,.216):shop?vec2(.397,.389):vec2(.204+.028*block,.339);
  if(modern && !shop)size=style==6?vec2(.385,.353):vec2(.315,.272);

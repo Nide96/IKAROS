@@ -73,7 +73,7 @@ struct Manner {
     // walk, including the original station, crossing and café actors.
     bool running = false, leash = false;
     float photo = 0;
-    bool bench = false;
+    bool bench = false, metroPassenger = false;
     // Keep the café outfit and scale on the way to the chair. The seat
     // clock runs from standing (0) to sitting (1), backwards on departure.
     float sit = 1.f;

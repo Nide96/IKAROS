@@ -158,7 +158,7 @@ inline Issue evaluate(Flight &f, Request r) {
     return Issue::None;
 }
 
-inline Result prepare(Flight &flight, int id, Request r, bool named) {
+inline Result prepare(Flight &flight, int id, Request r, bool named, bool findPad = true) {
     Result out;
     if (!std::isfinite(r.x) || !std::isfinite(r.z) || !std::isfinite(r.height) || !std::isfinite(r.heading) ||
         r.heading < 0. || r.heading >= 360. || r.height < 2. || r.height > 30.)
@@ -171,7 +171,8 @@ inline Result prepare(Flight &flight, int id, Request r, bool named) {
     f.liveTraffic = !flight.paris || flight.liveTraffic;
     try {
         f.launchParis(0);
-        out.fallback = closestSite(f, at);
+        if (findPad)
+            out.fallback = closestSite(f, at);
         if (parisBoundary(at).gap < 1.) {
             out.issue = Issue::Outside;
             return out;
@@ -200,6 +201,13 @@ inline Result launch(Flight &flight, int id, Request r) {
 }
 inline Result launch(Flight &flight, Request r) {
     return detail::prepare(flight, -1, r, false);
+}
+// Candidates never start a flight. Avoid looking up a second fallback for
+// each rejected point. The chosen proposal still goes through inspect()
+// before confirmation and launch() in the game.
+inline bool available(const Flight &config, int id, Request r) {
+    Flight probe = config;
+    return detail::prepare(probe, id, r, true, false).ok;
 }
 inline Result inspect(int id, Request r) {
     Flight probe;

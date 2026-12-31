@@ -132,12 +132,15 @@ void main(){
     rgb=mix(rgb,vec3(.74,.816,.904),frost*options.w);
     rgb*=1.-.13*options.z;
     if(night) rgb*=vec3(.463,.514,.63);
-    rgb=ikAir(rgb,delta/max(dist,.001),sun,night,options.zw,int(options.x),dist,
-              .5*(pos.y+abs(eyeTime.y)),0.);
     rgb=max(vec3(.0),(rgb-.31)*(night?1.048:1.115)+.31);
     rgb+=vec3(.008,.015,.028)*(1.-smoothstep(.0,.43,rgb.g));
     vec3 shoulder=max(rgb-.704,0.);
     float depth=effects.z>.5?clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.):1.;
     if(options.y>.5) depth=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
-    color=vec4(min(rgb,.704)+shoulder/(1.+shoulder*3.378),depth);
+    // Match city.frag. Contrast belongs to the leaves, never to the
+    // horizon radiance which must converge exactly to the sky at the rim.
+    rgb=min(rgb,.704)+shoulder/(1.+shoulder*3.378);
+    rgb=ikAir(rgb,delta/max(dist,.001),sun,night,options.zw,int(options.x),dist,
+              .5*(pos.y+abs(eyeTime.y)),options.x==1.?ikParisMist(pos.xz,dist,options.zw):0.);
+    color=vec4(rgb,depth);
 }

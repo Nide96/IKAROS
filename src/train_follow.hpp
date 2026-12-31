@@ -6,27 +6,41 @@ namespace ik::train {
 inline constexpr unsigned site = 0;
 inline constexpr double delay = 3., duration = 28., gap = 6., height = 4.65;
 inline constexpr int frames = int(duration * 60);
-inline const rail::Service &line() {
-    return rail::services()[6];
+inline const rail::Service &line(bool elevated = false) {
+    return rail::services()[elevated ? 18 : 6];
 }
 
 // Car zero faces backwards during departure. Use its rear fairing, not the
 // centre of the carriage (which would aim through the train roof).
-inline V tail(const rail::Motion &motion) {
-    auto &s = line();
+inline V tail(const rail::Motion &motion, bool elevated = false) {
+    const auto &s = line(elevated);
     return s.car(motion.start, 0).at(0., 2.1, rail::profile(s.stock).end());
 }
-inline void launch(Flight &f) {
-    const auto &s = line();
-    if (!f.paris || f.departure != site || s.site != rail::Site::Lazare || s.parked() || s.count != 4 ||
-        s.dwell - s.phase != delay || s.run < duration - delay)
+inline V heading(const rail::Service &s, const rail::Motion &motion) {
+    if (!s.track)
+        return s.direction;
+    V v = -s.car(motion.start, 0).axis;
+    v.y = 0.;
+    return glm::normalize(v);
+}
+inline void launch(Flight &f, bool elevated = false) {
+    const auto &s = line(elevated);
+    if (elevated) {
+        if (!f.paris || f.departure != site || s.stock != rail::Stock::M2 || s.parked() || !s.track ||
+            s.count != 5 || s.dwell < delay)
+            throw std::runtime_error(tr("Départ de Barbès indisponible", "Barbès departure unavailable"));
+    } else if (!f.paris || f.departure != site || s.site != rail::Site::Lazare || s.parked() ||
+               s.count != 4 || s.dwell - s.phase != delay || s.run < duration - delay)
         throw std::runtime_error("Départ de Saint-Lazare indisponible");
     f.started = f.unlimited = f.liveTraffic = f.continuousTraffic = true;
     f.grounded = false;
     f.resting = Site::None;
     f.t = f.flying = f.streetOffset = f.env.breeze = 0.;
-    const V nose = s.direction;
-    f.a.p = tail(s.motion(0.)) - nose * gap + up * (height - 2.1);
+    if (elevated)
+        f.streetOffset = s.dwell - s.phase - delay;
+    const auto motion = s.motion(f.streetTime());
+    const V nose = heading(s, motion);
+    f.a.p = tail(motion, elevated) - nose * gap + up * (height - 2.1);
     f.a.q = glm::angleAxis(atan2(-nose.x, -nose.z), up);
     f.select(SPORT);
     f.a.rpm = f.c.maxRPM * sqrt(f.c.totalMass() * gravity / (4. * f.c.maxN));
@@ -42,14 +56,16 @@ inline void aim(const Flight &f, F &eye, F &dir, F &vertical, float &fov) {
 }
 
 // Reuse the two-sided triangle test from Blue Hour, but index only the
-// Saint-Lazare corridor. Sight is evaluated only within tracking range.
-inline bool clearView(V from, V to) {
+// active corridor. Separate caches keep both courses valid after a retry.
+template <bool Elevated = false> inline bool clearView(V from, V to) {
     const auto &city = perthMap(true);
     static const auto blocks = [] {
         Bounds region;
-        const auto &s = line();
-        for (double t : {0., duration}) {
-            F p(tail(s.motion(t)));
+        const auto &s = line(Elevated);
+        const double start = Elevated ? s.dwell - s.phase : 0.;
+        const double end = Elevated ? s.run : duration;
+        for (double t = 0.; t <= std::ceil(end); t += 1.) {
+            F p(tail(s.motion(start + std::min(t, end)), Elevated));
             region.add(p - F(23.f));
             region.add(p + F(23.f));
         }
@@ -91,6 +107,9 @@ struct Score {
 };
 struct Mission {
     Score score;
+    bool elevated = false;
+    double take() const { return elevated ? line(true).run : duration - delay; }
+    double endTime() const { return delay + take(); }
     double elapsed = 0., distance = 0., speed = 0., droneSpeed = 0., tracked = 0.;
     F2 offset{0};
     bool visible = false, framed = false, done = false;
@@ -153,6 +172,8 @@ struct Mission {
             return tr("Suis les feux rouges dès le départ.", "Follow the red lights from the start.");
         if (score.composition < 21)
             return tr("Centre la cabine dans le viseur.", "Centre the cab in the frame.");
+        if (elevated && score.distance < 17)
+            return tr("Garde la rame en vue sans coupure.", "Keep the cab in sight throughout.");
         if (score.distance < 17)
             return tr("Garde 6 m derrière la rame.", "Stay 6 m behind the train.");
         if (score.smoothness < 13)
@@ -163,28 +184,38 @@ struct Mission {
         if (done)
             return;
         const double now = f.streetTime();
-        const double t = std::abs(now - delay) < 1.e-8 ? delay : std::clamp(now, 0., duration);
+        const double clock = elevated ? f.flying : now;
+        const double end = endTime();
+        const double t = std::abs(clock - delay) < 1.e-8 ? delay : std::clamp(clock, 0., end);
         const double dt = t - elapsed;
-        if (dt < 0.)
+        if (dt < 0.) {
+            const bool route = elevated;
             *this = {};
+            elevated = route;
+        }
+        if (!visible || dt > .5)
+            streak = 0.;
         const double interval = std::max(0., t - std::max(delay, elapsed));
         elapsed = t;
         if (f.crashed || f.grounded || !f.paris || !f.liveTraffic) {
             done = true;
             if (f.crashed)
-                stop = f.cause == "Impact avec un train" ? Stop::Train : Stop::Obstacle;
+                stop = f.cause == "Impact avec un train" || f.cause == "Impact avec une rame de métro"
+                           ? Stop::Train
+                           : Stop::Obstacle;
             else
                 stop = f.grounded ? Stop::Landing : Stop::Unavailable;
             visible = framed = false;
             return;
         }
-        done = t >= duration - 1.e-8;
-        const auto &s = line();
+        done = t >= end - 1.e-8;
+        const auto &s = line(elevated);
         const auto motion = s.motion(now);
-        const V target = tail(motion), rel = target - V(eye);
+        const V axis = heading(s, motion);
+        const V target = tail(motion, elevated), rel = target - V(eye);
         speed = motion.speed;
-        droneSpeed = glm::dot(f.a.v, s.direction);
-        behind = glm::dot(rel, s.direction);
+        droneSpeed = glm::dot(f.a.v, axis);
+        behind = glm::dot(rel, axis);
         distance = horiz(rel);
         visible = framed = false;
         turn = 0.;
@@ -203,7 +234,7 @@ struct Mission {
         };
         offset = project(rel);
         const auto profile = rail::profile(s.stock);
-        const V side = glm::cross(s.direction, up);
+        const V side = glm::cross(axis, up);
         for (double x : {-profile.width, profile.width})
             for (double y : {-2.1, profile.top - 2.1}) {
                 const V v = rel + side * x + up * y;
@@ -215,7 +246,7 @@ struct Mission {
             return;
         if (now - checked >= .1 || glm::distance(eye, lastEye) >= 1.5f ||
             glm::distance(target, lastCab) >= 1.5) {
-            clear = clearView(V(eye), target);
+            clear = elevated ? clearView<true>(V(eye), target) : clearView(V(eye), target);
             checked = now;
             lastEye = eye;
             lastCab = target;
@@ -223,22 +254,26 @@ struct Mission {
         visible = clear;
         if (!visible || dt > .5 || interval <= 0.)
             return;
-        // Score against the entire 25 s take, never just the visible frames.
+        // Score against the entire take, never just the visible frames.
         tracked += interval;
         centered +=
             interval * sat(1. - std::max(0., glm::length(V(offset.x * aspect, offset.y, 0.)) - .07) / .64);
-        spaced += interval * sat(1. - std::max(0., std::abs(distance - gap) - .65) / 5.);
-        const double slip = glm::length(f.a.v - speed * s.direction);
+        if (elevated) {
+            streak += interval;
+            spaced = std::max(spaced, streak);
+        } else
+            spaced += interval * sat(1. - std::max(0., std::abs(distance - gap) - .65) / 5.);
+        const double slip = glm::length(f.a.v - speed * axis);
         const double spin = glm::degrees(std::abs(f.w.y));
         smooth += interval * sat(1. - std::max(0., slip - .5) / 4. - std::max(0., spin - 5.) / 45.);
-        auto points = [](int max, double seconds) {
-            return int(std::lround(max * sat(seconds / (duration - delay))));
+        auto points = [end](int max, double seconds) {
+            return int(std::lround(max * sat(seconds / (end - delay))));
         };
         score = {points(40, tracked), points(25, centered), points(20, spaced), points(15, smooth)};
     }
 
   private:
-    double behind = 0., centered = 0., spaced = 0., smooth = 0., checked = -1.;
+    double streak = 0., behind = 0., centered = 0., spaced = 0., smooth = 0., checked = -1.;
     double turn = 0.;
     bool clear = false;
     F lastEye{0};

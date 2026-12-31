@@ -40,18 +40,19 @@ struct Pilot {
     std::string padGuide; // Nonempty only during the untimed gamepad check.
     TrialSession race;
     FailureReplay replay;
-    const Flight &renderFlight() const { return replay.playing() ? replay.shown : f; }
+    bool reviewing() const { return replay.playing() || follow.reviewing; }
+    const Flight &renderFlight() const { return reviewing() ? replay.shown : f; }
     bool returnToRamp = false;
     int lastTrial = -1; // Several routes may share a free-flight launch pad.
     Radio radio;
     Pose body;
     F eye{}, dir{}, vertical{};
     int camera = 1;
-    int viewId() const { return replay.playing() ? 1 : downView ? 4 : camera; }
+    int viewId() const { return reviewing() ? 1 : downView ? 4 : camera; }
     int cameraPreference() const { return preferredView; }
     bool external() const {
         // Keep the lens clear if a wall pushes it up against the rotors.
-        return !replay.playing() && !downView && camera != 1 && body.p.y > -.31 &&
+        return !reviewing() && !downView && camera != 1 && body.p.y > -.31 &&
                glm::distance(eye, F(body.p)) > .28f;
     }
     float fov = 79.f;
@@ -87,7 +88,7 @@ struct Pilot {
         soundInfoUntil = now + 2.;
     }
     double sceneTime() const {
-        return replay.playing() ? replay.shown.streetTime() : f.streetTime() + (f.crashed ? elapsed : 0.);
+        return reviewing() ? replay.shown.streetTime() : f.streetTime() + (f.crashed ? elapsed : 0.);
     }
     bool rivoli() const { return path == CityRoute::Rivoli; }
     bool alpine() const { return path == CityRoute::Alpine; }
@@ -126,7 +127,8 @@ struct Pilot {
             streetPlan = StreetPlan{s.streetId,
                                     {s.streetX * .1, s.streetZ * .1, double(s.streetHeight), double(s.streetHeading)},
                                     nav::FlightMap::shorten(nav::places()[s.streetId].name, 24)};
-        follow.start(s.activity == LaunchSettings::trainFollow);
+        follow.start(LaunchSettings::railMission(s.activity), s.activity == LaunchSettings::lastTrain);
+        follow.launched = true;
         photo.start(s.activity == LaunchSettings::blueHour);
         mysteryGame.start(s.activity == LaunchSettings::parisMystery ? s.mysteryId : -1, s.mysteryLevel);
         fromLauncher = true;
@@ -177,7 +179,7 @@ struct Pilot {
     }
 
     void followFrame(float aspect) {
-        if (follow.enabled && !paused && !follow.reference) {
+        if (follow.enabled && !paused && !follow.reference && !follow.reviewing) {
             follow.mission.sample(f, eye, dir, vertical, fov, aspect);
             if (follow.mission.done)
                 pause(true);
@@ -252,6 +254,72 @@ struct Pilot {
         aim(f.a, F2(0));
     }
 
+    void startLastTrain() {
+        streetPlan.reset();
+        follow.start(true, true);
+        startMode = SPORT;
+        lighting = 2;
+        weather = 0;
+        christmas = false;
+        hud = true;
+        launch(train::site, false);
+    }
+    void startBarbes() {
+        const street_launch::Request point{4410., -2944., 14., 68.};
+        const int road = nav::nearest(point.x, point.z, 6.);
+        if (road < 0)
+            throw std::runtime_error(tr("Boulevard de la Chapelle introuvable", "Boulevard de la Chapelle unavailable"));
+        streetPlan = StreetPlan{road, point, "Barbès-Rochechouart"};
+        startStreet();
+    }
+    void startClignancourt() {
+        const street_launch::Request point{4079.59, -4449.15, 8., 333.};
+        const int road = nav::nearest(point.x, point.z, 6.);
+        if (road < 0)
+            throw std::runtime_error(tr("Boulevard Ornano introuvable", "Boulevard Ornano unavailable"));
+        streetPlan = StreetPlan{road, point, "Porte de Clignancourt"};
+        startStreet();
+    }
+    void startJoffrin() {
+        // Over rue Ordener, looking across the forecourt to the church.
+        const street_launch::Request point{4050., -3933., 6.5, 21.};
+        const int road = nav::nearest(point.x, point.z, 6.);
+        if (road < 0)
+            throw std::runtime_error(tr("Jules Joffrin introuvable", "Jules Joffrin unavailable"));
+        streetPlan = StreetPlan{road, point, "Jules Joffrin"};
+        startStreet();
+    }
+    void startLachaise() {
+        // Start on the boulevard 17 m from the gate, aligned with the main avenue.
+        const street_launch::Request point{7281.031, -284.073, 2.84, 62.281};
+        const int road = nav::nearest(point.x, point.z, 6.);
+        if (road < 0)
+            throw std::runtime_error(tr("Porte introuvable", "Main gate unavailable"));
+        streetPlan = StreetPlan{road, point, "Père-Lachaise"};
+        startStreet();
+    }
+
+    void startGambetta() {
+        const auto ids = nav::search("Place Gambetta", 1);
+        if (ids.empty() || nav::places()[ids.front()].name != "Place Gambetta")
+            throw std::runtime_error(tr("Place Gambetta introuvable", "Place Gambetta unavailable"));
+        auto point = street_launch::snap(int(ids.front()), 7943., -827.);
+        point.height = 8.;
+        point.heading = 69.;
+        streetPlan = StreetPlan{int(ids.front()), point, "Place Gambetta"};
+        startStreet();
+    }
+
+    void startLyon() {
+        // The Van Gogh tunnel runs beneath the elevated forecourt. Its surveyed
+        // centreline gives the correct XY, the terrain query finds the upper deck.
+        const auto ids = nav::search("Rue Van Gogh", 1);
+        if (ids.empty() || nav::places()[ids.front()].name != "Rue Van Gogh")
+            throw std::runtime_error(tr("Parvis introuvable", "Forecourt unavailable"));
+        streetPlan = StreetPlan{int(ids.front()), {6090.8, 1360.6, 2., 130.}, "Gare de Lyon"};
+        startStreet();
+    }
+
     void startFree(unsigned site, Mode mode = SPORT) {
         if (f.rush.active) {
             camera = preferredView == LaunchSettings::topDown ? 1 : preferredView;
@@ -266,7 +334,7 @@ struct Pilot {
     void advanceSticks(const Sticks &input, int ticks) {
         if (demo || ticks < 0)
             throw std::invalid_argument("Invalid stick sequence");
-        if (paused || follow.waiting)
+        if (paused || follow.waiting || follow.reviewing)
             return;
         if (ticks)
             scripted = true;
@@ -420,9 +488,16 @@ struct Pilot {
             else if (action == rc::Action::Mode)
                 key(SDLK_F);
         }
-        if (paused || photo.request || mysteryGame.request || follow.waiting)
+        if (paused || photo.request || mysteryGame.request || (follow.waiting && !follow.reviewing))
             return;
-        if (replay.pending() || replay.playing()) {
+        if (follow.reviewing) {
+            follow.cursor += dt;
+            if (follow.cursor > follow.duration()) {
+                endTrainReview();
+                return;
+            }
+            showTrainReview();
+        } else if (replay.pending() || replay.playing()) {
             // The original impact (including a possible immersion) runs to
             // its own end. The five-second clock starts only afterwards.
             if (replay.pending())
@@ -456,12 +531,12 @@ struct Pilot {
         if (sound.stream && !muted && !replay.held()) {
             F2 sky = worldForecast(f.paris, alpine(), renderWeather(), sceneTime() * (traffic && demo ? 6. : 1.));
             sound.track.prepare(renderFlight(),
-                                replay.playing() ? Listening::Replay
+                                reviewing() ? Listening::Replay
                                 : f.crashed      ? Listening::Crash
                                 : demo           ? Listening::Demo
                                                  : Listening::Pilot,
                                 sky, 0, 0, traffic);
-            sound.pump(renderFlight(), replay.playing() || (!f.crashed && !trialFinished()),
+            sound.pump(renderFlight(), reviewing() || (!f.crashed && !trialFinished()),
                        viewId() == 1 || downView, volume,
                        viewId() == 2 ? .54f * sinf(.29f * float(sceneTime())) : 0.f);
         }
@@ -480,6 +555,31 @@ struct Pilot {
     bool showTrack = false, adaptive = false, fromLauncher = false;
     double soundInfoUntil = 0;
     double now = 0, fractionalTicks = 0, elapsed = 0;
+
+    // The impact player and M2 are mutually exclusive. Borrow its display
+    // flight, keeping the real physics state and the completed mission intact.
+    void showTrainReview() {
+        follow.seek(replay.shown);
+        body = replay.shown.a;
+        train::aim(replay.shown, eye, dir, vertical, fov);
+    }
+    void beginTrainReview() {
+        if (!follow.reviewable())
+            return;
+        replay.shown = f;
+        replay.shown.crashed = replay.shown.grounded = false;
+        replay.shown.cause.clear();
+        follow.reviewing = true;
+        follow.cursor = 0.;
+        pause(false);
+        showTrainReview();
+    }
+    void endTrainReview() {
+        follow.reviewing = false;
+        sound.silence();
+        pause(follow.mission.done);
+        fly({}, 0, 0., false);
+    }
 
     void cutReplay() {
         rig.last = -10;
@@ -504,10 +604,12 @@ struct Pilot {
             if (record)
                 replay.seed(f, input, radio.head);
             for (int i = 0; i < ticks; ++i) {
-                if (follow.enabled && f.flying >= train::duration - 1.e-8)
+                if (follow.enabled && f.flying >= follow.mission.endTime() - 1.e-8)
                     break;
                 const V before = f.a.p;
                 f.tick(input);
+                if (follow.mission.elevated && !follow.reference)
+                    follow.recordPose(f);
                 if (f.rush.active)
                     race.sample(f, input);
                 if (f.crashed) {
@@ -552,7 +654,7 @@ struct Pilot {
         replay.reset();
         scripted = false;
         navigation.reset();
-        follow.start(follow.enabled);
+        follow.restart();
         photo.start(photo.active());
         mysteryGame.retry();
         streetPad.reset();
@@ -609,8 +711,17 @@ struct Pilot {
             street_pads::launch(f, *streetPad);
         } else
             f.launchCity(path != CityRoute::Quay, site);
-        if (follow.enabled)
-            train::launch(f);
+        if (follow.enabled) {
+            train::launch(f, follow.mission.elevated);
+            if (follow.mission.elevated) {
+                follow.recordPose(f);
+                // The elevated spawn is far from the initial Paris pad.
+                // Prime the same contact region as in flight, once per start.
+                const V r = f.actorRadius(), below(r.x, max(r.y, 2.5), r.z);
+                const Bounds window{F(f.a.p - below), F(f.a.p + r)};
+                (void)perthMap(true).metro.hit(window, f.a.p, 1. / r, nullptr);
+            }
+        }
         environment();
         if (demo)
             route(0.);
@@ -669,6 +780,17 @@ struct Pilot {
         if (follow.enabled) {
             if (k == SDLK_R)
                 launch(train::site, false);
+            else if (follow.reviewing) {
+                if (k == SDLK_SPACE || k == SDLK_ESCAPE || k == SDLK_B)
+                    endTrainReview();
+                else if (k == SDLK_P || k == SDLK_RETURN || k == SDLK_KP_ENTER)
+                    pause(!paused);
+                else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+                    follow.cursor = std::clamp(follow.cursor + (k == SDLK_LEFT ? -5. : 5.), 0., follow.duration());
+                    showTrainReview();
+                }
+            } else if (k == SDLK_SPACE && (!paused || follow.mission.done))
+                beginTrainReview();
             else if (paused && k == SDLK_B)
                 quit = true;
             else if (follow.mission.done)
@@ -864,6 +986,18 @@ struct Pilot {
         }
         if (follow.enabled && b == SDL_GAMEPAD_BUTTON_WEST)
             return key(SDLK_R);
+        if (follow.mission.elevated && b == SDL_GAMEPAD_BUTTON_NORTH)
+            return key(SDLK_SPACE);
+        if (follow.reviewing) {
+            switch (b) {
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return key(SDLK_LEFT);
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return key(SDLK_RIGHT);
+            case SDL_GAMEPAD_BUTTON_EAST: return key(SDLK_ESCAPE);
+            case SDL_GAMEPAD_BUTTON_START:
+            case SDL_GAMEPAD_BUTTON_SOUTH: return key(SDLK_P);
+            default: return;
+            }
+        }
         if (photo.active() && paused && b == SDL_GAMEPAD_BUTTON_WEST)
             return key(SDLK_R);
         if (photo.result) {

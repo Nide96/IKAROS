@@ -43,6 +43,7 @@ enum Target {
     DestinationReset,
     ToggleList,
     ChartArea,
+    ChartStreet,
     Marker,
     Zoom,
     RowBody,
@@ -101,7 +102,7 @@ struct View {
         if (!m.canLaunch())
             return m.s.mission() || m.s.streetLaunch() ? tr("Vulkan requis", "Needs Vulkan")
                                                       : tr("Choisir un moteur", "Select renderer");
-        if (m.s.activity == Settings::trainFollow)
+        if (Settings::railMission(m.s.activity))
             return tr("Suivre la rame", "Follow train");
         if (m.s.activity == Settings::blueHour)
             return tr("Mission photo", "Photo mission");
@@ -527,9 +528,29 @@ struct View {
             std::vector<Color> tiles(pitch * rows, 0x182a3b);
             try {
                 AerialMap source;
-                source.open("assets/paris/ortho.ikt");
+                if (south >= 0)
+                    source.open("assets/paris/ortho.ikt");
                 for (int z = north; z <= south; ++z)
                     for (int x = west; x <= east; ++x) {
+                        if (z < 0) {
+                            // Pixel centres in the aerial cache are 0.5 m apart.
+                            const int col = x * (side / 2) - 2048 - NeyChart::x0;
+                            const int line = z * (side / 2) - 4096 - NeyChart::z0;
+                            if (col < 0 || col >= NeyChart::width || line < 0 || line >= NeyChart::height)
+                                continue;
+                            const auto &plan = NeyChart::get().plan;
+                            if (plan.rgb.empty())
+                                return false;
+                            for (int j = 0; j < side; ++j) {
+                                auto *row = tiles.data() + ((z - north) * side + j) * pitch + (x - west) * side;
+                                const float nz = std::max(0.f, line + .5f * j - .25f);
+                                for (int i = 0; i < side; ++i) {
+                                    const float nx = std::max(0.f, col + .5f * i - .25f);
+                                    row[i] = NeyChart::sample(plan, nx, nz);
+                                }
+                            }
+                            continue;
+                        }
                         if (!cityTile(x, z, true))
                             continue;
                         const auto *rgb = source.read(x, z);
@@ -629,9 +650,24 @@ struct View {
             c.line(s.x, s.y, s.u, s.v, 8, 0x103e49);
         for (const auto &s : axis)
             c.line(s.x, s.y, s.u, s.v, 4.f, mint);
+        chart.border(c);
         for (const auto &[id, at] : labels) {
             c.box({at.x - 101, at.y - 14, 202, 28}, ink, .84f, 6);
             c.label(nav::places()[id].name, at.x, at.y + 5, 14, muted, Regular, .5f, 0, 187);
+        }
+        const bool alternative = draft.nearby.street >= 0 && m.s.activity != Settings::parisMystery;
+        if (alternative) {
+            const auto &q = draft.nearby.point;
+            const auto next = chart.project(V(q.x, 0, q.z));
+            const float nx = next.x + 15, ny = next.y + 15;
+            if (nx > 19 && nx < side - 19 && ny > 154 && ny < c.h - 101 &&
+                std::hypot(nx - px, ny - py) > 47) {
+                c.line(px, py, nx, ny, 5, ink);
+                c.line(px, py, nx, ny, 2, mint);
+                c.box({nx - 14, ny - 14, 28, 28}, ink, 1, 14);
+                c.box({nx - 10, ny - 10, 20, 20}, mint, 1, 10);
+                c.box({nx - 5, ny - 5, 10, 10}, ink, 1, 5);
+            }
         }
         // The needle points in the chosen takeoff direction, north at the top.
         const float rad = float(glm::radians(p.heading)), dx = std::sin(rad), dy = -std::cos(rad);
@@ -651,10 +687,19 @@ struct View {
         c.label(pad ? tr("Croix ou flèches   ·   Déplacer le point de 1 m", "D-pad or arrows   ·   Move the point by 1 m")
                     : tr("Clique sur la rue ou utilise les flèches pour affiner le point.", "Click the street or use the arrow keys to fine-tune the point."),
                 24, c.h - 47, 17, text, Bold, 0, 0, side - 244);
-        c.label(aerial ? "© IGN · BD ORTHO®    /    © OpenStreetMap contributors"
-                       : "© IGN · BD TOPO    /    © OpenStreetMap contributors", 24, c.h - 19, 13, muted);
+        const auto halfH = map.h * chart.metres * .5;
+        const bool relief = draft.centreX + side * chart.metres * .5 > 6144 &&
+                            (draft.centreZ - halfH < -1024 || draft.centreZ + halfH > 2048);
+        const bool ney = draft.centreZ - halfH < -4096;
+        const char *credit = ney && (!aerial || draft.centreZ + halfH <= -4096)
+                             ? "© Ville de Paris   /   © OpenStreetMap contributors"
+                           : ney ? "© IGN   /   © Ville de Paris   /   © OpenStreetMap contributors"
+                           : !aerial ? "© IGN · BD TOPO    /    © OpenStreetMap contributors"
+                           : relief ? "© IGN · LiDAR HD + BD ORTHO®   /   © OpenStreetMap contributors"
+                                    : "© IGN · BD ORTHO®    /    © OpenStreetMap contributors";
         const int metres = draft.zoom == 0 ? 50 : draft.zoom == 1 ? 20 : 10;
         const float bar = metres / chart.metres;
+        c.label(credit, 24, c.h - 19, 13, muted, Regular, 0, 0, side - 110 - bar);
         c.line(side - 46 - bar, c.h - 28, side - 46, c.h - 28, 3, mint);
         c.label(std::to_string(metres) + " m", side - 46 - bar / 2, c.h - 44, 15, mint, Mono, .5);
         auto action = [&](Rect r, SDL_Keycode key, const std::string &title, Color color, bool primary = false) {
@@ -717,10 +762,19 @@ struct View {
         } else if (m.s.activity == Settings::parisMystery) {
             action({x, c.h - 100, 344, 63}, SDLK_F,
                    std::string(pad ? "R3/F" : "F") + tr("   Départ de la mission", "   Mission start"), amber);
-        } else if (status.fallback >= 0 && size_t(status.fallback) < parisSites.size()) {
-            c.label(tr("Site de repli proposé", "Suggested launch site"), x, c.h - 122, 15, amber, Bold);
+        } else if (alternative || std::isfinite(draft.siteDistance())) {
+            const double gapMetres = alternative ? draft.nearby.metres : draft.siteDistance();
+            const auto candidate = alternative ? std::string(nav::places()[draft.nearby.street].name)
+                                               : std::string(siteText(parisSites[status.fallback].name));
+            const std::string caption = alternative ? tr("Voir le départ voisin", "Preview nearby takeoff")
+                                                    : tr("Choisir ce site", "Select this site");
+            c.label(caption + "   ·   " + std::to_string(std::lround(gapMetres)) + " m",
+                    x, c.h - 122, 15, mint, Bold, 0, 0, 344);
             action({x, c.h - 100, 344, 63}, SDLK_F,
-                   std::string(pad ? "R3/F" : "F") + "   " + siteText(parisSites[status.fallback].name), amber);
+                   std::string(pad ? "R3/F" : "F") + "   " + candidate, mint);
+        } else {
+            c.label(tr("Aucun départ de repli disponible", "No alternative takeoff available"),
+                    x, c.h - 112, 16, amber, Bold, 0, 0, 344);
         }
     }
     void destinationButton(Rect box) {
@@ -754,6 +808,7 @@ struct View {
         Chart chart(map, (start + target) * .5, scale);
         chart.constrain(0);
         chart.paint(c, 0);
+        chart.border(c);
         hits.clear();
         c.box({0, 0, c.w, 72}, ink);
         c.label("PARIS", 24, 43, 16, mint, Bold, 0, 1.4);
@@ -774,8 +829,13 @@ struct View {
         if (selected) {
             dot(b, mint, 12);
             dot(b, mint, 3);
-            const float bx = std::clamp(b.x + 15, 164.f, side - 164);
-            const float by = std::clamp(b.y > a.y ? b.y + 44 : b.y - 52, map.y + 6, map.y + map.h - 44);
+            // Keep the marker visible when the map stops against a survey edge.
+            float bx = std::clamp(b.x + 15, 164.f, side - 164);
+            float by = std::clamp(b.y > a.y ? b.y + 44 : b.y - 52, map.y + 6, map.y + map.h - 44);
+            if (by < b.y + 38 && by + 38 > b.y - 8) {
+                bx = std::clamp(b.x + 15 + (b.x + 15 < side * .5f ? 181.f : -181.f), 164.f, side - 164);
+                by = std::clamp(b.y - 4, map.y + 6, map.y + map.h - 44);
+            }
             c.box({bx - 154, by, 308, 38}, ink, .97, 8);
             c.label(selected->name, bx, by + 25, 16, mint, Bold, .5, 0, 286);
         }
@@ -873,7 +933,7 @@ struct View {
         }
     }
     void missionShortcut(Rect b, int id, bool exit = false) {
-        const bool rail = id == Settings::trainFollow;
+        const bool rail = Settings::railMission(id);
         const bool hot = button(b, rail ? ToggleTrain : TogglePhoto);
         const auto key = rail ? (pad ? "R3/T" : "T") : pad && exit ? (sony ? "Create/H" : "View/H") : "H";
         const auto action = exit ? tr("Vol libre", "Free flight") : rail ? "Train · Saint-Lazare" : activity(id);
@@ -881,8 +941,126 @@ struct View {
         c.label(std::string(key) + "   " + action, b.x + b.w / 2, b.y + b.h / 2 + 5, 15, hot ? ink : amber,
                 Bold, .5f, 0, b.w - 16);
     }
+    // Project the same tail that the pilot actually follows. The bends over
+    // the railway yard and the braking distance cannot be inferred from a
+    // straight segment joining the names of the two stations.
+    void metroChart(Rect frame, bool large, bool passport = false) {
+        const auto &service = train::line(true);
+        const auto motion = [&](double t) { return service.motion(service.dwell - service.phase + t); };
+        const auto cab = [&](double t) { return train::tail(motion(t), true); };
+        const auto origin = cab(0.), finish = cab(service.run);
+        const float span = std::max(float(std::abs(finish.x - origin.x)) / (frame.w - 88),
+                                    float(std::abs(finish.z - origin.z)) / (frame.h - 105));
+        Chart map(frame, (origin + finish) * .5, span);
+        if (!passport) {
+            const bool hot = button(frame, OpenChart);
+            c.box({frame.x - 2, frame.y - 2, frame.w + 4, frame.h + 4}, mint, hot ? 1.f : .53f, 5);
+        }
+        map.paint(c, 0);
+        c.box(frame, ink, large ? .56f : .35f);
+        if (large) {
+            // Trace the named streets on top of the four-metre raster. Clip
+            // each stroke inside the map before touching the title or footer.
+            const SDL_FRect area{frame.x + 2, frame.y + 2, frame.w - 4, frame.h - 4};
+            const double radius = .5 * span * std::hypot(frame.w, frame.h);
+            nav::detail::atlas().visit(map.x, map.z, radius, [&](const auto &edge, double) {
+                const auto a = map.project(V(edge.a.x, 0, edge.a.z)), b = map.project(V(edge.b.x, 0, edge.b.z));
+                float x = a.x + 15, y = a.y + 15, u = b.x + 15, v = b.y + 15;
+                if (SDL_GetRectAndLineIntersectionFloat(&area, &x, &y, &u, &v))
+                    c.line(x, y, u, v, 1.65f, 0x375369);
+            });
+        }
+        const auto start = map.project(origin), end = map.project(finish);
+        const Color route = 0x84b9ff;
+        // The three colours follow the actual traction, cruise and brake phases.
+        const auto phase = [&](double t) {
+            return t < service.ramp ? mint : t < service.run - service.ramp ? route : amber;
+        };
+        std::array<Rect, 65> line;
+        const double step = service.run / (line.size() - 1);
+        for (size_t i = 0; i < line.size(); ++i)
+            line[i] = map.project(cab(step * i));
+        for (const float stroke : {8.f, 4.f})
+            for (size_t i = 1; i < line.size(); ++i) {
+                const Rect a = line[i - 1], b = line[i];
+                c.line(a.x + 15, a.y + 15, b.x + 15, b.y + 15, stroke,
+                       stroke > 4 ? ink : phase(step * (i - .5)));
+            }
+        const auto place = [&](Rect pin, const std::string &name, Color tone, float side) {
+            const float x = pin.x + 15, y = pin.y + 15;
+            const float label = std::clamp(x, frame.x + 76, frame.x + frame.w - 76);
+            c.line(x, y, x, y + side * 23, 3, tone);
+            c.box({x - 9, y - 9, 18, 18}, ink, 1, 9);
+            c.box({x - 6, y - 6, 12, 12}, tone, 1, 6);
+            c.box({label - 67, y + side * 36 - 15, 134, 30}, ink, .97f, 5);
+            c.label(name, label, y + side * 36 + 5, 15, tone, Bold, .5f, 0, 122);
+        };
+        place(start, "Barbès", mint, -1);
+        place(end, "La Chapelle", amber, -1);
+        if (large) {
+            for (const int seconds : {20, 40, 60}) {
+                const auto p = map.project(cab(seconds));
+                place(p, std::to_string(seconds) + " s · " +
+                         std::to_string(int(std::lround(motion(seconds).start))) + " m", text, 1);
+            }
+        }
+        // Repeat the travel direction even at thumbnail size.
+        for (const int i : {20, 44}) {
+            const Rect a = line[i - 1], b = line[i];
+            const auto v = glm::normalize(F2(b.x - a.x, b.y - a.y));
+            for (float side : {-1.f, 1.f}) {
+                const F2 tip = -v * 10.f + F2(-v.y, v.x) * (side * 6.f);
+                for (const float width : {6.f, 3.f})
+                    c.line(b.x + 15, b.y + 15, b.x + 15 + tip.x, b.y + 15 + tip.y, width,
+                           width > 3 ? ink : mint);
+            }
+        }
+        const auto y = frame.y + frame.h - 40;
+        const float badgeY = large ? frame.y + 12 : y;
+        c.box({frame.x + 10, badgeY, 134, 30}, ink, .97f, 5);
+        c.label("M2   /   " + std::to_string(std::lround(service.travel())) + " m",
+                frame.x + 77, badgeY + 20, 15, route, Mono, .5f);
+        if (large || passport) {
+            c.box({frame.x + frame.w - 153, y, 143, 30}, ink, .9f, 5);
+            c.label("© IGN · BD TOPO", frame.x + frame.w - 82, y + 20, 14, muted, Regular, .5f);
+        }
+        if (large) {
+            // Time starts when the train moves. The three-second platform
+            // dwell is announced separately in the briefing and the HUD.
+            const float bottom = y - 45, left = frame.x + 46, width = frame.w - 92;
+            c.box({left - 30, bottom - 99, width + 60, 137}, ink, .91f, 10);
+            const auto timeX = [&](double t) { return left + width * float(t / service.run); };
+            const auto speedY = [&](double t) { return bottom - 49 * float(motion(t).speed / service.cruise); };
+            c.line(left, bottom, left + width, bottom, 1, muted);
+            for (double t : {0., service.ramp, service.run - service.ramp, service.run}) {
+                const float x = timeX(t);
+                c.line(x, bottom, x, speedY(t), 1, muted);
+                c.label(std::to_string(std::lround(t)) + " s", x, bottom + 24, 15, text, Mono, .5f);
+            }
+            // One uninterrupted stroke for the plateau avoids antialiased
+            // seams at high DPI. Only sample the two non-linear ramps.
+            for (double from : {0., service.run - service.ramp})
+                for (int i = 0; i < 16; ++i) {
+                    const double a = from + service.ramp * i / 16., b = a + service.ramp / 16.;
+                    c.line(timeX(a), speedY(a), timeX(b), speedY(b), 4, phase(.5 * (a + b)));
+                }
+            const float topSpeed = speedY(service.ramp);
+            c.line(timeX(service.ramp), topSpeed, timeX(service.run - service.ramp), topSpeed, 4, route);
+            c.label(tr("Accélération", "Acceleration"), left, bottom - 69, 18, mint, Bold);
+            c.label(tr("Freinage", "Braking"), left + width, bottom - 69, 18, amber, Bold, 1);
+            c.label(tr("Vitesse de croisière", "Cruising speed") + std::string("   /   ") +
+                    fpvValue(service.cruise, 1) + " m/s", left + width / 2, bottom - 69, 18, route, Bold, .5f);
+        }
+        if (!large && !passport) {
+            c.box({frame.x + frame.w - 123, y, 113, 30}, ink, .97f, 5);
+            c.label(std::string(mapKey()) + tr("   Agrandir", "   Expand"), frame.x + frame.w - 66,
+                    y + 20, 14, mint, Bold, .5f, 0, 103);
+        }
+    }
     void missionChart(Rect frame, bool large) {
-        const bool rail = m.s.activity == Settings::trainFollow;
+        if (m.s.activity == Settings::lastTrain)
+            return metroChart(frame, large);
+        const bool rail = Settings::railMission(m.s.activity);
         auto cab = [](double t) { return train::tail(train::line().motion(t)); };
         const V launch = rail ? cab(0.) : parisSites[1].probe;
         const V finish = rail ? cab(train::duration) : eiffel;
@@ -1088,7 +1266,7 @@ struct View {
         const float y = top;
         c.emblem(left + 22, y + 56);
         c.label("IKAROS", left + 62, y + 65, 26, text, Bold, 0, 4);
-        c.label("0.67.0", left + 213, y + 62, 15, muted, Mono);
+        c.label("0.70.0-rc.1", left + 213, y + 62, 15, muted, Mono);
         const auto pill=[&](float x,float width,SDL_Keycode key,const std::string& msg,Color color){
             Rect r{x,y+34,width,42};
             bool hot=button(r,MysteryKey,key);
@@ -1123,30 +1301,35 @@ struct View {
             c.box({left + 2, cy - 63, wide - 4, 125}, on ? 0x173147 : 0x102033, 1, 9);
             c.image(photo, {left + 10, cy - 55, 134, 109}, false, false);
             const float x = left + 163;
-            c.label(title, x, cy - 6, 24, text, Bold, 0, -.3f, wide - 237);
+            const auto key = id == Model::Discover ? (!pad ? "I" : sony ? tr("Carré/I", "Square/I") : "X/I")
+                           : id == Model::Tunnel ? "U" : pad ? "R3/V" : "V";
+            const float keyWidth = !pad || id == Model::Tunnel ? 36 : id == Model::Discover && sony ? 93 : 55;
+            c.label(title, x, cy - 6, 24, text, Bold, 0, -.3f, wide - 201 - keyWidth);
             c.label(sub, x, cy + 28, 18, muted, Regular, 0, 0, wide - 181);
-            c.box({left + wide - 56, cy - 31, 36, 32}, tone, on ? 1.f : .12f, 5);
-            c.label(id == Model::Discover ? "I" : id == Model::Tunnel ? "U" : "V", left + wide - 38,
-                    cy - 10, 16, on ? ink : tone, Mono, .5f);
+            c.box({left + wide - 20 - keyWidth, cy - 31, keyWidth, 32}, tone, on ? 1.f : .12f, 5);
+            c.label(key, left + wide - 20 - keyWidth / 2, cy - 10, 16, on ? ink : tone, Mono, .5f);
             if (on)
                 c.box({x, cy + 56, 48, 4}, tone, 1, 2);
         };
-        flight(0, Model::Discover, 3, tr("Découvrir Iéna", "Discover Iéna"),
+        flight(0, Model::Discover, 3, tr("Apprendre à Iéna", "Learn at Iéna"),
                tr("Premier vol   ·   GPS guidé sous le pont", "First flight   ·   GPS bridge guide"), mint);
         flight(1, Model::Tunnel, 4, tr("Entrer dans le tunnel", "Enter the tunnel"),
                tr("Tuileries   ·   Libre ou chrono", "Tuileries   ·   Free or timed"), amber);
-        flight(2, Model::Free, m.s.map, tr("Préparer mon vol", "Plan my flight"),
+        flight(2, Model::Free, m.s.map, tr("Vol libre", "Free flight"),
                std::string(city(m.s.map)) + tr("   ·   Choisis ton départ", "   ·   Pick your takeoff"), 0x92c9ff);
-        auto challenge = [&](int i, SDL_Keycode k, const char *name, const std::string &sub, Color tone) {
-            const float cy = y + 266 + (i - 1) * 146;
-            const Rect r{rx, cy - 65, rw, 129};
-            const bool on = active(r, i, k);
+        auto challenge = [&](int row, int i, const char *name, const std::string &sub, Color tone) {
+            const float cy = y + 248 + row * 109;
+            const Rect r{rx, cy - 47, rw, 94};
+            const bool on = active(r, i, Model::homeKeys[i]);
             c.box(r, tone, on ? 1.f : .22f, 10);
-            c.box({rx + 2, cy - 63, rw - 4, 125}, on ? 0x173147 : 0x102033, 1, 9);
+            c.box({rx + 2, cy - 45, rw - 4, 90}, on ? 0x173147 : 0x102033, 1, 9);
             const float x = rx + 58;
             c.box({x - 34, cy - 34, 68, 68}, tone, .12f, 34);
             auto line = [&](float a, float b, float u, float v) { c.line(x+a, cy+b, x+u, cy+v, 3, tone); };
-            if (i == Model::TimedRuns) {
+            if (i == Model::LastTrain) {
+                c.box({x - 24, cy - 24, 48, 48}, 0x2454a8, 1, 24);
+                c.label("2", x, cy + 10, 30, text, Bold, .5f);
+            } else if (i == Model::TimedRuns) {
                 c.box({x-14,cy-11,28,28}, tone, 1, 14);
                 c.box({x-11,cy-8,22,22}, 0x13283c, 1, 11);
                 line(-5,-17,5,-17); line(0,-17,0,-12); line(0,3,6,-3); line(10,-8,14,-12);
@@ -1165,16 +1348,27 @@ struct View {
             }
             c.label(name, rx + 115, cy - 6, 24, text, Bold, 0, 0, rw - 200);
             c.label(sub, rx + 115, cy + 28, 16, muted, Regular, 0, 0, rw - 143);
-            c.box({right - 60, cy - 31, 36, 32}, tone, on ? 1.f : .12f, 5);
-            c.label(i == 1 ? "C" : i == 2 ? "D" : "T", right - 42, cy - 10, 16, on ? ink : tone, Mono, .5f);
+            const bool quick = i == Model::LastTrain && pad;
+            const float keyWidth = quick ? 55 : 36;
+            const auto key = i == Model::LastTrain ? mapKey()
+                           : i == Model::TimedRuns ? "C" : i == Model::Photos ? "D" : "T";
+            c.box({right - 24 - keyWidth, cy - 31, keyWidth, 32}, tone, on ? 1.f : .12f, 5);
+            c.label(key, right - 24 - keyWidth / 2, cy - 10, 16, on ? ink : tone, Mono, .5f);
         };
-        challenge(Model::TimedRuns, SDLK_C, tr("Contre-la-montre", "Time trials"),
+        const auto metro = tr("Barbès à La Chapelle", "Barbès to La Chapelle");
+        challenge(0, Model::LastTrain, tr("Suivre la ligne 2", "Follow line 2"),
+                  !m.available ? tr("Vulkan requis   ·   Indisponible", "Needs Vulkan   ·   Unavailable")
+                               : std::string(metro) + "   ·   " +
+                                 (m.lastTrainBest >= 0 ? std::string(tr("Record ", "Best ")) +
+                                                         std::to_string(m.lastTrainBest) + " / 100"
+                                                       : tr("Dernière rame", "Last train")), 0x91c1ff);
+        challenge(1, Model::TimedRuns, tr("Contre-la-montre", "Time trials"),
                   glChoice ? tr("OpenGL   ·   Chronos à Paris et Perth", "OpenGL   ·   Paris and Perth trials")
                            : tr("Circuits, médailles et records à Paris et Perth", "Circuits, medals and records in Paris and Perth"), amber);
-        challenge(Model::Photos, SDLK_D, tr("Défis photo", "Photo challenges"),
+        challenge(2, Model::Photos, tr("Défis photo", "Photo challenges"),
                   !m.available ? tr("Vulkan requis   ·   Aperçu disponible", "Needs Vulkan   ·   Preview available")
                                : tr("Paris Mystère et L’heure bleue   ·   Vulkan", "Paris Mystery and Blue Hour   ·   Vulkan"), 0x92c9ff);
-        challenge(Model::Train, SDLK_T, tr("Suivi de train", "Train tracking"),
+        challenge(3, Model::Train, tr("Suivi de train", "Train tracking"),
                   !m.available ? tr("Vulkan requis   ·   Indisponible", "Needs Vulkan   ·   Unavailable")
                                : tr("Gare Saint-Lazare   ·   Vulkan", "Saint-Lazare station   ·   Vulkan"), mint);
         const Rect book{left, y + 652, wide, 61};
@@ -1397,14 +1591,23 @@ struct View {
     void missionBrief(float base) {
         const float y = top + 250, w = right - base;
         c.box({base, y, w, 326}, ink, .91f, 9);
-        const bool rail = m.s.activity == Settings::trainFollow;
+        const bool rail = Settings::railMission(m.s.activity);
         c.label(rail ? activity(m.s.activity) : tr("L’heure bleue", "Blue Hour"),
                 base + 16, y + 34, 24, text, Bold, 0, 0, w - 200);
         missionShortcut({right - 177, y + 7, 167, 36}, m.s.activity, true);
         missionChart({base + 13, y + 56, w - 26, 181}, false);
+        if (m.s.activity == Settings::lastTrain) {
+            c.label(std::string(launchKey()) + tr("   Lancer   /   3 s à quai   /   83 s de suivi",
+                                                  "   Launch   /   3 s at the platform   /   83 s tracking"),
+                    base + 16, y + 269, 16, mint, Bold, 0, 0, w - 32);
+            c.label(tr("Garde 6 m d’écart. Freine en arrivant à La Chapelle.",
+                       "Keep a 6 m gap. Brake as you approach La Chapelle."),
+                    base + 16, y + 301, 16, text, Regular, 0, 0, w - 32);
+            return;
+        }
         if (rail) {
-            c.label(std::string(confirmKey()) + tr("   Départ   /   3 s à quai   /   25 s de suivi",
-                                                   "   Start   /   3 s at the platform   /   25 s tracking"),
+            c.label(std::string(launchKey()) + tr("   Lancer   /   3 s à quai   /   25 s de suivi",
+                                                  "   Launch   /   3 s at the platform   /   25 s tracking"),
                     base + 16, y + 269, 16, mint, Bold, 0, 0, w - 32);
             c.label(tr("Reste 6 m derrière la rame et centre la cabine arrière.",
                        "Stay 6 m behind the train and keep the rear cab centred."),
@@ -1732,6 +1935,10 @@ struct View {
         button(area, ChartArea);
         Chart chart(area, map, m.chartAnchor, m.zoom, &m);
         chart.paint(c, map, {0, area.y, c.w, area.h});
+        if (!map) {
+            chart.maskExterior(c);
+            chart.border(c);
+        }
         const bool annotate = timed && course >= 0 && cityTrials[course].circuit() && m.zoom == 3;
         if (timed && course >= 0) {
             chart.route(c, cityTrials[course], m.sector);
@@ -1757,10 +1964,10 @@ struct View {
                     270, area.y + 32, 14, muted, Regular, .5, 0, 388);
         }
         // The game data is credited in full in assets/<city>/NOTICE.txt.
-        const float creditWidth = map ? 320 : 130;
+        const float creditWidth = map ? 320 : 334;
         const float corner = area.x + area.w - 10;
         c.box({corner - creditWidth, area.y + area.h - 34, creditWidth, 24}, ink, .8f, 5);
-        c.label(map ? "© OpenStreetMap contributors · City of Perth" : "© IGN · BD TOPO", corner - 8,
+        c.label(map ? "© OpenStreetMap contributors · City of Perth" : "© IGN · BD TOPO · © OpenStreetMap contributors", corner - 8,
                 area.y + area.h - 17, 13, muted, Regular, 1);
         // North and metric scale stay fixed as the viewport follows a site.
         const float nx = area.x + 29, ny = area.y + 30;
@@ -1779,6 +1986,47 @@ struct View {
             c.line(end, bottom - 23, end, bottom - 29, 2, text);
         c.label(distance == 1000 ? "1 km" : std::to_string(distance) + " m", nx + 4 + bar, bottom - 20, 14,
                 text, Mono);
+        if (!map) {
+            const float edge = area.x + bar + 111;
+            const float available = corner - creditWidth - edge - 8;
+            const bool canPick = m.canPickStreet() && available >= 252;
+            const float legend = canPick ? std::min(notice.empty() ? 272.f : 350.f, available) : 100.f;
+            c.box({edge, bottom - 41, legend, 31}, ink, .88f, 6);
+            c.line(edge + 10, bottom - 25, edge + 30, bottom - 25, 2.4f, 0xff9986);
+            c.label(tr("62,85 km²", "62.85 km²"), edge + 38, bottom - 20, 14, text, Bold);
+            if (canPick)
+                c.label(notice.empty() ? tr("Cliquer sur une rue", "Click a street") : notice,
+                        edge + 108, bottom - 20, 14, notice.empty() ? mint : amber, Bold, 0, 0, legend - 115);
+        }
+        if (m.canPickStreet() && m.zoom == 0 && m.query.empty()) {
+            // Search anchors, not numbered pads. Leave all existing pin hit
+            // boxes intact, even on the narrowest launcher layout.
+            struct StreetLabel { const char *street, *caption; };
+            for (const auto &label : {StreetLabel{"Rue de Belleville", "Belleville"},
+                                      StreetLabel{"Place Gambetta", "Gambetta"},
+                                      StreetLabel{"Rue Montgallet", "Montgallet"}}) {
+                const auto ids = nav::search(label.street, 1);
+                if (ids.empty() || !street_launch::validStreet(ids.front()))
+                    continue;
+                const auto &place = nav::places()[ids.front()];
+                const auto p = chart.project({place.x, 0., place.z});
+                const float px = p.x + 15, py = p.y + 15;
+                Rect tag{px - 8, py - 13, 114, 26};
+                if (tag.x + tag.w > area.w - 6)
+                    tag.x = px - tag.w + 8;
+                if (!chart.shown(tag) || std::any_of(m.matches.begin(), m.matches.end(), [&](int i) {
+                        auto b = chart.pins[i];
+                        return b.x < tag.x + tag.w + 3 && b.x + b.w > tag.x - 3 &&
+                               b.y < tag.y + tag.h + 3 && b.y + b.h > tag.y - 3;
+                    }))
+                    continue;
+                const bool hot = button(tag, ChartStreet, ids.front());
+                c.box(tag, hot ? mint : ink, hot ? 1.f : .91f, 6);
+                c.box({px - 3, py - 3, 6, 6}, hot ? ink : mint, 1, 3);
+                c.label(label.caption, tag.x + (px < tag.x + 12 ? 18 : 8), py + 5, 14,
+                        hot ? ink : mint, Bold, 0, 0, tag.w - 25);
+            }
+        }
         if (m.chartList)
             chartResults(lx, bottom);
         for (int i : m.matches) {
@@ -2134,7 +2382,7 @@ struct View {
             else if (m.s.engine && m.s.renderer == Settings::gl && m.row <= 0)
                 info = tr("Vulkan pour ce vol. Préférence OpenGL conservée.",
                           "Vulkan for this flight. OpenGL preference preserved.");
-            else if (m.s.activity == Settings::trainFollow)
+            else if (Settings::railMission(m.s.activity))
                 info = pad ? tr("Vitesse   ·   Manche droit ou flèches Haut/Bas",
                                 "Speed   ·   Right stick or Up/Down arrows")
                            : tr("Sport FPV   ·   Ajuste ta vitesse avec les flèches Haut et Bas.",
@@ -2367,7 +2615,10 @@ struct View {
             c.label(activity(m.s.activity), 30, 45, 24, text, Bold);
             c.label(tr("NORD EN HAUT", "NORTH UP"), c.w - 30, 45, 14, mint, Mono, 1);
             missionChart({28, 72, c.w - 56, c.h - 148}, true);
-            const auto details = m.s.activity == Settings::trainFollow
+            const auto details = m.s.activity == Settings::lastTrain
+                ? tr("3 s à quai   /   83 s de suivi   /   Garde 6 m d’écart avant de freiner",
+                     "3 s at the platform   /   83 s tracking   /   Keep a 6 m gap before braking")
+                : m.s.activity == Settings::trainFollow
                 ? tr("3 s à quai   /   25 s de suivi   /   Reste 6 m derrière la cabine",
                      "3 s at the platform   /   25 s tracking   /   Stay 6 m behind the cab")
                 : tr("Trocadéro   /   Rayon 45 m   /   Altitude 150 m   /   Stabilité 3 s",

@@ -22,6 +22,8 @@ struct Actors {
             SDL_ReleaseGPUBuffer(device, indices);
         if (actor)
             SDL_ReleaseGPUGraphicsPipeline(device, actor);
+        if (contact)
+            SDL_ReleaseGPUGraphicsPipeline(device, contact);
         if (reflectedActor)
             SDL_ReleaseGPUGraphicsPipeline(device, reflectedActor);
         if (road)
@@ -47,6 +49,8 @@ struct Actors {
               SDL_GPUSampleCount samples) {
         device = dev;
         actor = pipeline(color, depth, samples, Pass::Actor);
+        if (paris && !alpine)
+            contact = pipeline(color, depth, samples, Pass::Contact);
         if (paris && !alpine)
             reflectedActor = pipeline(color, depth, samples, Pass::Reflected);
         caster = pipeline(color, depth, SDL_GPU_SAMPLECOUNT_1, Pass::Shadow);
@@ -133,6 +137,7 @@ struct Actors {
             showGallery = back.x + back.y + back.z >= -1.f;
         }
         peopleCount = Uint32(data.indexCount());
+        contactCount = contact ? Uint32(data.platformContacts.idx.size()) : 0;
         vault = data.iena;
         moored = data.moored;
         if (!hasTraffic && !peopleCount && !showGallery)
@@ -326,7 +331,17 @@ struct Actors {
         }
         if (peopleCount) {
             bindMesh(pass, vertices.buffer, peopleOffset, peopleIndices.buffer);
-            SDL_DrawGPUIndexedPrimitives(pass, peopleCount, 1, 0, 0, 0);
+            // The final layer consists only of translucent contact shadows.
+            // Test them against shoes and tiling, without writing the fan's
+            // silhouette into the depth or the temporal history of the floor.
+            const Uint32 solid = peopleCount - contactCount;
+            if (solid)
+                SDL_DrawGPUIndexedPrimitives(pass, solid, 1, 0, 0, 0);
+            if (contactCount && !shadowPass) {
+                if (!mirror)
+                    SDL_BindGPUGraphicsPipeline(pass, contact);
+                SDL_DrawGPUIndexedPrimitives(pass, contactCount, 1, solid, 0, 0);
+            }
         }
     }
     void simulateDrops(SDL_GPUCommandBuffer *cmd, const Scene &scene) const {
@@ -421,7 +436,7 @@ struct Actors {
     F eye{}, direction{};
     bool paris, alpine, hasTraffic = false, showGallery = false;
     quais_tuileries::Gallery gallery;
-    SDL_GPUGraphicsPipeline *reflectedActor{};
+    SDL_GPUGraphicsPipeline *reflectedActor{}, *contact{};
     // Stream all CPU jobs straight into the transfer buffer, in draw
     // order, without concatenating the meshes on the frame thread.
     ParisWorker worker{true, false};
@@ -434,7 +449,7 @@ struct Actors {
     SDL_GPUComputePipeline *simulate{};
     SDL_GPUBuffer *dropPositions{}, *dropCommand{};
     std::unique_ptr<Transfer> dropReset;
-    Uint32 dropCount{}, peopleCount{}, peopleOffset{};
+    Uint32 dropCount{}, peopleCount{}, peopleOffset{}, contactCount{};
     ActorRange vault{0, 0}, moored{0, 0};
 
     void buildFleet(SDL_GPUCopyPass *copy) {
@@ -473,7 +488,7 @@ struct Actors {
         SDL_PushGPUFragmentUniformData(cmd, 0, &scene, sizeof(scene));
     }
 
-    enum class Pass { Actor, Reflected, Shadow, TrainDepth, Opaque, Drops };
+    enum class Pass { Actor, Contact, Reflected, Shadow, TrainDepth, Opaque, Drops };
     SDL_GPUGraphicsPipeline *pipeline(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
                                       SDL_GPUSampleCount samples, Pass mode) const {
         const bool drops = mode == Pass::Drops, shadowPass = mode == Pass::Shadow;
@@ -506,7 +521,8 @@ struct Actors {
         // to a flat mirror. RGB blending and the main TAA mask stay unchanged.
         blend.src_alpha_blendfactor =
             mode == Pass::Reflected ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_ZERO;
-        blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        blend.dst_alpha_blendfactor =
+            mode == Pass::Contact ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_ZERO;
         blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
 
         SDL_GPUGraphicsPipelineCreateInfo p{};
@@ -518,7 +534,7 @@ struct Actors {
         p.target_info.depth_stencil_format = depth;
         p.rasterizer_state.enable_depth_clip = true;
         p.depth_stencil_state.enable_depth_test = true;
-        p.depth_stencil_state.enable_depth_write = !drops;
+        p.depth_stencil_state.enable_depth_write = !drops && mode != Pass::Contact;
         p.depth_stencil_state.compare_op = shadowPass ? SDL_GPU_COMPAREOP_LESS_OR_EQUAL
                                                      : SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
         p.multisample_state.sample_count = samples;

@@ -202,6 +202,7 @@ class Overlay:
         # start from the preceding packed surface and identify it explicitly.
         self.claimed = set()
         self.ground = {}
+        self.groves = {}
         self.structures = {}
         self.accessories = {}
         self.recut = set()
@@ -249,10 +250,24 @@ class Overlay:
                             or self.accessories[idx][2:4] != (old, size)
                             or self.accessories[idx][-1] != detail):
                             raise ValueError("Incompatible preceding roof accessory")
+                    elif idx == 40802 and path.name == "patrimoine.ikh" and kind == 3:
+                        if self.groves.get(idx) != ("sacre.ikh", old, size):
+                            raise ValueError("Incompatible preceding grove")
+                    elif path.name == "lachaise.ikh" and kind == 3 and idx == 51315:
+                        if self.groves.get(idx) != ("faubourg.ikh", old, size):
+                            raise ValueError("Incompatible preceding chapel grove")
+                    elif path.name == "aligre.ikh" and kind == 3 and idx in (
+                        51106, 51107, 51127, 51128, 51146, 51147, 51167, 51168, 51184, 51185,
+                        51205, 51206, 51226, 51227, 51247, 51248
+                    ):
+                        if self.groves.get(idx) != ("faubourg.ikh", old, size):
+                            raise ValueError("Incompatible preceding promenade grove")
                     elif idx in self.claimed:
                         raise ValueError("Duplicate preceding block ID")
                     if idx > self.base:
                         raise ValueError("Invalid preceding block ID")
+                    if kind == 3:
+                        self.groves[idx] = path.name, count, packed
                     if kind in (0, 256):
                         self.ground[idx] = path, offset, count, packed, box
                     if kind in (1, 257):

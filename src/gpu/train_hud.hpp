@@ -10,22 +10,53 @@ void trainHud(Canvas &d, const Flight &, const TrainSession &session, bool pause
     const auto &m = session.mission;
     const auto &s = m.score;
     const float mid = w * .5f, cy = h * .5f;
-    const char *retry =
-        pad ? (xbox ? tr("X / R    Recommencer", "X / R    Retry") : tr("Carré / R    Recommencer", "Square / R    Retry"))
-            : tr("R    Recommencer", "R    Retry");
-    const char *exit =
-        pad ? (xbox ? tr("B    Lanceur", "B    Launcher") : tr("Rond / B    Lanceur", "Circle / B    Launcher"))
-            : tr("B    Lanceur", "B    Launcher");
+    const char *retry = pad ? (xbox ? tr("X / R    Recommencer", "X / R    Retry")
+                                    : tr("Carré / R    Recommencer", "Square / R    Retry"))
+                            : tr("R    Recommencer", "R    Retry");
+    const char *exit = pad ? (xbox ? tr("B    Lanceur", "B    Launcher")
+                                   : tr("Rond / B    Lanceur", "Circle / B    Launcher"))
+                           : tr("B    Lanceur", "B    Launcher");
+    if (m.elevated && !session.launched)
+        exit =
+            pad ? (xbox ? tr("B    Quitter", "B    Exit") : tr("Rond / B    Quitter", "Circle / B    Exit"))
+                : tr("B    Quitter", "B    Exit");
     char text[120];
     auto tag = [&](const char *name, float x, float y, float pt, C c, float align = 0.f) {
         d.label(name, x, y, pt, c, 1, align);
     };
+    const char *replayKey = pad ? (xbox ? "Y" : "Triangle") : tr("Espace", "Space");
+    if (session.reviewing) {
+        d.box(24, 24, 279, 69, deep);
+        d.box(24, 24, 3, 69, mint);
+        tag(tr("M2    /    RELECTURE", "M2    /    REPLAY"), 39, 48, 12, mint);
+        std::snprintf(text, sizeof text, tr("Record    %d / 100", "Best    %d / 100"), session.best.score);
+        tag(text, 39, 78, 20, white);
+        const float left = mid - 281;
+        d.box(left, h - 113, 562, 89, deep);
+        tag(paused ? tr("EN PAUSE", "PAUSED") : tr("Barbès à La Chapelle", "Barbès to La Chapelle"),
+            left + 18, h - 87, 15, paused ? amber : white);
+        std::snprintf(text, sizeof text, "%.1f / %.1f s", session.cursor, session.duration());
+        tag(text, left + 544, h - 87, 14, ice, 1);
+        d.box(left + 18, h - 74, 526, 4, dim);
+        d.box(left + 18, h - 74, 526 * float(session.cursor / session.duration()), 4, mint);
+        tag(pad ? (paused ? tr("Start   Reprendre", "Start   Resume") : "Start   Pause")
+                : (paused ? tr("P   Reprendre", "P   Resume") : "P   Pause"), left + 18, h - 44, 14, white);
+        tag(tr("Gauche / Droite    5 s", "Left / Right    5 s"), mid, h - 44, 14, ice, .5f);
+        std::snprintf(text, sizeof text, tr("%s   Retour", "%s   Back"), replayKey);
+        tag(text, left + 544, h - 44, 14, white, 1);
+        return;
+    }
+    auto reviewHint = [&](float x, float y) {
+        std::snprintf(text, sizeof text, tr("%s    Revoir le record", "%s    Watch best flight"), replayKey);
+        tag(text, x, y, 15, mint);
+    };
     if (m.done) {
-        const float x = w - 386, y = cy - 202;
+        const float x = w - 386, y = cy - (m.elevated ? 232 : 202);
         const C accent = m.interrupted() ? C{1.f, .55f, .46f, 1.f} : s.total() >= 90 ? amber : ice;
-        d.box(x, y, 362, 404, deep);
+        d.box(x, y, 362, m.elevated ? 464 : 404, deep);
         d.box(x, y, 362, 3, accent);
         tag(m.interrupted() ? tr("SCORE PARTIEL    /    SANS MÉDAILLE", "PARTIAL SCORE    /    NO MEDAL")
+            : m.elevated    ? tr("M2    /    DERNIÈRE RAME", "M2    /    LAST TRAIN")
                             : tr("SUIVI    /    SAINT-LAZARE", "TRACKING    /    SAINT-LAZARE"),
             x + 22, y + 34, 14, accent);
         std::snprintf(text, sizeof text, "%d / 100", s.total());
@@ -42,21 +73,42 @@ void trainHud(Canvas &d, const Flight &, const TrainSession &session, bool pause
         };
         row(0, tr("Suivi", "Tracking"), s.tracking, 40);
         row(1, tr("Cadrage", "Framing"), s.composition, 25);
-        row(2, tr("Distance", "Distance"), s.distance, 20);
+        row(2, m.elevated ? tr("Continuité", "Continuity") : tr("Distance", "Distance"), s.distance, 20);
         row(3, tr("Fluidité", "Smoothness"), s.smoothness, 15);
-        std::snprintf(text, sizeof text, tr("Cabine en vue   %.1f / 25 s", "Cab in view   %.1f / 25 s"),
-                      m.trackedTenths());
+        if (m.elevated)
+            std::snprintf(text, sizeof text,
+                          tr("Cabine en vue   %.1f / %.1f s", "Cab in view   %.1f / %.1f s"),
+                          m.trackedTenths(), std::floor(m.take() * 10.) / 10.);
+        else
+            std::snprintf(text, sizeof text, tr("Cabine en vue   %.1f / 25 s", "Cab in view   %.1f / 25 s"),
+                          m.trackedTenths());
         tag(text, x + 22, y + 260, 15, mint);
         tag(m.feedback(), x + 22, y + 288, 13, ice);
         d.box(x + 22, y + 312, 318, 1, dim);
-        tag(retry, x + 22, y + 348, 16, white);
-        tag(exit, x + 22, y + 378, 15, white);
+        if (m.elevated) {
+            if (session.recordError)
+                tag(tr("Enregistrement impossible", "Could not save result"), x + 22, y + 342, 15, amber);
+            else if (session.reviewable()) {
+                std::snprintf(text, sizeof text, session.improved ? tr("Nouveau record    %d / 100", "New best    %d / 100")
+                                                                  : tr("Record    %d / 100", "Best    %d / 100"),
+                              session.best.score);
+                tag(text, x + 22, y + 342, 15, session.improved ? amber : ice);
+            } else
+                tag(tr("Aucun record", "No best flight yet"), x + 22, y + 342, 15, ice);
+            if (session.reviewable())
+                reviewHint(x + 22, y + 374);
+        }
+        tag(retry, x + 22, y + (m.elevated ? 406 : 348), 16, white);
+        tag(exit, x + 22, y + (m.elevated ? 438 : 378), 15, white);
         return;
     }
     d.box(24, 24, 270, 69, deep);
     d.box(24, 24, 3, 69, ice);
-    tag(tr("PARIS    /    SUIVI EN SPORT", "PARIS    /    SPORT TRACKING"), 39, 48, 12, ice);
-    tag(tr("Départ de Saint-Lazare", "Leaving Saint-Lazare"), 39, 78, 20, white);
+    tag(m.elevated ? tr("M2    /    SUIVI EN SPORT", "M2    /    SPORT TRACKING")
+                   : tr("PARIS    /    SUIVI EN SPORT", "PARIS    /    SPORT TRACKING"),
+        39, 48, 12, ice);
+    tag(m.elevated ? tr("Dernière rame", "Last train") : tr("Départ de Saint-Lazare", "Leaving Saint-Lazare"),
+        39, 78, 20, white);
     if (paused) {
         d.box(mid - 200, cy - 92, 400, 184, deep);
         tag(tr("VOL EN PAUSE", "FLIGHT PAUSED"), mid, cy - 50, 18, ice, .5f);
@@ -93,13 +145,25 @@ void trainHud(Canvas &d, const Flight &, const TrainSession &session, bool pause
             }
         }
     if (session.waiting) {
+        if (session.reviewable()) {
+            d.box(24, 103, 270, 69, deep);
+            std::snprintf(text, sizeof text, tr("Record    %d / 100", "Best    %d / 100"), session.best.score);
+            tag(text, 39, 128, 15, ice);
+            reviewHint(39, 154);
+        }
         d.box(mid - 248, h - 121, 496, 97, deep);
-        tag(tr("Reste à 6 m de la cabine pendant 25 s.", "Stay 6 m behind the cab for 25 s."), mid, h - 95,
-            16, white, .5f);
-        tag(pad ? tr("Manche droit aux 2/3 en 12 s ou flèche haut par touches.", "Right stick to 2/3 in 12 s or tap the Up key.")
-                : tr("Flèche haut par touches. Maj pour affiner.", "Tap Up. Hold Shift for finer control."),
+        tag(m.elevated ? tr("Barbès à La Chapelle    /    Garde la rame en vue.",
+                            "Barbès to La Chapelle    /    Keep the train in sight.")
+                       : tr("Reste à 6 m de la cabine pendant 25 s.", "Stay 6 m behind the cab for 25 s."),
+            mid, h - 95, 16, white, .5f);
+        tag(m.elevated ? tr("Anticipe la courbe et le freinage en station.",
+                            "Anticipate the curve and brake before the platform.")
+            : pad ? tr("Manche droit aux 2/3 en 12 s ou flèche haut par touches.",
+                       "Right stick to 2/3 in 12 s or tap the Up key.")
+                  : tr("Flèche haut par touches. Maj pour affiner.", "Tap Up. Hold Shift for finer control."),
             mid, h - 69, 14, ice, .5f);
-        tag(pad ? (xbox ? tr("A / Entrée    Départ", "A / Enter    Start") : tr("Croix / Entrée    Départ", "Cross / Enter    Start"))
+        tag(pad ? (xbox ? tr("A / Entrée    Départ", "A / Enter    Start")
+                        : tr("Croix / Entrée    Départ", "Cross / Enter    Start"))
                 : tr("Entrée    Départ", "Enter    Start"),
             mid, h - 42, 16, mint, .5f);
         return;
@@ -111,16 +175,20 @@ void trainHud(Canvas &d, const Flight &, const TrainSession &session, bool pause
         tag(text, 40, h - 94, 18, amber);
     } else
         tag(m.tip(), 40, h - 94, 17, tone);
-    std::snprintf(text, sizeof text, tr("Suivi   %.1f / 25 s", "Tracked   %.1f / 25 s"), m.trackedTenths());
+    if (m.elevated)
+        std::snprintf(text, sizeof text, tr("Suivi   %.1f s", "Tracked   %.1f s"), m.trackedTenths());
+    else
+        std::snprintf(text, sizeof text, tr("Suivi   %.1f / 25 s", "Tracked   %.1f / 25 s"),
+                      m.trackedTenths());
     tag(text, 40, h - 67, 14, white);
-    const int left = int(std::ceil(std::min(train::duration - m.elapsed, train::duration - train::delay)));
+    const int left = int(std::ceil(std::min(m.endTime() - m.elapsed, m.take())));
     std::snprintf(text, sizeof text, tr("Reste %d s", "%d s left"), left);
     tag(text, 318, h - 67, 14, ice, 1);
-    const float progress = float(std::clamp(m.elapsed - train::delay, 0., 25.));
+    const float progress = float(std::clamp(m.elapsed - train::delay, 0., m.take()));
     d.box(40, h - 48, 278, 6, dim);
     if (progress > 0)
-        d.box(40, h - 48, 278 * progress / 25, 6, amber);
+        d.box(40, h - 48, 278 * progress / float(m.take()), 6, amber);
     if (m.tracked > 0)
-        d.box(40, h - 48, 278 * float(m.tracked) / 25, 6, mint);
+        d.box(40, h - 48, 278 * float(m.tracked) / float(m.take()), 6, mint);
 }
 } // namespace ik::gpu

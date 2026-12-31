@@ -1,7 +1,11 @@
 // CPU only. Exercise the real record formats in an isolated profile.
 #include "passport.hpp"
 #include "gpu/mystery_session.hpp"
+#include "gpu/train_session.hpp"
+#include <barrier>
+#include <future>
 #include <iostream>
+#include <thread>
 
 using namespace ik;
 namespace fs = std::filesystem;
@@ -167,10 +171,106 @@ int main() {
     for (int id = 0; id < int(p.trials.size()); ++id)
         require(p.trials[id].seconds > 0. &&
                 p.trials[id].medal == cityTrials[id].medals.award(p.trials[id].seconds), cityTrials[id].key);
-    require(p.races == int(p.trials.size()) && p.completed == p.total && p.next == 0 && p.rank == 5,
-            "Complete passport");
-    require(reward.promoted && !reward.next && reward.rank == 5 && reward.completed == p.total &&
+    require(p.races == int(p.trials.size()) && p.completed == p.total - 1 && p.next == 0 && p.rank == 5 &&
+                p.lastTrain.score == -1 && !fs::exists(passport::lastTrainPath), "Original passport");
+    require(reward.promoted && !reward.next && reward.rank == 5 && reward.completed == p.total - 1 &&
             std::string(reward.title()) == p.title() && !passport::earned(false, Medal::Gold).promoted,
             "Final promotion and replay");
+    passport::LastTrain run, best;
+    run.score = 89;
+    for (size_t i = 0; i < run.count; ++i) {
+        double t = (i + 1 == run.count ? 86.3625 : double(i) / run.hz);
+        run.frames.push_back({t, V(4430. + t * 9., 44., -2960.), Q(1., 0., 0., 0.)});
+    }
+    require(passport::saveLastTrain(run, best, reward) && reward.first && !reward.promoted &&
+                reward.rank == 5 && reward.medal == Medal::Silver && reward.completed == p.total,
+            "Extra M2 medal must not change the original ace title");
+    const auto saved = best.encode();
+    for (int score : {89, 73, 12}) {
+        run.score = score;
+        run.frames[700].p.y += .25;
+        require(passport::saveLastTrain(run, best, reward) && !reward.first && !reward.promoted &&
+                    best.encode() == saved && passport::LastTrain::load().encode() == saved,
+                "Lower and tied attempts keep the record and replay together");
+    }
+    run.score = 94;
+    require(passport::saveLastTrain(run, best, reward) && !reward.first && !reward.promoted &&
+                reward.medal == Medal::Gold && passport::LastTrain::load().encode() == run.encode(),
+            "Better M2 score updates only M2");
+    p = passport::load();
+    require(p.completed == p.total && p.lastTrain.score == 94 && p.train.score == 90 && p.rank == 5 &&
+                p.blue.score == 89 && !p.next, "Saint-Lazare, blue hour and all trials survive the upgrade");
+    run.score = 98;
+    run.frames[1000].p.x += 500.;
+    require(!passport::saveLastTrain(run, best, reward) && !reward.active() &&
+                passport::readLastTrain().score == 94, "Impossible jump cannot replace a live take");
+    const auto text = best.encode();
+    for (auto corrupt : {std::string("IKAROS-M2 1 98 2592\n"), text.substr(0, text.size() - 3),
+                         text + "trailing", std::string("IKAROS-M2 1 97 1000000000\n"), run.encode()}) {
+        std::ofstream(passport::lastTrainPath) << corrupt;
+        require(passport::readLastTrain().score == -1 && !passport::saveLastTrain(best, run, reward) &&
+                    passport::load().completed == p.total - 1 &&
+                    fs::file_size(passport::lastTrainPath) == corrupt.size(),
+                "Damaged file cannot award points or be overwritten");
+    }
+    std::ofstream(passport::lastTrainPath) << text;
+    require(passport::load().completed == p.total && passport::readLastTrain().score == 94,
+            "The original replay works again after restoration");
+    // This game opened before another pilot set the same score. Keep the
+    // earlier replay without announcing that this attempt broke the record.
+    gpu::TrainSession tied;
+    tied.start(true, true);
+    tied.waiting = false;
+    tied.mission.done = true;
+    tied.mission.score = {40, 25, 20, 9};
+    tied.current.frames = best.frames;
+    tied.current.frames[700].p.y += .25;
+    require(tied.finish(true) && !tied.improved && !tied.reward.first && tied.best.encode() == text,
+            "A record tied in another session must not be announced as new");
+
+    std::array<bool, 4> success{};
+    std::barrier ready(4);
+    {
+        std::array<std::jthread, 4> sessions;
+        for (size_t i = 0; i < sessions.size(); ++i)
+            sessions[i] = std::jthread([&, i] {
+                auto attempt = best;
+                attempt.score = 99 - int(i);
+                attempt.frames[700].p.y += .125 * i;
+                passport::LastTrain winner;
+                passport::Reward result;
+                ready.arrive_and_wait();
+                success[i] = passport::saveLastTrain(attempt, winner, result) && winner.score >= attempt.score;
+            });
+    }
+    auto expected = best;
+    expected.score = 99;
+    require(std::all_of(success.begin(), success.end(), [](bool ok) { return ok; }) &&
+                passport::LastTrain::load().encode() == expected.encode(),
+            "Concurrent M2 results preserve the highest score and its own replay");
+
+    // Simulate a second instance suspended during publication. The test
+    // releases its lock even if a future regression blocks the game.
+    const int held = ::open("local/derniere-rame.lock", O_RDWR | O_CLOEXEC);
+    require(held >= 0 && ::flock(held, LOCK_EX | LOCK_NB) == 0, "Hold the M2 record lock");
+    gpu::TrainSession blocked;
+    blocked.start(true, true);
+    blocked.waiting = false;
+    blocked.mission.done = true;
+    blocked.mission.score = {40, 25, 20, 15};
+    blocked.current.frames = expected.frames;
+    blocked.best = expected;
+    auto publish = std::async(std::launch::async, [&] { return blocked.finish(true); });
+    const auto status = publish.wait_for(std::chrono::seconds(2));
+    ::close(held);
+    require(!publish.get() && status == std::future_status::ready && blocked.recordError &&
+                !blocked.improved && !blocked.reward.active() && blocked.reviewable() &&
+                blocked.best.encode() == expected.encode() &&
+                passport::LastTrain::load().encode() == expected.encode(),
+            "Suspended M2 writer must not block the debrief or replace the saved replay");
+    fs::remove(passport::lastTrainPath);
+    fs::create_symlink("saint-lazare.txt", passport::lastTrainPath);
+    require(!passport::saveLastTrain(best, run, reward) && passport::readLastTrain().score == -1 &&
+                passport::readMission(false).score == 90, "Symlink cannot redirect a record");
     std::cout << p.title() << " • " << p.completed << '/' << p.total << '\n';
 }

@@ -121,7 +121,8 @@ struct Dress {
         loft({{{0, -.112f - .009f * chin, .034}, .034f + .022f * chin, .043, jaw},
               {{0, -.093, .018}, .061f + .017f * chin, .073, beard ? jaw : skin},
               {{0, -.060, .008}, .076f + .012f * chin, .088, beard ? glm::mix(jaw, skin, .57f) : skin},
-              {{0, -.025, .006}, .086f + .009f * cheek, .097, skin},
+              {{0, -.042, .006}, .081f + .011f * cheek, .093, skin},
+              {{0, -.023, .006}, .086f + .009f * cheek, .096, skin},
               {{0, -.001, .005}, .084, .092, .89f * skin},
               {{0, .021, .004}, .086, .096, skin},
               {{0, .060, 0}, .082, .087, skin},
@@ -131,17 +132,22 @@ struct Dress {
         // Ring index 3 looks forward. Reuse the cheek vertices on either side.
         for (int side : {-1, 1}) {
             unsigned front = base + 3;
-            m.v[front + 3 * 12 + side].c *= F(1.07, .90, .89);
-            m.v[front + 4 * 12 + side].c *= F(.94, .88, .86);
-            m.v[front + 4 * 12 + 2 * side].c *= .90f;
+            m.v[front + 3 * 12 + side].c *= F(1.02, .958, .952);
+            m.v[front + 4 * 12 + side].c *= F(1.045, .957, .936);
+            m.v[front + 5 * 12 + side].c *= F(.96, .918, .902);
+            m.v[front + 5 * 12 + 2 * side].c *= .91f;
         }
-        float nose = .012f + .008f * float(unit(seed + 110));
-        loft({{{0, -.043, .096}, .012, .009, shade},
-              {{0, -.038, .102}, nose, .014, .85f * skin},
-              {{0, -.033, .106}, .013, nose, 1.07f * skin},
-              {{0, -.021, .096}, .012, .015, skin},
-              {{0, .010, .090}, .010, .011, skin}},
-             6);
+        // Blend the root into the brow. The lower wings turn back towards
+        // the cheeks instead of ending in a horizontal ledge in profile.
+        float nose = .012f + .005f * float(unit(seed + 110));
+        loft({{{0, -.046, .093}, .010, .008, shade},
+              {{0, -.041, .095}, .015, .014, .86f * skin},
+              {{0, -.037, .099}, nose, .017, .94f * skin},
+              {{0, -.032, .103}, .011, .015, 1.025f * skin},
+              {{0, -.025, .100}, .010, .014, skin},
+              {{0, -.009, .094}, .009, .011, skin},
+              {{0, .012, .089}, .013, .010, skin}},
+             8);
         // Brief, asynchronous blinks. Keep pupils and eyelids within the
         // skin plane, including during a reaction to the aircraft.
         double t = pose.seconds * (.20 + .143 * unit(seed + 105)) + unit(seed + 106);
@@ -159,24 +165,43 @@ struct Dress {
         float arch = .005f * float(unit(seed + 112));
         F dark = glm::mix(hair, ink, .6f);
         for (float a : {-1.f, 1.f}) {
-            F ear = F(a * .082f, -.024f, .005f);
-            loft({{ear - .023f * U, .009, .011, shade},
-                  {ear, .014, .018, skin},
-                  {ear + .029f * U, .009, .011, skin}},
+            F ear(a * .082f, -.022f, .001f);
+            loft({{ear - .029f * U + .008f * Z, .006, .008, shade},
+                  {ear - .018f * U + .004f * Z, .010, .012, skin},
+                  {ear, .013, .016, skin},
+                  {ear + .020f * U - .006f * Z, .014, .016, skin},
+                  {ear + .029f * U - .009f * Z, .008, .010, skin}},
+                 6);
+            // A narrow lock in front of the ear breaks up the helmet-like
+            // silhouette. It follows the head, not the torso animation.
+            float tip = -.008f - .023f * float(unit(seed + 117));
+            loft({{{a * .079f, tip, .031f}, .004, .008, .72f * hair},
+                  {{a * .079f, .010f, .030f}, .008, .016, .88f * hair},
+                  {{a * .075f, .034f, .024f}, .012, .035, hair},
+                  {{a * .065f, .060f, .016f}, .011, .033, hair}},
                  6);
             auto eye = [a](float w, float h, float inset = 0.f) {
                 return F(a * w, h, .102f - w * .30f + inset);
             };
             float h = open * (.0054f - .0017f * pose.flinch - .0006f * expression);
             float pupil = .033f + a * shift;
-            panel(eye(.018, -.0005), eye(.034, -h), eye(.048, .0005), eye(.033, h), .74f * ivory);
-            panel(eye(pupil - .003f, -.8f * h, .002), eye(pupil + .003f, -.8f * h, .002),
-                  eye(pupil + .005f, .9f * h, .002), eye(pupil - .005f, .9f * h, .002), dark * .59f);
-            panel(eye(.018, 0, .003), eye(.032, h, .003), eye(.049, .001, .003), eye(.032, h + .003f, .003),
-                  dark);
-            float brow = .016f + expression * .004f + .003f * pose.flinch;
-            panel(eye(.015, brow, .002), eye(.052, brow - .002f, .002), eye(.044, brow + .002f + arch, .002),
+            // The lid and iris share one blink envelope. Recess the socket,
+            // keep the lash line smooth, and cap contrast below a pixel.
+            panel(eye(.018, 0), eye(.033, -h), eye(.048, .0005), eye(.033, h), .83f * ivory);
+            panel(eye(pupil - .004f, -.72f * h, .0015), eye(pupil + .004f, -.72f * h, .0015),
+                  eye(pupil + .005f, .9f * h, .0015), eye(pupil - .005f, .9f * h, .0015), dark * .53f);
+            panel(eye(.017, 0, .0026), eye(.028, h, .0026), eye(.028, h + .002f, .0026),
+                  eye(.017, .0018, .0026), dark);
+            panel(eye(.028, h, .0026), eye(.039, .96f * h, .0026),
+                  eye(.039, .96f * h + .002f, .0026), eye(.028, h + .002f, .0026), dark);
+            panel(eye(.039, .96f * h, .0026), eye(.049, .0003, .0026), eye(.049, .0021, .0026),
+                  eye(.039, .96f * h + .002f, .0026), dark);
+            float brow = .014f + expression * .004f + .003f * pose.flinch;
+            float peak = brow + .002f + .61f * arch;
+            panel(eye(.015, brow, .002), eye(.038, peak, .002), eye(.038, peak + .004f, .002),
                   eye(.019, brow + .005f, .002), dark);
+            panel(eye(.038, peak, .002), eye(.053, brow - .002f, .002), eye(.050, brow + .001f, .002),
+                  eye(.038, peak + .004f, .002), dark);
             if (glasses) {
                 // Slim tortoiseshell frames conform to the temple.
                 F frame = glm::mix(ink, F(.43, .27, .15), .41f);
@@ -204,13 +229,15 @@ struct Dress {
         }
 
         if (s.cap) {
-            loft({{{0, -.071, -.056}, .072, .053, .71f * hair},
+            loft({{{0, -.072, -.056}, .072, .053, .71f * hair},
                   {{0, .020, -.022}, .092, .086, hair},
                   {{0, .049, -.009}, .086, .092, hair}});
             loft({{{0, .021, 0}, .097, .108, .62f * s.accent},
-                  {{0, .026, 0}, .101, .113, .92f * s.accent},
-                  {{0, .050, 0}, .101, .112, s.accent},
-                  {{0, .054, 0}, .097, .107, .78f * s.accent},
+                  {{0, .025, 0}, .101, .113, .94f * s.accent},
+                  {{0, .034, 0}, .102, .113, s.accent},
+                  {{0, .043, 0}, .101, .112, .96f * s.accent},
+                  {{0, .049, 0}, .101, .111, glm::mix(s.accent, s.coat, .56f)},
+                  {{0, .054, 0}, .096, .106, .70f * s.accent},
                   {{0, .103, -.012}, .082, .090, s.accent},
                   {{.011, .133, -.023}, .047, .060, s.accent},
                   {{.016, .140, -.028}, .018, .027, .91f * s.accent}},
@@ -219,11 +246,19 @@ struct Dress {
             // A swept crown, then a short cut, bob or tied hair.
             float part = unit(seed + 113) < .5 ? -1.f : 1.f;
             float lift = .017f * float(unit(seed + 114));
-            loft({{{0, .028f + lift, -.005}, .093, .108, .76f * hair},
+            loft({{{0, .029f + lift, -.005}, .090, .104, .74f * hair},
+                  {{part * .004f, .049f + .5f * lift, -.005}, .095, .110, .94f * hair},
                   {{part * .008f, .061, -.006}, .093, .113, hair},
                   {{part * .012f, .096f + lift, -.010}, .078, .084, 1.08f * hair},
                   {{part * .010f, .116f + lift, -.015}, .042, .045, hair}},
                  12);
+            // Follow the sweep across the forehead instead of a straight
+            // horizontal edge over both temples.
+            loft({{{part * .067f, .014f + lift, .058}, .007, .011, .72f * hair},
+                  {{part * .056f, .038f + lift, .071}, .022, .021, .93f * hair},
+                  {{part * .034f, .062f + .5f * lift, .079}, .038, .025, 1.06f * hair},
+                  {{part * .009f, .091f + .5f * lift, .054}, .040, .028, hair}},
+                 8);
             bool longHair = unit(seed + 12) < .44;
             float drop = longHair ? -.138f - .057f * float(unit(seed + 115)) : -.072f;
             loft({{{longHair ? .012f * sway : 0.f, drop, -.077}, longHair ? .105f : .07f, .041, .72f * hair},
@@ -428,6 +463,68 @@ struct Dress {
                   F(.039f, side * .016f, 0), glaze);
     }
 
+    // Small local coordinates keep the fingers attached to the wrist on
+    // both platforms. Curl the last two fingers further than the index.
+    void relaxedHand(F wrist, F arm, float sign, F skin) {
+        const F back = glm::normalize(glm::cross(X, arm));
+        auto hand = local(wrist, glm::cross(arm, back), arm, back);
+        hand.loft({{{0, -.036, 0}, .029, .030, .66f * skin},
+                   {{0, .003, 0}, .025, .033, skin},
+                   {{0, .039, 0}, .020, .041, skin},
+                   {{0, .060, 0}, .015, .038, .95f * skin}},
+                  6);
+        for (int i = 0; i < 4; ++i) {
+            const float across = .018f * (i - 1.5f);
+            constexpr float tip[]{.123f, .128f, .118f, .102f};
+            const float curl = -sign * (.020f + .004f * i);
+            hand.loft({{{0, .049f, across}, .011, .011, .94f * skin},
+                       {{.25f * curl, .58f * tip[i] + .019f, across}, .010, .010, skin},
+                       {{curl, tip[i], .94f * across}, .006, .007, .82f * skin}},
+                      3);
+        }
+        hand.loft({{{-.009f * sign, .010f, -.018f}, .015, .014, .81f * skin},
+                   {{-.020f * sign, .038f, -.041f}, .013, .013, skin},
+                   {{-.027f * sign, .069f, -.046f}, .008, .008, .94f * skin}},
+                  4);
+    }
+
+    // Orient the screen, thumb and grip as one rigid frame. Turning the
+    // phone towards the leg when lowered keeps the edge clear of the cuff.
+    void metroPhone(F wrist, const Manner &pose, F skin, bool fine) {
+        const float tilt = .44f * pose.gesture;
+        const float turn = .83f * (1.f - pose.gesture);
+        const F up = cosf(tilt) * U + sinf(tilt) * Z;
+        const F rear = cosf(turn) * (cosf(tilt) * Z - sinf(tilt) * U) - sinf(turn) * X;
+        const F side = glm::cross(up, rear);
+        const F center = wrist + .077f * side - .015f * up;
+        const glm::mat3 basis(-axis(side), axis(up), axis(rear));
+        m.box(at(center), size * F(.071f, .137f, .014f), ink, 0, basis);
+        if (!fine)
+            return;
+        m.box(at(center - .009f * rear), size * F(.061f, .117f, .005f), F(.23, .51, .59), 1, basis);
+
+        // Fingers reach across the back of the case. The pad of the
+        // thumb slides over the glass only while reading.
+        auto grip = local(wrist, up, side, -rear);
+        grip.loft({{{0, -.028, 0}, .026, .016, .72f * skin},
+                   {{0, -.005, 0}, .041, .023, skin},
+                   {{0, .015, -.004}, .038, .016, skin}},
+                  4);
+        for (int i = 0; i < 4; ++i) {
+            const float h = .018f * (1.5f - i);
+            const float reach = i == 3 ? .066f : .083f;
+            grip.loft({{{h, .003, -.010}, .010, .011, .84f * skin},
+                       {{h, .042, -.018}, .010, .011, skin},
+                       {{h, reach, -.013}, .007, .006, .90f * skin}},
+                      4);
+        }
+        const float scroll = pose.gesture * (.014f + .010f * pose.emphasis);
+        grip.loft({{{-.014, 0, .010}, .014, .015, .80f * skin},
+                   {{0, .023, .026}, .012, .012, skin},
+                   {{scroll, .064f, .019f}, .009, .008, skin}},
+                  4);
+    }
+
     void sleeve(const Outfit &s, const Limbs &l, Manner pose, bool rightHand, int weather) {
         F a = l.shoulder, b = l.elbow, c = l.hand;
         F arm = glm::normalize(c - b);
@@ -451,6 +548,13 @@ struct Dress {
               {c - .020f * arm, .038, .039, cuff}},
              8, true);
         F skin = weather == 2 ? ink : s.skin;
+        if (pose.metroPassenger) {
+            if (!rightHand && pose.phone)
+                metroPhone(c, pose, skin, true);
+            else
+                relaxedHand(c, arm, sign, skin);
+            return;
+        }
         F grip = glm::normalize(arm + .21f * Z);
         loft({{c - .038f * arm, .033, .031, .69f * skin},
               {c, .036, .041, skin},
@@ -517,6 +621,10 @@ struct Dress {
               {l.hand + .065f * wrist, .023, .033, glove}},
              n, true);
         if (!right && pose.phone) {
+            if (pose.metroPassenger) {
+                metroPhone(l.hand, pose, glove, false);
+                return;
+            }
             F p = l.hand + F(.034, .029, 0);
             m.box(at(p), size * F(.071f, .137f, .016f), ink, 0, glm::mat3(-x, y, z));
         }

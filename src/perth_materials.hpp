@@ -17,9 +17,17 @@
 
 namespace ik {
 // The original 32x32 grid stays byte-identical. Paris has one contiguous
-// additional strip east of column 31, starting at row 12 (z = -1024 m).
-inline constexpr bool parisEastTile(int x, int z) {
+// eastern atlas. The original 8x12 tiles stay in their own two archives.
+inline constexpr bool faubourgTile(int x, int z) {
     return x >= 32 && x < 40 && z >= 12 && z < 24;
+}
+inline constexpr bool parisEastTile(int x, int z) {
+    return x >= 32 && x < 42 && z >= 7 && z < 25;
+}
+// Row-major index in the outer 10x18 rectangle, skipping Faubourg.
+inline constexpr int bellevilleTile(int x, int z) {
+    return (z - 7) * 10 + x - 32 - 8 * std::clamp(z - 12, 0, 12) -
+           (z >= 12 && z < 24 ? 8 : 0);
 }
 inline constexpr bool cityTile(int x, int z, bool paris) {
     return (x >= 0 && x < 32 && z >= 0 && z < 32) || (paris && parisEastTile(x, z));
@@ -30,9 +38,10 @@ template <bool photo> struct TileMap {
     static constexpr int side = photo ? 512 : 256, pitch = 32, count = pitch * pitch,
                          bytes = side * side * (photo ? 3 : 4);
     static constexpr float metres = 15600.f / pitch;
-    std::ifstream file, east;
+    std::ifstream file, east, outer;
     std::array<unsigned, count + 1> offsets{};
     std::array<unsigned, 8 * 12 + 1> extension{};
+    std::array<unsigned, 10 * 18 - 8 * 12 + 1> expansion{};
     std::vector<uint8_t> buffer, packed;
     template <size_t n>
     static void openStrip(std::ifstream &source, std::array<unsigned, n> &index, const char *path,
@@ -54,13 +63,16 @@ template <bool photo> struct TileMap {
     }
     void open(const char *path = "assets/perth/streets.iks") {
         openStrip(file, offsets, path, photo ? "IKJ1" : "IKR1");
-        if (std::string_view(path) == (photo ? "assets/paris/ortho.ikt" : "assets/paris/streets.iks"))
+        if (std::string_view(path) == (photo ? "assets/paris/ortho.ikt" : "assets/paris/streets.iks")) {
             openStrip(east, extension, photo ? "assets/paris/faubourg.ikt" : "assets/paris/faubourg.iks",
                       photo ? "IKJ2" : "IKR2");
+            openStrip(outer, expansion, photo ? "assets/paris/belleville.ikt" : "assets/paris/belleville.iks",
+                      photo ? "IKJ3" : "IKR3");
+        }
         buffer.resize(bytes);
     }
     const uint8_t *readClamped(int x, int z, std::span<uint8_t> rgba = {}) {
-        int last = east.is_open() && parisEastTile(32, z) ? 39 : 31;
+        int last = east.is_open() && parisEastTile(32, z) ? 41 : 31;
         return read(std::clamp(x, 0, last), std::clamp(z, 0, 31), rgba);
     }
     // The rolling GPU reserve consumes RGBA. Decode directly to its
@@ -72,9 +84,10 @@ template <bool photo> struct TileMap {
         if (!cityTile(x, z, east.is_open()))
             throw std::out_of_range("Carte • secteur hors carte");
         const bool extra = x >= pitch;
-        auto &source = extra ? east : file;
-        auto *index = extra ? extension.data() : offsets.data();
-        int id = extra ? (z - 12) * 8 + x - pitch : z * pitch + x;
+        const bool original = faubourgTile(x, z);
+        auto &source = !extra ? file : original ? east : outer;
+        auto *index = !extra ? offsets.data() : original ? extension.data() : expansion.data();
+        int id = !extra ? z * pitch + x : original ? (z - 12) * 8 + x - pitch : bellevilleTile(x, z);
         packed.resize(index[id + 1] - index[id]);
         source.seekg(index[id]);
         if (!source.read(reinterpret_cast<char *>(packed.data()), packed.size()))

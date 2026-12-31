@@ -370,6 +370,11 @@ jobs:
             en="**In the drone’s wake** · Take off at Pont d’Iéna, race your ghost and replay a missed gate with the sticks visible. In Vulkan, fly low to see the rotors disturb the Seine. [Controls, screenshots and known limitations]($guide/README.en.md)"
             fr="**Dans le sillage du drone** · Décollez à Iéna, défiez votre fantôme et revoyez une porte manquée avec les manches à l’écran. Sous Vulkan, frôlez la Seine pour voir le souffle des hélices sur l’eau. [Commandes, captures et limites connues]($guide/README.md)"
           fi
+          if [[ $CHANNEL == rc && $VERSION == 0.70.0-rc.1 ]]; then
+            guide="https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/metro"
+            en="**Last train · Release candidate 1** · Press M on the home screen to follow Metro line 2 from Barbès to La Chapelle in Sport mode with Vulkan. Replay your best shot and explore 62.85 km² of Paris. The Flatpak rc and stable branches share your profile. [Flight guide and screenshots]($guide/README.en.md)"
+            fr="**Dernière rame · Préversion 1** · Depuis l’accueil, appuyez sur M pour suivre la ligne 2 de Barbès à La Chapelle en Sport sous Vulkan. Revoyez votre meilleur vol et explorez 62,85 km² de Paris. Les branches Flatpak rc et stable partagent le même profil. [Guide et captures]($guide/README.md)"
+          fi
           # Creating a ref is atomic. If another run creates the tag first, stop here.
           gh api --method POST "repos/$GH_REPO/git/refs" --silent \
             -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"

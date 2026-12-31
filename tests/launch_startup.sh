@@ -40,7 +40,7 @@ for mode in 2 1; do
 done
 # The saved plan could change between the original process and a retry.
 # Reject exclusive activities before SDL, even with Auto selected.
-for exclusive in activity=10 activity=11 activity=12 streetId=2885; do
+for exclusive in activity=10 activity=11 activity=12 activity=13 streetId=2885; do
     printf 'renderer=2\nengine=1\nmap=0\n%s\n' "$exclusive" >local/launcher.cfg
     cp local/launcher.cfg before
     reject_fallback

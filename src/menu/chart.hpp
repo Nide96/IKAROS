@@ -1,14 +1,60 @@
 #pragma once
 #include "canvas.hpp"
 #include "model.hpp"
+#include "paris_outline.hpp"
 
 namespace ik::menu {
 // launch_charts.py bakes the same north-up extent as the core and east road tiles.
 // World X points east, Z south. Never use probe.y (ray origin) as altitude.
+// An independent north strip preserves the core chart's coordinates and
+// the original 32 × 32 aerial tile numbering. Its source is a street plan,
+// not an orthophoto. Decode it lazily only for frames containing the strip.
+struct NeyChart {
+    static constexpr int x0 = 1536, z0 = -4864, width = 4608, height = 768;
+    Photo plan, overview;
+    NeyChart() {
+        plan.readShot(resource("assets/paris/ney.png").string());
+        if (plan.w != width || plan.h != height) {
+            plan = {};
+            return;
+        }
+        // Match the existing launch atlas's four-metre pitch and contrast.
+        overview.w = width / 4;
+        overview.h = height / 4;
+        overview.rgb.resize(overview.w * overview.h * 3);
+        constexpr int bg[] = {24, 42, 59};
+        for (int j = 0; j < overview.h; ++j)
+            for (int i = 0; i < overview.w; ++i) {
+                int sum[3]{};
+                for (int v = 0; v < 4; ++v) {
+                    const auto *p = plan.rgb.data() + ((j * 4 + v) * width + i * 4) * 3;
+                    for (int u = 0; u < 12; ++u)
+                        sum[u % 3] += p[u];
+                }
+                for (int k = 0; k < 3; ++k) {
+                    const int value = (sum[k] + 8) / 16;
+                    overview.rgb[(j * overview.w + i) * 3 + k] =
+                        uint8_t(std::clamp(value + (value - bg[k]) / 2, 0, 255));
+                }
+            }
+    }
+    static const NeyChart &get() {
+        static const NeyChart chart;
+        return chart;
+    }
+    static Color sample(const Photo &p, float x, float z) {
+        const auto fx = unsigned((x - std::floor(x)) * 256), fz = unsigned((z - std::floor(z)) * 256);
+        Color upper = blend(p.at(x + 1, z), p.at(x, z), fx);
+        Color lower = blend(p.at(x + 1, z + 1), p.at(x, z + 1), fx);
+        return blend(lower, upper, fz);
+    }
+};
 struct Chart {
     Rect frame;
     float x, z, metres;
     std::vector<Rect> pins;
+    // 32 core columns plus 10 eastern columns of 256 metres.
+    static constexpr float parisSpan = 42.f * 256, parisOrigin = parisSpan * .5f - 2048;
     // With the Faubourg in the overview, 2x would merge adjacent Louvre pins.
     static constexpr int magnification(int map, int zoom) {
         return !map && zoom ? 3 << (zoom - 1) : (1 << zoom);
@@ -58,6 +104,11 @@ struct Chart {
         for (auto &pad : pads) {
             lo = glm::min(lo, pad.probe);
             hi = glm::max(hi, pad.probe);
+        }
+        // Include the playable district beyond the last numbered pad.
+        if (!map && !zoom) {
+            lo = glm::min(lo, V(-1952, 0, -4610));
+            hi = glm::max(hi, V(8350, 0, 4000));
         }
         auto centre = zoom ? position(focus) : (lo + hi) * .5;
         float fit = 0;
@@ -143,15 +194,65 @@ struct Chart {
     Chart(Rect r, V centre, float scale) : frame(r), x(centre.x), z(centre.z), metres(scale) {}
     void constrain(int map) {
         // A close view near the edge should not expose empty space beyond the atlas.
-        const float half = map ? 7800 : 5120, origin = map ? 0 : 3072;
+        const float half = map ? 7800 : parisSpan * .5f, origin = map ? 0 : parisOrigin;
         const float mx = std::max(0.f, half - frame.w * metres / 2);
         const float mz = std::max(0.f, (map ? 7800 : 4096) - frame.h * metres / 2);
         x = std::clamp(x, origin - mx, origin + mx);
-        z = std::clamp(z, -mz, mz);
+        // The northern strip is above the original centred atlas.
+        const float north = map ? -mz : std::min(-305.f, -4864.f + frame.h * metres / 2);
+        z = std::clamp(z, north, mz);
     }
     Rect project(V p) const {
         return {frame.x + frame.w * .5f + float(p.x - x) / metres - 15,
                 frame.y + frame.h * .5f + float(p.z - z) / metres - 15, 30, 30};
+    }
+    V unproject(float px, float py) const {
+        return {x + (px - frame.x - frame.w * .5f) * metres, 0., z + (py - frame.y - frame.h * .5f) * metres};
+    }
+    // Hide the square cut-outs at the ends of the offline raster. Intersect
+    // each pixel row with the same outer curve the pilot sees in flight.
+    void maskExterior(Canvas &c) const {
+        const int top = std::max(0, c.px(frame.y)), bottom = std::min(c.height, c.px(frame.y + frame.h));
+        const int left = std::max(0, c.px(frame.x)), right = std::min(c.width, c.px(frame.x + frame.w));
+        if (top >= bottom || left >= right)
+            return;
+        std::vector<std::vector<int>> cuts(bottom - top);
+        const auto &outline = parisOutline();
+        const F2 origin(frame.x + frame.w * .5f - x / metres, frame.y + frame.h * .5f - z / metres);
+        F2 a = (origin + outline.front() / metres) * c.scale;
+        for (size_t i = 1; i < outline.size(); ++i) {
+            const F2 b = (origin + outline[i] / metres) * c.scale;
+            const int start = std::max(top, int(std::ceil(std::min(a.y, b.y) - .5f)));
+            const int end = std::min(bottom, int(std::ceil(std::max(a.y, b.y) - .5f)));
+            for (int j = start; j < end; ++j) {
+                const float u = a.x + (b.x - a.x) * ((j + .5f - a.y) / (b.y - a.y));
+                cuts[j - top].push_back(std::clamp(int(std::round(u)), left, right));
+            }
+            a = b;
+        }
+        for (int j = top; j < bottom; ++j) {
+            const auto row = c.pixels.begin() + size_t(j) * c.width;
+            auto &xs = cuts[j - top];
+            std::sort(xs.begin(), xs.end());
+            int start = left;
+            for (size_t i = 1; i < xs.size(); i += 2) {
+                std::fill(row + start, row + xs[i - 1], 0x182a3b);
+                start = xs[i];
+            }
+            std::fill(row + start, row + right, 0x182a3b);
+        }
+    }
+    void border(Canvas &c) const {
+        const F2 half(frame.w * .5f - 2, frame.h * .5f - 2);
+        const F2 mid(frame.x + frame.w * .5f, frame.y + frame.h * .5f);
+        parisBorder({x, z}, half, metres, [&](F2 a, F2 b) {
+            const int n = std::max(1, int(glm::length(b - a) / 24.f));
+            for (int i = 0; i < n; ++i) {
+                const auto p = mid + glm::mix(a, b, float(i) / n);
+                const auto q = mid + glm::mix(a, b, float(i + 1) / n);
+                c.line(p.x, p.y, q.x, q.y, 2, 0xff9986);
+            }
+        });
     }
     void route(Canvas &c, const CityTrial &trial, int sector) const {
         const int first = trial.markForGate(sector);
@@ -193,15 +294,24 @@ struct Chart {
                     frame.y + 65, 14, muted, Regular, .5);
             return;
         }
-        const float span = map ? 15600 : 10240, origin = map ? 0 : 3072;
+        const float span = map ? 15600 : parisSpan, origin = map ? 0 : parisOrigin;
         const float verticalSpan = map ? 15600 : 8192;
         const float dx = metres / c.scale * pic.w / span;
         const float u = ((x - origin + (bounds.x - frame.x - frame.w / 2) * metres) / span + .5f) * pic.w;
         const float v = ((z + (bounds.y - frame.y - frame.h / 2) * metres) / verticalSpan + .5f) * pic.h;
         const int left = c.px(bounds.x), top = c.px(bounds.y);
         const int right = c.px(bounds.x + bounds.w), bottom = c.px(bounds.y + bounds.h);
+        const Photo *north = !map && v < 0.f ? &NeyChart::get().overview : nullptr;
         for (int j = top; j < bottom; j++) {
             float t = v + (j - top) * dx;
+            if (t < 0.f && north && t >= -north->h) {
+                for (int i = left; i < right; ++i) {
+                    const float nx = u + (i - left) * dx - (NeyChart::x0 + 2048) / 4;
+                    c.point(i, j, nx >= 0.f && nx < north->w
+                                      ? NeyChart::sample(*north, nx, t + north->h) : 0x182a3b);
+                }
+                continue;
+            }
             for (int i = left; i < right; i++) {
                 float s = u + (i - left) * dx;
                 // Do not stretch the last streets across unused space on wide screens.

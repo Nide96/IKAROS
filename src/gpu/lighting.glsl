@@ -143,6 +143,31 @@ vec2 quayFrame(vec2 d,vec2 axis) {
     return vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x)));
 }
 
+// tools/paris_ligne2/stations.py: two rows of ten suspended strips,
+// one in every other bay. Work in the same frame on masonry, trains and
+// passengers. Bound the spill inside the galleries and above the deck.
+vec3 m2PlatformLight(vec3 p,float ny) {
+    if(options.x!=1. || p.z< -3034. || p.z> -2947. || p.y<33. || p.y>45.)
+        return vec3(0.);
+    bool west=abs(p.x-4473.)<43.;
+    if(!west && abs(p.x-5198.5)>41.) return vec3(0.);
+    vec3 d=p-(west?vec3(4473.,39.38,-2962.41):vec3(5198.5,33.42,-3022.64));
+    vec2 uv=quayFrame(d.xz,west?vec2(.994838,-.101474):vec2(.999901,.014099));
+    float end=west?39.8:37.8;
+    float width=west?8.149:7.626;
+    float t=abs(uv.y);
+    float mask=(1.-smoothstep(end-1.,end+1.6,abs(uv.x)))*
+               smoothstep(.7,3.8,t)*(1.-smoothstep(width-.28,width+.35,t))*
+               smoothstep(-.28,.84,d.y)*(1.-smoothstep(4.96,5.34,d.y));
+    float bay=end*.1;
+    float x=abs(mod(uv.x+.5*bay,2.*bay)-bay);
+    float run=max(0.,x-(.5*bay-.457));
+    float span=t-5.41;
+    float drop=4.699-d.y;
+    float pool=1./(1.+.21*run*run+.13*span*span+.058*drop*drop);
+    return vec3(1.,.876,.703)*mask*(.81+.19*ny)*(.063+.78*pool);
+}
+
 // The hood above a picture cuts off the upper lobe. Broaden the pool
 // towards the bottom of the enamel and keep a dark seam between panels.
 float pictureLight(float u,float v,float h,float halfWidth) {

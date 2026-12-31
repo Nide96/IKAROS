@@ -203,7 +203,7 @@ struct CitySurfaces {
 constexpr char surfaceFS[] = R"GL(
 uniform sampler2DArray materials;
 uniform sampler2D streets;
-uniform int materialPass,cars,paris;
+uniform int materialPass,cars;
 uniform vec4 contact[12];
 float noise21(vec2 p);
 vec4 layer(vec2 p,float m) {

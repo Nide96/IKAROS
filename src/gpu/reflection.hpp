@@ -47,7 +47,9 @@ class Shoreline {
     static constexpr int side = 16;
     using Mask = std::bitset<side * side>;
     std::vector<Mask> banks;
-    std::array<int, 96 * 64> detailed{};
+    static constexpr int x0 = -16, x1 = 80, z0 = -38, z1 = 32;
+    static constexpr int cells = (x1 - x0) * (z1 - z0);
+    std::array<int, cells> detailed{};
     static Mask certify(const std::vector<QuayVertex> &data, F origin) {
         using Point = glm::dvec2;
         using Polygon = std::array<Point, 8>;
@@ -96,10 +98,10 @@ class Shoreline {
             dryLand[i] = std::abs(cover[i] - 1.) < 1.e-9;
         return dryLand;
     }
-    std::array<bool, 96 * 64> dry{};
+    std::array<bool, cells> dry{};
     float step = 128.f;
     static int index(int x, int z) {
-        return x >= -16 && x < 80 && z >= -32 && z < 32 ? (z + 32) * 96 + x + 16 : -1;
+        return x >= x0 && x < x1 && z >= z0 && z < z1 ? (z - z0) * (x1 - x0) + x - x0 : -1;
     }
 
   public:
@@ -108,7 +110,7 @@ class Shoreline {
             return;
         for (unsigned id = 0; id < metro.blocks.size(); ++id) {
             const auto &b = metro.blocks[id];
-            if (b.layer)
+            if (b.layer && !Metro::northGround(b))
                 continue;
             // Underwater triangles were discarded when packing the terrain,
             // so a bank may occupy just a fraction of its original tile.
@@ -118,10 +120,17 @@ class Shoreline {
             if (i < 0 || b.lo.x < corner.x || b.lo.z < corner.z || b.hi.x > corner.x + 128 ||
                 b.hi.z > corner.z + 128)
                 continue;
-            if (b.lo.y > .01f && b.hi.x - b.lo.x == 128 && b.hi.z - b.lo.z == 128)
+            // The extension also has openings for metro stairs. For these
+            // overlays the bounding box alone cannot prove full coverage.
+            if (!b.layer && b.lo.y > .01f && b.hi.x - b.lo.x == 128 && b.hi.z - b.lo.z == 128)
                 dry[i] = true;
             else {
-                banks.push_back(certify(metro.load(id), corner));
+                auto land = certify(metro.load(id), corner);
+                if (land.all()) {
+                    dry[i] = true;
+                    continue;
+                }
+                banks.push_back(land);
                 detailed[i] = int(banks.size());
             }
         }
@@ -170,6 +179,12 @@ class Shoreline {
                                  [](uint8_t mask) { return (mask & 9) == 9 || (mask & 6) == 6; });
         }
     }
+    // The northern strip uses the 1980 m building draw range in the main
+    // view. Leave margin for the vertical component and streaming. Keep the
+    // original bound everywhere the search cannot intersect that strip.
+    float certifiedRadius(F eye) const {
+        return step == 128.f && eye.z - 2048.f < -4096.f ? 1920.f : 16.f * step;
+    }
     // Cover a projected rectangle with complete dry 128 m tiles or
     // certified dry 8 m squares. Never extrapolate across a survey edge.
     bool dryBox(F2 lo, F2 hi) const {
@@ -205,7 +220,7 @@ class Shoreline {
         // Beyond sixteen cells the radial lower bound alone is sufficient.
         // This is also inside the shortest terrain drawing distance.
         constexpr int radius = 16;
-        WaterCone cone(vp, eye, radius * step);
+        WaterCone cone(vp, eye, certifiedRadius(eye));
         auto consider = [&](int i, int j) {
             int k = index(i, j);
             if (k >= 0 && dry[k])
@@ -461,6 +476,11 @@ struct ReflectionMask {
             w < 320 || h < 200 || band.end - band.start < h / 8)
             return false;
         const F2 origin(eye.x, eye.z);
+        // Both extreme corners of the square must stay inside the
+        // certified circle, including the shorter-ranged northern ground.
+        float span = 1440.f;
+        if constexpr (requires { coast.certifiedRadius(eye); })
+            span = min(span, .707f * coast.certifiedRadius(eye));
         Grid nearWater{}, farWater{};
         struct Node {
             F2 hit;
@@ -490,9 +510,8 @@ struct ReflectionMask {
                         // quadrilateral. Add 1 m for floating-point error.
                         F2 lo = glm::min(glm::min(a.hit, b.hit), glm::min(c.hit, d.hit)) - F2(1.f);
                         F2 hi = glm::max(glm::max(a.hit, b.hit), glm::max(c.hit, d.hit)) + F2(1.f);
-                        // Stay inside the 2048 m certified ground radius.
-                        if (glm::all(glm::greaterThanEqual(lo, origin - F2(1440.f))) &&
-                            glm::all(glm::lessThanEqual(hi, origin + F2(1440.f))) && coast.dryBox(lo, hi))
+                        if (glm::all(glm::greaterThanEqual(lo, origin - F2(span))) &&
+                            glm::all(glm::lessThanEqual(hi, origin + F2(span))) && coast.dryBox(lo, hi))
                             continue;
                         auto delta = origin - glm::clamp(origin, lo, hi);
                         near &= glm::dot(delta, delta) < sq(Band::waveRange);

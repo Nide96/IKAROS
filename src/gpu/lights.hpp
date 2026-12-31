@@ -68,6 +68,48 @@ struct Grid {
             if (lamps)
                 for (F p : metro.lampPositions)
                     add({p.x, p.z}, 12.f, {{p, -1.f}, glm::vec4(0)});
+            if (lamps && metro.paris && origin.x + side * pitch > 2710.f && origin.y < -3050.f &&
+                origin.x < 5250.f && origin.y + side * pitch > -4864.f) {
+                static constexpr F north[]{
+#include "poteau_lamps.inc"
+#include "cloys_lamps.inc"
+                    // Métro Simplon and Porte de Clignancourt. Fixtures are
+                    // offset towards the opening to light the first steps.
+                    {4262.8f, 27.93f, -4088.7f}, {4286.5f, 28.1f, -4093.6f},
+                    {4027.1f, 27.86f, -4495.3f}, {4075.1f, 27.68f, -4507.5f},
+                    {4074.1f, 27.13f, -4486.2f}, {4051.3f, 27.39f, -4472.9f},
+                    {4087.4f, 26.56f, -4461.3f},
+                    // T3b, under the four shelter canopies along the rails.
+                    {4078.f, 27.18f, -4553.1f}, {4090.f, 27.02f, -4554.4f},
+                    {4078.f, 27.18f, -4540.6f}, {4090.f, 27.02f, -4541.9f},
+                    // Place Jules Joffrin
+                    {4057.82f, 35.163f, -3943.01f},
+                    {4068.16f, 34.724f, -3946.53f},
+                    {4044.77f, 35.463f, -3938.49f},
+                    {4035.81f, 35.129f, -3951.52f},
+                    {4036.12f, 36.077f, -3923.32f},
+                    {4054.37f, 35.931f, -3916.76f},
+                };
+                for (F p : north)
+                    add({p.x, p.z}, 12.f, {{p, -1.f}, glm::vec4(0)});
+            }
+            if (lamps && metro.paris && origin.x + side * pitch > 5330.f && origin.y < 2050.f &&
+                origin.x < 8400.f && origin.y + side * pitch > -2060.f) {
+                static constexpr F standards[]{
+#include "onze_lamps.inc"
+#include "douze_lamps.inc"
+#include "vingt_lamps.inc"
+                    // Place Gambetta
+                    {7991.f, 64.119f, -851.f},
+                    {7998.f, 63.979f, -838.f},
+                    {7963.f, 64.619f, -854.f},
+                    {7981.f, 64.192f, -811.f},
+                    {7950.f, 64.186f, -816.f},
+                    {7950.f, 64.492f, -844.f},
+                };
+                for (F p : standards)
+                    add({p.x, p.z}, 12.f, {{p, -1.f}, glm::vec4(0)});
+            }
             if (illuminated)
                 for (auto tree : festival::sapins) {
                     const float radius = tree.height * .76f;

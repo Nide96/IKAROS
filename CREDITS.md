@@ -9,6 +9,41 @@
 
 Le code original d’IKAROS est publié sous [licence MIT](LICENSE). Les données géographiques, modèles et photographies conservent leurs licences propres. Les crédits s’appliquent aussi aux cartes visibles dans les captures et les vidéos du projet.
 
+## Paris 18ᵉ · 0.68.6
+
+Le [viaduc de la ligne 2](tools/paris_ligne2/README.md) utilise les tracés © [contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, et les altitudes du décor existant. Les stations et les rames, modélisées pour le jeu, sont interprétées. Les navettes n’utilisent pas les horaires du réseau.
+
+## Paris 18ᵉ · 0.68.5 et 0.68.4
+
+L’extension du boulevard Ornano au boulevard Ney reprend ces sources et l’inventaire [Les arbres de Paris](https://opendata.paris.fr/explore/dataset/les-arbres/) de la Ville de Paris (ODbL). Le plan dessiné du secteur nord est dérivé de ces relevés et d’OpenStreetMap. Les [accès au métro et les quais](tools/paris_ornano/README.md) sont des modèles originaux.
+
+Les données de relief, de bâti et de végétation proviennent du [LiDAR HD de l’IGN](https://geoservices.ign.fr/lidarhd), Licence Ouverte 2.0. Tracés et repères © [contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les références visuelles, les sources municipales et les choix de restitution sont détaillés dans le [guide du 18ᵉ](tools/paris_nord18/README.md) et les notices de chaque couche. Les modèles et décors sont des interprétations pour le simulateur.
+
+## Paris 20ᵉ · 0.68.3
+
+Les tracés et points de repère proviennent des données © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) sous ODbL 1.0. Les profils et relevés reposent sur le LiDAR HD © IGN sous Licence Ouverte 2.0. Les motifs de la rue Dénoyez et les volumes funéraires sont des créations procédurales. Les guides documentent les observations et les choix de restitution pour [Notre-Dame-de-la-Croix](tools/paris_vingt/README.md), [Gambetta](tools/paris_vingt_gambetta/README.md), [le Père-Lachaise](tools/paris_vingt_lachaise/README.md) et [les voies du quartier](tools/paris_vingt_axes/README.md).
+
+## Paris 12ᵉ · 0.68.2
+
+Gare de Lyon, avenue Ledru-Rollin, Aligre et les axes du 12ᵉ utilisent la BD TOPO et les nuages LiDAR HD © IGN (Licence Ouverte 2.0), ainsi que les relevés © contributeurs d’OpenStreetMap (ODbL 1.0). Le [guide des sources et des choix de modélisation](tools/paris_douze/README.md) réunit les références et les notices des cinq calques.
+
+## Paris 11ᵉ · 0.68.1
+
+Les cinq surcouches du 11ᵉ utilisent le relief, les voies et les bâtiments de Paris Est, le LiDAR HD © IGN (Licence Ouverte 2.0), les relevés de la Ville de Paris et les données © [contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL 1.0). Les sculptures, reliefs et commerces sont des interprétations. Les photographies de référence ne sont pas redistribuées. Les indications de provenance, les références visuelles et les limites de chaque lot figurent dans les notices suivantes.
+
+- [Saint-Ambroise, Saint-Joseph-des-Nations et Sainte-Marguerite](tools/paris_onze_eglises/README.md)
+- [Mairie du 11ᵉ, Léon-Blum et place du 8-Février-1962](tools/paris_onze_places/README.md)
+- [Cirque d’Hiver, Bataclan et étages](tools/paris_onze/README.md)
+- [Rues, commerces et boulevards](tools/paris_onze_axes/README.md)
+
+## Paris Est 0.68
+
+Les fichiers `belleville.ikh`, `belleville.iks`, `belleville.ikt` et `lointain.ikh` étendent le relief, les immeubles, les arbres et les textures de Paris. Les bordures de décor dépassent le périmètre de vol. Les hauteurs manquantes, les façades et une partie de la végétation sont interprétées pour le simulateur.
+
+- © [IGN](https://geoservices.ign.fr/lidarhd), [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Sol, hauteurs et intensité LiDAR HD. Orthophotographies pour les 24 dalles orientales. Pour les 60 autres dalles, les couleurs sont synthétisées à partir du relief, des retours laser et de l’occupation des sols.
+- © [contributeurs d’OpenStreetMap](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Bâtiments, voirie et occupation des sols.
+- © [Ville de Paris](https://opendata.paris.fr/explore/dataset/les-arbres/), ODbL 1.0. Inventaire des arbres.
+
 ## Paris et radiocommandes 0.51 à 0.54
 
 [Notes de version et captures](docs/after-050/README.md) · [English release notes](docs/after-050/README.en.md)

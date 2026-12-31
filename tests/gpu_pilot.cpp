@@ -160,6 +160,97 @@ static void route(bool paris, bool rivoli) {
     tap(p, SDLK_ESCAPE);
     check(p.quit, "Sortie de vol");
 }
+static void barbes() {
+    Pilot p(true, 0, false, false, true, false, true);
+    p.startBarbes();
+    const auto here = p.f.a.p;
+    check(p.streetPlan && p.f.mode == GPS && p.navigation.customHome &&
+              std::abs(here.x - 4410.) < .02 && std::abs(here.z + 2944.) < .02 &&
+              here.y > 45. && here.y < 48. && p.dir.x > .85f, "Barbès • départ vers le métro");
+    p.f.env.breeze = false;
+    for (int i = 0; i < int(2. / step) && !p.f.crashed; ++i)
+        p.f.tick(Sticks{0, 0, 0, .45});
+    check(!p.f.crashed && p.f.a.p.x > here.x + 1., "Barbès • approche du parvis");
+    tap(p, SDLK_R);
+    check(glm::distance(p.f.a.p, here) < .02, "Barbès • retour au métro");
+}
+static void clignancourt() {
+    Pilot p(true, 0, false, false, true, false, true);
+    p.startClignancourt();
+    const auto here = p.f.a.p;
+    check(p.streetPlan && p.f.mode == GPS && p.navigation.customHome &&
+              std::abs(here.x - 4079.59) < .02 && std::abs(here.z + 4449.15) < .02 &&
+              here.y > 28. && here.y < 38. && p.dir.z < -.85f, "Porte de Clignancourt • départ vers le métro");
+    p.f.env.breeze = false;
+    for (int i = 0; i < int(2. / step) && !p.f.crashed; ++i)
+        p.f.tick(Sticks{0, 0, 0, .45});
+    check(!p.f.crashed && p.f.a.p.z < here.z - 1., "Porte de Clignancourt • approche du parvis");
+    tap(p, SDLK_R);
+    check(glm::distance(p.f.a.p, here) < .02, "Porte de Clignancourt • retour au métro");
+}
+static void joffrin() {
+    Pilot p(true, 0, false, false, true, false, true);
+    p.startJoffrin();
+    const auto here = p.f.a.p;
+    check(p.streetPlan && p.f.mode == GPS && p.navigation.customHome &&
+              std::abs(here.x - 4050.) < .02 && std::abs(here.z + 3933.) < .02 &&
+              here.y > 36. && here.y < 40. && p.dir.z < -.85f, "Jules Joffrin • départ vers le métro");
+    p.f.env.breeze = false;
+    for (int i = 0; i < int(2. / step) && !p.f.crashed; ++i)
+        p.f.tick(Sticks{0, 0, 0, .45});
+    check(!p.f.crashed && p.f.a.p.z < here.z - 1., "Jules Joffrin • approche du parvis");
+    tap(p, SDLK_R);
+    check(glm::distance(p.f.a.p, here) < .02, "Jules Joffrin • retour au métro");
+}
+
+static void lachaise() {
+    Pilot p(true, 0, false, false, true, false, true);
+    p.startLachaise();
+    const auto here = p.f.a.p;
+    check(p.streetPlan && p.f.mode == GPS && p.navigation.customHome &&
+              std::abs(here.x - 7281.031) < .02 && std::abs(here.z + 284.073) < .02 &&
+              here.y > 31. && here.y < 32., "Père-Lachaise • départ devant la grille");
+    p.f.env.breeze = false;
+    for (int i = 0; i < int(12. / step) && !p.f.crashed && p.f.a.p.x < 7301.; ++i)
+        p.f.tick(Sticks{0, 0, 0, .49});
+    check(!p.f.crashed && p.f.a.p.x >= 7301., "Père-Lachaise • passage sous la grille");
+    tap(p, SDLK_R);
+    check(glm::distance(p.f.a.p, here) < .02, "Père-Lachaise • retour au boulevard");
+}
+
+static void gambetta() {
+    Pilot p(true, 0, false, false, true, false, true);
+    p.startGambetta();
+    const auto here = p.f.a.p;
+    std::cout << "Gambetta " << here.x << " " << here.y << " " << here.z << "\n";
+    check(p.streetPlan && p.f.mode == GPS && p.navigation.customHome &&
+              std::abs(here.x - 7943.) < 10 && std::abs(here.z + 827.) < 10 &&
+              here.y > 61. && here.y < 73. && p.dir.x > .87f && p.dir.z < -.25f,
+          "Gambetta • départ face à la mairie");
+    p.f.env.breeze = false;
+    for (int i = 0; i < int(1.6 / step) && !p.f.crashed; ++i)
+        p.f.tick(Sticks{0, 0, 0, .45});
+    check(!p.f.crashed && p.f.a.p.x > here.x + 1., "Gambetta • approche de la fontaine");
+    tap(p, SDLK_R);
+    check(glm::distance(p.f.a.p, here) < .02, "Gambetta • retour place Gambetta");
+}
+
+static void lyonForecourt() {
+    Pilot p(true, 0, false, false, true, false, true);
+    p.startLyon();
+    const auto here = p.f.a.p;
+    check(p.streetPlan && p.f.mode == GPS && p.f.liveTraffic && p.navigation.customHome &&
+              std::abs(here.x - 6090.8) < .02 && std::abs(here.z - 1360.6) < .02 &&
+              here.y > 13.4 && here.y < 14.2 && p.dir.x > .7f && p.dir.z > .57f,
+          "Gare de Lyon • départ face au hall 1");
+    p.f.env.breeze = false;
+    for (int i = 0; i < int(12. / step) && !p.f.crashed && p.f.a.p.x < 6126.; ++i)
+        p.f.tick(Sticks{0, 0, 0, .82});
+    check(!p.f.crashed && p.f.a.p.x >= 6126., "Gare de Lyon • entrée sous la halle");
+    tap(p, SDLK_R);
+    check(glm::distance(p.f.a.p, here) < .02, "Gare de Lyon • retour au parvis");
+}
+
 static void streetDepartures() {
     Pilot p(true, int(parisSites.size()), false, false, true, false, true);
     for (unsigned i = 0; i < Pilot::streetPads.size(); ++i) {
@@ -1142,8 +1233,8 @@ static void trainFlight() {
     Pilot p(true, train::site, false, false, true, false, true);
     gpu::HudLayout hud;
     hud.rasterize();
-    hud.follow = &p.follow;
-    auto preview = [&] {
+    auto preview = [&](Pilot &p) {
+        hud.follow = &p.follow;
         for (auto size : {F2(960, 540), F2(1024, 768), F2(1920, 1200)}) {
             hud.layout(p.f, int(size.x), int(size.y), p.lighting, p.weather, false, p.paused, true, 60.f,
                        false, true, false);
@@ -1185,7 +1276,7 @@ static void trainFlight() {
                   !p.navigation.enabled && !p.photo.active(), "Attente du départ train");
         if (pass) {
             check(p.follow.mission.visible, "Cabine invisible");
-            preview();
+            preview(p);
             for (auto k : {SDLK_M, SDLK_F4, SDLK_F5, SDLK_C, SDLK_F, SDLK_L, SDLK_N})
                 tap(p, k);
             action(SDL_GAMEPAD_BUTTON_SOUTH);
@@ -1201,9 +1292,9 @@ static void trainFlight() {
             else {
                 check(p.f.a.p == poses[i].p && p.f.a.q == poses[i].q, "Pose train différente");
                 if (i == 643) {
-                    preview();
+                    preview(p);
                     action(SDL_GAMEPAD_BUTTON_START);
-                    preview();
+                    preview(p);
                     const auto t = p.f.streetTime();
                     p.advance(.125);
                     p.followFrame(1.6f);
@@ -1215,13 +1306,118 @@ static void trainFlight() {
     }
     const auto &m = p.follow.mission;
     check(p.paused && m.done && m.tracked >= 24.9 && m.score.total() >= 90, "Bilan train");
-    preview();
+    preview(p);
     action(SDL_GAMEPAD_BUTTON_WEST);
     check(p.follow.waiting && !m.done && !p.paused && !p.quit && m.score.total() == 0 &&
           p.f.flying == 0, "Relance train");
     action(SDL_GAMEPAD_BUTTON_START);
     action(SDL_GAMEPAD_BUTTON_EAST);
     check(p.quit, "Retour au lanceur");
+    // Enter the direct M2 challenge, with no saved launcher settings.
+    Pilot m2(true, train::site, false, false, true, false, true);
+    m2.startLastTrain();
+    m2.followFrame(1.6f);
+    const auto &last = m2.follow.mission;
+    const auto start = m2.f.a.p;
+    check(m2.follow.waiting && last.elevated && last.visible && !last.elapsed && m2.f.mode == SPORT &&
+              m2.lighting == 2 && m2.traffic && !m2.weather && m2.fov == 60, "Départ M2");
+    preview(m2);
+    tap(m2, SDLK_RETURN);
+    for (int i = 0; i < 5400 && !last.done; ++i) {
+        m2.advanceSticks(train::elevatedInput(m2.f), 8);
+        m2.followFrame(1.6f);
+        if (i == 2180) {
+            check(last.visible && m2.f.flying > train::duration, "Arrêt prématuré à Saint-Lazare");
+            preview(m2);
+            tap(m2, SDLK_ESCAPE);
+            const auto time = m2.f.streetTime();
+            m2.advanceSticks({}, 8);
+            check(m2.paused && m2.f.streetTime() == time, "Pause M2");
+            tap(m2, SDLK_ESCAPE);
+        }
+    }
+    check(m2.paused && last.done && !last.interrupted() && last.tracked > 83. && last.score.total() >= 90,
+          "Arrivée à La Chapelle");
+    const auto atRest = m2.f.a.p;
+    const auto score = last.score.total();
+    const auto elapsed = m2.f.flying;
+    const auto observed = last.tracked;
+    {
+        NavigationProfile profile;
+        check(m2.follow.finish(true) && m2.follow.improved && m2.follow.reviewable() &&
+                  m2.follow.reward.first && passport::load().lastTrain.score == score,
+              "Le vol M2 complet doit produire une médaille et une relecture");
+        check(!m2.follow.finish(true), "Double récompense M2");
+        preview(m2);
+        // Review the saved poses, not the live player's RAM copy.
+        m2.follow.best = passport::LastTrain::load();
+        tap(m2, SDLK_SPACE);
+        check(m2.follow.reviewing && !m2.paused && m2.renderFlight().a.p == start &&
+                  m2.f.a.p == atRest && !m2.external(), "Début de relecture M2");
+        for (int i = 0; i < 4; ++i)
+            tap(m2, SDLK_RIGHT);
+        for (int i = 0; i < 120; ++i)
+            m2.advance(1. / 60.);
+        m2.followFrame(1.6f);
+        check(std::abs(m2.sceneTime() - m2.f.streetOffset - 22.) < 1.e-8 &&
+                  glm::distance(m2.renderFlight().a.p, m2.follow.best.frames[660].p) < 1.e-7 &&
+                  m2.f.a.p == atRest && m2.f.flying == elapsed && last.score.total() == score &&
+                  last.tracked == observed, "La relecture ne doit pas repiloter le vol ni modifier la note");
+        preview(m2);
+        tap(m2, SDLK_P);
+        m2.advance(.12);
+        check(m2.paused && std::abs(m2.follow.cursor - 22.) < 1.e-8, "Pause de relecture M2");
+        tap(m2, SDLK_LEFT);
+        check(m2.paused && std::abs(m2.follow.cursor - 17.) < 1.e-8, "Rebobinage M2");
+        tap(m2, SDLK_ESCAPE);
+        check(!m2.follow.reviewing && m2.paused && m2.renderFlight().a.p == atRest, "Retour au bilan M2");
+        check(m2.radio.open(id), "Manette virtuelle M2");
+        auto pad = [&](SDL_GamepadButton b) {
+            SDL_Event e{};
+            e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+            e.gbutton.which = id;
+            e.gbutton.button = b;
+            m2.event(e);
+        };
+        pad(SDL_GAMEPAD_BUTTON_NORTH);
+        pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        pad(SDL_GAMEPAD_BUTTON_START);
+        check(m2.follow.reviewing && m2.paused && m2.follow.cursor == 5., "Relecture M2 à la manette");
+        pad(SDL_GAMEPAD_BUTTON_SOUTH);
+        pad(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        check(!m2.paused && m2.follow.cursor == 0., "Retour au départ du film M2 à la manette");
+        pad(SDL_GAMEPAD_BUTTON_EAST);
+        check(!m2.follow.reviewing && m2.paused && !m2.quit && last.done, "Retour au bilan à la manette");
+        pad(SDL_GAMEPAD_BUTTON_WEST);
+        check(m2.follow.reviewable() && !m2.follow.improved && !m2.follow.reward.active() &&
+                  m2.follow.current.frames.size() == 1, "Nouveau départ avec record conservé");
+        preview(m2);
+        tap(m2, SDLK_SPACE);
+        for (int i = 0; i < 440; ++i)
+            m2.advance(.2);
+        check(!m2.follow.reviewing && !m2.paused && m2.follow.waiting && m2.f.a.p == start &&
+                  m2.f.flying == 0., "Retour automatique au départ M2");
+        pad(SDL_GAMEPAD_BUTTON_SOUTH);
+        check(!m2.follow.waiting && !m2.follow.finish(true), "Départ et abandon sans crédit M2");
+        pad(SDL_GAMEPAD_BUTTON_NORTH);
+        check(!m2.follow.reviewing, "Pas de relecture pendant un vol M2");
+        m2.advanceSticks({}, 8);
+        m2.f.crashed = true;
+        m2.followFrame(1.6f);
+        check(last.interrupted() && !m2.follow.finish(true) && passport::readLastTrain().score == score,
+              "Record préservé après collision");
+    }
+    s.activity = LaunchSettings::lastTrain;
+    s.christmas = 1;
+    m2.configure(s);
+    check(m2.follow.waiting && m2.follow.launched && m2.follow.mission.elevated && m2.traffic &&
+              m2.f.mode == SPORT && m2.fov == 60 && m2.lighting == 2 && !m2.christmas && !m2.weather &&
+              m2.f.a.p == start && !m2.navigation.enabled, "Départ M2 depuis le lanceur");
+    tap(m2, SDLK_R);
+    check(m2.follow.waiting && last.elevated && !last.done && !last.score.total() && m2.f.a.p == start, "Relance M2");
+    tap(m2, SDLK_ESCAPE);
+    tap(m2, SDLK_B);
+    check(m2.quit, "Sortie M2");
     check(SDL_DetachVirtualJoystick(id), "Déconnexion manette train");
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
@@ -1543,6 +1739,12 @@ int main() {
     fpvPhysics();
     cameraViews();
     streetDepartures();
+    lyonForecourt();
+    gambetta();
+    lachaise();
+    barbes();
+    clignancourt();
+    joffrin();
     cameraObstacles();
     route(true, true);
     route(true, false);

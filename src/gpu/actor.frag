@@ -75,9 +75,69 @@ float upholstery(vec4 seat) {
     return max(shoulder,rest);
 }
 
+// The glass reflects a projection of the opposite platform screen. Intersect
+// the reflected ray with its plane and the strip light above the platform.
+// Both are locked to the actual station bays, not the carriage or the camera.
+vec3 m2Gallery(vec3 ray,float dist) {
+    if(dist>57. || pos.z< -3034. || pos.z> -2947.) return vec3(0.);
+    bool west=abs(pos.x-4473.)<48.;
+    if(!west && abs(pos.x-5198.5)>46.) return vec3(0.);
+    vec3 d=pos-(west?vec3(4473.,39.38,-2962.41):vec3(5198.5,33.42,-3022.64));
+    vec2 axis=west?vec2(.994838,-.101474):vec2(.999901,.014099);
+    vec2 along=quayFrame(d.xz,axis),view=quayFrame(ray.xz,axis);
+    float facing=view.y*sign(along.y);
+    float fade=smoothstep(.15,.43,facing)*(1.-smoothstep(27.,57.,dist));
+    if(fade<=0.) return vec3(0.);
+    float end=west?39.8:37.8,bay=end*.1;
+    float width=west?8.149:7.626;
+    vec2 wall=vec2(along.x,d.y)+vec2(view.x,ray.y)*(width-abs(along.y))/facing;
+    float span=1.-smoothstep(end-.7,end+.8,abs(wall.x));
+    float post=abs(mod(wall.x+bay*.25,bay*.5)-bay*.25);
+    float beam=1.-smoothstep(.038,.148,post);
+    float pane=smoothstep(1.93,2.1,wall.y)*(1.-smoothstep(5.,5.18,wall.y));
+    float bar=1.-smoothstep(.024,.092,min(abs(wall.y-2.67),abs(wall.y-3.92)));
+    vec3 reflected=mix(vec3(.029,.031,.047),vec3(.012,.036,.094),pane);
+    reflected+=vec3(.087,.087,.095)*max(beam,bar);
+    float t=(4.699-d.y)/max(ray.y,.015);
+    vec2 fixture=along+view*t;
+    float run=abs(mod(fixture.x+.5*bay,2.*bay)-bay);
+    float lamp=(1.-smoothstep(bay*.5-.51,bay*.5-.32,run))*
+               (1.-smoothstep(.048,.15,abs(abs(fixture.y)-5.41)))*
+               (1.-smoothstep(end-.4,end,abs(fixture.x)));
+    return fade*(span*reflected+lamp*vec3(.45,.44,.38));
+}
+
+// Two depths inside the car, with the opposite pane behind the closer
+// grab rails. Fixed widths in metres. The door leaves have no fixed poles.
+vec3 m2Interior(float dist,float rim,vec3 ray) {
+    vec2 slope=vec2(seat.z,pos.y-eyeTime.y)/max(.01,max(.22*dist,seat.w));
+    vec2 farWall=seat.xy+2.25*slope;
+    vec2 rail=seat.xy+.63*slope;
+    float detail=(1.-smoothstep(27.,64.,dist))*smoothstep(.16,.39,seat.w/max(.01,dist));
+    float pad=.018+.0015*min(dist,45.);
+    float x=abs(mod(farWall.x+.88,1.76)-.88);
+    vec2 q=abs(vec2(x,farWall.y-2.12))-vec2(.62,.36);
+    float edge=length(max(q,0.))-.09;
+    float pane=1.-smoothstep(-pad,pad,edge);
+    float trim=1.-smoothstep(.021,.021+pad,abs(edge));
+    float railX=mod(rail.x+.88,1.76)-.88;
+    float pole=1.-smoothstep(.018,.021+pad,abs(railX));
+    float ceiling=smoothstep(2.27,2.65,seat.y);
+    vec3 glow=mix(vec3(.227,.192,.15),vec3(.54,.496,.408),ceiling);
+    float shade=1.-smoothstep(1.73,2.,farWall.y);
+    glow+=vec3(.108,.094,.069)*smoothstep(1.64,2.1,seat.y);
+    vec3 cabin=mix(glow,vec3(.062,.085,.097),shade*.68);
+    cabin=mix(cabin,vec3(.043,.069,.094)+.13*glow,.81*pane);
+    cabin*=1.-.49*trim;
+    cabin=mix(cabin,mix(vec3(.076,.097,.116),vec3(.48,.445,.384),
+                        smoothstep(-.02,.024,railX)),pole*.86);
+    return mix(glow,cabin,detail)*(1.-.86*rim)+m2Gallery(ray,dist);
+}
+
 void main() {
     bool hull=surfaceCode==13 || surfaceCode==14;
     int surface=hull ? (surfaceCode==13 ? 0 : 4) : (surfaceCode==15 ? 0 : surfaceCode);
+    if(surfaceCode==16) surface=1;
     if(options.y>.5 && pos.y<-.01) discard;
     // Fixed screen-door pattern, also in reflections. No per-frame noise
     // or alpha blending that could corrupt the temporal motion tag.
@@ -103,7 +163,23 @@ void main() {
         return;
     }
     if(surface==5) {
-        color=vec4(c,.34);
+        // Figure::shadow interpolates an ellipse in the local walking frame.
+        // Leave the ordinary upwards-facing vehicle shadows alone.
+        float a=.34;
+        if(abs(n.y+.6)<.001) {
+            vec2 uv=n.xz*1.25;
+            float radius=dot(uv,uv);
+            vec2 feet=vec2(abs(uv.x)-.32,uv.y);
+            a=.21*(1.-smoothstep(.0,.88,radius))+
+              .26*(1.-smoothstep(.0,.29,dot(feet,feet)));
+            // A stride extends beyond the two standing heel centres.
+            // Soften the contact lengthwise while crossing the warning strip.
+            vec2 stepFoot=feet*vec2(1.,.62);
+            a+=.135*seat.w*(1.-smoothstep(.0,.37,dot(stepFoot,stepFoot)));
+            // The street and mirror passes still write fragment depth.
+            if(a<.012) discard;
+        }
+        color=vec4(c,a);
         return;
     }
     vec3 delta=pos-eyeTime.xyz;
@@ -144,7 +220,7 @@ void main() {
         vec3 reflected=mix(horizon,zenith,smoothstep(-.05,.51,ray.y));
         reflected=mix(vec3(.17,.18,.19),reflected,smoothstep(-.21,.05,ray.y));
         reflected=mix(reflected,cloud,weather);
-        if(surface==1 && dist<43. && seat.z>.1) {
+        if(surfaceCode==1 && dist<43. && seat.z>.1) {
             float contrast=(1.-smoothstep(27.,43.,dist))*smoothstep(.10,.27,seat.z);
             float fabric=contrast*upholstery(seat);
             rgb*=1.+.10*contrast-.45*fabric;
@@ -190,8 +266,10 @@ void main() {
         rgb*=mix(vec3(1.),hue*max(.44,grit),1.-smoothstep(42.,105.,dist));
     }
     rgb*=mix(vec3(.72,.79,1.),vec3(1.),day)*day;
+    if(surfaceCode==16) rgb+=m2Interior(dist,rim,ray);
+    if(blue && (surface==0 || surface==4)) rgb+=c*m2PlatformLight(pos,h.y);
     if(surface==0 || surface==12) rgb+=c*seineLight(pos,h.y,dist);
-    rgb=ikAir(rgb,v,sun,blue,options.zw,int(options.x),dist,.5*(pos.y+abs(eyeTime.y)),0.);
+    rgb=ikAir(rgb,v,sun,blue,options.zw,int(options.x),dist,.5*(pos.y+abs(eyeTime.y)),options.x==1.?ikParisMist(pos.xz,dist,options.zw):0.);
     rgb=max(vec3(.0),(rgb-.31)*(blue?1.048:1.115)+.31);
     vec3 shoulder=max(rgb-.704,0.);
     float tag=1.;

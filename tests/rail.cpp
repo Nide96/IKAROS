@@ -32,7 +32,7 @@ void schedule(const rail::Service &s) {
         require(abs(a.speed - prev.speed) < 1.2 * dt && abs(a.speed) < 11., "Accélération excessive");
         require(abs((a.start - prev.start) / dt - .5 * (prev.speed + a.speed)) < .0003,
                 "Position de la rame discontinue");
-        require(!a.doors || (s.platform && !a.speed && !a.start), "Départ portes ouvertes");
+        require(!a.doors || (s.platform && !a.speed && (!a.start || (s.stock == rail::Stock::M2 && a.start == s.travel()))), "Départ portes ouvertes");
         require(!a.speed || (a.speed * a.head > 0.), "Signal de tête inversé");
         prev = a;
     }
@@ -71,16 +71,20 @@ void contacts(const rail::Service &s) {
         for (double offset : {-q.leaf, q.leaf})
             require(rail::contact(stopped.at(face, q.floor + 1., z + offset), r, t).cause,
                     "Vantail coulissant sans contact");
-        const double x = rail::stepX(s, 1.) - .054;
+        // A 186 mm wide drone also touches the closed leaf on the 135 mm M2 gap.
+        // Probe the short lip in isolation using a 20 mm feeler of the same height.
+        const bool narrow = s.stock == rail::Stock::M2;
+        const V feeler = narrow ? V(.01, r.y, .01) : r;
+        const double x = rail::stepX(s, 1.) - (narrow ? .012 : .054);
         const double top = rail::stepHeight(s, 1., x);
-        const auto ramp = rail::contact(stopped.at(side * x, top + .027, z), r, 4. - s.phase);
+        const auto ramp = rail::contact(stopped.at(side * x, top + .027, z), feeler, 4. - s.phase);
         require(ramp.cause && glm::dot(ramp.normal, stopped.lateral()) * side > .02,
                 "Pente du marchepied absente");
-        require(!rail::contact(stopped.at(side * x, top + .027, z), r, -s.phase).cause,
+        require(!rail::contact(stopped.at(side * x, top + .027, z), feeler, -s.phase).cause,
                 "Marchepied encore déployé au départ");
-        require(rail::contact(stopped.at(side * x, top, z), r, 4. - s.phase).cause,
+        require(rail::contact(stopped.at(side * x, top, z), feeler, 4. - s.phase).cause,
                 "Marchepied sans contact");
-        require(!rail::contact(stopped.at(side * x, top + .09, z), r, 4. - s.phase).cause,
+        require(!rail::contact(stopped.at(side * x, top + .09, z), feeler, 4. - s.phase).cause,
                 "Marchepied trop haut");
     }
 }
@@ -116,7 +120,7 @@ void visibility(const Mesh &m) {
 }
 
 size_t rendering() {
-    size_t bytes = 0;
+    size_t bytes = 0, m2Bytes = 0;
     for (int id = 0; id < rail::models; ++id) {
         auto simple = rail::model(2 * id), near = rail::model(2 * id + 1);
         require(simple.idx.size() < near.idx.size(), "Niveau de détail sans effet");
@@ -125,7 +129,27 @@ size_t rendering() {
         for (const auto *m : {&simple, &near}) {
             checkMesh(*m);
             visibility(*m);
-            bytes += m->v.size() * sizeof(Vertex) + m->idx.size() * sizeof(unsigned);
+            // The coach, cab car and moving leaf must light in both LODs.
+            // Their fractional codes still round to the original daylight
+            // and shadow material. Leave the driver's windscreen dark.
+            const bool m2 = id / 3 == int(rail::Stock::M2);
+            const bool insert = m == &simple && id % 3 == 2;
+            size_t lit = 0;
+            for (const auto &v : m->v) {
+                if (v.mat == float(int(v.mat)))
+                    continue;
+                require(m2 && v.mat == (insert ? .375f : .875f), "Code de vitrage hors ligne 2");
+                require(int(v.mat + .5f) == (insert ? 0 : 1), "Matériau de jour du vitrage modifié");
+                require(abs(v.n.x) > .99f && v.p.y > 1.5f && v.p.y < 2.71f,
+                        "Vitrage M2 hors cabine voyageurs");
+                ++lit;
+            }
+            require((lit > 0) == m2 && lit % 8 == 0, "Vitre M2 manquante ou incomplète");
+            const auto size = m->v.size() * sizeof(Vertex) + m->idx.size() * sizeof(unsigned);
+            if (id / 3 == int(rail::Stock::M2))
+                m2Bytes += size;
+            else
+                bytes += size;
         }
     }
     struct Instance {
@@ -154,9 +178,9 @@ size_t rendering() {
                 if (k % 6 / 2 == 2)
                     doors += groups[k].size();
                 else
-                    cars += groups[k].size();
+                    cars += groups[k].size() * 4 * rail::profile(rail::Stock(k / 6)).doors();
             }
-            require(cars * 8 == doors, "Portes sans rame ou rame sans portes");
+            require(cars == doors, "Portes sans rame ou rame sans portes");
         }
     }
     Mesh extras;
@@ -164,13 +188,14 @@ size_t rendering() {
     require(!rail::draw(extras, F(2810, 7, -901), X, 4., 2, groups.data()) && extras.v.empty(),
             "Convois chargés à Rivoli");
     require(bytes <= 1024 * 1024, "Les modèles ferroviaires dépassent 1 Mio");
-    return bytes;
+    require(m2Bytes > 0 && m2Bytes <= 384 * 1024, "Les modèles partagés de la ligne 2 dépassent 384 Kio");
+    return bytes + m2Bytes;
 }
 
 // Sparse side probes missed the pillars inside two parked Austerlitz
 // trains. Sweep the body too, including the space between the bogies.
 void bodyClearance(const Perth &map, const rail::Service &s) {
-    if (s.stock == rail::Stock::Metro)
+    if (s.stock == rail::Stock::Metro || s.stock == rail::Stock::M2)
         return;
     const double length = s.parked() ? s.length() : s.strip;
     const V lateral = glm::cross(up, s.direction);
@@ -236,7 +261,7 @@ size_t clearance(const Perth &map, const rail::Service &s) {
                     require(glm::dot(b - a, c.axis) > .19, "Intercirculation écrasée dans le virage");
                 }
                 for (double z : {-q.bogie(), q.bogie()}) {
-                    V p = c.at((s.track ? .751 : bend ? .8105 : .7175) * side, 0, z);
+                    V p = c.at((s.track && s.stock != rail::Stock::M2 ? .751 : bend ? .8105 : .7175) * side, 0, z);
                     auto ground = map.below(p + .11 * up, .20);
                     require(ground && abs(ground.point.y - p.y) < .013, "Bogie à côté du rail");
                 }
@@ -250,13 +275,13 @@ size_t clearance(const Perth &map, const rail::Service &s) {
                     }
                 }
             }
-            if (s.platform && !st) {
+            if (s.platform && (!st || (s.stock == rail::Stock::M2 && st == steps))) {
                 const int side = c.sign * s.platform;
-                for (int k = 0; k < 2; ++k) {
+                for (int k = 0; k < q.doors(); ++k) {
                     const double z = q.door(c.cab, k);
                     V p = c.at(side * (s.edge + .183), 0, z);
                     auto step = map.below(p + up, 1.8);
-                    require(step && abs(step.point.y - p.y - (bend ? .1555 : .59)) < .055, "Porte hors quai");
+                    require(step && abs(step.point.y - p.y - rail::platformHeight(s)) < .055, "Porte hors quai");
                     for (double u : {-q.leaf, 0., q.leaf}) {
                         V a = c.at(side * rail::stepX(s, 1.), q.floor - .02, z + u);
                         V b = c.at(side * rail::doorX(q, 1.), q.floor - .02, z + u);
@@ -284,7 +309,7 @@ int main() {
     }
     size_t probes = 0, active = 0, metro = 0;
     for (const auto &s : rail::fleet()) {
-        if (!s.parked() && s.stock != rail::Stock::Metro) {
+        if (!s.parked() && s.stock != rail::Stock::Metro && s.stock != rail::Stock::M2) {
             require(s.travel() >= s.junction(), "La rame ne libère jamais le quai");
             const auto out = s.motion(s.dwell + s.run * .5 - s.phase);
             const auto in = s.motion(s.period() - s.run * .5 - s.phase);
@@ -296,9 +321,9 @@ int main() {
         bodyClearance(map, s);
         probes += clearance(map, s);
         active += !s.parked();
-        metro += s.stock == rail::Stock::Metro;
+        metro += s.stock == rail::Stock::Metro || s.stock == rail::Stock::M2;
     }
-    require(active == 18 && metro == 4 && rail::parked().size() == 14, "Inventaire ferroviaire");
+    require(active == 20 && metro == 6 && rail::parked().size() == 14, "Inventaire ferroviaire");
     for (unsigned id : {13511, 13512, 13520, 13521, 13522, 13537, 13538}) {
         const auto vertices = map.metro.load(id);
         require(!vertices.empty(), "Secteur de gare vide");

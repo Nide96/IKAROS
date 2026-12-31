@@ -8,7 +8,8 @@ namespace ik::menu {
 struct PassportPage {
     enum Tab { Overview, Records, Album, Map };
     static constexpr int photos = int(mystery::places.size());
-    static constexpr int train = photos + 1, firstTrial = train + 1;
+    static constexpr int train = photos + 1, lastTrain = train + 1, firstTrial = lastTrain + 1;
+    static_assert(firstTrial + int(cityTrials.size()) == passport::Profile::total);
     passport::Profile profile = passport::load();
     flight_stats::Stats stats = flight_stats::load();
     std::vector<int> pictures, pins;
@@ -27,6 +28,8 @@ struct PassportPage {
             return profile.blue;
         if (id == train)
             return profile.train;
+        if (id == lastTrain)
+            return profile.lastTrain;
         return profile.trials.at(id - firstTrial);
     }
     void setPins(bool all) {

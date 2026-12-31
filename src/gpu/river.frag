@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "water.glsl"
 #include "water_pixel.glsl"
+#include "airlight.glsl"
 struct WakePath {
     vec4 bend;
     vec4 cruise;
@@ -291,6 +292,12 @@ void main(){
     float white=min(1.,foam*fade)*(.58+.23*middle*noise.y)+(seine?.32:.34)*rotor.z;
     c+=white*vec3(.78,.932,.943)*light*(.6+.4*lit);
     c=mix(c,reflectedLight,1.-exp(-distanceToEye*(.00068+.002*storm)));
+    if(seine) {
+        // The reflection texture is a mirror of the Seine. Outside the
+        // surveyed terrain it must not turn the suburbs into a second lake.
+        float beyond=ikParisMist(p,distanceToEye,options.zw);
+        c=mix(c,ikParisRim(-v,sunLight.xyz,sunLight.w==2.,options.zw),beyond);
+    }
     // Code 1 identifies the horizontal water plane, 0 excludes translucent actors.
     color=vec4(c,effects.z>.5?1./255.:1.);
 }

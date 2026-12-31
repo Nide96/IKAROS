@@ -39,7 +39,7 @@ int main(int argc, char **argv) {
             crc32(0, reinterpret_cast<const Bytef *>(v.data()), v.size() * sizeof(v[0])) != fix.checksum)
             throw std::runtime_error("Unexpected storefront or leaf mesh " + std::to_string(fix.block));
     }
-    constexpr unsigned pilot = 50, seriesWalls = ik::parisStreetFronts, trimBlocks = pilot + 2 * seriesWalls;
+    constexpr unsigned pilot = 50, seriesWalls = ik::parisLiveStreetFronts, trimBlocks = pilot + 2 * seriesWalls;
     if (map.metro.blocks.size() < trimBlocks + 2)
         throw std::runtime_error("Missing trim archive");
     const auto end = map.metro.blocks.size() - 1; // Iena aprons follow the trim archive.

@@ -121,6 +121,24 @@ void main() {
     // transform is the identity. Cars follow the road grade in axis.y.
     vec3 side=vec3(axis.z,0.,-axis.x);
     pos=worldPosition(p);
+    // The M2 coping, warning strip and paint rise 18, 26 and 16 mm
+    // above the tiles. Follow a smooth envelope over the boarding area
+    // so the contact does not vanish into the raised dots mid-stride.
+    // Station frames and heights match paris_ligne2/{axis,stations}.py.
+    if(surface==5 && abs(normal.y+.6)<.001 && options.x==1.) {
+        bool west=pos.x<4800.;
+        vec3 local=pos-(west?vec3(4473.,39.38,-2962.41):vec3(5198.5,33.42,-3022.64));
+        vec2 lateral=west?vec2(.10147,.99484):vec2(-.01410,.99990);
+        float edge=abs(dot(local.xz,lateral))-3.335;
+        if(abs(local.x)<(west?41.:39.) && abs(local.y-.93)<.12 && edge<5.) {
+            float apron=smoothstep(-.39,.06,edge)*(1.-smoothstep(.97,1.56,edge));
+            float plane=.910+.026*apron;
+            pos.y+=mix(local.y-.018,plane,smoothstep(-.39,.06,edge))-local.y;
+            // Surface 5 never carries vehicle seats. Reuse an interpolant
+            // only for these transparent, depth-read-only silhouettes.
+            seat.w=apron;
+        }
+    }
     if(surface==1 && kind>1.) {
         vec3 delta=eyeTime.xyz-pivot.xyz;
         float z=dot(delta.xz,axis.xz);
@@ -130,11 +148,18 @@ void main() {
     // VehicleMotion::encode packs a one-based slot above the brake level.
     vehicle=int(max(0.,axis.w)*.5);
     brake=axis.w-2.*float(vehicle);
-    // Fractional material codes are reserved for road models. Keep
-    // ordinary lamps, train windows and festive meshes independent.
-    // Festoon glass on the river terraces takes sunlight during the
-    // day. Retain the warm emissive skin only at blue hour.
-    if(kind==8.25 && sunLight.w<1.5) {
+    // Builder::m2Glass and m2Insert. Keep passenger glass separate from
+    // windscreens and upholstery. Reuse the road seat varying for the
+    // longitudinal coordinate, height and local eye ray in metres.
+    if(sunLight.w>1.5 && (kind==.875 || kind==.375)) {
+        surface=16;
+        vec3 delta=pos-eyeTime.xyz;
+        // The narrow door leaves slide independently. Never attach a
+        // projected grab rail to them or to the vestibule partition.
+        float depth=abs(localPos.x)>.1 ? abs(dot(delta,side)) : 0.;
+        seat=vec4(localPos.zy,dot(delta,axis.xyz),depth);
+    } else if(kind==8.25 && sunLight.w<1.5) {
+        // Festoon glass takes sunlight during the day.
         surface=0;
         c=vec3(.67,.635,.55);
     } else if(kind==2.25) {

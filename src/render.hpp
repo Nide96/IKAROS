@@ -7,6 +7,7 @@
 #include "rotor_wash.hpp"
 #include "water_surface.hpp"
 #include "shaders.hpp"
+#include "airlight.hpp"
 #include "lighting.hpp"
 #include "spray.hpp"
 #include "startup_progress.hpp"
@@ -309,7 +310,7 @@ struct Renderer {
         startup::signal(startup::Stage::Pipelines);
         sky.make(screenVs, std::string(commonFs) + skyFs);
         standard.make(worldVs, std::string(commonFs) + "const bool detailed=false;\n" + quayLightFs +
-                                   ik::water::surfaceGLSL + worldFs);
+                                   ik::water::surfaceGLSL + airlightGLSL + worldFs);
         post.make(screenVs, postFs);
         temporal.init();
         glow.make(screenVs, haloFs);
@@ -529,7 +530,7 @@ struct Renderer {
         if (quality == 2 && !f.perth) {
             if (!detailed.id)
                 detailed.make(worldVs, std::string(commonFs) + "const bool detailed=true;\n" + quayLightFs +
-                                           ik::water::surfaceGLSL + worldFs);
+                                           ik::water::surfaceGLSL + airlightGLSL + worldFs);
             daylight.update(dawn, courseVisible, stationsMesh, props, pines, blocks);
         }
         // Only the two camera passes use reversed depth. Shadow maps keep the
@@ -683,6 +684,7 @@ struct Renderer {
             uniforms(background);
             if (f.perth) {
                 background.set("clouds", 11);
+                background.set("paris", int(city.paris));
                 background.set("climate", climate);
                 background.set("skyTime", float(35. * sin(elapsed / 35.)));
             }

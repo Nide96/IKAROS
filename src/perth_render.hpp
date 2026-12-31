@@ -122,10 +122,12 @@ uniform vec3 eye,solar;
 uniform int lighting;
 uniform vec2 climate;
 uniform float skyTime;
+uniform int paris;
 vec3 overcast(){
     return ikCloudRim(climate.y,lighting==2);
 }
 vec3 distantAir(vec3 d){
+ if(paris==1)return ikParisRim(d,solar,lighting==2,climate);
  return ikRim(d,solar,lighting==2,climate);
 }
 vec3 atmosphere(vec3 d){
@@ -141,13 +143,13 @@ vec3 atmosphere(vec3 d){
     vec3 sunset=mix(vec3(.448,.36,.549),vec3(1.09,.46,.253),west);
     sky=mix(sky,sunset*(.51+.7*air),exp(-5.65*y));
     sky+=vec3(.208,.075,.047)*west*exp(-19.*abs(y-.086));
-    return mix(distantAir(d),sky,smoothstep(-.044,.072,d.y));
+    return mix(distantAir(d),sky,paris==1?smoothstep(0.,.083,d.y):smoothstep(-.044,.072,d.y));
  }
  if(lighting==1){
     vec3 sky=air*mix(vec3(.47,.661,.924),vec3(1.03,.754,.549),haze);
     sky=mix(sky,vec3(1.01,.71,.478),.47*haze);
     sky+=vec3(.56,.241,.077)*pow(s,22.)+vec3(.782,.477,.139)*pow(s,402.);
-    return mix(distantAir(d),sky,smoothstep(-.035,.058,d.y));
+    return mix(distantAir(d),sky,paris==1?smoothstep(0.,.146,d.y):smoothstep(-.035,.058,d.y));
  }
  vec3 base=air*mix(vec3(.56,.74,.92),vec3(.98,.77,.71),haze);
  base=mix(base,vec3(.93,.758,.611),haze*.58);
@@ -206,13 +208,15 @@ void main(){
  vec3 d=delta/max(.001,dist);
  if(mat==57 || mat==58){
    vec3 base=mat==58?ikBlockColour(albedo.rgb,pos,d,solar,lighting==2,climate,uv):albedo.rgb;
-   color=vec4(ikBackdrop(base,d,solar,lighting==2,climate,dist,.5*(pos.y+abs(eye.y))),1.);
+   color=vec4(ikBackdrop(base,pos.xz,d,solar,lighting==2,climate,dist,.5*(pos.y+abs(eye.y))),1.);
    return;
  }
  if(paris==1 && mat==20) n=petitPontReturn(pos,n);
  if(dot(d,n)>0.&&mat!=5)n=-n;
  vec3 c=albedo.rgb;
  int arcTag=int(albedo.a*255.+.5);
+ if(paris==1 && pos.z<=-4096. && mat==0 && arcTag>=1 && arcTag<=5 && n.y>.55)
+    c=ornanoFinish(c,pos.xz,arcTag,dist);
 #ifdef PARIS_IRON
  if(mat>=39 && mat<=41) beaubourgSurvey(mat,arcTag,uv,dist,c,n);
  if(mat==33) parisArc(pos,uv,arcTag,dist,c,n);
@@ -660,8 +664,10 @@ void main(){
     if(lighting!=2) rgb+=vec3(.111,.065,.028)*beam;
  }
 #endif
+ float extinction=ikCityFade(dist,eye.y,paris);
+ if(paris==1) extinction=max(extinction,ikParisMist(pos.xz,dist,climate));
  rgb=ikAir(rgb,d,solar,lighting==2,climate,paris,optical,
-           .5*(pos.y+abs(eye.y)),ikCityFade(dist,eye.y,paris));
+           .5*(pos.y+abs(eye.y)),extinction);
  // Alpha above one marks reflective pixels in the floating-point scene.
  color=vec4(rgb,1.+(reflection==0 ? gloss : 0.));
 #ifdef PARIS_IRON

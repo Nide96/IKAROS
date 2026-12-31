@@ -19,6 +19,46 @@ static int field(const Model &m, Member member) {
     throw std::runtime_error("Missing menu field");
 }
 
+static void eastParis() {
+    Artwork art;
+    check(art.chart(0).w == 2688 && art.chart(0).h == 2048, "Missing eastern street raster");
+    Settings settings;
+    settings.engine = Settings::vulkan;
+    settings.map = 0;
+    Controls controls(settings, true);
+    auto &m = controls.m;
+    Canvas canvas(art, 1536, 960);
+    for (auto name : {"Rue de Belleville", "Place Gambetta", "Rue Montgallet", "Rue de Ménilmontant",
+                      "Place Léon Blum", "Rue de la Roquette", "Rue de Charonne"}) {
+        controls.key(SDLK_M);
+        View v(m, canvas);
+        v.draw();
+        auto area = std::find_if(v.hits.begin(), v.hits.end(), [](const Hit &h) { return h.kind == ChartArea; });
+        check(m.canPickStreet() && area != v.hits.end(), "Missing Paris map hit region");
+        Chart chart(area->rect, 0, m.chartAnchor, 0, &m);
+        const auto id = ik::nav::search(name, 1).at(0);
+        const auto &place = ik::nav::places()[id];
+        const auto marker = chart.project({place.x, 0., place.z});
+        const float x = marker.x + 15, y = marker.y + 15;
+        const auto p = chart.unproject(x, y);
+        check(std::hypot(p.x - place.x, p.z - place.z) < .01, "Map inverse projection");
+        const auto top = std::find_if(v.hits.rbegin(), v.hits.rend(),
+                                      [&](const Hit &h) { return h.rect.contains(x, y); });
+        check(top != v.hits.rend() && (top->kind == ChartStreet || top->kind == ChartArea),
+              "Eastern street blocked by numbered pad");
+        controls.click(*top, x, y);
+        check(m.street.id == id && m.street.validation.ok && m.s.streetId == -1 && controls.result == Stay,
+              "Map click must preview a safe street without committing it");
+        m.closeStreet(false);
+    }
+    controls.key(SDLK_M);
+    const Rect r{0, 72, canvas.w - 369, canvas.h - 144};
+    Chart chart(r, 0, m.chartAnchor, 0, &m);
+    const auto outside = chart.project({8470, 0, -350});
+    controls.click({r, ChartArea}, outside.x + 15, outside.y + 15);
+    check(!m.street.open() && !controls.notice.empty() && m.chartOpen(), "Outside click became a departure");
+}
+
 static void charts() {
     Artwork art;
     for (int city : {0, 1}) {
@@ -883,7 +923,7 @@ static void persistence() {
     Model repaired(Settings::load(path), true);
     check(repaired.s.engine && repaired.s.renderer == Settings::automatic && repaired.s.site == 4,
           "Restore Vulkan automatically when available again");
-    for (int mission : {Settings::blueHour, Settings::trainFollow, Settings::parisMystery}) {
+    for (int mission : {Settings::blueHour, Settings::trainFollow, Settings::lastTrain, Settings::parisMystery}) {
         Settings chosen;
         chosen.engine = chosen.renderer = Settings::gl;
         chosen.parisStars = 1 << 8;
@@ -1747,11 +1787,15 @@ static void passportUI() {
             check(!m.passportPage && c.result==Stay && m.home<0,"Record opens a briefing");
             if (id<50)
                 check(m.mysteryBook() && m.s.mysteryId==id,"Mystery selected from records");
-            else if(id<52)
-                check(m.s.activity==(id==50?Settings::blueHour:Settings::trainFollow),"Mission from records");
-            else
-                check(m.s.activity==3 && m.s.trial==id-52 && m.s.map==ik::cityTrials[id-52].map,
+            else if (id < PassportPage::firstTrial)
+                check(m.s.activity == (id == PassportPage::photos ? Settings::blueHour
+                                     : id == PassportPage::train ? Settings::trainFollow : Settings::lastTrain),
+                      "Mission from records");
+            else {
+                const int idx = id - PassportPage::firstTrial;
+                check(m.s.activity == 3 && m.s.trial == idx && m.s.map == ik::cityTrials[idx].map,
                       "Trial selected from records");
+            }
             c.showHome();
             c.key(SDLK_K);
             c.key(SDLK_RIGHT);
@@ -1791,6 +1835,8 @@ static void passportSuggestions() {
                 p.blue.medal = ik::Medal::Silver;
             if (missions >= 2)
                 p.train.medal = ik::Medal::Silver;
+            if (missions >= 3)
+                p.lastTrain.medal = ik::Medal::Silver;
             for (int i = 0; i < trials; ++i) {
                 p.trials[i].seconds = 10.;
                 p.trials[i].medal = i == 2 ? ik::Medal::Bronze : ik::Medal::Gold;
@@ -1815,7 +1861,7 @@ static void passportSuggestions() {
             };
             if (!available) {
                 c.key(SDLK_TAB);
-                for (int id : {0, PassportPage::photos, PassportPage::train}) {
+                for (int id : {0, PassportPage::photos, PassportPage::train, PassportPage::lastTrain}) {
                     page.record = id;
                     check(!canConfirm(), "Locked record has no launch action");
                     confirm();
@@ -1852,7 +1898,7 @@ static void passportSuggestions() {
                 check(m.mysteryBook() && m.s.mysteryId == expected, "Next undiscovered place");
             else
                 check(m.s.activity == (expected == PassportPage::photos ? Settings::blueHour
-                                                                       : Settings::trainFollow),
+                                     : expected == PassportPage::train ? Settings::trainFollow : Settings::lastTrain),
                       "After the photo book, suggest the remaining missions before trials");
         };
         constexpr int trial = PassportPage::firstTrial;
@@ -1865,15 +1911,16 @@ static void passportSuggestions() {
         scenario(true, Settings::automatic, 1, 0, 0, 1);
         scenario(true, Settings::automatic, 50, 0, 0, PassportPage::photos);
         scenario(true, Settings::automatic, 50, 1, 0, PassportPage::train);
-        scenario(true, Settings::automatic, 50, 2, 1, trial + 1);
-        scenario(true, Settings::automatic, 50, 2, 19, trial + 19);
-        scenario(true, Settings::automatic, 50, 2, int(ik::cityTrials.size()), trial + 2);
+        scenario(true, Settings::automatic, 50, 2, 0, PassportPage::lastTrain);
+        scenario(true, Settings::automatic, 50, 3, 1, trial + 1);
+        scenario(true, Settings::automatic, 50, 3, 19, trial + 19);
+        scenario(true, Settings::automatic, 50, 3, int(ik::cityTrials.size()), trial + 2);
     }
 }
 
 static void rendererRecovery() {
     for (int language : {0, 1}) {
-        for (int activity : {Settings::blueHour, Settings::trainFollow, Settings::parisMystery, 0}) {
+        for (int activity : {Settings::blueHour, Settings::trainFollow, Settings::lastTrain, Settings::parisMystery, 0}) {
             Settings plan;
             plan.language = language;
             plan.activity = activity;
@@ -1940,7 +1987,10 @@ static void firstFlights() {
                 c.key(SDLK_TAB);
             }
             c.pad(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            check(m.home == Model::LastTrain, "Find the metro opposite Iena");
+            c.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
             check(m.home == Model::TimedRuns, "Move to time trials");
+            c.key(SDLK_UP);
             c.key(SDLK_LEFT);
             c.pad(SDL_GAMEPAD_BUTTON_SOUTH);
             c.key(SDLK_RETURN, false, true);
@@ -2073,6 +2123,18 @@ static void homeCategories() {
               "Time trials opens the filtered map");
         c.key(SDLK_ESCAPE);
         c.key(SDLK_ESCAPE);
+        hit(SDLK_M);
+        const auto metro = m.s.forFlight();
+        check(m.home < 0 && metro.activity == Settings::lastTrain && metro.mode == 4 && metro.light == 2 &&
+                  !metro.site && metro.camera == 1 && metro.hud && !metro.weather && !metro.wind &&
+                  metro.destination == -1 && !metro.christmas && metro.dynamicWorld() && metro.sportMusic() &&
+                  std::string_view(departureName(m.s)).find("Barbès") != std::string_view::npos,
+              "Line 2 starts in Sport FPV at blue hour");
+        c.key(SDLK_M);
+        check(m.missionMap, "Expand the metro map");
+        c.pad(SDL_GAMEPAD_BUTTON_EAST);
+        c.key(SDLK_ESCAPE);
+        check(m.home == Model::LastTrain, "Return to the metro card");
         hit(SDLK_T);
         check(m.home < 0 && m.s.activity == Settings::trainFollow && m.s.forFlight().mode == 4,
               "Train opens the Sport briefing");
@@ -2104,6 +2166,26 @@ static void homeCategories() {
                 browse.pad(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
             }
         }
+        Settings metroPlan = s;
+        metroPlan.vkQuality = language ? Settings::Eco : Settings::Extreme110;
+        metroPlan.christmas = metroPlan.weather = metroPlan.wind = 1;
+        metroPlan.hud = 0;
+        Controls dispatch(metroPlan, true);
+        dispatch.showHome();
+        dispatch.key(SDLK_M);
+        const auto launch = dispatch.m.s.forFlight();
+        check(launch.vkQuality == (language ? Settings::Balanced : Settings::Extreme110) &&
+                  launch.hud && !launch.christmas && !launch.weather && !launch.wind &&
+                  dispatch.m.s.vkQuality == metroPlan.vkQuality && dispatch.m.s.christmas &&
+                  dispatch.m.s.weather && dispatch.m.s.wind && !dispatch.m.s.hud,
+              "M2 keeps the saved quality and weather, including after an Eco override");
+        if (language)
+            dispatch.pad(SDL_GAMEPAD_BUTTON_START);
+        else
+            dispatch.key(SDLK_SPACE);
+        check(dispatch.result == Launch && dispatch.m.s.activity == Settings::lastTrain &&
+                  dispatch.m.s.engine == Settings::vulkan, "Space or Start launches the M2 mission");
+
         s.map = 1;
         s.renderer = s.engine = Settings::gl;
         Controls gl(s, true);
@@ -2124,8 +2206,26 @@ static void homeCategories() {
         gl.key(SDLK_V);
         check(!gl.m.s.activity && gl.m.s.engine == Settings::gl,
               "Free flight restores OpenGL after train tracking");
+        gl.showHome();
+        gl.pad(SDL_GAMEPAD_BUTTON_WEST);
+        check(gl.m.intro == Settings::Iena, "West opens the Iena briefing");
+        gl.pad(SDL_GAMEPAD_BUTTON_EAST);
+        gl.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        check(gl.m.s.activity == Settings::lastTrain && gl.m.s.engine == Settings::vulkan &&
+                  gl.m.s.renderer == Settings::gl, "L3 opens the metro without changing the saved renderer");
+        gl.pad(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        check(gl.m.missionMap, "L3 expands the metro map");
+        gl.pad(SDL_GAMEPAD_BUTTON_EAST);
+        gl.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+        check(!gl.m.s.activity && gl.m.s.engine == Settings::gl, "R3 leaves the metro for free flight");
+        gl.showHome();
+        gl.pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+        check(gl.m.home < 0 && !gl.m.s.activity && gl.result == Stay, "R3 from home opens free flight");
         Controls unavailable(s, false);
         unavailable.showHome();
+        unavailable.key(SDLK_M);
+        check(!unavailable.notice.empty() && unavailable.m.home == Model::LastTrain &&
+                  unavailable.result == Stay && !unavailable.m.s.activity, "Metro reports missing Vulkan");
         unavailable.key(SDLK_D);
         unavailable.key(SDLK_H);
         check(unavailable.m.photoMenu >= 0 && unavailable.result == Stay && !unavailable.m.s.activity &&
@@ -2220,6 +2320,7 @@ int main() try {
     automatic();
     navigation();
     charts();
+    eastParis();
     unifiedMap();
     sharedDeparture();
     hallesCircuit();

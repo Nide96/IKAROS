@@ -95,16 +95,22 @@ struct Figure {
     }
 
     float grade(float lateral, float forward) const { return glm::dot(gradient, lateral * x + forward * z); }
-    void shadow() {
+    void shadow() { shadow(m); }
+    void shadow(Mesh &target) {
         // Keep the contact on the actual local slope even on Montmartre.
         constexpr int edges = 10;
-        unsigned start = m.v.size();
+        unsigned start = target.v.size();
         for (int i = 0; i < edges; ++i) {
             float a = i * (2.f * float(pi) / edges);
-            float l = .288f * cosf(a), f = .459f * sinf(a);
-            m.add(world({l, .027f + grade(l, f), f}), U, F(.036f, .045f, .058f), 5);
+            // The fan has no centre vertex. Interpolate local coordinates
+            // across each triangle to taper the contact before its rim.
+            // Keep a unit vector and material 5 for the existing shadow pass.
+            const float u = cosf(a), v = sinf(a);
+            const float l = .271f * u, f = .397f * v;
+            target.add(world({l, .022f + grade(l, f), f}), F(.8f * u, -.6f, .8f * v),
+                       F(.036f, .045f, .058f), 5);
             if (i >= 2)
-                m.face(start, start + i - 1, start + i);
+                target.face(start, start + i - 1, start + i);
         }
     }
     void canopy(F handle, F tint) {
@@ -123,11 +129,12 @@ struct Figure {
         }
     }
 
-    void draw(unsigned seed, float phase, float stride, int weather, bool covered, Manner pose) {
+    void draw(unsigned seed, float phase, float stride, int weather, bool covered, Manner pose,
+              Mesh *contacts = nullptr) {
         const Outfit suit(seed, weather, pose.seated);
         const bool umbrella = hasUmbrella(seed, weather, covered);
         const F slope(glm::dot(gradient, x), 0.f, glm::dot(gradient, z));
-        shadow();
+        shadow(contacts ? *contacts : m);
         Dress body{m, origin, x, U, z, size};
         F hand =
             body.draw(seed, suit, hipAt(phase, pose), phase, stride, slope, umbrella, weather, pose, detail);
@@ -139,7 +146,7 @@ inline int figureDetail(int quality, float d2) {
     return quality && d2 < sq(quality == 2 ? 22.f : 12.f) ? 2 : d2 < sq(51.f) && quality ? 1 : 0;
 }
 inline void drawWalker(Mesh &m, F eye, const Place &p, float limit, double walk, unsigned seed, int weather,
-                       int quality, bool covered, const Aircraft &drone = {}) {
+                       int quality, bool covered, const Aircraft &drone = {}, Mesh *contacts = nullptr) {
     F relative = p.point - eye;
     float d2 = glm::dot(relative, relative);
     if (d2 > limit * limit)
@@ -149,7 +156,7 @@ inline void drawWalker(Mesh &m, F eye, const Place &p, float limit, double walk,
     // The same joints and props anchor the lightweight silhouette.
     Figure person{m, p.point, glm::cross(p.forward, U), p.forward, p.gradient, scale, lod};
     person.draw(seed, phaseFor(walk, seed), strideFor(seed), weather, covered,
-                react(p, drone, seed, covered));
+                react(p, drone, seed, covered), contacts);
 }
 inline void visible(F eye, F view, double elapsed, float limit, bool race, ActorRange routes, auto emit) {
     paris_walk::visit(

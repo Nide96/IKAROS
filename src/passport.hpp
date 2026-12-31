@@ -1,6 +1,12 @@
 #pragma once
 #include "mystery_records.hpp"
-#include "trial_ghost.hpp"
+#include "passport_train.hpp"
+#include <cerrno>
+#include <chrono>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <thread>
+#include <unistd.h>
 
 namespace ik::passport {
 // A personal record can exist without a medal. A mystery counts as soon as
@@ -31,8 +37,8 @@ inline bool aceRoute(int id) {
 struct Profile {
     std::array<Entry, mystery::places.size()> photos{};
     std::array<Entry, cityTrials.size()> trials{};
-    Entry blue, train;
-    static constexpr int total = int(mystery::places.size() + cityTrials.size()) + 2;
+    Entry blue, train, lastTrain;
+    static constexpr int total = int(mystery::places.size() + cityTrials.size()) + 3;
     static constexpr std::array thresholds{0, 1, 5, 12, 25, total};
     static constexpr std::array insignia{0xb3cadcu, 0x58fbc8u, 0x72cdffu, 0xc4a4ffu, 0xff947bu, 0xffcf54u};
     static_assert(insignia.size() == thresholds.size());
@@ -53,6 +59,12 @@ struct Profile {
 };
 
 inline constexpr auto bluePath = "local/heure-bleue.txt", trainPath = "local/saint-lazare.txt";
+inline Entry readLastTrain() {
+    Entry e;
+    e.score = LastTrain::load().score;
+    e.medal = award(e.score);
+    return e;
+}
 inline bool bluePicture(const std::string &file) {
     constexpr std::string_view prefix = "captures/heure-bleue-";
     return file.starts_with(prefix) && file.size() > prefix.size() + 4 && file.size() < 64 &&
@@ -124,6 +136,8 @@ inline Profile load() {
     p.train = readMission(false);
     count(p.blue);
     count(p.train);
+    p.lastTrain = readLastTrain();
+    count(p.lastTrain);
     p.missingOther -= p.blue.completed() + p.train.completed();
     for (int i = 1; i < Profile::ace; ++i)
         if (p.completed >= Profile::thresholds[i])
@@ -182,6 +196,57 @@ inline bool saveTrain(int score, Reward *reward = nullptr) {
         return false;
     if (reward && award(score) != Medal::None)
         *reward = earned(!previous.completed(), award(score));
+    return true;
+}
+// Keep the original Flying Ace collection unchanged. A new challenge may
+// earn an intermediate rank, never a second promotion for a returning ace.
+inline bool saveLastTrain(const LastTrain &run, LastTrain &best, Reward &reward, bool *improved = nullptr) {
+    reward = {};
+    if (improved)
+        *improved = false;
+    if (!run.valid())
+        return false;
+    // Two games can finish on the same profile. Lock a stable sibling, as
+    // publish() replaces the record's inode between comparison and commit.
+    std::error_code ec;
+    std::filesystem::create_directories("local", ec);
+    if (ec)
+        return false;
+    struct Lock {
+        int fd = ::open("local/derniere-rame.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+        ~Lock() { if (fd >= 0) ::close(fd); }
+        bool acquire() const {
+            // A suspended instance must not freeze the result screen.
+            using Clock = std::chrono::steady_clock;
+            const auto deadline = Clock::now() + std::chrono::milliseconds(250);
+            do {
+                if (::flock(fd, LOCK_EX | LOCK_NB) == 0)
+                    return true;
+                if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR)
+                    return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            } while (Clock::now() < deadline);
+            return false;
+        }
+    } lock;
+    if (lock.fd < 0 || !lock.acquire())
+        return false;
+    auto previous = LastTrain::load();
+    const int score = previous.score;
+    if (run.score > score) {
+        // Never overwrite an unreadable or newer-format record. In particular
+        // a temporary read failure must not downgrade an existing best.
+        if (!trial::publish(lastTrainPath, run.encode(), score >= 0))
+            return false;
+        best = run;
+        if (improved)
+            *improved = true;
+    } else {
+        best = std::move(previous);
+    }
+    ::flock(lock.fd, LOCK_UN); // Do not hold the lock while reading the rest of the passport.
+    if (award(run.score) != Medal::None)
+        reward = earned(award(score) == Medal::None, award(run.score), false);
     return true;
 }
 } // namespace ik::passport

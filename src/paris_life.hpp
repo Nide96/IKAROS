@@ -18,6 +18,7 @@
 #include "canal_walks.hpp"
 #include "cadet_walks.hpp"
 #include "montorgueil_walks.hpp"
+#include "onze_walks.hpp"
 #include "paris_cycles.hpp"
 #include "paris_promeneurs.hpp"
 #include "paris_illuminations.hpp"
@@ -69,7 +70,8 @@ struct ParisMoment {
                 forum::near(paris, eye, city_walks::range(quality)) ||
                 canal_walks::near(paris, eye, city_walks::range(quality)) ||
                 cadet_walks::near(paris, eye, city_walks::range(quality)) ||
-                montorgueil_walks::near(paris, eye, city_walks::range(quality)));
+                montorgueil_walks::near(paris, eye, city_walks::range(quality)) ||
+                onze_walks::near(paris, eye, city_walks::range(quality)));
     }
 };
 
@@ -113,7 +115,7 @@ struct ParisActivity {
         unsigned walkers = 0;
     };
     Layer people, secondWalk, thirdWalk, fourthWalk, extra, crossings, passengers, waterfront, bikes[2],
-        decor, local;
+        decor, local, platformContacts;
     // Index ranges relative to the waterfront layer. Offsets of earlier
     // layers are only known after all threads have joined.
     ActorRange iena{0, 0}, moored{0, 0};
@@ -128,7 +130,8 @@ struct ParisActivity {
 
     static auto layers(auto &s) {
         return std::array{&s.people, &s.secondWalk, &s.thirdWalk, &s.fourthWalk, &s.extra, &s.crossings,
-                          &s.passengers, &s.waterfront, &s.bikes[0], &s.bikes[1], &s.decor, &s.local};
+                          &s.passengers, &s.waterfront, &s.bikes[0], &s.bikes[1], &s.decor, &s.local,
+                          &s.platformContacts};
     }
     auto parts() const { return layers(*this); }
     void resetMeshes() {
@@ -219,7 +222,7 @@ struct ParisActivity {
         auto &mesh = station ? passengers : crossings;
         auto walker = [&](const auto &p, double walk, unsigned seed, bool covered) {
             paris_walk::drawWalker(mesh, f.eye, p, f.range(), walk, seed, f.weather(), f.quality, covered,
-                                   f.drone);
+                                   f.drone, station && f.paris ? &platformContacts : nullptr);
             ++mesh.walkers;
         };
         if (station) {
@@ -328,6 +331,8 @@ struct ParisActivity {
                            [&](const city_walks::Person &p) { draw({}, p); });
         montorgueil_walks::visit(f.paris, f.eye, f.elapsed, city_walks::range(f.quality), f.drone,
                                  [&](const city_walks::Person &p) { draw({}, p); });
+        onze_walks::visit(f.paris, f.eye, f.elapsed, city_walks::range(f.quality), f.drone,
+                          [&](const city_walks::Person &p) { draw({}, p); });
     }
     void district(const ParisMoment &f) {
         const F eye = f.eye, view = f.direction;

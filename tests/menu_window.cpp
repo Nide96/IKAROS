@@ -353,6 +353,10 @@ static void simulate(const fs::path &captures) {
     check(app.m.intro == Settings::Tunnel, "Mouse tunnel");
     hit(MysteryKey, SDLK_ESCAPE);
     check(app.m.home == Model::Tunnel && app.result == Stay, "Mouse return focus");
+    hit(MysteryKey, SDLK_M);
+    check(app.m.s.activity == Settings::lastTrain && app.m.canLaunch(), "Click the M2 briefing");
+    app.key(SDLK_ESCAPE);
+    check(app.m.home == Model::LastTrain && app.result == Stay, "Return to M2 with focus");
     hit(MysteryKey, SDLK_K);
     check(app.m.passportPage.has_value(), "Passport button");
     hit(PassportTab, PassportPage::Records);
@@ -421,6 +425,40 @@ static void simulate(const fs::path &captures) {
           "Scaled street search keeps the current departure and releases text input");
     const int destination = app.m.s.destination;
     hit(SetEngine, Settings::vulkan);
+    // Distinguish a map click from a pan on the actual scaled SDL input path.
+    hit(OpenChart, 0);
+    app.paint();
+    {
+        const auto box = std::find_if(app.hits.begin(), app.hits.end(),
+                                      [](const Hit &h) { return h.kind == ChartArea; });
+        check(box != app.hits.end(), "Free-flight map area");
+        Chart chart(box->rect, 0, app.m.chartAnchor, app.m.zoom, &app.m);
+        const int road = ik::nav::search("Rue de Ménilmontant", 1).at(0);
+        const auto &p = ik::nav::places()[road];
+        const auto q = chart.project({p.x, 0., p.z});
+        SDL_Event tap{};
+        tap.button.button = SDL_BUTTON_LEFT;
+        tap.button.x = (q.x + 15) / app.ux;
+        tap.button.y = (q.y + 15) / app.uy;
+        tap.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        app.event(tap);
+        check(app.pendingStreet && !app.m.street.open(), "Press must not commit a street");
+        SDL_Event move{};
+        move.type = SDL_EVENT_MOUSE_MOTION;
+        move.motion.x = tap.button.x + 20;
+        move.motion.y = tap.button.y;
+        app.event(move);
+        tap.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        app.event(tap);
+        check(!app.m.street.open() && app.m.chartOpen(), "Dragging opened the street planner");
+        tap.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        app.event(tap);
+        tap.type = SDL_EVENT_MOUSE_BUTTON_UP;
+        app.event(tap);
+        check(app.m.street.id == road && app.m.street.validation.ok && app.m.s.site == 11 &&
+                  app.m.s.destination == destination, "Scaled map click changed the saved plan");
+        hit(StreetAdjust, SDLK_ESCAPE);
+    }
     hit(OpenStreet, 0);
     hit(StreetAdjust, SDLK_N);
     app.paint();
@@ -847,7 +885,7 @@ int main(int argc, char **argv) try {
     for (int code : {75, 126, 127})
         expect(false, Launch, code, 0, Outcome::Failed, {gpu});
     config = original;
-    for (int id : {Settings::blueHour, Settings::trainFollow, Settings::parisMystery}) {
+    for (int id : {Settings::blueHour, Settings::trainFollow, Settings::lastTrain, Settings::parisMystery}) {
         config.activity = id;
         config.camera = 2;
         expect(false, Launch, 0, 0, Outcome::Normal, {gpu});

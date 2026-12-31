@@ -185,7 +185,35 @@ static void checkMooredDepth() {
     scene.finish(false);
     check(!scene.moored.first && !scene.moored.end, "Coque distante en prépasse");
 }
+static void checkPlatformContacts() {
+    ParisActivity scene;
+    scene.resetMeshes();
+    ParisMoment f{{4473.f, 42.f, -2962.f}, {1.f, 0.f, 0.f}, 7., {}, 2, false};
+    scene.footTraffic(f, true);
+    scene.finish(false);
+    const auto &contact = scene.platformContacts;
+    valid(contact);
+    check(scene.parts().back() == &contact, "Ombres de quai à dessiner en dernier");
+    check(contact.idx.size() == scene.stats.passengers * 24u, "Ombres des voyageurs dissociées");
+    for (auto &v : contact.v)
+        check(v.mat == 5.f, "Corps de voyageur dans le lot translucide");
+    std::vector<unsigned> indices(scene.indexCount());
+    scene.writeIndices(indices.data());
+    const size_t base = scene.vertexCount() - contact.v.size();
+    const size_t first = indices.size() - contact.idx.size();
+    for (size_t i = 0; i < indices.size(); ++i)
+        check(i < first ? indices[i] < base : indices[i] == base + contact.idx[i - first],
+              "Indice de contact sur le mauvais quai");
+    scene.resetMeshes();
+    check(scene.platformContacts.idx.empty() && !scene.indexCount(), "Ombres persistantes");
+    scene.footTraffic(f, true);
+    scene.finish(true);
+    valid(scene.people);
+    check(scene.platformContacts.idx.empty() && scene.people.idx == indices,
+          "Ordre des voyageurs après fusion CPU");
+}
 int main() {
+    checkPlatformContacts();
     checkVaultDepth();
     checkQuayIronwork();
     checkMooredDepth();

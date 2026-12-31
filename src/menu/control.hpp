@@ -342,6 +342,7 @@ struct Controls {
         m.passportPage.reset();
         m.fromHome = true;
         m.home = m.s.activity == 3 ? Model::TimedRuns : m.s.activity == Settings::trainFollow ? Model::Train
+               : m.s.activity == Settings::lastTrain ? Model::LastTrain
                : m.s.mission() ? Model::Photos : Model::Free;
         m.photoMenu = -1;
         notice.clear();
@@ -413,7 +414,7 @@ struct Controls {
             openPhotos();
             return;
         }
-        if (chosen == Model::Train && !m.available) {
+        if ((chosen == Model::Train || chosen == Model::LastTrain) && !m.available) {
             notice = tr("Vulkan est requis pour le suivi du train.", "Train tracking requires Vulkan.");
             return;
         }
@@ -427,7 +428,9 @@ struct Controls {
             if (m.s.map >= 2)
                 m.chooseMap(0);
             m.s.activity = 3;
-        } else if (chosen == Model::Train)
+        } else if (chosen == Model::LastTrain)
+            selectParisMission(m.s, Settings::lastTrain);
+        else if (chosen == Model::Train)
             selectTrainFollow(m.s);
         m.switchTab(FlightPlan);
         if (chosen == Model::TimedRuns)
@@ -512,8 +515,8 @@ struct Controls {
             openPhotos();
             if (id < PassportPage::photos) m.photoCursor = id;
             photoKey(id == PassportPage::photos ? SDLK_H : SDLK_J);
-        } else if (id == PassportPage::train)
-            homeKey(SDLK_T);
+        } else if (id == PassportPage::train || id == PassportPage::lastTrain)
+            homeKey(id == PassportPage::train ? SDLK_T : SDLK_M);
         else {
             int idx = id - PassportPage::firstTrial;
             m.home = -1;
@@ -665,7 +668,7 @@ struct Controls {
             toggleMission(Settings::parisMystery);
             break;
         case SDLK_T:
-            toggleMission(Settings::trainFollow);
+            toggleMission(m.s.activity == Settings::lastTrain ? Settings::lastTrain : Settings::trainFollow);
             break;
         case SDLK_H:
             toggleMission(Settings::blueHour);
@@ -783,6 +786,9 @@ struct Controls {
             return;
         }
         if (m.home >= 0) {
+            if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) return key(SDLK_M);
+            if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) return key(SDLK_V);
+            if (button == SDL_GAMEPAD_BUTTON_WEST) return key(SDLK_I);
             if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) return key(SDLK_F7);
             if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) return key(SDLK_F8);
             if (button == SDL_GAMEPAD_BUTTON_BACK)
@@ -939,7 +945,7 @@ struct Controls {
             key(SDL_Keycode(h.index));
             break;
         case ToggleTrain:
-            toggleMission(Settings::trainFollow);
+            toggleMission(m.s.activity == Settings::lastTrain ? Settings::lastTrain : Settings::trainFollow);
             break;
         case TogglePhoto:
             toggleMission(Settings::blueHour);
@@ -1012,7 +1018,35 @@ struct Controls {
         case Zoom:
             m.zoomBy(h.index);
             break;
+        case ChartStreet:
+            if (m.canPickStreet() && street_launch::validStreet(h.index)) {
+                m.popup = -1;
+                m.street = {};
+                m.street.select(h.index);
+            }
+            break;
         case ChartArea:
+            if (m.canPickStreet() && h.rect.contains(x, y)) {
+                Chart chart(h.rect, 0, m.chartAnchor, m.zoom, &m);
+                const V p = chart.unproject(x, y);
+                if (parisBoundary(p).gap < 1.) {
+                    notice = tr("Hors de la zone de vol", "Outside the flight area");
+                    break;
+                }
+                const int id = nav::nearest(p.x, p.z, std::clamp(3. * chart.metres, 6., 30.));
+                if (!street_launch::validStreet(id)) {
+                    notice = tr("Visez une rue sur la carte", "Pick a street on the map");
+                    break;
+                }
+                // Preview the nearest point on this road. Only the user's
+                // explicit confirmation can change a saved departure.
+                m.popup = -1;
+                m.street = {};
+                m.street.id = id;
+                m.street.point = street_launch::snap(id, p.x, p.z);
+                m.street.center();
+                m.street.check();
+            }
             break;
         case Marker:
             m.pickSite(h.index);

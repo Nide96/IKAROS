@@ -375,6 +375,7 @@ void main(){
      vec3 air=mix(vec3(.48,.57,.65),vec3(.784,.823,.859),climate.y);
      water=mix(water,air*(lighting==2?.51:1.),1.-exp(-len*.002*storm));
   }
+  if(seine)water=mix(water,ikParisRim(d,solar,lighting==2,climate),ikParisMist(pos.xz,len,climate));
   color=vec4(water,1.);return;
  }
  if(mat==1){

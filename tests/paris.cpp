@@ -6,6 +6,47 @@ static void verify(bool ok, const char *reason) {
         throw std::runtime_error(reason);
 }
 
+static void crossOrnano() {
+    struct Mouth { V start, end; int steps; };
+    constexpr Mouth gates[]{
+        {{4262.18,25.19,-4090.46}, {4264.36,25.19,-4086.03}, 22},
+        {{4285.63,25.30,-4094.78}, {4288.10,25.30,-4090.10}, 22},
+        {{4026.91,24.924,-4496.47}, {4028.16,24.924,-4491.13}, 21},
+        {{4074.83,24.72,-4508.59}, {4077.34,24.72,-4503.84}, 21},
+        {{4073.70,24.10,-4485.30}, {4076.53,24.10,-4490.87}, 22},
+        {{4052.28,24.58,-4472.86}, {4047.40,24.58,-4472.96}, 22},
+        {{4086.97,23.65,-4462.22}, {4089.49,23.65,-4457.19}, 20}};
+    const auto &map = perthMap(true);
+    for (auto g : gates) {
+        const auto d = g.end - g.start;
+        const auto step = glm::normalize(d) * ((horiz(d) - .4) / g.steps);
+        for (int i = 0; i < g.steps; ++i) {
+            const V p = g.start + (i + .5) * step;
+            const auto floor = map.below(p + V(0, 1, 0), 6.);
+            const double error = floor.point.y - (p.y - 3.12 * (i + 1) / g.steps);
+            verify(std::abs(error) < .05, "Trémie du métro obstruée");
+        }
+    }
+    Flight f;
+    f.launchParis(40);
+    f.unlimited = true;
+    f.env.breeze = false;
+    f.a.p = {4070., 132., -3930.};
+    f.a.q = Q(1, 0, 0, 0);
+    f.select(SPORT);
+    bool seam = false;
+    for (int i = 0; i < 40 * 480; ++i) {
+        f.tick({i ? 0. : 1., 0, 0, 1});
+        verify(!f.crashed && !f.done && f.edgeDistance() > -1.e-6, "Vol au-dessus du boulevard Ornano");
+        if (std::abs(f.a.p.z + 4096.) < 1.)
+            seam |= f.a.v.z < -15. && f.edgeDistance() > 500.;
+    }
+    verify(seam && std::abs(f.a.p.z + 4610.) < .1 && std::abs(f.a.v.z) < .1, "Freinage au nord du T3b");
+    for (int i = 0; i < 6 * 480; ++i)
+        f.tick({0., 0., 0., -1.});
+    verify(!f.crashed && f.edgeDistance() > 30., "Retour vers Jules Joffrin impossible");
+}
+
 static void crossFaubourg() {
     Flight f;
     f.launchParis(40);
@@ -15,7 +56,7 @@ static void crossFaubourg() {
     f.a.q = Q(1, 0, 0, 0);
     f.select(SPORT);
     bool seam = false, behind = false;
-    for (int i = 0; i < 118 * 480; ++i) {
+    for (int i = 0; i < 124 * 480; ++i) {
         f.tick({i ? 0. : 1., 0, 1, 0});
         verify(!f.crashed && !f.done && f.edgeDistance() > -1.e-6, "Coupure vers Nation");
         if (f.a.p.x > 6143. && f.a.p.x < 6145.)
@@ -23,7 +64,11 @@ static void crossFaubourg() {
         if (f.a.p.x > 7958. && f.a.p.x < 7959.)
             behind |= f.a.v.x > 20.;
     }
-    verify(seam && behind && abs(f.a.p.x - 8095.) < .1 && horiz(f.a.v) < .1, "Freinage après Nation");
+    // The new boundary slopes here. Braking kills the outward speed while
+    // preserving the tangential component of the held eastward command.
+    const auto rim = f.cityEdge();
+    verify(seam && behind && f.a.p.x > 8225. && rim.gap < .1 &&
+               std::abs(glm::dot(glm::normalize(rim.outward), f.a.v)) < .1, "Freinage après Nation");
     for (int i = 0; i < 5 * 480; ++i)
         f.tick({0., 0., -1., 0.});
     verify(!f.crashed && f.edgeDistance() > 30., "Retour vers la Bastille impossible");
@@ -64,22 +109,22 @@ static void crossParis() {
     f.launchParis();
     f.unlimited = true;
     f.env.breeze = false;
-    f.a.p = parisCenter + V(-2800, 500, 0);
+    f.a.p = parisCenter + V(-2800, 500, -350);
     f.a.q = Q(1, 0, 0, 0);
     f.select(SPORT);
     // Cross the city sideways with no yaw input, then hold the stick at the edge.
     bool braking = false;
-    for (int i = 0; i < 335 * 480; ++i) {
+    for (int i = 0; i < 450 * 480; ++i) {
         f.tick({i ? 0. : 1., 0, 1, 0});
         verify(!f.crashed && !f.done && f.edgeDistance() >= -1e-6, "Coupure en traversant Paris");
         if (i == 300 * 480)
-            verify(f.dist > 6200. && abs(f.a.p.z) < 1. && f.a.v.x > 20. && f.mah > 3 * f.c.capacity,
+            verify(f.dist > 6200. && abs(f.a.p.z + 350.) < 1. && f.a.v.x > 20. && f.mah > 3 * f.c.capacity,
                    "Trajectoire ou alimentation instable en Sport");
         if (f.edgeDistance() > 5. && f.edgeDistance() < 15. && f.a.v.x < 15.)
             braking = true;
     }
-    verify(braking && f.edgeDistance() < .1 && horiz(f.a.v) < .1 && f.a.rpm > 5000.,
-           "Freinage à la limite du disque");
+    verify(braking && abs(f.a.p.x - 8350.) < .1 && f.edgeDistance() < .1 && horiz(f.a.v) < .1 && f.a.rpm > 5000.,
+           "Freinage à la limite est de Paris");
     std::cout << "Traversée de Paris • " << f.dist << " m, " << f.flying << " s, " << f.mah
               << " mAh théoriques, vitesse au bord " << horiz(f.a.v) << " m/s\n";
     for (int i = 0; i < 3 * 480; ++i)
@@ -431,12 +476,13 @@ int main(int argc, char **argv) {
     verify(crash.inWater() && crash.crashed, "Chute dans la Seine");
     crash.reset();
     crash.launchParis();
-    crash.a.p = crash.chartCenter() + V(parisRadius + 1, 60, 0);
+    crash.a.p = V(8351., 60., -350.);
     crash.contact(crash.a.p);
     verify(crash.crashed && crash.cause == "Limite du secteur de Paris", "Limites de la carte");
     crash.reset();
     verify(!crash.paris && !crash.perth && crash.a.p == start + foot * up, "Retour au Val d’Or");
     crossParis();
+    crossOrnano();
     crossFaubourg();
     crossCanal();
     if (argc > 1) {

@@ -73,9 +73,10 @@ void reference() {
                 last.crashed = reason == Stop::Obstacle || reason == Stop::Train;
                 last.cause = reason == Stop::Train ? "Impact avec un train" : "Collision";
                 view.sample(copy, last);
-                require(copy.done && copy.stop == reason && copy.interrupted() &&
-                            copy.score.total() >= 90 && std::string_view(copy.medal()) != "OR" &&
-                            std::string_view(copy.medal()) != "GOLD", "Late stop granted a medal");
+                require(copy.done && copy.stop == reason && copy.interrupted() && copy.score.total() >= 90 &&
+                            std::string_view(copy.medal()) != "OR" &&
+                            std::string_view(copy.medal()) != "GOLD",
+                        "Late stop granted a medal");
                 view.sample(copy, f);
                 require(copy.stop == reason && copy.interrupted(), "Interrupted result changed");
             }
@@ -103,6 +104,49 @@ void reference() {
     View(f).sample(m, f);
     require(m.score.total() == 100 && m.done, "Final score changed after completion");
     std::cout << m.tracked << " s, " << m.score.total() << "/100, " << m.medal() << '\n';
+}
+void elevatedReference() {
+    Flight f = begin();
+    train::launch(f, true);
+    train::Mission m;
+    m.elevated = true;
+    const auto &s = train::line(true);
+    const V start = f.a.p;
+    require(s.travel() > 720. && s.travel() < 740. && m.take() > 80., "Wrong M2 route");
+    View(f).sample(m, f);
+    require(m.visible && !m.elapsed && !m.tracked, "M2 starts outside the frame");
+    auto lost = m;
+    auto stopped = m;
+    auto impact = f;
+    impact.crashed = true;
+    impact.cause = "Impact avec une rame de métro";
+    View(impact).sample(stopped, impact);
+    require(stopped.stop == train::Mission::Stop::Train && stopped.interrupted(),
+            "M2 impact classified as scenery");
+    while (!m.done && f.flying < 90.) {
+        const auto u = train::elevatedInput(f);
+        require(std::max({abs(u.gas), abs(u.yaw), abs(u.roll), abs(u.pitch)}) <= 1., "Impossible M2 input");
+        for (int j = 0; j < 8 && f.flying < m.endTime() - 1.e-8; ++j)
+            f.tick(u);
+        View(f).sample(m, f);
+        View take(f);
+        if (m.elapsed >= 43. && m.elapsed < 45.)
+            take.dir = -take.dir;
+        take.sample(lost, f);
+        if (m.interrupted())
+            std::cerr << "M2 " << f.flying << " s " << f.cause << '\n';
+        require(!m.interrupted(), "M2 reference stopped early");
+        if (m.elapsed < train::delay)
+            require(!m.score.total(), "Points at platform");
+    }
+    require(lost.done && !lost.interrupted() && std::abs(m.tracked - lost.tracked - 2.) < .02 &&
+                lost.score.distance == 10 && lost.score.tracking == 39,
+            "M2 lost sight or continuity score");
+    std::cout << "M2 " << s.travel() << " m, " << m.tracked << " / " << m.take() << " s, " << m.score.total()
+              << "/100, " << m.medal() << std::endl;
+    require(m.done && m.visible && m.speed < .01 && horiz(f.a.p - start) > 720. &&
+                m.tracked > .99 * m.take() && m.score.total() >= 90,
+            "M2 tracking failed");
 }
 void failures() {
     Flight f = begin();
@@ -134,4 +178,5 @@ void failures() {
 int main() {
     reference();
     failures();
+    elevatedReference();
 }

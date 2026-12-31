@@ -168,7 +168,9 @@ inline const char *activity(int a) {
                            tr("Menu classique", "Classic menu"),
                            tr("Photo · L’heure bleue", "Photo · Blue Hour"),
                            tr("Départ de Saint-Lazare", "Saint-Lazare Departure"),
-                           tr("Paris Mystère", "Paris Mystery")};
+                           tr("Paris Mystère", "Paris Mystery"),
+                           tr("Dernière rame", "Last train")};
+    static_assert(std::size(names) == Settings::lastTrain + 1);
     return names[a];
 }
 inline std::span<const LaunchSite> sites(int map) {
@@ -190,6 +192,8 @@ inline const char *departureName(const Settings &s) {
         return tr("Départ dans ma rue", "Street takeoff");
     if (s.activity == Settings::parisMystery)
         return tr("Départ de la mission", "Mission start");
+    if (s.activity == Settings::lastTrain)
+        return "Barbès-Rochechouart";
     if (s.activity == Settings::trainFollow)
         return tr("Gare Saint-Lazare", "Saint-Lazare Station");
     return s.activity == 3 ? cityTrials[s.trial].name() : siteText(sites(s.map)[s.departure()].name);
@@ -276,10 +280,13 @@ struct Model {
         }
     }
     bool missionMap = false, compareShot = false;
-    enum HomeItem { Free, TimedRuns, Photos, Train, Plan, Passport, Discover, Tunnel };
-    static constexpr SDL_Keycode homeKeys[] = {SDLK_V, SDLK_C, SDLK_D, SDLK_T, SDLK_P, SDLK_K, SDLK_I, SDLK_U};
-    static constexpr HomeItem homeOrder[] = {Discover, Tunnel, Free, Passport, TimedRuns, Photos, Train, Plan};
+    enum HomeItem { Free, TimedRuns, Photos, Train, Plan, Passport, Discover, Tunnel, LastTrain };
+    static constexpr SDL_Keycode homeKeys[] = {SDLK_V, SDLK_C, SDLK_D, SDLK_T, SDLK_P, SDLK_K, SDLK_I, SDLK_U, SDLK_M};
+    static constexpr HomeItem homeOrder[] = {Discover, Tunnel, Free, Passport, LastTrain, TimedRuns, Photos, Train, Plan};
     static_assert(std::size(homeKeys) == std::size(homeOrder));
+    // The launcher is recreated on return from a flight. Do not reopen
+    // the local record on every pointer movement or controller update.
+    int lastTrainBest = passport::readLastTrain().score;
     Settings::Intro intro = Settings::None;
     Settings introPlan() const {
         auto copy = s;
@@ -288,13 +295,21 @@ struct Model {
     }
     void moveHome(SDL_Keycode k) {
         const int i = std::find(std::begin(homeOrder), std::end(homeOrder), home) - std::begin(homeOrder);
-        const int column = i / 4 * 4;
+        constexpr int split = 4;
+        constexpr int count = int(std::size(homeOrder));
+        const int column = i < split ? 0 : split;
+        const int rows = i < split ? split : count - split;
         if (k == SDLK_TAB)
-            home = homeOrder[(i + 1) % std::size(homeOrder)];
+            home = homeOrder[(i + 1) % count];
         else if (k == SDLK_UP || k == SDLK_DOWN)
-            home = homeOrder[column + (i + (k == SDLK_UP ? 3 : 1)) % 4];
-        else
-            home = homeOrder[(k == SDLK_LEFT ? 0 : 4) + i % 4];
+            home = homeOrder[column + (i - column + (k == SDLK_UP ? rows - 1 : 1)) % rows];
+        else if ((k == SDLK_RIGHT && i < split) || (k == SDLK_LEFT && i >= split)) {
+            // Closest matching centre in the other column. Keep the two
+            // bottom buttons aligned despite the extra challenge card.
+            constexpr HomeItem adjacent[]{LastTrain, TimedRuns, Train, Plan, Discover, Tunnel, Tunnel, Free, Passport};
+            static_assert(std::size(adjacent) == count);
+            home = adjacent[i];
+        }
     }
     std::optional<PassportPage> passportPage;
     int home = -1;
@@ -334,6 +349,10 @@ struct Model {
     bool canPlanStreet() const {
         return available && tab == FlightPlan && !s.map &&
                (!s.activity || s.activity == Settings::parisMystery) && s.engine == Settings::vulkan;
+    }
+    bool canPickStreet() const {
+        return chartOpen() && !chartMap && filter == AllSites && !typing && !editingDestination &&
+               !s.activity && canPlanStreet();
     }
     void startStreet(bool preset = false) {
         // --ma-rue can open the editor from a saved OpenGL profile. Switch
@@ -379,6 +398,10 @@ struct Model {
                 return;
             s.mysteryStreet = 0;
         } else if (fallback) {
+            // Show the new pin, but keep the flight plan unchanged until
+            // the player confirms or launches from this second preview.
+            if (street.previewNearby())
+                return;
             const int pad = street.validation.fallback;
             if (street.validation.ok || pad < 0 || size_t(pad) >= parisSites.size())
                 return;
@@ -978,7 +1001,7 @@ struct Model {
             Row quality{tr("Qualité", "Quality"), &Settings::vkQuality, {}, true, Edit};
             for (int id : {Settings::Eco, Settings::Balanced, Settings::Standard, Settings::Extreme110,
                            Settings::Extreme125, Settings::Extreme150})
-                if (id != Settings::Eco || s.activity != Settings::trainFollow)
+                if (id != Settings::Eco || !Settings::railMission(s.activity))
                     quality.choices.push_back({id, vulkanQuality(id)});
             rows.push_back(std::move(quality));
         } else
@@ -1093,7 +1116,7 @@ struct Model {
         if (!s.mission() && s.track && ((s.track > 4) != s.sportMusic()))
             s.track = 0;
         const bool vk = s.engine, fixed = s.activity != 0, race = s.activity == 3;
-        const bool mission = s.mission(), train = s.activity == Settings::trainFollow;
+        const bool mission = s.mission(), train = Settings::railMission(s.activity);
         const bool quality = canUseGLHigh(s);
         if (tab != Audio || !hasMusic(s))
             playing = false;
@@ -1111,11 +1134,11 @@ struct Model {
             qualityOptions();
             options(tr("Décor", "Scenery"), &Settings::map, {city(0), city(1), city(2)});
             Row types{tr("Activité", "Activity"), &Settings::activity, {}, true, Edit};
-            for (int i : {0, 1, Settings::blueHour, Settings::trainFollow, Settings::parisMystery, 2, 3, 4}) {
+            for (int i : {0, 1, Settings::blueHour, Settings::trainFollow, Settings::lastTrain, Settings::parisMystery, 2, 3, 4}) {
                 const int target = engineFor(i);
                 if (s.supports(i, target)) {
                     std::string name = activity(i);
-                    if (s.renderer == Settings::automatic && i >= 2 && i != Settings::trainFollow)
+                    if (s.renderer == Settings::automatic && i >= 2 && !Settings::railMission(i))
                         name += target == Settings::vulkan ? " · Vulkan" : " · OpenGL";
                     types.choices.push_back({i, name});
                 }
@@ -1193,7 +1216,7 @@ struct Model {
         case World:
             if (mission)
                 options(tr("Lumière", "Lighting"), nullptr,
-                        {s.activity != Settings::blueHour ? tr("Soleil", "Sunlight") : tr("Heure bleue", "Blue hour")}, false);
+                        {s.forFlight().light == 2 ? tr("Heure bleue", "Blue hour") : tr("Soleil", "Sunlight")}, false);
             else if (!vk && !quality)
                 options(tr("Lumière", "Lighting"), nullptr, {tr("Classique", "Classic")}, false);
             else
@@ -1212,7 +1235,7 @@ struct Model {
                 options(tr("Vent et rafales", "Wind & gusts"), nullptr, {tr("Non", "Off")}, false);
             else
                 toggle(tr("Vent et rafales", "Wind & gusts"), &Settings::wind);
-            if (s.activity == Settings::parisMystery)
+            if (s.activity == Settings::parisMystery || s.activity == Settings::lastTrain)
                 options(tr("Décorations de Noël", "Christmas lights"), nullptr, {tr("Non", "Off")}, false);
             else if (s.forFlight().dynamicWorld())
                 toggle(tr("Décorations de Noël", "Christmas lights"), &Settings::christmas);

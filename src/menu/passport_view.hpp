@@ -8,7 +8,7 @@ inline void View::passportView(const PassportPage &page) {
     constexpr Color paper = 0x112536, gold = 0xffc571, silver = 0xd1dfef, bronze = 0xe59a71;
     c.emblem(left + 23, y + 53);
     c.label(tr("Passeport du pilote", "Pilot passport"), left + 62, y + 64, 34, text, Bold);
-    c.label("IKAROS    /    0.67.0", right - 238, y + 59, 16, mint, Mono, 1);
+    c.label("IKAROS    /    0.70.0-rc.1", right - 238, y + 59, 16, mint, Mono, 1);
     mysteryButton({right - 210, y + 29, 210, 47}, SDLK_ESCAPE,
                   std::string(backKey()) + tr("    Retour", "    Back"), text);
     c.rule(left, y + 99, w);
@@ -32,6 +32,8 @@ inline void View::passportView(const PassportPage &page) {
             return activity(Settings::blueHour);
         if (n == Page::train)
             return activity(Settings::trainFollow);
+        if (n == Page::lastTrain)
+            return activity(Settings::lastTrain);
         return cityTrials.at(n - Page::firstTrial).name();
     };
     auto score = [&](const passport::Entry &e) {
@@ -77,6 +79,10 @@ inline void View::passportView(const PassportPage &page) {
             detail = course.map ? "Perth" : "Paris";
             detail += "    /    Sport FPV    /    ";
             detail += e.completed() ? score(e) : "Bronze   " + fpvValue(course.medals.bronze, 1) + " s";
+        } else if (id == Page::lastTrain) {
+            heading = tr("PROCHAINE MISSION", "NEXT MISSION");
+            metroChart(preview, false, true);
+            detail = tr("Suis la ligne 2 jusqu’à La Chapelle.", "Follow line 2 to La Chapelle.");
         } else if (id == Page::train) {
             heading = tr("PROCHAINE MISSION", "NEXT MISSION");
             const auto cab = [](double t) { return train::tail(train::line().motion(t)); };

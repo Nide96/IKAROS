@@ -47,7 +47,7 @@ The Flatpak requests GPU, input devices, audio, Wayland and fallback X11 access.
 
 ### Flatpak branches and shared profile
 
-The packager reads [VERSION](VERSION). Versions matching `X.Y.Z-rc.N`, such as `0.67.0-rc.1`, use the `rc` branch. All other versions keep the `stable` branch. Both can be installed together. A newer candidate updates the `rc` branch and leaves the stable build installed.
+The packager reads [VERSION](VERSION). Versions matching `X.Y.Z-rc.N`, such as `0.70.0-rc.1`, use the `rc` branch. All other versions keep the `stable` branch. Both can be installed together. A newer candidate updates the `rc` branch and leaves the stable build installed.
 
 Flatpak makes the last branch installed current. The desktop shortcut and the checks above use that branch. To select a branch for one launch, use the matching command.
 
@@ -95,6 +95,7 @@ Run `packaging/linux/check-passport.sh squashfs-root/AppRun build/passport-054`
 or `packaging/linux/check-passport.sh --flatpak build/passport-054` after
 installing the bundle for the current user. Each check opens a new profile
 and a 71-objective passport twice. The original times, medals, ghost lengths
-and file contents must remain unchanged. Both Tuileries courses must be
+and file contents must remain unchanged. In 0.70.0-rc.1 the original profile
+shows 71 of 74 goals. Both Tuileries courses must be
 available with empty scores. The Flatpak test uses a temporary directory
 inside its normal data location.

@@ -136,6 +136,54 @@ static void tiltedMask() {
     check(rejected > 0, "Mask rejected no occluded boxes");
 }
 
+// The Clignancourt strip is streamed on the building layer. Looking south
+// used to bypass the entire shoreline index and render a half-screen mirror.
+static void northParis(const Shoreline &coast) {
+    const auto &blocks = perthMap(true).metro.blocks;
+    check(std::count_if(blocks.begin(), blocks.end(), Metro::northGround) == 216,
+          "Unexpected northern terrain coverage");
+    const auto tile = *std::find_if(blocks.begin(), blocks.end(), Metro::northGround);
+    auto impostor = tile;
+    impostor.overlayArea = 0;
+    check(!Metro::northGround(impostor), "An unrelated building was treated as ground");
+    impostor = tile;
+    impostor.hi.z -= 1.f;
+    check(!Metro::northGround(impostor), "A partial block was treated as a full terrain tile");
+    Pilot p(true, 0, false, false, true, false, true);
+    p.dir = F(0, -1, 0);
+    p.vertical = F(0, 0, -1);
+    p.fov = 76.f;
+    for (F at : {F(1535, 28, -4400), F(6144, 28, -4400), F(4000, 30, -4865)}) {
+        p.eye = at;
+        check(!coast.distance(at) && !coast.visibleDistance(at, p.vpReverse(1.6f)),
+              "Extrapolated over the survey edge");
+        check(!coast.dryBox(F2(at.x, at.z), F2(at.x, at.z)), "Missing survey cell marked dry");
+    }
+    check(coast.dryBox({4120, -4104}, {4130, -4088}), "Seam at the old survey edge");
+    check(!coast.dryBox({3968, -4608}, {4095, -4481}), "Station stairwell lost its conservative mask");
+    check(!coast.visibleDistance(F(4100, 0, -4200), M(1)), "Clipping below the water plane");
+    struct Street {
+        F eye, target;
+    };
+    p.vertical = F(up);
+    for (auto v : {Street{{4127.006, 30.7, -4198.358}, {4118.864, 27.6, -4175.782}},
+                   Street{{3504.049, 33.7, -4190.469}, {3493.424, 30.6, -4168.95}},
+                   Street{{4080, 89, -4472}, {4015, 40, -3790}}}) {
+        p.eye = v.eye;
+        p.dir = glm::normalize(v.target - p.eye);
+        const auto vp = p.vpReverse(1.6f);
+        const auto rays = glm::inverse(glm::translate(vp, p.eye));
+        const auto distance = coast.visibleDistance(p.eye, vp);
+        const auto before = ReflectionBand::visible(rays, p.eye.y, 0.f, 1320, true);
+        const auto after = ReflectionBand::visible(rays, p.eye.y, distance, 1320, true);
+        check(distance > 1500.f && distance < 1980.f, "Inland north ground range");
+        check(after.end > after.start && 5 * (after.end - after.start) < before.end - before.start,
+              "False river pass in northern Paris");
+        std::cout << "North • x=" << p.eye.x << " mirror rows " << before.end - before.start
+                  << " -> " << after.end - after.start << " of 1320, clearance " << distance << " m\n";
+    }
+}
+
 int main() {
     tiltedMask();
     lowBanks(2112, 1320);
@@ -146,6 +194,7 @@ int main() {
         check(off.visible({F(0), F(1)}) && !mask.distant(off, M(1), 1320, {0, 1320}),
               "Near, small or unknown view was clipped");
     const Shoreline coast(perthMap(true));
+    northParis(coast);
     for (const auto &r : endurance::routes) {
         const bool street = r.site == endurance::RivoliStreet;
         if (!street && r.site != endurance::Parvis)

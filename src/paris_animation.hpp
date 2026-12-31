@@ -154,7 +154,17 @@ void main(){
         if(stopLight<0.) rgb=rgb*.27+spec*.18*(1.-weather);
         else rgb=c*(surface==2?1.63:1.04+stopLight*1.1)/day;
     }else if(surface==5){
-        color=vec4(c,.34);return;
+        // Figure::shadow interpolates an ellipse in the local walking frame.
+        // Leave the ordinary upwards-facing vehicle shadows alone.
+        float a=.34;
+        if(abs(n.y+.6)<.001) {
+            vec2 uv=n.xz*1.25;
+            float radius=dot(uv,uv);
+            vec2 feet=vec2(abs(uv.x)-.32,uv.y);
+            a=.21*(1.-smoothstep(.0,.88,radius))+
+              .26*(1.-smoothstep(.0,.29,dot(feet,feet)));
+        }
+        color=vec4(c,a);return;
     }else if(surface==0 || surface==13 || surface==15) {
         rgb+=.135*spec+.06*rim;
         rgb=mix(rgb,vec3(.8,.87,.94),climate.y*.45*smoothstep(.82,.99,h.y));

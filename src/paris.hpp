@@ -1,8 +1,8 @@
 #pragma once
 #include "tuileries_path.hpp"
 // Local metric frame centred at Lambert-93 (647900, 6862100), +Z south.
-// The original disk connects with two corridors, east to Nation and north
-// along the Canal Saint-Martin to the head of the Bassin de la Villette.
+// The original disk and the Nation and Canal Saint-Martin corridors are
+// preserved. The north cap adds 2.847 km² within the surveyed terrain.
 namespace ik {
 constexpr V parisCenter(2048, 0, 0);
 constexpr double parisRadius = 4000.;
@@ -10,6 +10,56 @@ struct CityEdge {
     V outward;
     double gap;
 };
+// Clockwise in (X,Z). The faces are precomputed so physics ticks only
+// need dot products and a single square root outside the polygon.
+inline constexpr std::array<V, 10> parisEast{{
+    {6230, 0, -1730}, {5520, 0, -1470}, {5660, 0, 1270}, {6170, 0, 1670}, {7640, 0, 1670},
+    {7960, 0, 1230}, {8100, 0, -350}, {7990, 0, -900}, {7350, 0, -1520}, {6900, 0, -1660}
+}};
+inline constexpr double parisRounding = 250.;
+// The shared outline seed (5500, -1324) is inside both rounded polygons.
+// The furthest northern point is 254 metres inside the surveyed tiles.
+inline constexpr std::array<V, 8> parisNorth{{
+    {2910, 0, -4360}, {2910, 0, -3380}, {4480, 0, -1230},
+    {5580, 0, -1140}, {5520, 0, -2730}, {5120, 0, -3860},
+    {4885.925, 0, -4430}, {3150, 0, -4430}
+}};
+inline constexpr double northRounding = 180.;
+template <const auto &vertices> inline CityEdge roundedBoundary(V p, double radius) {
+    struct Side {
+        V d, normal;
+        double scale;
+    };
+    static const auto sides = [] {
+        std::array<Side, vertices.size()> result{};
+        for (size_t i = 0; i < result.size(); ++i) {
+            const V d = vertices[(i + 1) % vertices.size()] - vertices[i];
+            result[i] = {d, V(-d.z, 0, d.x) / horiz(d), 1. / glm::dot(d, d)};
+        }
+        return result;
+    }();
+    double farthest = -std::numeric_limits<double>::infinity(), nearest = -farthest;
+    V normal{}, delta{};
+    for (size_t i = 0; i < sides.size(); ++i) {
+        const auto &side = sides[i];
+        const V q = p - vertices[i];
+        const double plane = glm::dot(q, side.normal);
+        if (plane > farthest) {
+            farthest = plane;
+            normal = side.normal;
+        }
+        const V r = q - std::clamp(glm::dot(q, side.d) * side.scale, 0., 1.) * side.d;
+        const double r2 = glm::dot(r, r);
+        if (r2 < nearest) {
+            nearest = r2;
+            delta = r;
+        }
+    }
+    if (farthest <= 0. || nearest < 1.e-16)
+        return {normal, radius - farthest};
+    const double m = std::sqrt(nearest);
+    return {delta / m, radius - m};
+}
 // Use one boundary for the safety brake, heading, assisted flight and acro.
 // Taking the larger clearance avoids an invisible wall in the overlap.
 inline CityEdge parisBoundary(V p) {
@@ -24,7 +74,19 @@ inline CityEdge parisBoundary(V p) {
     // bridge in one continuous area. Even the east rim remains within x=6144.
     const V canal = p - V(5500., 0., std::clamp(p.z, -2780., -1500.));
     const double gap = 604. - horiz(canal);
-    return gap > edge.gap ? CityEdge{canal, gap} : edge;
+    if (gap > edge.gap)
+        edge = {canal, gap};
+    // A separating plane supplies an upper bound on the north cap gap.
+    if (std::min({p.x - 2730., 5760. - p.x, -960. - p.z, p.z + 4610.}) > edge.gap) {
+        const auto north = roundedBoundary<parisNorth>(p, northRounding);
+        if (north.gap > edge.gap)
+            edge = north;
+    }
+    // To the west the supporting plane bounds the extra clearance from above.
+    if (p.x - (5520. - parisRounding) <= edge.gap)
+        return edge;
+    const auto extension = roundedBoundary<parisEast>(p, parisRounding);
+    return extension.gap > edge.gap ? extension : edge;
 }
 constexpr V acrossIena(.703092, 0, .711099), upstream(.711099, 0, -.703092);
 // Centre of the surveyed tablier at the second pier, projected back onto the bank.

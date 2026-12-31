@@ -76,6 +76,7 @@ float noise21(vec2 p) {
 }
 
 vec3 horizon(vec3 ray) {
+    if(options.x==1.)return ikParisRim(ray,solar,lighting==2,options.zw);
     return ikRim(ray,solar,lighting==2,options.zw);
 }
 vec3 atmosphere(vec3 ray) {
@@ -220,7 +221,7 @@ vec3 weather(vec3 rgb,vec3 n,vec3 ray,float vis,int mat,float gloss) {
     }
     float wear=textureLod(materials,vec3(pos.xz*.052,0.),2.2).a;
     float puddle=smoothstep(.23,.42,wear+.044*sin(pos.x*.47+pos.z*.21));
-    bool paved=mat==5||mat==20;
+    bool paved=mat==5||mat==20||(paris==1 && mat==0 && pos.z<=-4096. && tint.a<3.5/255.);
     float wet=exposure*options.z;
     rgb*=1.-wet*(paved?.31:.12);
     if(paved) {
@@ -271,6 +272,162 @@ vec3 festiveStone(vec3 rgb,int tag,vec3 n) {
     return rgb+rgb*fill*power;
 }
 
+// A recessed counter meets the bottom of the stock atlas. Project it at
+// streetFront's near plane, not on the pane, so the lip moves with the
+// display and disappears into the side jambs when viewed obliquely.
+vec3 clignancourtGlass(vec3 base, vec2 uv, vec3 ray, vec3 n, float dist, float glass) {
+    float incidence=max(.105,-dot(ray,n));
+    vec2 tangent=vec2(n.z,-n.x);
+    vec2 shift=vec2(dot(ray.xz,tangent),-ray.y)*vec2(.342,.607)/max(.18,incidence);
+    vec2 shelf=uv+.19*shift;
+    float aa=clamp(.00041*dist/max(.38,incidence),.0014,.065);
+    float edge=.5-abs(shelf.x-.5);
+    float inset=smoothstep(-aa,.058+aa,edge);
+    float lip=shelf.y-(.42+1./2.65);
+    float resolved=1.-smoothstep(27.,64.,dist);
+    float cabinet=smoothstep(-aa,aa,lip)*inset;
+    float bevel=band(lip-.006,.008,aa)*inset;
+    float shadow=(1.-smoothstep(.013,.109,lip))*cabinet;
+    float reveal=smoothstep(-.012,.084,.5-abs(uv.x-.5));
+    float bounce=smoothstep(0.,.20,edge)*cabinet;
+    vec3 brass=vec3(.86,.548,.24);
+    vec3 counter=base*(.71+.29*reveal-.45*shadow)+brass*(.129*bounce+.51*bevel);
+    base=mix(base,counter,glass*resolved);
+
+    // From a drone most reflected rays meet the pavement first. Avoid
+    // building a whole opposite elevation for them, or the sky below it.
+    vec3 r=reflect(ray,n);
+    bool east=pos.x>4000.;
+    float depth=east?(abs(n.z)>.8?9.5:10.4):19.8;
+    vec3 hit=pos+r*(depth/incidence);
+    float above=hit.y-(east?25.25:28.84);
+    vec3 stone=lighting==2?vec3(.143,.17,.22):vec3(.696,.651,.58);
+    vec3 reflected=stone*.47;
+    if(above> -1. && above<22.) {
+        vec2 origin=east?vec2(4128.,-4186.):vec2(3481.,-4175.);
+        vec2 bay=vec2(dot(tangent,hit.xz-origin),above)/vec2(2.84,3.21);
+        float soft=min(.26,.021+.00035*(dist+depth/(incidence*incidence)));
+        vec2 window=1.-smoothstep(vec2(.20,.302)-soft,vec2(.20,.302)+soft,abs(fract(bay)-.5));
+        vec3 wall=mix(stone,lighting==2?vec3(.69,.362,.165):vec3(.272,.323,.34),window.x);
+        if(above>2.5) {
+            vec3 pane=vec3(.154,.226,.312);
+            if(lighting==2) {
+                float warm=smoothstep(.57,.76,noise21(floor(bay)))*(1.-smoothstep(.085,.244,soft));
+                pane=mix(vec3(.033,.06,.113),vec3(.98,.55,.215),warm);
+            }
+            vec3 upper=mix(stone,pane,.84*window.x*window.y);
+            wall=mix(wall,upper,smoothstep(2.5,3.1,above));
+        }
+        reflected=mix(reflected,wall,smoothstep(-1.,.52,above));
+    }
+    if(above>17.)reflected=mix(reflected,atmosphere(r),smoothstep(17.,22.,above));
+    float rim=1.-incidence;
+    float weight=(.118+.39*rim*rim)*(1.-smoothstep(41.,78.,dist));
+    return mix(base,reflected,glass*weight);
+}
+
+// Diffuse spill from a finite luminous strip, measured in metres from
+// the glazing. The opening is above the floor, so illuminance fades at the
+// plinth. The projected penumbra widens away from the recess and mullions.
+float windowPool(vec3 p,vec3 centre,vec2 outwards,float halfWidth,float pitch) {
+    vec3 d=p-centre;
+    float x=dot(d.xz,vec2(outwards.y,-outwards.x));
+    float z=dot(d.xz,outwards);
+    float reach=clamp(z,0.,4.);
+    float soft=.093+.37*reach;
+    float aperture=1.-smoothstep(halfWidth-soft,halfWidth+soft,abs(x));
+    float shade=abs(fract(x/pitch)-.5)*pitch;
+    aperture*=1.-.56*(1.-smoothstep(.015,.05+soft,shade))/(1.+reach*reach*4.);
+    float spread=1./(1.+.47*reach*reach);
+    float height=1.-smoothstep(.40,.79,abs(d.y));
+    return aperture*height*smoothstep(-.075,.46,z)*(1.-smoothstep(2.24,4.35,z))*spread;
+}
+vec3 clignancourtPavement(vec3 p) {
+    // Select the nearest aperture before evaluating the penumbra. Only
+    // the Zinc corner and the market/pastry overlap need extra strips.
+    vec4 opening; // centre, half width
+    vec3 frame;   // outward normal, mullion pitch
+    float pool=0., gain=1.;
+    if(p.x>4098. && p.x<4139.) {
+        if(p.z< -4170. && p.x>4119.) {
+            pool+=windowPool(p,vec3(4131.4,24.91,-4184.74),vec2(.356,-.934),3.78,2.526);
+            pool+=windowPool(p,vec3(4125.4,25.24,-4180.22),vec2(-.939,-.344),3.12,2.093);
+        }
+        // Au Levain, wine merchant, bookshop, florist and alterations.
+        if(p.z< -4180.) {
+            opening=vec4(4116.04,25.26,-4189.32,3.63);
+            frame=vec3(.939,.344,2.44);
+        } else if(p.z< -4164.) {
+            if(p.x<4116.) {
+                opening=vec4(4110.72,25.45,-4174.74,2.86);
+                frame=vec3(.939,.344,1.91);
+                gain=.40;
+            } else {
+                opening=vec4(4122.01,25.46,-4170.97,2.93);
+                frame=vec3(-.939,-.344,1.96);
+            }
+        } else if(p.z> -4158.) {
+            if(p.x<4108.) {
+                opening=vec4(4101.66,25.94,-4149.74,2.62);
+                frame=vec3(.939,.344,1.76);
+                gain=.40;
+            } else {
+                opening=vec4(4114.16,25.78,-4149.28,3.92);
+                frame=vec3(-.939,-.344,2.73);
+            }
+        } else return vec3(0.);
+    } else if(p.x>3475. && p.x<3507.) {
+        // Damrémont. The pastry window slightly overlaps the market.
+        const vec4 pastry=vec4(3496.25,28.89,-4159.69,2.57);
+        const vec3 framing=vec3(-.903,-.43,1.73);
+        if(p.x<3490.) {
+            opening=vec4(3481.49,28.86,-4174.71,3.98);
+            frame=vec3(.959,.282,2.66);
+        } else if(p.z< -4164.) {
+            opening=vec4(3501.96,28.59,-4171.66,4.20);
+            frame=vec3(-.903,-.43,2.81);
+            if(p.z> -4167.)
+                pool=windowPool(p,pastry.xyz,framing.xy,pastry.w,framing.z);
+        } else {
+            opening=pastry;
+            frame=framing;
+        }
+    } else return vec3(0.);
+    pool+=gain*windowPool(p,opening.xyz,frame.xy,opening.w,frame.z);
+    return vec3(.481,.238,.091)*pool;
+}
+
+// Short washes on six surveyed elevations. Constrain lateral spill to the
+// front plane so the opposite block, street and roof remain in shadow.
+float xiWash(vec3 p, vec3 n, vec3 base, vec2 outwards, vec3 limits, float spacing) {
+    vec3 d=p-base;
+    vec2 local=vec2(dot(d.xz,vec2(outwards.y,-outwards.x)),dot(d.xz,outwards));
+    float face=1.-smoothstep(limits.z*.45,limits.z,abs(local.y));
+    float rim=1.-smoothstep(limits.x-1.6,limits.x,abs(local.x));
+    float fade=smoothstep(-.2,1.9,d.y)*(1.-smoothstep(.76*limits.y,limits.y,d.y));
+    float cone=abs(fract(local.x/spacing+.5)-.5);
+    float beam=1.-smoothstep(.04,min(.54,.18+.026*max(0.,d.y)),cone);
+    float light=.25+.75*abs(dot(n,normalize(vec3(outwards.x,-.52,outwards.y))));
+    return face*rim*fade*light*(.21+.26*beam);
+}
+vec3 xiEvening(vec3 p,vec3 n,vec3 tint0) {
+    float a=0.;
+    if (p.z < -1040.)
+        a=xiWash(p,n,vec3(6171.1,20.67,-1322.9),vec2(.833,-.553),vec3(13.1,44.,5.3),4.7);
+    else if (p.z < -535.) {
+        if(p.x<5800.)
+            a=xiWash(p,n,vec3(5677.2,8.64,-669.56),vec2(-.968,.251),vec3(16.,18.,5.9),6.42);
+        else
+            a=xiWash(p,n,vec3(5948.40,9.3,-646.8),vec2(.673,-.74),vec3(13.75,19.,1.62),3.76);
+    } else if (p.z < -251.)
+        a=xiWash(p,n,vec3(6289.8,11.42,-421.83),vec2(-.822,.57),vec3(18.,58.,7.6),5.4);
+    else if (p.z < 35.)
+        a=xiWash(p,n,vec3(6576.1,11.02,-131.6),vec2(.593,.805),vec3(15.6,24.,3.8),4.22);
+    else
+        a=xiWash(p,n,vec3(6680.49,9.,499.47),vec2(-.928,.373),vec3(10.,19.5,3.8),3.5);
+    return tint0*vec3(1.,.693,.391)*a;
+}
+
 void main() {
 #ifdef IK_REFLECTED
     const bool mirror=true;
@@ -302,7 +459,7 @@ void main() {
         if(mirror) a=clamp(12.*pos.y*gl_FragCoord.w,0.,1.);
         else if(effects.z>.5) a=clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.);
         vec3 base=mat==58?ikBlockColour(tint.rgb,pos,ray,solar,lighting==2,options.zw,st):tint.rgb;
-        color=vec4(ikBackdrop(base,ray,solar,lighting==2,options.zw,dist,
+        color=vec4(ikBackdrop(base,pos.xz,ray,solar,lighting==2,options.zw,dist,
                               .5*(pos.y+abs(eyeTime.y))),a);
         return;
     }
@@ -312,6 +469,8 @@ void main() {
     float vis=sceneVisibility(pos,n,dist);
     vec3 fillTransfer=skyTransfer(pos,n,dist);
     vec3 c=tint.rgb;
+    if(paris==1 && pos.z<=-4096. && mat==0 && tag>=1 && tag<=5 && n.y>.55)
+        c=ornanoFinish(c,pos.xz,tag,dist);
 #ifndef IK_TRIM
     if(paris==1 && mat>=39 && mat<=41) beaubourgSurvey(mat,tag,st,dist,c,n);
     if(paris==1 && mat==33) parisArc(pos,st,tag,dist,c,n);
@@ -444,8 +603,18 @@ void main() {
 #ifndef IK_TRIM
     if(mat==1 || mat==2 || (paris==0 && mat==3))
         rgb=office(rgb,n,ray,light,dist,vis,mat,tag,ambient,incident);
-    if(mat>=45 && mat<=49 && !mirror)
-        rgb=streetFront(rgb,st,mat,tag,pos,n,ray,dist,lighting,gloss);
+    if(mat>=45 && mat<=49 && !mirror) {
+        vec2 uv=st;
+        bool north=mat==45 && paris==1 && pos.z< -4145. && pos.z> -4200. &&
+                   ((pos.x>4103. && pos.x<4139.) || (pos.x>3475. && pos.x<3507.));
+        // The left bay already has the espresso machine. Reframe the right
+        // bay on the stacked cups and menus. The stock atlas stays put.
+        if(north && tag==5 && pos.x>4127. && pos.x<4131. && pos.z< -4184.)
+            uv.x=.045+.636*uv.x;
+        rgb=streetFront(rgb,uv,mat,tag,pos,n,ray,dist,lighting,gloss);
+        if(north && dist<78.)
+            rgb=clignancourtGlass(rgb,uv,ray,n,dist,clamp(5.*gloss,0.,1.));
+    }
     if(paris==1 && mat==7 && tag==234)
         rgb=parisLantern(st,c,n,ray,light,lighting,options.zw);
     else if(mat==7 || mat==14) rgb=pow(c,vec3(1.68))*(lighting==2?3.9:2.55);
@@ -489,6 +658,10 @@ void main() {
         if(mat==30) {
             vec4 spray=fountainSpray(st,pos,ray,n,dist,tag,vis);
             coverage=spray.a;
+            if (paris==1 && abs(pos.x-7972.)<6. && abs(pos.z+831.42)<6.) {
+                coverage=min(.88,coverage*(tag==2 ? 1.95 : 1.55));
+                spray.rgb+=vec3(.076,.097,.108)*(lighting==2 ? .82 : 1.);
+            }
             rgb=spray.rgb;
         }
 #endif
@@ -553,6 +726,104 @@ void main() {
     else if(effects.z>.5)
         coverage=mat==30 ? 0. : clamp((5.-log2(gl_FragCoord.w))/18.,4./255.,248./255.);
 #endif
+    if (lighting==2 && paris==1 && pos.x>5650. && pos.x<6710. && pos.z> -1350. && pos.z<530.) {
+        if (mat==21 || mat==0 || mat==8 || mat==38)
+            rgb+=xiEvening(pos,n,c)*(1.-.52*storm);
+        if (mat==33 && abs(pos.x-6585.)<22. && abs(pos.z+122.)<20. && pos.y<16.)
+            rgb+=vec3(1.09,.696,.292);
+    }
+    // Bell tower, tympanum and civic entrance at Jules Joffrin.
+    if (lighting==2 && paris==1 && pos.x>4015. && pos.x<4102. && pos.z> -4046. && pos.z< -3905. &&
+        (mat==21 || mat==0 || mat==8 || mat==38)) {
+        float a=xiWash(pos,n,vec3(4044.38,31.,-3918.37),vec2(.34,-.94),vec3(18.,30.,5.4),5.5);
+        a+=xiWash(pos,n,vec3(4061.42,30.,-3961.28),vec2(-.371,.928),vec3(14.,25.,5.4),5.8);
+        vec3 t=pos-vec3(4088.82,46.,-4030.84);
+        a+=.29*(1.-smoothstep(5.,8.,length(t.xz)))*smoothstep(-2.,4.,t.y)*(1.-smoothstep(13.,20.,t.y));
+        rgb+=c*vec3(.89,.59,.35)*a*(1.-.52*storm);
+    }
+    if(lighting==2 && mat!=14) rgb+=c*m2PlatformLight(pos,n.y);
+    // Warm grazers along the west front, belfry and civic portico.
+    if (lighting==2 && paris==1 && pos.x>7090. && pos.x<8040. && pos.z> -1270. && pos.z< -260. &&
+        (mat==21 || mat==0 || mat==8 || mat==38)) {
+        float a=0.;
+        if (pos.z< -1190. && pos.x<7150.) {
+            a=xiWash(pos,n,vec3(7124.,39.,-1234.),vec2(-.93674,.35),vec3(15.,31.,4.),5.64);
+            vec3 t=pos-vec3(7129.62,65.,-1236.1);
+            a+=.29*(1.-smoothstep(7.5,10.,length(t.xz)))*smoothstep(-2.,5.,t.y)*
+               (1.-smoothstep(20.,46.,t.y));
+        } else if (pos.x>7980. && pos.z< -800.)
+            a=xiWash(pos,n,vec3(8009.,59.45,-851.85),vec2(-.885,.466),vec3(29.,34.,5.),4.48);
+        else if (pos.x<7320. && pos.z> -312.)
+            a=xiWash(pos,n,vec3(7296.,28.,-292.),vec2(-.885,.465),vec3(16.,13.,4.),4.);
+        else if (pos.x>7525. && pos.x<7580. && pos.z> -453. && pos.z< -384.)
+            a=.57*xiWash(pos,n,vec3(7548.,56.,-423.),vec2(-.885,.465),vec3(24.,20.,6.),5.);
+        rgb+=c*vec3(1.,.693,.391)*a*(1.-.52*storm);
+    }
+    // Two glazed sheds above the platforms. Filtered light under the
+    // skylights and warm pools under the pendants share the same local axes.
+    if(paris==1 && pos.x>6010. && pos.x<6750. && pos.z>850. && pos.z<1690. && pos.y<36.) {
+        bool night=lighting==2;
+        float diffuse=0.;
+        if(pos.z>1300.) {
+            vec2 d=pos.xz-vec2(6086.5,1414.1);
+            vec2 uv=vec2(dot(d,vec2(.646,-.763)),dot(d,vec2(.763,.646)));
+            float span=abs(mod(uv.x,43.6)-21.8);
+            float under=1.-smoothstep(33.9,34.49,pos.y+.428*span);
+            float end=(1.-smoothstep(195.,201.,uv.y))*smoothstep(-16.,1.,uv.y);
+            float mask=smoothstep(-.8,1.,uv.x)*(1.-smoothstep(86.7,88.,uv.x));
+            float pane=1.-smoothstep(8.,20.,span);
+            float pools=.5+.5*cos(.314159*uv.y-3.21);
+            diffuse=mask*under*end*(night ? .18+.085*pools+.07*pane : .19+.145*pane);
+            if(mat==0 && (tag==232 || tag==233)) {
+                // Painted metal and the continuous train windows have no stone grain.
+                float rim=1.-clamp(abs(dot(ray,n)),0.,1.);
+                vec3 r=reflect(ray,n);
+                vec3 sheen=vec3(.29,.387,.5)*(.4+.56*smoothstep(-.22,.58,r.y));
+                sheen*=night ? .37 : 1.;
+                rgb=tint.rgb*light+sheen*(tag==233 ? .36+.4*rim*rim : .061+.22*rim*rim);
+                c=tint.rgb;
+            }
+            if(mat==0 && tag==235) {
+                vec3 transmission=night ? vec3(.115,.151,.22) : vec3(.665,.764,.855);
+                rgb=transmission*(1.-.4*storm)*(.86+.14*pane);
+            }
+            if(mat==0 && tag==234) rgb+=vec3(.7,.04,.01);
+        } else if(pos.x>6400. && pos.x<6476. && pos.z<957.) {
+            vec2 d=pos.xz-vec2(6437.75,920.5);
+            vec2 uv=abs(vec2(dot(d,vec2(.470,-.883)),dot(d,vec2(.883,.470))));
+            float mask=(1.-smoothstep(22.,24.5,uv.x))*(1.-smoothstep(15.,17.25,uv.y));
+            diffuse=mask*(1.-smoothstep(13.45,17.1,pos.y))*(night ? .227 : .288);
+        }
+        rgb+=c*(night ? vec3(1.,.823,.609) : vec3(1.,.955,.897))*diffuse*
+             (.81+.19*n.y)*(1.-.24*storm);
+        if(mat==0 && tag==231)
+            rgb+=night ? vec3(.68,.57,.39) : vec3(.34,.36,.38);
+    }
+    // Gare de Lyon, Ledru-Rollin and Aligre. Use material tags only inside
+    // this district, preserving the original lighting of the rest of Paris.
+    if (lighting==2 && paris==1 && pos.x>6010. && pos.x<6750. && pos.z>850. && pos.z<1690.) {
+        if(mat==0 && tag==229) rgb+=vec3(.90,.90,.76);
+        else if(mat==0 && tag==230) rgb+=vec3(.38,.17,.046);
+        else if(mat==0 && tag==236) rgb+=vec3(.124,.064,.023);
+        else if(mat==21 || mat==0 || mat==8 || mat==38) {
+            float a=0.;
+            if(pos.z>1310. && pos.x<6160.) {
+                a=xiWash(pos,n,vec3(6102.56,12.,1370.56),vec2(-.763,-.646),vec3(43.,32.,5.4),7.61);
+                vec3 d=pos-vec3(6078.3,11.7,1401.69);
+                float r=length(d.xz);
+                a+=smoothstep(1.,9.,d.y)*(1.-smoothstep(6.6,10.2,r))*
+                   (.21+.21*smoothstep(23.,35.,d.y))*(.63+.37*abs(n.y));
+            } else if(pos.z<994. && pos.x<6200.)
+                a=xiWash(pos,n,vec3(6178.5,6.6,964.),vec2(.879,.477),vec3(11.,33.,5.),3.42);
+            else if(pos.z<985. && pos.x>6390.)
+                a=xiWash(pos,n,vec3(6452.6,8.15,929.6),vec2(.883,.470),vec3(16.,16.,3.),4.);
+            rgb+=c*vec3(1.,.693,.391)*a*(1.-.52*storm);
+        }
+    }
+    if(paris==1 && lighting==2 && mat==0 && tag==2 && n.y>.68 &&
+       pos.z< -4140. && pos.z> -4200. && dist<124.) {
+        rgb+=c*clignancourtPavement(pos)*(1.-smoothstep(75.,124.,dist));
+    }
     vec3 bare=rgb;
     if(storm>0.) rgb=weather(rgb,n,ray,vis,mat,gloss);
 #ifndef IK_TRIM
@@ -571,7 +842,9 @@ void main() {
 #endif
     // Apply the same display transform as the near pass before adding
     // sky radiance. Otherwise contrast and the shoulder wash out proxies.
+    float extinction=ikCityFade(dist,eyeTime.y,paris);
+    if(paris==1) extinction=max(extinction,ikParisMist(pos.xz,dist,options.zw));
     rgb=ikAir(displayColor(rgb),ray,solar,lighting==2,options.zw,paris,dist,
-              .5*(pos.y+abs(eyeTime.y)),ikCityFade(dist,eyeTime.y,paris));
+              .5*(pos.y+abs(eyeTime.y)),extinction);
     color=vec4(rgb,coverage);
 }

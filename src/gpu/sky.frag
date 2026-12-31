@@ -17,7 +17,7 @@ void main(){
     float wet=options.z+options.w;
     vec2 p=vec2(atan(d.x,-d.z)*.15915494+.57,1.-asin(h)*.63661977);
     vec3 air=textureLod(clouds,p+vec2(.00023*eyeTime.w,0.),0.).rgb*2.;
-    vec3 horizon=ikClearRim(d,sunLight.xyz,dusk);
+    vec3 horizon=options.x==1.?ikParisClear(d,sunLight.xyz,dusk):ikClearRim(d,sunLight.xyz,dusk);
     vec3 c;
     if(dusk){
         float west=pow(s,5.);
@@ -31,7 +31,9 @@ void main(){
         c+=vec3(.56,.241,.077)*pow(s,22.)+vec3(.782,.477,.139)*pow(s,402.);
         c+=vec3(1.,.8,.65)*smoothstep(.99989,.99996,s);
     }
-    c=mix(horizon,c,smoothstep(-.044,.072,d.y));
+    // Meet the terrain and reflected horizon at exactly the same radiance.
+    float ramp=options.x==1.?smoothstep(0.,dusk?.083:.146,d.y):smoothstep(-.044,.072,d.y);
+    c=mix(horizon,c,ramp);
     vec3 bank=ikCloudRim(options.w,dusk);
     bank*=mix(1.,.56+.61*dot(air,vec3(.3,.595,.105)),smoothstep(.0,.3,h));
     color=vec4(mix(c,bank,wet),1.);

@@ -17,6 +17,7 @@
 #include "gpu/facades_060.hpp"
 #include "gpu/facades_061.hpp"
 #include "gpu/seine_pass.hpp"
+#include "gpu/est_inspection.hpp"
 #ifdef IKAROS_SEINE_FILM
 #include "gpu/seine_film.hpp"
 #endif
@@ -42,14 +43,38 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.67.0";
-constexpr auto usage = R"(IKAROS 0.67.0 • SDL GPU / Vulkan
+constexpr auto version = "0.70.0-rc.1";
+constexpr auto usage = R"(IKAROS 0.70.0-rc.1 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..95] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+  --derniere-rame         suivre la ligne 2 de Barbès à La Chapelle en Sport
+  --barbes                départ GPS face au viaduc de la ligne 2
+  --barbes-poses          vérifier les trajectoires de la ligne 2 sur CPU
+  --barbes-hors-ecran     survoler le viaduc et le nord du 18e hors écran
+  --clignancourt           départ GPS boulevard Ornano, face à la porte de Clignancourt
+  --plein-ecran            lancer le vol en plein écran
+  --jules-joffrin          départ GPS face au métro et au manège, R pour revenir
+  --pere-lachaise          départ en GPS face à la porte principale
+  --gambetta               décoller face à la mairie du 20e, touche R pour recommencer
+  --gare-de-lyon           départ du parvis face au hall 1, touche R pour recommencer
   --montorgueil            vol libre vers le Sentier
   --facades-poses          vérifier les 16 cadrages sur CPU, sans affichage
   --facades-avant          huit façades de référence en plein écran, Extrême 110 %
   --facades-apres          mêmes cadrages avec les ressources révisées
   --seine-hors-ecran       survols et trois chronos sans fenêtre, avec relevés mémoire
+  --onze-poses             vérifier les trajectoires du 11e sur CPU
+  --douze-poses            vérifier les trajectoires du 12e sur CPU
+  --vingt-poses            vérifier les trajectoires du 20e sur CPU
+  --nord-poses            vérifier les trajectoires du 18e sur CPU
+  --ornano-poses            vérifier les trajectoires du nord du 18e sur CPU
+  --onze-hors-ecran        survoler le 11e hors écran
+  --douze-hors-ecran       survoler le 12e hors écran
+  --vingt-hors-ecran       survoler le 20e hors écran
+  --nord-hors-ecran       survoler le 18e hors écran
+  --ornano-hors-ecran       survoler le nord du 18e hors écran
+  --halles-poses           vérifier les accès du 12e sur CPU
+  --halles-hors-ecran      gare de Lyon et Aligre hors écran
+  --est-poses              vérifier les positions de Paris Est sur CPU
+  --est-hors-ecran         survoler Paris Est sans fenêtre, vues et temps par image
   --seine-poses            vérifier les survols des quais sur CPU
   --seine-{avant,apres}    vues de jour et du soir, chronos et mémoire en plein écran
   --film-cathedrale        filmer les 12 portes en FPV à 60 i/s sur 780M, avec FFmpeg
@@ -135,13 +160,37 @@ F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  carte si disponible, sinon muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.67.0 • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.70.0-rc.1 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..95] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
+  --derniere-rame         track metro line 2 from Barbès to La Chapelle in Sport
+  --barbes                GPS takeoff facing the metro viaduct
+  --barbes-poses          check line 2 poses on CPU
+  --barbes-hors-ecran     fly along the viaduct and the north of Paris offscreen
+  --clignancourt           start on boulevard Ornano facing Porte de Clignancourt
+  --fullscreen             start the flight in fullscreen
+  --jules-joffrin          GPS start facing the metro and carousel, R to reset
+  --pere-lachaise          start in GPS facing the main gate
+  --gambetta               start at Place Gambetta, press R to restart
+  --gare-de-lyon           start on the forecourt facing Hall 1, press R to restart
   --montorgueil            free flight towards Sentier
   --facades-poses          check all 16 camera positions on CPU, without a display
   --facades-avant          eight baseline facades in fullscreen, Extreme 110%
   --facades-apres          same cameras with revised resources
   --seine-hors-ecran       flyovers and three timed laps without a window, with memory samples
+  --onze-poses             check 11th district poses on CPU
+  --douze-poses            check 12th district poses on CPU
+  --vingt-poses            check 20th district poses on CPU
+  --nord-poses            check 18th district poses on CPU
+  --ornano-poses            check northern 18th district poses on CPU
+  --onze-hors-ecran        fly the 11th district offscreen
+  --douze-hors-ecran       fly the 12th district offscreen
+  --vingt-hors-ecran       fly the 20th district offscreen
+  --nord-hors-ecran       fly the 18th district offscreen
+  --ornano-hors-ecran       fly the northern 18th district offscreen
+  --halles-poses           check station and market access on CPU
+  --halles-hors-ecran      fly through the station and market offscreen
+  --est-poses              check eastern Paris camera paths on the CPU
+  --est-hors-ecran         fly over eastern Paris offscreen, frames and timings
   --seine-poses            check riverside camera paths on the CPU
   --seine-{avant,apres}    day and dusk views, full-screen flights and memory
   --film-cathedrale        record all 12 gates in FPV at 60 fps on 780M with FFmpeg
@@ -237,6 +286,10 @@ struct Options {
     bool navigationParis = false, verrieresSport = false, verrieresFilm = false, hallesSport = false, sentierSport = false;
     bool gares = false, galeries = false, boulevards = false, vivienne = false;
     bool canal = false, rivedroite = false, marais = false, chatelet = false, monuments = false, surveyTour = false, profiles = false;
+    bool estTest = false;
+    int districtTest = 0;
+    bool lyonForecourt = false, gambetta = false, lachaise = false, joffrin = false;
+    bool lastTrain = false, barbes = false, clignancourt = false, fullWindow = false;
     bool urbanTest = false, groundTest = false, seineTest = false, cathedralMovie = false;
     bool facades = false, facadesAfter = false, paris058 = false, paris059 = false, paris060 = false, paris061 = false;
     const ik::endurance::Route *longFlight = nullptr;
@@ -265,13 +318,21 @@ struct Options {
         paris059 = argc == 2 && (routeName == "--paris059-avant" || routeName == "--paris059-apres");
         paris060 = argc == 2 && (routeName == "--paris060-avant" || routeName == "--paris060-apres");
         paris061 = argc == 2 && (routeName == "--paris061-avant" || routeName == "--paris061-apres");
+        if (argc == 2 && routeName == "--onze-hors-ecran") districtTest = 11;
+        if (argc == 2 && routeName == "--douze-hors-ecran") districtTest = 12;
+        if (argc == 2 && routeName == "--vingt-hors-ecran") districtTest = 20;
+        if (argc == 2 && routeName == "--nord-hors-ecran") districtTest = 18;
+        if (argc == 2 && routeName == "--barbes-hors-ecran") districtTest = 218;
+        if (argc == 2 && routeName == "--ornano-hors-ecran") districtTest = 118;
+        if (argc == 2 && routeName == "--halles-hors-ecran") districtTest = est_inspection::insideTwelfth;
+        estTest = districtTest || (argc == 2 && routeName == "--est-hors-ecran");
         const bool seineOffscreen = argc == 2 && routeName == "--seine-hors-ecran";
         seineTest = seineOffscreen || (argc == 2 && (routeName == "--seine-avant" || routeName == "--seine-apres"));
         cathedralMovie = argc == 2 && routeName == "--film-cathedrale";
-        if (seineTest || cathedralMovie || paris061 || paris060 || paris059 || paris058 ||
+        if (estTest || seineTest || cathedralMovie || paris061 || paris060 || paris059 || paris058 ||
             (argc == 2 && (routeName == "--facades-avant" || routeName == "--facades-apres"))) {
             facades = bench = medium = taa = true;
-            offscreen = seineOffscreen;
+            offscreen = estTest || seineOffscreen;
             facadesAfter = seineOffscreen || routeName.ends_with("-apres");
             cinemaScale = 110;
             return;
@@ -499,6 +560,10 @@ struct Options {
         bool chosen = false;
         for (int i = 1; i < argc; ++i) {
             std::string_view a(argv[i]);
+            if (a == "--plein-ecran" || a == "--fullscreen") {
+                fullWindow = true;
+                continue;
+            }
             if (a == "--demo") {
                 demo = true;
                 continue;
@@ -534,6 +599,20 @@ struct Options {
                 demo = true;
                 bench = a != "--rivoli";
                 site = rivoli ? 16 : 0;
+            } else if (a == "--derniere-rame") {
+                lastTrain = true;
+            } else if (a == "--barbes") {
+                barbes = true;
+            } else if (a == "--clignancourt") {
+                clignancourt = true;
+            } else if (a == "--jules-joffrin" || a == "--joffrin") {
+                joffrin = true;
+            } else if (a == "--pere-lachaise") {
+                lachaise = true;
+            } else if (a == "--gambetta") {
+                gambetta = true;
+            } else if (a == "--gare-de-lyon") {
+                lyonForecourt = true;
             } else if (a == "--montorgueil" || a == "--rue-montmartre") {
                 site = int(parisSites.size()) + (a == "--rue-montmartre");
             } else if (a == "--grand-cerf" || a == "--bourg-abbe") {
@@ -558,6 +637,10 @@ struct Options {
             } else
                 throw std::invalid_argument(usage);
         }
+        if ((lyonForecourt || gambetta || lachaise || joffrin || clignancourt || barbes || lastTrain) && demo)
+            throw std::invalid_argument(usage);
+        if (lastTrain && (eco || noel))
+            throw std::invalid_argument(usage);
         if (((cinemaScale || balanced) && (medium || bench || eco)) || (medium && eco) || (noel && bench) || (bench && !paris && !medium) ||
             (bench && argc != 2 && !(argc == 3 && taa)))
             throw std::invalid_argument(usage);
@@ -792,6 +875,30 @@ struct Game {
             // Keep historical workloads comparable. Quality presets alone
             // must never start rain or snow in free flight or a demo.
             pilot.weather = 3;
+        if (options.lastTrain) {
+            pilot.startLastTrain();
+            showFps = true;
+        } else if (options.barbes) {
+            pilot.startBarbes();
+            showFps = true;
+        } else if (options.clignancourt) {
+            pilot.startClignancourt();
+            showFps = true;
+        } else if (options.joffrin) {
+            pilot.startJoffrin();
+            showFps = true;
+        } else if (options.lachaise) {
+            pilot.startLachaise();
+            showFps = true;
+        } else if (options.gambetta) {
+            pilot.startGambetta();
+            showFps = true;
+        } else if (options.lyonForecourt) {
+            pilot.startLyon();
+            showFps = true;
+        }
+        if (!options.bench && !pilot.demo && pilot.follow.mission.elevated)
+            pilot.follow.best = passport::LastTrain::load();
         std::cout << "IKZ1 • " << draw.localZones() << " • " << draw.localBytes() << " B" << std::endl;
         // A missing or stale optional volume must never prevent manual play.
         // Evidence for these workloads must use the complete light set.
@@ -966,9 +1073,14 @@ struct Game {
         pilot.followFrame(float(w) / h);
         const auto &tracking = pilot.follow.mission;
         if (!bench && !pilot.demo && pilot.follow.enabled && !pilot.follow.reference && !finished &&
-            tracking.done && !tracking.interrupted() &&
-            !passport::saveTrain(tracking.score.total(), &pilot.follow.reward))
-            std::cerr << "IKAROS • Saint-Lazare • Écriture du record impossible\n";
+            tracking.done && !tracking.interrupted()) {
+            if (tracking.elevated) {
+                if (!pilot.follow.finish(true))
+                    std::cerr << "IKAROS • Dernière rame • Écriture du record impossible\n";
+            } else if (!passport::saveTrain(tracking.score.total(), &pilot.follow.reward)) {
+                std::cerr << "IKAROS • Saint-Lazare • Écriture du record impossible\n";
+            }
+        }
         auto &photo = pilot.photo;
         if (photo.active() && !pilot.paused && !pilot.f.crashed)
             photo.mission.sample(pilot.f, pilot.eye, pilot.dir, pilot.vertical, pilot.fov, float(w) / h);
@@ -1016,7 +1128,7 @@ struct Game {
                                          tr("Image Vulkan", "Vulkan frame"));
                 // This only warms the spatial cache. The normal 480 Hz queries
                 // remain authoritative. Include CPU work in the host interval.
-                if (!bench || pilot.f.rush.active) {
+                if (!bench || pilot.f.rush.active || pilot.follow.mission.elevated) {
                     try {
                         pilot.warmContacts();
                     } catch (...) {
@@ -2180,6 +2292,23 @@ int main(int argc, char **argv) try {
         std::cout << usage;
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--halles-poses") {
+        est_inspection::checkPoses(version, true, est_inspection::insideTwelfth);
+        return 0;
+    }
+    if (argc == 2 && (std::string_view(argv[1]) == "--est-poses" || std::string_view(argv[1]) == "--onze-poses" ||
+                      std::string_view(argv[1]) == "--barbes-poses" ||
+                      std::string_view(argv[1]) == "--ornano-poses" ||
+                      std::string_view(argv[1]) == "--nord-poses" ||
+                      std::string_view(argv[1]) == "--vingt-poses" || std::string_view(argv[1]) == "--douze-poses")) {
+        est_inspection::checkPoses(version, true, std::string_view(argv[1]) == "--barbes-poses" ? 218 :
+                                                    std::string_view(argv[1]) == "--ornano-poses" ? 118 :
+                                                    std::string_view(argv[1]) == "--nord-poses" ? 18 :
+                                                    std::string_view(argv[1]) == "--vingt-poses" ? 20 :
+                                                    std::string_view(argv[1]) == "--douze-poses" ? 12 :
+                                                   std::string_view(argv[1]) == "--onze-poses" ? 11 : 0);
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--seine-poses") {
         seine_pass::checkPoses();
 #ifdef IKAROS_SEINE_FILM
@@ -2230,14 +2359,14 @@ int main(int argc, char **argv) try {
         if (options.record)
             movie.emplace(flightId, course);
         Display d;
-        const bool fullscreen = options.facades || options.mysteryTest || options.streetTest || options.trainTest || options.blueTest || options.verrieresSport || (options.longFlight && !options.offscreen) ||
+        const bool fullscreen = options.fullWindow || options.facades || options.mysteryTest || options.streetTest || options.trainTest || options.blueTest || options.verrieresSport || (options.longFlight && !options.offscreen) ||
                                 (options.configured && options.configured->fullscreen);
         const bool loading = options.configured && !options.bench && ik::startup::active();
         if (loading)
             ik::startup::signal(ik::startup::Stage::Device);
         pipelineStats = {options.startupTest};
         facade_benchmark::FlightMemory flightMemory;
-        if (options.seineTest)
+        if (options.seineTest || options.estTest)
             flightMemory.start(5000);
         else if (options.paris061 || options.paris060)
             flightMemory.start();
@@ -2247,12 +2376,15 @@ int main(int argc, char **argv) try {
         const auto start = startup_test::Clock::now();
         d.init(options.bench, options.medium, fullscreen, options.offscreen, loading);
         const auto deviceReady = startup_test::Clock::now();
-        if (options.paris && !options.bench && !options.demo && !options.districtTour &&
+        if (options.paris && !options.bench && !options.demo && !options.districtTour && !options.lyonForecourt && !options.gambetta &&
+            !options.lachaise && !options.joffrin && !options.clignancourt && !options.barbes && !options.lastTrain &&
             !(options.configured && options.configured->streetLaunch()))
             ik::parisTraffic(SDL_GetPerformanceCounter() / 1009);
         Game game(d, options);
         if (options.cathedralMovie) {
             filmCathedrale(game, stamp(), version);
+        } else if (options.estTest) {
+            est_inspection::run(game, stamp(), flightMemory, version, options.districtTest);
         } else if (options.seineTest) {
             seine_pass::run(game, stamp(), options.facadesAfter, flightMemory, version);
         } else if (options.paris061) {

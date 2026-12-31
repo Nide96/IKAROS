@@ -6,7 +6,7 @@
 namespace ik::rail {
 // Each stock has a trailer, a driving car and a sliding door leaf. Each
 // comes in two LODs in ParisActivity::groups. No coach is rebuilt in flight.
-constexpr int models = 3 * 3;
+constexpr int models = 4 * 3;
 namespace detail {
 struct Livery {
     F paint, stripe, door, roof;
@@ -14,6 +14,8 @@ struct Livery {
 constexpr Livery paint(Stock type) {
     if (type == Stock::Express)
         return {{.823, .842, .85}, {.69, .057, .216}, {.22, .27, .33}, {.39, .44, .49}};
+    if (type == Stock::M2)
+        return {{.90, .92, .91}, {.018, .52, .45}, {.78, .837, .84}, {.34, .385, .417}};
     if (type == Stock::Regional)
         return {{.81, .858, .88}, {.14, .38, .68}, {.24, .65, .88}, {.33, .39, .49}};
     return {{.924, .936, .915}, {.033, .614, .549}, {.82, .88, .92}, {.31, .374, .415}};
@@ -40,8 +42,12 @@ struct Builder {
             std::swap(z0, z1);
         m.quad({x, lo, z0}, {x, hi, z0}, {x, hi, z1}, {x, lo, z1}, col, mat);
     }
+    // M2 passenger glass retains material 1 by day and in the depth pass.
+    // The distant leaf has a single dark insert (material 0) instead of
+    // separate gasket and glass. Keep its silhouette and vertex budget.
+    static constexpr float m2Glass = .875f, m2Insert = .375f;
     // A clipped-corner glazing unit, with a drawn gasket left around it.
-    void pane(float x, float l, float r, float low, float high, float cut, F col, int mat) {
+    void pane(float x, float l, float r, float low, float high, float cut, F col, float mat) {
         const float k = std::min(cut, (r - l) * .2f);
         const F n = copysignf(1.f, x) * X;
         const F pts[]{{x, low, l + k},  {x, low, r - k},  {x, low + k, r},  {x, high - k, r},
@@ -50,7 +56,7 @@ struct Builder {
         for (F p : pts) {
             // Bake the falloff from the strip light into the glazing.
             const float light = mat == 1 ? std::lerp(.69f, 1.31f, (p.y - low) / (high - low)) : 1.f;
-            m.add(p, n, col * light, mat);
+            m.add(p, n, col * light, type == Stock::M2 && mat == 1 ? m2Glass : mat);
         }
         for (unsigned j = 1; j < 7; ++j)
             m.face(base, base + j, base + j + 1);
@@ -65,7 +71,8 @@ struct Builder {
         // Occupants remain in the vestibule for the entire return journey.
         for (float j : {-1.f, 1.f})
             panel(0.f, j * u, j * (.5f * q.leaf), floor, top, tyre);
-        pane(.009f, -u * .86f, u * .86f, sill, top - .095f, .07f, ink, 0);
+        pane(.009f, -u * .86f, u * .86f, sill, top - .095f, .07f, ink,
+             type == Stock::M2 && !fine ? m2Insert : 0.f);
         if (!fine)
             return;
         pane(.015f, -u * .735f, u * .735f, sill + .042f, top - .137f, .046f, F(.29, .375, .385), 1);
@@ -207,7 +214,7 @@ struct Builder {
     void side(float s) {
         const float x = s * w;
         float start = a;
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < q.doors(); ++i) {
             float center = q.door(cab, i), l = center - q.leaf, r = center + q.leaf;
             windows(s, start, l);
             vestibule(s, l, r);
@@ -225,7 +232,7 @@ struct Builder {
         m.quad(p(l, low), p(r, low), p(r, high), p(l, high), col, mat);
     }
     void cockpit() {
-        const bool fast = type == Stock::Express, metro = type == Stock::Metro;
+        const bool fast = type == Stock::Express, metro = type == Stock::Metro || type == Stock::M2;
         const F colors[]{
             c.roof, fast ? c.stripe : ink, metro ? c.stripe : fast ? c.paint : c.stripe, ink, ink, c.roof};
         for (int j = 0; j < 6; ++j)
@@ -419,7 +426,7 @@ inline unsigned glyph(char c) {
     constexpr unsigned codes[]{025755, 065656, 034443, 065556, 074647, 074644, 034553, 055755, 072227,
                                011152, 055655, 044447, 057755, 065555, 025552, 065644, 025573, 065655,
                                034216, 072222, 055557, 055552, 055775, 055255, 055222, 071247};
-    return c >= 'A' && c <= 'Z' ? codes[c - 'A'] : c == '1' ? 026227 : c == '5' ? 074616 : 0;
+    return c >= 'A' && c <= 'Z' ? codes[c - 'A'] : c == '1' ? 026227 : c == '2' ? 061247 : c == '5' ? 074616 : 0;
 }
 inline std::string_view destination(Site site, int sign) {
     switch (site) {
@@ -466,7 +473,8 @@ inline void markers(Mesh &m, const Car &car, const Service &s, int head, float r
         }
     if (range > 53.f)
         return;
-    const auto text = s.track && head > 0 ? std::string_view("BERTHIER") : destination(s.site, head);
+    const auto text = s.stock == Stock::M2 ? std::string_view(head > 0 ? "M2 NATION" : "M2 DAUPHINE")
+                     : s.track && head > 0 ? std::string_view("BERTHIER") : destination(s.site, head);
     const float w = min(.070f, 1.52f / float(text.size() * 4 - 1));
     float l = -.5f * (text.size() * 4 - 1) * w;
     for (char c : text) {
@@ -545,7 +553,7 @@ inline unsigned draw(Mesh &mesh, F eye, F view, double seconds, int quality, Bat
             // closed even when the opposite platform is being served.
             for (int side : {-1, 1}) {
                 const double open = c.sign * side == s.platform ? now.doors : 0.;
-                for (int d = 0; d < 2; ++d) {
+                for (int d = 0; d < q.doors(); ++d) {
                     const double z = q.door(c.cab, d);
                     for (double k : {-1., 1.})
                         instance(2, c.at(side * doorX(q, open), 0., z + k * (.5 + open) * q.leaf),

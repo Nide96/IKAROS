@@ -1,6 +1,7 @@
 #pragma once
 #include "sim.hpp"
 #include "flight_destination.hpp"
+#include "paris_outline.hpp"
 #include "i18n.hpp"
 #include <optional>
 #include <cstdio>
@@ -18,7 +19,7 @@ struct FlightMap : FlightDestination {
         bool landmark;
     };
     std::vector<Label> labels;
-    std::vector<Stroke> roads;
+    std::vector<Stroke> roads, border;
     F2 anchor{}, centre{}, half{};
     float metres = 1;
     int street = -1;
@@ -94,10 +95,29 @@ struct FlightMap : FlightDestination {
         centre = large ? (pos + target) * .5f : pos;
         auto d = glm::abs(target - pos);
         metres = large ? std::max({1.3f, d.x / (2 * half.x - 80), d.y / (2 * half.y - 80)}) : 1.65f;
+        border.clear();
+        parisBorder(centre, half - F2(1), metres, [&](F2 a, F2 b) {
+            // Merge short, nearly collinear strokes at city-wide scales.
+            // Never join distinct arcs clipped by the side of the panel.
+            if (!border.empty() && glm::distance(border.back().b, a) < .001f) {
+                auto &tail = border.back();
+                const auto u = b - tail.a, v = a - tail.a;
+                const float length = glm::length(u);
+                if (length < 12.f && std::abs(u.x * v.y - u.y * v.x) < .05f * length) {
+                    tail.b = b;
+                    tail.length = length;
+                    return;
+                }
+            }
+            if (const float length = glm::distance(a, b); length > .001f)
+                border.push_back({a, b, length});
+        });
         roads.clear();
         nearby(centre.x, centre.y, glm::length(half) * metres,
                [&](double x, double z, double X, double Z) { stroke(F2(x, z), F2(X, Z)); });
-        const size_t limit = !large ? 280 : editing ? 1700 : 2400;
+        // The contour and roads share the same fixed HUD vertex buffer.
+        const size_t budget = !large ? 280 : editing ? 1700 : 2400;
+        const size_t limit = budget - std::min(budget, border.size());
         if (roads.size() > limit) {
             std::nth_element(roads.begin(), roads.begin() + limit, roads.end(),
                              [](auto &a, auto &b) { return a.length > b.length; });
@@ -169,6 +189,8 @@ struct FlightMap : FlightDestination {
         d.box(x + 8, y + top, size.x, size.y, slate);
         for (auto &r : roads)
             d.line(origin + r.a, origin + r.b, expanded ? 1.6f : 1.15f, streetInk);
+        for (const auto &r : border)
+            d.line(origin + r.a, origin + r.b, expanded ? 2.3f : 1.8f, Color{1.f, .60f, .52f, 1.f});
         for (const auto &label : labels) {
             F2 q = origin + label.point;
             text(label.name, q.x + 1, q.y + 1, 13, ink, .5f);
@@ -206,7 +228,7 @@ struct FlightMap : FlightDestination {
         else
             std::snprintf(status, sizeof status, tr("Cap %03d°", "Heading %03d°"), bearing(n));
         if (expanded) {
-            text(tr("PARIS    /    VOL EN PAUSE", "PARIS    /    FLIGHT PAUSED"), x + 18, y + 23, 13, mint);
+            text(tr("PARIS · 62,85 km²    /    VOL EN PAUSE", "PARIS · 62.85 km²    /    FLIGHT PAUSED"), x + 18, y + 23, 13, mint);
             text(shorten(current, editing ? 29 : 40), x + 18, y + 47, 17, white);
             text("© OpenStreetMap", x + width - 22, y + height - bottom - 8, 11, white, 1);
             text(status, x + width - 18, y + 41, 20, amber, 1);

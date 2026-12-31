@@ -1,10 +1,29 @@
-# IKAROS · The First Flight
+# IKAROS · Dernière rame
 
 **Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Défis et carte](#défis-chrono-à-paris-et-perth) · [Vulkan](#commandes-vulkan) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
-**Simulateur de drone FPV pour Linux** · C++20 · SDL3 · OpenGL · Vulkan expérimental
+**Simulateur de drone FPV pour Linux** · C++20 · SDL3 · Vulkan et OpenGL · Paris, Perth et Val d’Or
 
-**Linux x86-64** · [Version stable](https://github.com/Nide96/IKAROS/releases/latest) · [Installer la 0.67.0](#jouer-sans-compiler) · [Compiler la 0.67.0](#compiler-le-jeu)
+**[0.70.0-rc.1 · Préversion Linux x86-64](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [Installer](#jouer-sans-compiler) · [Compiler](#compiler-le-jeu) · [Version stable](https://github.com/Nide96/IKAROS/releases/latest)
+
+[![Une rame de la ligne 2 franchit le viaduc de Barbès au soleil couchant](docs/metro/images/viaduc.jpg)](docs/metro/README.md)
+
+**Six mètres derrière la rame, de Barbès à La Chapelle.** Garde la cabine dans le viseur quand le métro d’en face débouche du virage. À l’entrée de la station, commence à freiner avant que l’écart se referme. Tu as 83 secondes pour tenir le cadre.
+
+| Depuis l’accueil | Premier geste |
+| --- | --- |
+| **M** · Suivre la ligne 2 | Survole le viaduc en Sport sous Vulkan. Au bilan, **Espace** relit ton meilleur vol. |
+| **I** · Découvrir Iéna | Apprends à passer sous le pont en GPS. |
+| **V** · Préparer mon vol | Cherche ta rue, choisis ton point de départ et vérifie le dégagement. |
+
+Paris passe de **53,81 à 62,85 km²**. Explore le Cirque d’Hiver, le hall de la gare de Lyon, la place Gambetta et les abords de Jules Joffrin. La carte compte **95 départs numérotés**, 5 358 voies et 90 repères. Le passeport réunit **74 défis** sur l’ensemble du jeu.
+
+[**Guide de vol · Les quatre quartiers, le barème et la relecture**](docs/metro/README.md) · [Mesures et limites](docs/metro/README.md#performances-et-limites) · [Changements depuis la 0.67.0](docs/metro/CHANGES.md)
+
+*Vue du jeu en 0.69.2-dev. © IGN · Ville de Paris / Immergis · © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright) · ODbL 1.0 · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits](CREDITS.md).*
+
+<details>
+<summary>Version 0.67.0 · Dans le sillage du drone</summary>
 
 ## [0.67.0 · Dans le sillage du drone](docs/v154/README.md)
 
@@ -23,6 +42,8 @@ Vise une arche du pont d’Iéna en GPS. Passe en Sport FPV et tente les **8,2 s
 *Le tournage et les mesures de la 0.67 proviennent de la version de développement 0.67.0-dev. Les résultats dépendent du trajet et du matériel.*
 
 © IGN · Immergis / Ville de Paris · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits de Paris](CREDITS.md) · [Données adaptées](assets/paris/NOTICE.txt) · [ODbL](assets/paris/)
+
+</details>
 
 <details>
 <summary>Film et guide de la 0.62.1 · Tuileries et Notre-Dame</summary>
@@ -70,7 +91,7 @@ https://github.com/user-attachments/assets/aea7eb09-86b1-412f-b3ef-9453e422402b
 
 Du lac du Val d’Or à la galerie Colbert à Paris, en passant par Elizabeth Quay à Perth. Pour revoir la cinématique depuis l’accueil du jeu, appuie sur **F7** ou **L1 / LB**.
 
-**Peux-tu retrouver le passage du Grand-Cerf à partir d’une photo ?** Ouvre **Défis photo** avec **D**, puis choisis **Paris Mystère**. Tu peux aussi partir de ta rue, suivre un train à Saint-Lazare ou courir sous les verrières de Paris. Le [passeport du pilote](#choisir-une-activité) regroupe **73 défis**, dont 50 lieux à photographier.
+**Peux-tu retrouver le passage du Grand-Cerf à partir d’une photo ?** Ouvre **Défis photo** avec **D**, puis choisis **Paris Mystère**. Tu peux aussi partir de ta rue, suivre un train à Saint-Lazare ou courir sous les verrières de Paris. Le [passeport du pilote](#choisir-une-activité) regroupe **74 défis**, dont 50 lieux à photographier.
 
 ## Paris, entre ciel et verre · IKAROS 0.40.0
 
@@ -150,7 +171,7 @@ De la place du Tertre au viaduc d’Austerlitz, découvre Paris au rythme du dro
 
 ### Où décoller
 
-- **[Paris](#voler-à-paris)** · 95 départs et environ **53,81 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
+- **[Paris](#voler-à-paris)** · 95 départs et environ **62,85 km²** de vol libre. Choisis **42 · Parvis du Sacré-Cœur** pour le panorama, **43 · Place du Tertre** pour les terrasses ou **40 · Nation** pour explorer le [prolongement depuis Bastille](docs/v63/paris-est.md).
 - **[Perth](#voler-à-perth)** · Pars d’Elizabeth Quay, passe sous la [passerelle reconstruite](docs/v76/README.md) et suis les promeneurs jusqu’au front de mer.
 - **[Val d’Or](#vol-libre)** · Retrouve le lac, les pontons et les trois anneaux. Le [chargement](docs/v75/README.md) a été revu sur les trois cartes.
 
@@ -327,9 +348,9 @@ Depuis la 0.19, le lanceur permet de choisir entre [OpenGL](docs/v21/README.md) 
 | [![Le drone au-dessus du lac entre les deux rives boisées](docs/media/flight-019/images/val-or.webp)](docs/media/flight-019/images/val-or.webp) | [![La Swan et les tours de Perth au soleil couchant](docs/media/flight-019/images/perth.webp)](docs/media/flight-019/images/perth.webp) | [![La façade et la coupole du palais Garnier](docs/media/flight-019/images/garnier.webp)](docs/media/flight-019/images/garnier.webp) |
 | [![Un anneau de slalom dans l’axe du drone](docs/media/flight-019/images/slalom.webp)](docs/media/flight-019/images/slalom.webp) | [![En approche de la passerelle éclairée d’Elizabeth Quay](docs/media/flight-019/images/sport.webp)](docs/media/flight-019/images/sport.webp) | [![Virage le long de la tour Eiffel à l’heure bleue](docs/media/flight-019/images/tour-eiffel.webp)](docs/media/flight-019/images/tour-eiffel.webp) |
 | [![Kayak et sillage près du chalet](docs/v27/lac-kayak.webp)](docs/v27/lac-kayak.webp) | [![Ferry devant la passerelle d’Elizabeth Quay](docs/v27/perth-ferry.webp)](docs/v27/perth-ferry.webp) | [![Sacré-Cœur sous la neige à l’heure bleue](docs/v25/montmartre.webp)](docs/v25/montmartre.webp) |
-| 2 pontons et 3 anneaux | 113 km² et 6 départs | Environ 53,81 km² et 95 départs |
+| 2 pontons et 3 anneaux | 113 km² et 6 départs | Environ 62,85 km² et 95 départs |
 
-Le tableau indique les zones de vol et les départs de la 0.67.0. Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
+Le tableau indique les zones de vol et les départs de la 0.70.0-rc.1. Clique sur une capture pour l’agrandir. Les deux premières rangées proviennent du [tournage sous OpenGL](docs/media/flight-019/README.md). La dernière montre les trois cartes sous Vulkan en 1 920 × 1 200.
 
 <details>
 <summary>Six vols à essayer depuis le terminal</summary>
@@ -369,6 +390,7 @@ Depuis l’accueil, clique sur une carte ou utilise la croix directionnelle, pui
 
 | Depuis l’accueil | Activité | Option après `--menu` |
 | --- | --- | --- |
+| **M** ou **L3** · Suivre la ligne 2 | [Dernière rame](docs/metro/README.md), de Barbès à La Chapelle en Sport | `--derniere-rame` |
 | **I** · Découvrir Iéna | Vol guidé en GPS sous le pont d’Iéna, au départ 01 | Depuis l’accueil |
 | **U** · Entrer dans le tunnel | **G** pour le vol libre au départ 95 ou **S** pour le sprint de huit portes | `--tuileries` pour le sprint |
 | **V** · Préparer mon vol | Choisir le départ, puis chercher une destination à Paris | `--navigation` ou `--ma-rue` |
@@ -384,19 +406,21 @@ Une fois en vol, **B**, **L1 + Haut** ou **LB + Haut** basculent entre GPS et Sp
 
 **L’heure bleue.** Décolle du Trocadéro en GPS. Vise 150 m au-dessus de la Seine, garde la tour Eiffel entière dans le cadre et stabilise-toi trois secondes. Déclenche avec **Entrée**, **F12** ou **Croix / A** pour enregistrer un PNG sans interface.
 
+**Dernière rame.** Depuis le plan, **M** montre la courbe et le freinage. Garde environ 6 m entre le drone et la cabine arrière. [Suivi, score et relecture](docs/metro/README.md#premier-essai).
+
 **Départ de Saint-Lazare.** En vol, appuie sur **Entrée** ou **Croix / A** pour déclencher le départ. Après trois secondes à quai, garde la cabine arrière dans le viseur à environ six mètres pendant 25 secondes en Sport. Le score tient compte du suivi, du cadrage, de la distance et de la fluidité.
 
-**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **73 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Le grade ne verrouille aucun défi.
+**Passeport du pilote.** Depuis l’accueil, ouvre le passeport hors ligne avec **K**, **Triangle** ou **Y**. Change d’onglet avec **Tab** ou **L1 / R1** (**LB / RB** sur Xbox). Dans le palmarès, choisis l’un des **74 défis** et appuie sur **Entrée** ou **Croix / A** pour le préparer. Une même énigme réussie à plusieurs niveaux compte une seule fois dans la progression. Le grade ne verrouille aucun défi.
 
-Le profil propose un défi compatible avec le moteur choisi. **21 chronos** fonctionnent sous OpenGL et Vulkan. Les **50 lieux photo**, **L’heure bleue** et **le suivi du train** nécessitent Vulkan. Après les 21 chronos sous OpenGL, le passeport propose un record à battre. Tous tes résultats restent visibles, même si tu changes de moteur.
+Le profil propose un défi compatible avec le moteur choisi. **21 chronos** fonctionnent sous OpenGL et Vulkan. Les **50 lieux photo**, **L’heure bleue** et **les deux suivis de train** nécessitent Vulkan. Après les 21 chronos sous OpenGL, le passeport propose un record à battre. Tous tes résultats restent visibles, même si tu changes de moteur.
 
 Ouvre directement le profil avec `./jouer.sh --passeport`. Si une mission réservée à Vulkan ne démarre pas, choisis **V** pour préparer un vol libre sous OpenGL, **C** pour un chrono ou **P** pour revoir le plan. Le lanceur conserve ta préférence graphique.
 
 ### Préparer un départ et naviguer
 
-**Ma rue.** Essaie `./jouer.sh --menu --ma-rue` pour commencer rue Montorgueil. Appuie sur **N** pour rechercher une autre voie, choisis une position sur la carte, puis règle la hauteur entre 2 et 30 m au-dessus du sol et le cap. **Espace** lance un stationnaire GPS si la zone est libre. En cas d’obstacle, déplace le point ou accepte le départ proposé avec **F**. La recherche porte sur les noms de voie. Le choix de l’emplacement précis se fait sur la carte.
+**Ma rue.** Essaie `./jouer.sh --menu --ma-rue` pour commencer rue Montorgueil. Appuie sur **N** pour rechercher une autre voie, choisis une position sur la carte, puis règle la hauteur entre 2 et 30 m au-dessus du sol et le cap. **Espace** lance un stationnaire GPS si la zone est libre. En cas d’obstacle, **F** ou **R3** montre un point voisin. **Entrée** le garde et **Échap** annule. Si la suggestion est un départ officiel, **F** le sélectionne directement. La recherche porte sur les noms de voie. Le choix de l’emplacement précis se fait sur la carte.
 
-**Changer de destination en vol libre.** Ouvre la carte avec **M**, puis la recherche avec **N**. Sur DualSense, utilise **L1 + Create**, puis **Carré**. Sur Xbox, utilise **LB + View**, puis **X**. Choisis parmi 4 593 voies et 46 repères parisiens. **F2** ajoute ou retire un favori et **Tab** filtre la liste. Confirme avec **Entrée** et referme la carte pour reprendre le vol. Le guidage indique une direction à vol d’oiseau.
+**Changer de destination en vol libre.** Ouvre la carte avec **M**, puis la recherche avec **N**. Sur DualSense, utilise **L1 + Create**, puis **Carré**. Sur Xbox, utilise **LB + View**, puis **X**. Choisis parmi 5 358 voies et 90 repères parisiens. **F2** ajoute ou retire un favori et **Tab** filtre la liste. Confirme avec **Entrée** et referme la carte pour reprendre le vol. Le guidage indique une direction à vol d’oiseau.
 
 **Carte des départs.** Depuis le plan de vol à Paris ou à Perth, clique sur la miniature à droite ou appuie sur **M** ou **L3** pour agrandir la carte hors ligne. **Liste** masque ou réaffiche les lieux et l’aperçu FPV. **M** ou **Échap** revient au plan de vol. Paris propose 95 départs prédéfinis, du **01 · Pont d’Iéna** au **95 · Tunnel des Tuileries**.
 
@@ -456,22 +480,22 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**IKAROS 0.67.0 · Linux x86-64**
+**IKAROS 0.70.0-rc.1 · Linux x86-64**
 
-Prends le paquet et le fichier de contrôle dans la [même publication](https://github.com/Nide96/IKAROS/releases/latest). Si le cycle Linux est encore en cours, tu peux [compiler la 0.67.0](#compiler-le-jeu).
+Choisis le paquet et le fichier de contrôle de la [même préversion](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1). Pour conserver la [version stable](https://github.com/Nide96/IKAROS/releases/latest), garde son AppImage ou sélectionne la branche Flatpak `stable`. [Compiler depuis les sources](#compiler-le-jeu).
 
-[Fiche de la version 0.67.0](https://github.com/Nide96/IKAROS/releases/tag/v0.67.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archives 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
+[Fiche de la version 0.70.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archives 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
-Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Paris compte **95 départs**. Le passeport regroupe **73 défis**, dont **19 chronos à Paris et 2 à Perth**. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
+Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Paris compte **95 départs**. Le passeport regroupe **74 défis**, dont **19 chronos à Paris et 2 à Perth**. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
 **Premier vol.** Même avec l’AppImage ou le Flatpak, le pilote graphique peut prendre un peu de temps pour préparer et mettre en cache les shaders adaptés à ton GPU. Les lancements suivants sont généralement plus rapides. Une mise à jour du jeu ou du pilote peut relancer cette étape.
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.67.0/IKAROS-0.67.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.67.0/IKAROS-0.67.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/IKAROS-0.70.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/IKAROS-0.70.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.67.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -480,16 +504,18 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.67.0-x86_64.AppImage
-./IKAROS-0.67.0-x86_64.AppImage
+chmod +x IKAROS-0.70.0-rc.1-x86_64.AppImage
+./IKAROS-0.70.0-rc.1-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
+
+**Profil commun aux branches Flatpak.** Cette préversion utilise `rc`. Ferme l’autre version avant de jouer. Pour revenir à la stable, utilise `flatpak run --user --branch=stable io.github.Nide96.IKAROS`. [Choisir sa branche](packaging/linux/README.md#flatpak-branches-and-shared-profile)
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.67.0-x86_64.flatpak
-flatpak run --user --branch=stable io.github.Nide96.IKAROS
+flatpak install --user --bundle IKAROS-0.70.0-rc.1-x86_64.flatpak
+flatpak run --user --branch=rc io.github.Nide96.IKAROS
 ```
 
 L’option `--diagnostic` affiche le pilote SDL, le GPU et la qualité retenue. `--check-maps` enregistre quatre captures de contrôle. Les données utilisateur sont sous `$XDG_DATA_HOME/ikaros` (par défaut `~/.local/share/ikaros`) pour l’AppImage et `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` pour le Flatpak. Les sauvegardes du projet source restent dans son dossier. [Fabrication et vérification des paquets](packaging/linux/README.md)
@@ -532,7 +558,7 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 **Prévois quelques minutes pour la première compilation**, selon la puissance de ta machine. IKAROS compile le jeu, prépare les cartes et, si Vulkan est activé, compile les shaders. Tu peux suivre la progression dans le terminal, puis sous le film. Laisse le lanceur ouvert jusqu’à l’apparition du menu.
 
-Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Dans le dossier des sources que tu souhaites compiler, vérifie le numéro de version puis lance le jeu. Pour cette version, la première commande doit afficher **0.67.0**.
+Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Dans le dossier des sources que tu souhaites compiler, vérifie le numéro de version puis lance le jeu. Pour cette version, la première commande doit afficher **0.70.0-rc.1**.
 
 ```bash
 cat packaging/linux/VERSION
@@ -578,13 +604,13 @@ Le code original est sous [licence MIT](LICENSE). Les modèles, photographies, t
 
 À Paris, à Perth et dans le Val d’Or, le drone garde sa puissance quelle que soit la durée du vol. Le chrono et la distance parcourue remplacent la jauge de batterie. Sous OpenGL, la Blackbox conserve la consommation théorique et les 36 000 derniers échantillons, soit environ 20 minutes de relecture. Le premier parcours et les exercices conservent la décharge, la température et la chute de tension sous charge.
 
-Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la limite et faire demi-tour. À Paris, le disque d’origine de 4 km de rayon, centré à l’est du pont d’Iéna, se prolonge le long du [faubourg Saint-Antoine jusqu’à Nation](docs/v63/paris-est.md). Avec le [prolongement vers Stalingrad](docs/v82/canal.md), la zone de vol couvre **53,81 km²**. Vers Vincennes, le décor se poursuit au-delà de la limite. Il n’y a pas de coupure radio liée à la distance. Les collisions, les immersions et la pause en cas de perte de focus restent actives.
+Le drone freine en arrivant au bord de la carte ou au plafond. On peut longer la limite et faire demi-tour. À Paris, le disque d’origine de 4 km de rayon, centré à l’est du pont d’Iéna, se prolonge le long du [faubourg Saint-Antoine jusqu’à Nation](docs/v63/paris-est.md). Avec les extensions vers [Stalingrad](docs/v82/canal.md), [Gambetta et la porte de Clignancourt](docs/metro/README.md), la zone de vol atteint **62,85 km²**. Vers Vincennes, le décor se poursuit au-delà de la limite. Il n’y a pas de coupure radio liée à la distance. Les collisions, les immersions et la pause en cas de perte de focus restent actives.
 
 ## Défis chrono à Paris et Perth
 
 Depuis l’accueil, appuie sur **C** pour ouvrir la carte des chronos. Choisis un parcours et valide avec **Entrée**. **Espace** lance le vol. Les reprises des secteurs 2 et 3 permettent de s’entraîner hors classement. Pour préparer un tour depuis les sources, essaie `./jouer.sh --menu --verrieres`.
 
-**Paris · Les deux parcours des Tuileries** · Choisis [Tuileries · Notre-Dame](docs/v147/README.md) pour les 12 balises ou **Tunnel des Tuileries** pour le sprint de huit portes. Chaque parcours a son propre record. Ces deux trajets portent le total à 21 chronos entre Paris et Perth. Le passeport suit 73 défis. Les 71 objectifs de la 0.54 suffisent toujours pour obtenir le grade « As du ciel ».
+**Paris · Les deux parcours des Tuileries** · Choisis [Tuileries · Notre-Dame](docs/v147/README.md) pour les 12 balises ou **Tunnel des Tuileries** pour le sprint de huit portes. Chaque parcours a son propre record. Ces deux trajets portent le total à 21 chronos entre Paris et Perth. Le passeport suit 74 défis. Les 71 objectifs de la 0.54 suffisent toujours pour obtenir le grade « As du ciel ».
 
 | Circuit Sport FPV | Distance approximative | Trajet |
 | --- | ---: | --- |
@@ -648,7 +674,7 @@ Sur les sprints, le drone attend en stationnaire, en **Sport FPV sans vent**. Fr
 
 [Comparer le relief, les ponts et les passages inférieurs](docs/v18/relief.html) · [Contrôles LiDAR et limites](docs/v18/README.md)
 
-Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **95 départs** sur environ **53,81 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
+Choisis **Vol → Paris → Vol libre** ou lance `./jouer.sh --paris` pour voler directement avec OpenGL. La carte hors ligne propose **95 départs** sur environ **62,85 km²** de zone de vol. Les départs **10**, **11** et **14** te rapprochent du Louvre, de la Conciergerie et de l’Opéra Garnier. Les 30 premiers départs gardent leurs numéros de la 0.22. Pour voir Paris depuis le parvis du Sacré-Cœur, choisis le départ **42** avec `./jouer.sh --vulkan --balanced --paris 42`. Le départ **15** reste orienté vers la basilique.
 
 **Où passer en FPV** · Choisis un repère sur la carte. Les départs 21 à 30 datent de la 0.22. La 0.40.0 ajoute les départs 44 à 59. En vol libre, les sites 56 à 95 affichent un plan rapproché à la place de l’aperçu vidéo.
 

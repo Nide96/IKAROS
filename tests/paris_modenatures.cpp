@@ -16,12 +16,12 @@ int main() {
         throw std::runtime_error("South elevation missing");
     // Isolate only the last IKA1 layer. Four sample points at 1.55 m already
     // touch existing geometry on the witness map. Trees must not validate a new rail.
-    constexpr unsigned pilot = 50, seriesWalls = ik::parisStreetFronts, trimBlocks = pilot + 2 * seriesWalls;
+    constexpr unsigned pilot = 50, seriesWalls = ik::parisLiveStreetFronts, trimBlocks = pilot + 2 * seriesWalls;
     CollisionMesh carved;
     std::ifstream input("assets/paris/modenatures.ikd", std::ios::binary);
     uint32_t header[2];
     if (!input.read(reinterpret_cast<char *>(header), sizeof(header)) || std::memcmp(header, "IKA1", 4) ||
-        header[1] != trimBlocks || m.blocks.size() < trimBlocks + 2)
+        header[1] != pilot + 2 * ik::parisStreetFronts || m.blocks.size() < trimBlocks + 2)
         throw std::runtime_error("Missing trim metadata");
     const auto last = m.blocks.size() - 1; // Iena aprons follow the last IKA1 layer.
     const auto first = last - trimBlocks;
@@ -33,7 +33,29 @@ int main() {
     unsigned extraTriangles = 0;
     for (size_t i = first; i < last; ++i) {
         const auto &b = m.blocks[i];
-        const auto row = i - first;
+        const auto row = i - first + (i - first >= cirqueTrimFirst ? 2 : 0);
+        if (row == cirqueTrimFirst + 2) {
+            // Validate the historical digest over the untouched archive, including
+            // the two Amelot pages retired from both live renderers and contacts.
+            auto offset = m.blocks[i - 1].offset + m.blocks[i - 1].bytes;
+            for (unsigned j = cirqueTrimFirst; j != cirqueTrimFirst + 2; ++j) {
+                uint32_t meta[3];
+                input.seekg(8 + 36 * j);
+                if (!input.read(reinterpret_cast<char *>(meta), sizeof(meta)) ||
+                    meta[1] != (j == cirqueTrimFirst ? 432u : 540u) || meta[2] > 512 * 1024)
+                    throw std::runtime_error("Amelot trim metadata");
+                std::vector<Bytef> data(meta[2]), raw(3 * meta[1] * sizeof(QuayVertex));
+                uLongf bytes = raw.size();
+                input.seekg(offset);
+                if (!input.read(reinterpret_cast<char *>(data.data()), data.size()) ||
+                    uncompress(raw.data(), &bytes, data.data(), data.size()) != Z_OK || bytes != raw.size())
+                    throw std::runtime_error("Amelot archive payload");
+                previousCRC = crc32(previousCRC, raw.data(), bytes);
+                offset += meta[2];
+            }
+            if (offset != b.offset)
+                throw std::runtime_error("Wrong trim blocks removed");
+        }
         if (b.part != part || b.layer != 2 || (b.detail != 58 && b.detail != 132) || b.overlayArea ||
             !b.count || b.count > 6500 || (row >= 34 && b.detail != (row % 2 ? 58u : 132u)))
             throw std::runtime_error("Wrong trim block");

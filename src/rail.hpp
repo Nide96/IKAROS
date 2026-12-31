@@ -8,13 +8,16 @@ namespace ik::rail {
 // Each consist stays on one unoccupied track. The fourteen rakes baked into the
 // station models are replaced in place or on a clear adjacent siding.
 enum class Site { Nord, Est, Lazare, Montparnasse, Austerlitz, Aerial, Bastille };
-enum class Stock { Express, Regional, Metro };
+enum class Stock { Express, Regional, Metro, M2 };
 struct Profile {
     Stock stock;
     double pitch, width, top, floor, wheel, cab, leaf; // width and leaf are half-widths
     constexpr double end() const { return (pitch - .50) / 2.; }
     constexpr double bogie() const { return pitch * .335; }
+    constexpr int doors() const { return stock == Stock::M2 ? 3 : 2; }
     constexpr double door(bool front, int i) const {
+        if (stock == Stock::M2)
+            return (i - 1) * (front ? 4.37 : 4.81) - (front ? .52 : 0.);
         // Keep the sliding pairs between consecutive posts on the
         // Bastille platform. The module of the canopy is 2.102 m.
         if (stock == Stock::Metro)
@@ -26,6 +29,8 @@ constexpr Profile profile(Stock stock) {
     switch (stock) {
     case Stock::Express:
         return {stock, 20.8, 1.41, 3.64, .675, .372, 4.12, .665};
+    case Stock::M2:
+        return {stock, 14.76, 1.175, 3.46, .96, .343, 1.35, .645};
     case Stock::Regional:
         return {stock, 18.6, 1.39, 3.61, .655, .366, 2.45, .70};
     default:
@@ -58,7 +63,7 @@ inline F nose(Profile q, int section) {
                            {.78, .772, .255},
                            {.69, .921, .355},
                            {.57, .984, .68}}};
-    const F p = rim[int(q.stock)][section];
+    const F p = rim[q.stock == Stock::M2 ? 2 : int(q.stock)][section];
     return {p.x * w, p.y * h, e - p.z * d};
 }
 
@@ -152,9 +157,10 @@ struct Service {
     double approach = 0.; // metres beyond the original rail bed
 
     const Track *track = nullptr;
+    double offset = 0.; // First stopping point along the surveyed track.
     double length() const { return profile(stock).pitch * count; }
     double travel() const { return strip - length(); }
-    double period() const { return dwell + 2. * run + 6.; }
+    double period() const { return dwell + 2. * run + (stock == Stock::M2 ? dwell : 6.); }
     bool parked() const { return run == 0.; }
     static constexpr double cruise = 10.5, ramp = 14.;
     double junction() const { return strip + 6. - approach; }
@@ -170,10 +176,15 @@ struct Service {
             return {0., 0., platform ? sm(.65, 2.20, t) * (1. - sm(dwell - 2.7, dwell - 1., t)) : 0.,
                     t < dwell * .5 ? -1 : 1};
         t -= dwell;
+        if (stock == Stock::M2 && t >= run && t < run + dwell) {
+            const double b = t - run;
+            return {travel(), 0., sm(.65, 2.20, b) * (1. - sm(dwell - 2.7, dwell - 1., b)),
+                    b < .5 * dwell ? 1 : -1};
+        }
         if (t >= run && t < run + 6.)
             return {travel(), 0., 0., t < run + 3. ? 1 : -1};
         const bool depart = t < run;
-        const double leg = depart ? t : 2. * run + 6. - t;
+        const double leg = depart ? t : period() - dwell - t;
         if (approach && travel() >= cruise * ramp) {
             // Integrate smoothstep for traction and braking, with a cruise
             // between them. The return cab follows the same speed limits.
@@ -190,7 +201,7 @@ struct Service {
     }
     V point(double s) const {
         if (track)
-            return track->at(s);
+            return track->at(s + offset);
         if (viaduct)
             return viaduct->at(s);
         if (site != Site::Bastille) {
@@ -332,6 +343,22 @@ inline const auto &fleet() {
         s.phase = (north ? s.dwell + leg : s.period() - leg) - 10.;
         return s;
     };
+    // A local shuttle on each track. Both turn around at platforms and
+    // use exactly the same track samples as the two steel running rails.
+    static const Track south2({
+#include "m2_sud.inc"
+    }), north2({
+#include "m2_nord.inc"
+    });
+    auto line2 = [](const Track &path, int side, double phase) {
+        const double a = path.station({4473., 0., -2962.41});
+        const double b = path.station({5198.5, 0., -3022.64});
+        const double first = a - 2.5 * profile(M2).pitch;
+        Service s{Aerial, M2, 5, side, path.at(first), glm::normalize(path.at(first + 1.) - path.at(first)),
+                  b - a + 5. * profile(M2).pitch, 1.31, phase, 0., 18., V(0.), nullptr, b - a, &path, first};
+        s.run = s.travel() / Service::cruise + Service::ramp;
+        return s;
+    };
     constexpr Yard canal{Bastille, 5808.974, 456.467, .300, 7.7905, 133.3505, 1.473 / .315, 0., 43.61};
     static const std::array lines{
         nord.departure(4, -1, Express, 4, 8., 140.),
@@ -350,6 +377,7 @@ inline const auto &fleet() {
         canal.line(0, -1, Metro, 3, 0.), canal.line(0, 1, Metro, 3, -9.),
         regional(cardinet, 5, {1842., 10., -3413.}, true),
         regional(legendre, 6, {2015., 10., -3224.}, false),
+        line2(south2, -1, -3.), line2(north2, 1, 146.),
         // The last fourteen rakes replace the grey boxes authored by
         // paris_quais.bed. Keep their originals for the geometry filter.
         nord.parkedAt(1), nord.parkedAt(3), nord.parkedAt(7), est.parkedAt(1), est.parkedAt(4),
@@ -363,7 +391,7 @@ inline auto parked() {
     return std::span(fleet()).last<14>();
 }
 inline auto services() {
-    return std::span(fleet()).first<18>();
+    return std::span(fleet()).first<20>();
 }
 
 // Door offsets and moving step are shared with the mesh and the probe.
@@ -377,7 +405,7 @@ inline double stepX(const Service &s, double open) {
     return std::lerp(profile(s.stock).width, tip, sm(0., .55, open));
 }
 inline double platformHeight(const Service &s) {
-    return s.site == Site::Bastille ? .1555 : .59;
+    return s.stock == Stock::M2 ? .88 : s.site == Site::Bastille ? .1555 : .59;
 }
 // The same inclined plate is used for drawing, contacts and gait.
 inline double stepHeight(const Service &s, double open, double x) {
@@ -396,7 +424,7 @@ inline V velocity(const Service &s, const Motion &now, int i, V local) {
 inline ActorHit contact(V point, V radius, double seconds) {
     for (const auto &s : fleet()) {
         const V delta = s.origin - point;
-        if ((!s.viaduct && abs(delta.y) > (s.site == Site::Montparnasse ? 11. : 6.) + radius.y) ||
+        if ((!s.viaduct && !s.track && abs(delta.y) > (s.site == Site::Montparnasse ? 11. : 6.) + radius.y) ||
             glm::dot(delta, delta) > sq(s.strip + 6. + radius.x))
             continue;
         const Motion now = s.motion(seconds);
@@ -419,7 +447,8 @@ inline ActorHit contact(V point, V radius, double seconds) {
             const double clear = q.leaf - .081 - radius.z;
             const bool recess = p.x * side > .11 + radius.x && p.y > q.floor + radius.y &&
                                 p.y < .805 * q.top - .09 - radius.y &&
-                                (abs(p.z - q.door(c.cab, 0)) < clear || abs(p.z - q.door(c.cab, 1)) < clear);
+                                (abs(p.z - q.door(c.cab, 0)) < clear || abs(p.z - q.door(c.cab, 1)) < clear ||
+                                 (q.doors() == 3 && abs(p.z - q.door(c.cab, 2)) < clear));
             // A vestibule remains hollow after the leaves shut. The walls
             // and moving panels still keep a drone out of a closed car.
             bool hit = !recess && (box(0., (floor + q.top - .21) * .5, (front - q.end()) * .5, q.width,
@@ -454,7 +483,7 @@ inline ActorHit contact(V point, V radius, double seconds) {
             for (double z : {-q.bogie(), q.bogie()})
                 if (!hit)
                     hit = box(0., q.wheel, z, 1.03, q.wheel, .053 * q.pitch + q.wheel);
-            for (int d = 0; d < 2 && !hit; ++d) {
+            for (int d = 0; d < q.doors() && !hit; ++d) {
                 const double z = q.door(c.cab, d);
                 const double sign = p.x < 0. ? -1. : 1.;
                 const double open = side == sign ? now.doors : 0.;
@@ -478,7 +507,7 @@ inline ActorHit contact(V point, V radius, double seconds) {
                 continue;
             const V f(c.axis.x, 0., c.axis.z), n = probe.normal;
             const V normal = glm::normalize(c.lateral() * n.x + up * n.y + f * (n.z - n.y * c.axis.y));
-            return {s.stock == Stock::Metro ? "Impact avec une rame de métro" : "Impact avec un train",
+            return {(s.stock == Stock::Metro || s.stock == Stock::M2) ? "Impact avec une rame de métro" : "Impact avec un train",
                     normal, velocity(s, now, i, p)};
         }
     }

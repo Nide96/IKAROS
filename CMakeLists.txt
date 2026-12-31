@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.67.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.70.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -258,7 +258,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
         if(name MATCHES "^(city|opaque|trim|glazing|reflected|actor|alpine)[.]frag$")
             list(APPEND extra_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/lighting.glsl")
         endif()
-        if(name MATCHES "^(city|opaque|trim|glazing|reflected|actor|alpine|deciduous|spruce|sky)[.]frag$")
+        if(name MATCHES "^(city|opaque|trim|glazing|reflected|actor|alpine|deciduous|spruce|sky|river)[.]frag$")
             list(APPEND extra_sources "${shader_dir}/airlight.glsl")
         endif()
         if(name MATCHES "^(deciduous|spruce|city|opaque|trim)[.]frag$")
@@ -362,7 +362,14 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                        assets/paris/vero.ikh assets/paris/prado.ikh assets/paris/saint.ikh assets/paris/vincentbis.ikh
                        assets/paris/louvrebis.ikh assets/paris/innocentsbis.ikh assets/paris/verdunbis.ikh assets/paris/neuf.ikh assets/paris/cinq.ikh assets/paris/sept.ikh assets/paris/ruesfin.ikh assets/paris/faisceaux.ikh
                        assets/paris/tunnelrive.ikh assets/paris/traversees.ikh assets/paris/raccords.ikd
-                       assets/paris/porches.ikh assets/paris/hiver.ikx assets/paris/patrimoine.ikh assets/paris/galeriefpv.ikh)
+                       assets/paris/porches.ikh assets/paris/hiver.ikx assets/paris/patrimoine.ikh assets/paris/galeriefpv.ikh assets/paris/belleville.ikh assets/paris/lointain.ikh
+                       assets/paris/ambroise.ikh assets/paris/blum.ikh assets/paris/spectacles.ikh
+                       assets/paris/oberkampf.ikh assets/paris/voltaire.ikh
+                       assets/paris/lyon.ikh assets/paris/bercy.ikh assets/paris/aligre.ikh
+                       assets/paris/daumesnil.ikh assets/paris/reuilly.ikh
+                       assets/paris/croix.ikh assets/paris/gambetta.ikh assets/paris/lachaise.ikh
+                       assets/paris/menilmontant.ikh
+                       assets/paris/joffrin.ikh assets/paris/clignancourt.ikh assets/paris/poteau.ikh assets/paris/cloys.ikh assets/paris/ornano.ikh assets/paris/ligne2.ikh)
     set(perth_geometry assets/perth/quay.ikp assets/perth/metro.iks assets/perth/bridge.ikv
                        src/perth_bridge.hpp)
     set(indirect_files "")

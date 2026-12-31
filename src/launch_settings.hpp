@@ -16,8 +16,9 @@ struct LaunchSettings {
     // The launcher resolves Auto once per flight. Both child processes read the
     // resolved engine, never infer it from their own view of the installation.
     static constexpr int gl = 0, vulkan = 1, automatic = 2;
-    static constexpr int blueHour = 10, trainFollow = 11, parisMystery = 12;
-    static constexpr bool mission(int id) { return id == blueHour || id == trainFollow || id == parisMystery; }
+    static constexpr int blueHour = 10, trainFollow = 11, parisMystery = 12, lastTrain = 13;
+    static constexpr bool railMission(int id) { return id == trainFollow || id == lastTrain; }
+    static constexpr bool mission(int id) { return id == blueHour || railMission(id) || id == parisMystery; }
     bool mission() const { return mission(activity); }
     static constexpr int startupFailure = 75;
     int renderer = automatic;
@@ -95,7 +96,7 @@ struct LaunchSettings {
                                     {"parisSite", &LaunchSettings::parisSite, 0, siteCounts[0] - 1},
                                     {"perthSite", &LaunchSettings::perthSite, 0, siteCounts[1] - 1},
                                     {"lakeSite", &LaunchSettings::lakeSite, 0, siteCounts[2] - 1},
-                                    {"activity", &LaunchSettings::activity, 0, parisMystery},
+                                    {"activity", &LaunchSettings::activity, 0, lastTrain},
                                     {"mysteryId", &LaunchSettings::mysteryId, 0, int(mystery::places.size()) - 1},
                                     {"mysteryLevel", &LaunchSettings::mysteryLevel, 0, 2},
                                     {"mysteryStreet", &LaunchSettings::mysteryStreet, 0, 1},
@@ -225,16 +226,16 @@ struct LaunchSettings {
         }
         if (mission()) {
             copy.site = departure();
-            copy.mode = activity == trainFollow ? 4 : 0;
+            copy.mode = railMission(activity) ? 4 : 0;
             copy.weather = copy.wind = 0;
             copy.camera = copy.hud = 1;
-            copy.light = activity == blueHour ? 2 : 1;
-            if (activity == parisMystery) {
+            copy.light = activity == blueHour || activity == lastTrain ? 2 : 1;
+            if (activity == parisMystery || activity == lastTrain) {
                 copy.christmas = 0;
                 copy.destination = -1;
             }
             // The moving train needs the animated city, which Eco disables.
-            if (activity == trainFollow && copy.vkQuality == Eco)
+            if (railMission(activity) && copy.vkQuality == Eco)
                 copy.vkQuality = Balanced;
             if (copy.track && ((copy.track > 4) != copy.sportMusic()))
                 copy.track = 0;
@@ -258,12 +259,12 @@ struct LaunchSettings {
         return (a == 4 && map == 2) || (a >= 5 && a <= 9);
     }
     bool sportMusic() const {
-        return ((activity == 0 || activity == 4) && mode >= 3) || activity == 3 || activity == trainFollow;
+        return ((activity == 0 || activity == 4) && mode >= 3) || activity == 3 || railMission(activity);
     }
     void normalize() {
         if (!validMaxFps(maxFps))
             maxFps = 0;
-        if (activity > parisMystery)
+        if (activity > lastTrain)
             activity = 0;
         for (auto &f : fields)
             this->*f.member = std::clamp(this->*f.member, f.lo, f.hi);

@@ -68,13 +68,16 @@ inline Position decode(std::string_view &row) {
     for (int i = 0; i < 5; ++i)
         code |= unsigned(row[i] - '0') << (6 * i);
     row.remove_prefix(5);
-    return {int(code & 16383u) - 2048, int(code >> 14) - 4096};
+    // The Z ordinate is biased as before, now signed on 14 bits so that
+    // Ney can cross the old northern edge without recoding prior targets.
+    const int z = int(code >> 14);
+    return {int(code & 16383u) - 2048, z - (z >= 8192 ? 16384 : 0) - 4096};
 }
 
 struct Atlas {
-    static constexpr int cols = 80, rows = 64;
+    static constexpr int cols = 84, rows = 70;
     static int col(double x) { return int(std::clamp((x + 2048.) / 128., 0., double(cols - 1))); }
-    static int row(double z) { return int(std::clamp((z + 4096.) / 128., 0., double(rows - 1))); }
+    static int row(double z) { return int(std::clamp((z + 4864.) / 128., 0., double(rows - 1))); }
     std::vector<Place> labels;
     std::vector<std::string> keys;
     std::vector<Edge> segments;

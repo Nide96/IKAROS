@@ -105,6 +105,27 @@ void refusals() {
     require(occupied, "No moving obstacles detected in Paris");
 }
 
+void easternDepartures() {
+    for (auto name : {"Chemin Denon", "Chemin des Chèvres", "Passage Moulin",
+                      "Passage Ormeaux Grands Champs", "Rue Fernand Raynaud"}) {
+        int id = street(name);
+        menu::StreetPlan suggestion;
+        suggestion.select(id);
+        const auto r = suggestion.point;
+        const auto centre = plan(id);
+        require(suggestion.validation.ok && r.height == 5. && sl::nearStreet(id, r) &&
+                    std::hypot(r.x - centre.x, r.z - centre.z) <= 30., "Invalid eastern street proposal");
+        Flight f;
+        f.env.breeze = false;
+        const auto launch = sl::launch(f, id, r);
+        require(launch.ok && launch.position == suggestion.validation.position, "Eastern takeoff rejected");
+        for (int tick = 0; tick < 960; ++tick)
+            f.tick({});
+        require(!f.done && !f.crashed && !f.grounded && glm::distance(f.a.p, launch.position) < .05,
+                "Unstable hover above eastern street");
+    }
+}
+
 void audit() {
     std::array<int, 8> counts{};
     int recovered = 0;
@@ -132,8 +153,26 @@ void audit() {
                 suggestion.check();
                 require(!suggestion.validation.ok && suggestion.point.x == r.x &&
                             suggestion.point.z == r.z, "Manual selection overwritten");
-            } else
+            } else {
                 require(moved == 0., "Failed proposal moved the marker");
+                const auto proposal = suggestion.nearby;
+                if (proposal.street >= 0) {
+                    require(proposal.street != id && proposal.metres <= suggestion.siteDistance() &&
+                            proposal.metres <= 120., "Nearby takeoff outside search area");
+                    require(suggestion.previewNearby() && suggestion.validation.ok &&
+                            suggestion.id == proposal.street && !suggestion.previewNearby(),
+                            "Nearby preview did not match the proposal");
+                    Flight flight;
+                    require(sl::launch(flight, suggestion.id, suggestion.point).ok, "Nearby launch failed");
+                    suggestion.id = id;
+                    suggestion.point = r;
+                    suggestion.check();
+                    require(!suggestion.validation.ok && !suggestion.previewNearby(),
+                            "Manual pin kept a stale alternative");
+                } else {
+                    require(std::isfinite(suggestion.siteDistance()), "Missing alternative site");
+                }
+            }
         }
         require(result.fallback >= 0 && size_t(result.fallback) < parisSites.size(), "Missing fallback");
         require(result.ok == (result.issue == sl::Issue::None), "Inconsistent assessment");
@@ -149,6 +188,7 @@ void audit() {
 int main(int argc, char **argv) try {
     departure();
     refusals();
+    easternDepartures();
     if (argc == 2 && std::string_view(argv[1]) == "--all-streets")
         audit();
     std::cout << "Street launch: hover, heading, ascent, geometry, traffic and fallback verified\n";

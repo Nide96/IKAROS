@@ -55,6 +55,23 @@ int main() {
     std::array<size_t, 18> roofs{}, slopes{};
     size_t pools = 0, lawns = 0;
     std::array<size_t, 4> relief{};
+    std::array<std::map<unsigned, size_t>, 6> eighteenth{{
+        {{58,0}, {132,0}}, {{48,0}, {58,0}, {67,0}, {132,0}},
+        {{52,0}, {57,0}, {95,0}, {133,0}, {164,0}, {189,0}}, {{52,0}, {65,0}, {95,0}, {115,0}, {164,0}}, {{132,0}}, {{132,0}},
+    }};
+    // The five XII overlays have separate, metric draw distances. Check
+    // both directions: reject unexpected distances and missing levels.
+    std::array<std::map<unsigned, size_t>, 4> twentieth{{
+        {{58,0}, {132,0}}, {{132,0}}, {{41,0}, {49,0}, {53,0}, {82,0}, {132,0}},
+        {{52,0}, {57,0}, {95,0}, {133,0}, {164,0}, {189,0}},
+    }};
+    std::array<std::map<unsigned, size_t>, 5> twelfth{{
+        {{58, 0}, {118, 0}, {132, 0}, {195, 0}},             // Lyon
+        {{73, 0}, {82, 0}, {143, 0}},                         // Bercy
+        {{39, 0}, {48, 0}, {58, 0}, {88, 0}, {96, 0}, {132, 0}}, // Aligre
+        {{52, 0}, {95, 0}, {164, 0}},                        // Daumesnil
+        {{57, 0}, {133, 0}, {189, 0}},                       // Reuilly
+    }};
     const auto passageArea = metro.blocks.at(54334).overlayArea;
     verify(passageArea && passageArea != metro.blocks.at(4107).overlayArea, "Traversées du sixième absentes");
     std::array<size_t, 3> passages{};
@@ -88,6 +105,24 @@ int main() {
             if (b.overlayArea == passageArea && i >= 54334 && i <= 54356) {
                 verify(b.detail == 68 || b.detail == 95 || b.detail == 122, "Portée des traversées");
                 passages[b.detail == 68 ? 0 : b.detail == 95 ? 1 : 2] += vertices.size() / 3;
+            } else if (b.overlayArea == 142) { // Spectacles
+                verify(b.detail == 58 || b.detail == 132 || b.detail == 180, "Portée des salles");
+            } else if (b.overlayArea == 143) { // Oberkampf
+                verify(b.detail == 52 || b.detail == 95 || b.detail == 164, "Portée des commerces");
+            } else if (b.overlayArea == 144) { // Voltaire
+                verify(b.detail == 57 || b.detail == 133 || b.detail == 189, "Portée des étages");
+            } else if (b.overlayArea >= 154 && b.overlayArea <= 159) {
+                auto &distances = eighteenth.at(b.overlayArea - 154);
+                verify(distances.contains(b.detail), "Portée du relief dans le dix-huitième");
+                distances.at(b.detail) += vertices.size() / 3;
+            } else if (b.overlayArea >= 150 && b.overlayArea <= 153) {
+                auto &distances = twentieth.at(b.overlayArea - 150);
+                verify(distances.contains(b.detail), "Portée du relief dans le vingtième");
+                distances.at(b.detail) += vertices.size() / 3;
+            } else if (b.overlayArea >= 145 && b.overlayArea <= 149) {
+                auto &distances = twelfth.at(b.overlayArea - 145);
+                verify(distances.contains(b.detail), "Portée du relief dans le douzième");
+                distances.at(b.detail) += vertices.size() / 3;
             } else {
                 verify(b.detail == 58 || b.detail == 132 || b.detail == 232 || bridge, "Portée du relief");
                 relief[b.detail == 58 ? 0 : b.detail == 132 ? 1 : bridge ? 3 : 2] += vertices.size() / 3;
@@ -137,12 +172,8 @@ int main() {
                     auto a = vertices[t + j].p, c = vertices[t + (j + 1) % 3].p;
                     if (a.y <= 0 || c.y <= 0)
                         continue;
-                    bool join = std::min(a.z, c.z) >= -1024 && std::max(a.z, c.z) <= 1792;
-                    bool x = a.x == c.x && a.x > -2048 && a.x < (join ? 10240 : 6144) &&
-                             fmod(a.x, 128.) == 0.;
-                    bool inside = std::min(a.x, c.x) < 6144 ? abs(a.z) < 4096
-                                                            : a.z > -1024 && a.z < 1792;
-                    bool z = a.z == c.z && inside && fmod(a.z, 128.) == 0.;
+                    bool x = a.x == c.x && a.x > -2048 && a.x < 10240 && fmod(a.x, 128.) == 0.;
+                    bool z = a.z == c.z && abs(a.z) < 4096 && fmod(a.z, 128.) == 0.;
                     if (!x && !z)
                         continue;
                     if (a.x > c.x || (a.x == c.x && a.z > c.z))
@@ -172,7 +203,9 @@ int main() {
             if (v.id == 10 && (v.params & 128)) {
                 ++surveyed;
                 pitched += v.n[1] < 125;
-                verify(v.p.x > -2180 && v.p.x <= 10240 && abs(v.p.z) < 4240 && v.p.y > 0 &&
+                verify(v.p.x > -2180 && v.p.x <= 10240 && (abs(v.p.z) < 4240 || ((b.overlayArea == 157 || b.overlayArea == 158) &&
+                            v.p.z >= -4864 && v.p.z < -4096 &&
+                            v.p.x >= 1536 && v.p.x <= 6144)) && v.p.y > 0 &&
                            v.p.y < 150 && v.n[1] >= 0,
                        "Toiture LiDAR hors emprise ou retournée");
                 rivoli += v.p.x > 2224 && v.p.x < 4511 && v.p.z > -1801 && v.p.z < 66;
@@ -210,6 +243,15 @@ int main() {
     verify(cardinet == 7, "Couverture de Pont-Cardinet manquante");
     verify(passages == std::array<size_t, 3>{3238, 672, 21360}, "Détails des traversées incomplets");
     verify(oldCoaches.empty(), "Bloc de gare absent");
+    for (const auto &distances : eighteenth)
+        for (const auto &level : distances)
+            verify(level.second != 0, "Niveau de détail absent dans le dix-huitième");
+    for (const auto &distances : twentieth)
+        for (const auto &level : distances)
+            verify(level.second != 0, "Niveau de détail absent dans le vingtième");
+    for (const auto &distances : twelfth)
+        for (const auto &level : distances)
+            verify(level.second != 0, "Niveau de détail absent dans le douzième");
     verify(relief[0] && relief[1] && relief[2] && relief[3], "Couche d’architecture absente");
     for (auto count : carvings)
         verify(count > 1000, "Décor manquant sur une face de l’Arc");
@@ -280,7 +322,26 @@ int main() {
         }
     verify(faubourg > 500000, "Voirie incomplète vers Nation");
     roads += faubourg;
+    size_t cells = 0, eastRoads = 0;
+    for (int j = 7; j < 25; ++j)
+        for (int i = 32; i < 42; ++i) {
+            if (faubourgTile(i, j))
+                continue;
+            verify(cityTile(i, j, true) && !cityTile(i, j, false) &&
+                       bellevilleTile(i, j) == int(cells++),
+                   "Index du complément Est");
+            auto pixels = air.read(i, j);
+            auto [lo, hi] = std::minmax_element(pixels, pixels + air.bytes);
+            verify(*hi - *lo > 24, "Texture vide dans le complément Est");
+            auto mask = streets.read(i, j);
+            for (int k = 0; k < streets.bytes; k += 4)
+                eastRoads += mask[k] > 64;
+        }
+    verify(cells == 84 && eastRoads > 350000 && !cityTile(42, 16, true) &&
+               !cityTile(32, 6, true) && !cityTile(32, 25, true),
+           "Couverture des surfaces à l’est");
+    roads += eastRoads;
     std::cout << metro.blocks.size() << " blocs, " << trees << " arbres, " << rails / 6 << " balcons, "
-              << bulbs / 36 << " candélabres, " << roads << " points de chaussée, " << air.count + air.extension.size() - 1
-              << " orthophotos\n";
+              << bulbs / 36 << " candélabres, " << roads << " points de chaussée, " << air.count + air.extension.size() - 1 + cells
+              << " textures de sol\n";
 }

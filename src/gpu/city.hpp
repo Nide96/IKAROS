@@ -668,9 +668,12 @@ struct ForecastUpload {
         return vertices > 0 && vertices <= capacity && indices <= capacity - vertices;
     }
     void write(void *target, const void *points, const void *order) const {
-        std::memcpy(target, points, vertices);
-        if (indices)
-            std::memcpy(static_cast<uint8_t *>(target) + vertices, order, indices);
+        // Snapshot both sizes before writing to the byte buffer. An unindexed
+        // page legitimately passes a null order pointer.
+        const auto vertexBytes = vertices, indexBytes = indices;
+        std::memcpy(target, points, vertexBytes);
+        if (indexBytes)
+            std::memcpy(static_cast<uint8_t *>(target) + vertexBytes, order, indexBytes);
     }
 };
 

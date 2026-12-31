@@ -98,6 +98,8 @@ struct Window : Controls {
     float mouseX = -1, mouseY = -1, ux = 1, uy = 1;
     int stick[2]{};
     bool panning = false;
+    std::optional<Hit> pendingStreet;
+    float pressX = 0, pressY = 0;
     bool dirty = true, padHints = false, deckHost;
     GamepadIdentity identity{};
     Window(Settings config, bool vk, bool deck = false) : Controls(config, vk), deckHost(deck) {
@@ -341,6 +343,11 @@ struct Window : Controls {
     }
     void pointer(float x, float y) {
         const int before = hover(mouseX, mouseY);
+        if (pendingStreet) {
+            if (std::hypot(x * ux - pressX, y * uy - pressY) <= 4)
+                return;
+            pendingStreet.reset();
+        }
         if (panning && m.chartOpen() && m.zoom && x >= 0 && y >= 0) {
             m.panX += mouseX - x * ux;
             m.panY += mouseY - y * uy;
@@ -414,6 +421,7 @@ struct Window : Controls {
             dirty = true;
             return;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            pendingStreet.reset();
             panning = false;
             drag = -1;
             stick[0] = stick[1] = 0;
@@ -426,10 +434,18 @@ struct Window : Controls {
             pointer(e.motion.x, e.motion.y);
             return;
         case SDL_EVENT_MOUSE_BUTTON_UP:
+            // A drag is a pan, never a request to change streets.
+            if (pendingStreet && e.button.button == SDL_BUTTON_LEFT &&
+                std::hypot(e.button.x * ux - pressX, e.button.y * uy - pressY) <= 4 && m.canPickStreet()) {
+                click(*pendingStreet, pressX, pressY);
+                dirty = true;
+            }
+            pendingStreet.reset();
             panning = false;
             drag = -1;
             return;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+            pendingStreet.reset();
             if (e.button.button == SDL_BUTTON_RIGHT) {
                 key(SDLK_ESCAPE);
                 break;
@@ -441,7 +457,11 @@ struct Window : Controls {
             pointer(e.button.x, e.button.y);
             int i = hover(mouseX, mouseY);
             panning = m.chartOpen() && m.zoom && i >= 0 && hits[i].kind == ChartArea;
-            if (i >= 0)
+            if (i >= 0 && hits[i].kind == ChartArea && m.canPickStreet()) {
+                pendingStreet = hits[i];
+                pressX = mouseX;
+                pressY = mouseY;
+            } else if (i >= 0)
                 click(hits[i], mouseX, mouseY);
             break;
         }
@@ -474,7 +494,7 @@ struct Window : Controls {
                     m.street.zoomBy(-delta);
             } else if (m.chartOpen()) {
                 const int i = hover(mouseX, mouseY);
-                if (i >= 0 && (hits[i].kind == ChartArea || hits[i].kind == Marker || hits[i].kind == Zoom)) {
+                if (i >= 0 && (hits[i].kind == ChartArea || hits[i].kind == ChartStreet || hits[i].kind == Marker || hits[i].kind == Zoom)) {
                     m.zoomBy(-delta);
                     mouseX = mouseY = -1;
                 } else {

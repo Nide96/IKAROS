@@ -3,7 +3,7 @@
 #include "rail.hpp"
 
 namespace ik::voyageurs {
-// Reject all passenger work outside the six station areas. Each sphere
+// Reject all passenger work outside station areas. Each sphere
 // covers the complete service, including its cars in motion between stops.
 inline bool near(bool paris, F eye, float radius) {
     if (!paris)
@@ -13,11 +13,11 @@ inline bool near(bool paris, F eye, float radius) {
         double radius;
     };
     static const auto areas = [] {
-        std::array<Area, 6> out{};
+        std::array<Area, 7> out{};
         for (auto &s : rail::services()) {
             if (!s.platform)
                 continue;
-            const size_t k = s.site == rail::Site::Bastille ? 5 : size_t(s.site);
+            const size_t k = size_t(s.site);
             const V at = s.point(s.strip * .5);
             if (out[k].radius == 0.)
                 out[k].center = at;
@@ -34,7 +34,8 @@ inline bool near(bool paris, F eye, float radius) {
 }
 
 // A pair uses opposite waiting areas at the same doorway. They swap places
-// at each stop and keep their identities throughout both journeys.
+// at each stop. The line 2 shuttle serves two platforms per track,
+// with one person waiting at each station and one aboard between stops.
 struct Group {
     const rail::Service *line;
     unsigned seed;
@@ -42,8 +43,18 @@ struct Group {
     V waiting; // centre of the queue, for scene probes and broad-phase culling
     double lane, reach, exit = 0.;
 
-    double inside() const { return line->stock == rail::Stock::Metro ? .566 : .681; }
-    double turn() const { return line->stock == rail::Stock::Metro ? .515 : .72; }
+    bool shuttle() const { return line->stock == rail::Stock::M2; }
+    bool metro() const { return line->stock == rail::Stock::Metro || shuttle(); }
+    unsigned members() const { return shuttle() ? 3 : 2; }
+    // The porcelain tiles lie 26 mm above the structural deck (stations.py).
+    double platformHeight() const { return rail::platformHeight(*line) + (shuttle() ? .026 : 0.); }
+    V queueCenter(double stop) const {
+        const auto c = line->car(stop, car);
+        return c.at(c.sign * line->platform * (line->edge + lane), platformHeight(),
+                    rail::profile(line->stock).door(c.cab, door));
+    }
+    double inside() const { return metro() ? .566 : .681; }
+    double turn() const { return metro() ? .515 : .72; }
     double straight() const { return line->edge + lane - inside() - turn(); }
     double arc() const { return turn() * .5 * pi; }
     // At the head of the platform the passenger facing the hall keeps
@@ -58,10 +69,10 @@ struct Group {
         return (seed + member) % 2 ? 1 : -1;
     }
     unsigned id(unsigned member) const {
-        // Leave headroom under the lower lintel on line 1.
+        // Leave headroom under the lower lintel on the metro.
         unsigned key = seed + 16 * member;
-        if (line->stock == rail::Stock::Metro)
-            while (paris_walk::scaleFor(key) > 1.016f)
+        if (metro())
+            while (paris_walk::scaleFor(key) > (shuttle() ? 1.f : 1.016f))
                 ++key;
         return key;
     }
@@ -79,6 +90,21 @@ inline const auto &groups() {
             const bool metro = s.site == rail::Site::Bastille;
             for (int i = 0; i < s.count; ++i) {
                 const auto c = s.car(0., i);
+                if (s.stock == rail::Stock::M2) {
+                    // Stagger active doors across the two tracks. Keep a clear
+                    // strip behind the tactile paving and in front of the seats.
+                    for (int d = 0; d < body.doors(); ++d) {
+                        if ((i + d + (s.platform > 0)) % 2)
+                            continue;
+                        const unsigned seed = 0x1c000u + line * 2048u + (i * body.doors() + d) * 83u;
+                        const double lane = 1.55 + .70 * unit(seed + 11);
+                        const double reach = c.cab && d == 2 ? 2.05 : 2.2 + .95 * unit(seed + 23);
+                        Group g{&s, seed, i, d, V(0.), lane, reach};
+                        g.waiting = g.queueCenter(0.);
+                        result.push_back(g);
+                    }
+                    continue;
+                }
                 // Both doors on the leading car, then one per carriage.
                 for (int d = i ? 1 : 0; d < 2; ++d) {
                     const unsigned seed = 68491u + 421u * line + 39u * (2 * i + d);
@@ -136,6 +162,14 @@ struct Exchange {
         approach = {alight.length - g.queue(), 1.08 + .21 * unit(id + 42), .27};
         board = {g.queue(), 1.21 + .21 * unit(id + 43), .44};
         const auto &s = *g.line;
+        if (g.shuttle()) {
+            // The first people step forward as the train slows down. Let
+            // others finish boarding up to half a second before closure.
+            out = 2.21 + 1.95 * unit(id + 68);
+            lineUp = s.period() - .28 - 9. * unit(id + 54);
+            in = s.period() + s.dwell - 3.25 - 4.65 * unit(id + 70) - board.duration();
+            return;
+        }
         const bool metro = s.stock == rail::Stock::Metro;
         out = 2.21 + (metro ? .34 : 1.12) * unit(id + 68);
         // Leave the hall earlier to keep the original queue arrival time.
@@ -163,19 +197,28 @@ inline Sample sample(const Group &g, unsigned member, double seconds, const rail
     const auto id = g.id(member);
     const auto e = Exchange(g, member);
     const double period = s.period();
-    const double clock = seconds + s.phase + member * period;
-    const double lap = std::floor(clock / (2. * period));
-    const double t = clock - 2. * period * lap;
+    // A shuttle passenger waits one full period, then travels one leg.
+    // Time directly determines both the station and the side of the door,
+    // preserving identity when scrubbing a replay, even across t = 0.
+    const double interval = g.shuttle() ? .5 * period : period;
+    const double cycle = g.members() * interval;
+    const double clock = seconds + s.phase + member * interval;
+    const double lap = std::floor(clock / cycle);
+    const double t = clock - cycle * lap;
+    const double arrival = g.members() * lap - member;
+    const bool east = g.shuttle() && std::fmod(arrival, 2.) != 0.;
+    const double stop = east ? s.travel() : 0.;
     const auto a = e.alight.at(t - e.out), b = e.approach.at(t - e.lineUp), c = e.board.at(t - e.in);
     const double walk = 2. * lap * e.alight.length + a.distance + b.distance + c.distance;
     const double d = std::max(0., a.distance - b.distance - c.distance);
     const double speed = a.speed + b.speed + c.speed;
     const bool aboard = t <= e.out || t >= e.in + e.board.duration();
-    const rail::Car car = s.car(aboard ? train.start : 0., g.car);
+    const rail::Car car = s.car(aboard ? train.start : stop, g.car);
     const double side = car.sign * s.platform;
     const double z = q.door(car.cab, g.door);
     const V outward = side * car.lateral();
-    const int sign = g.flank(member);
+    const int sign =
+        g.shuttle() ? (std::fmod(std::floor(.5 * arrival) + g.seed, 2.) == 0. ? -1 : 1) : g.flank(member);
     const V along = double(car.sign * sign) * car.axis;
     const V level = along - along.y * up;
     const double bend = std::clamp(d - g.straight(), 0., g.arc()) / g.turn();
@@ -185,9 +228,11 @@ inline Sample sample(const Group &g, unsigned member, double seconds, const rail
     const bool metro = s.stock == rail::Stock::Metro;
     // Transfer weight over the step, sharing the measured platform and
     // floor heights with the car mesh. Keep both shoes on the local slope.
-    const double onset = q.width - .018;
-    const double end = rail::stepX(s, 1.);
-    const double ramp = (rail::platformHeight(s) - q.floor) / (end - onset);
+    // On line 2 the short plate leads onto a raised coping and tactile
+    // tiles. Transfer the weight over the whole strip, not the 10 cm gap.
+    const double onset = q.width - (g.shuttle() ? .20 : .018);
+    const double end = g.shuttle() ? s.edge + .95 : rail::stepX(s, 1.);
+    const double ramp = (g.platformHeight() - q.floor) / (end - onset);
     // Blend over a shoe length on entry and a stride at the outer lip
     // so the trailing foot clears the plate. Grade is the derivative.
     auto ease = [](double d, double r) { return d > r ? d : d < -r ? 0. : sq(d + r) / (4. * r); };
@@ -226,13 +271,39 @@ inline Sample sample(const Group &g, unsigned member, double seconds, const rail
     const float rest = 1.f - pose.moving;
     const float platform = float(sm(.46, g.straight() + .2, d));
     const float attention =
-        platform * rest * float(sm(.18, 1.8, abs(train.speed)) * (1. - sm(7., 32., train.start)));
-    const float gaze = float(glm::dot(s.direction, glm::cross(direction, up)));
+        platform * rest *
+        float(sm(.18, 1.8, abs(train.speed)) * (1. - sm(7., 32., std::abs(train.start - stop))));
+    const float gaze =
+        float(glm::dot(g.shuttle() ? double(east ? -car.sign : car.sign) * car.axis : s.direction,
+                       glm::cross(direction, up)));
     pose.gaze = std::lerp(pose.gaze, .86f * gaze, attention);
     pose.lookUp += .19f * platform * rest * float(sm(.42, .93, sin(seconds * .47 + id))) * (1.f - attention);
     // Alone in the boarding queue, let the empty hand rest by the coat.
     // Keep the full movement when a passenger actually checks a phone.
     pose.gesture *= platform * (1.f - attention) * (pose.phone ? 1.f : .154f);
+    if (g.shuttle()) {
+        pose.metroPassenger = true;
+        // Check the gap before stepping across, then look towards the
+        // platform exit. The actual feet and the collision path still use
+        // the same arc length. All channels also work in reverse playback.
+        const float gap = float(sm(.07, .52, d) * (1. - sm(.91, 1.67, d)));
+        pose.lookUp -= gap * (.16f + .12f * float(unit(id + 119)));
+        pose.gaze *= 1.f - .68f * gap;
+        // A passenger puts the phone down between checks. Lead the arm
+        // with a short glance, and let an arriving train take precedence.
+        const float idle = rest * platform * (1.f - attention);
+        if (idle > 0) {
+            const double clock = seconds * (.37 + .31 * unit(id + 120)) + 2. * pi * unit(id + 121);
+            if (pose.phone) {
+                pose.gesture *= float(sm(-.55, .27, sin(clock)));
+                pose.lookUp -= .091f * idle * float(sm(-.55, .27, sin(clock + .16))) * (1.f - pose.gesture);
+            }
+            const float scan = idle * (1.f - pose.gesture);
+            const float glance = float(sm(.36, .86, cos(clock + 2.14)));
+            pose.gaze += (.31f + .19f * float(unit(id + 122))) * scan * glance * (id & 1 ? -1.f : 1.f);
+            pose.weight = std::lerp(pose.weight, .72f * float(sin(clock - .4)), .66f * scan);
+        }
+    }
     const V velocity = aboard ? rail::velocity(s, train, g.car, V(side * x, height, localZ))
                               : speed * (direction + up * glm::dot(grade, direction));
     return {{F(p), F(direction), F(grade), speed, pose}, walk, id, velocity, aboard};
@@ -244,6 +315,7 @@ inline void visit(bool paris, F eye, double seconds, float radius, Callback call
         return;
     const rail::Service *previous = nullptr;
     rail::Motion now{};
+    bool inRange = true;
     for (const auto &g : groups()) {
         const auto &s = *g.line;
         V delta = V(eye) - g.waiting;
@@ -253,10 +325,20 @@ inline void visit(bool paris, F eye, double seconds, float radius, Callback call
         if (previous != &s) {
             previous = &s;
             now = s.motion(seconds);
+            // A shuttle passenger can be at either terminus or on the
+            // moving train. Reject the empty stretch once per service.
+            inRange = true;
+            if (g.shuttle()) {
+                auto nearby = [&](double start) {
+                    const V d = V(eye) - s.point(start + .5 * s.length());
+                    return glm::dot(d, d) <= sq(radius + .5 * s.length() + 5.);
+                };
+                inRange = nearby(0.) || nearby(s.travel()) || nearby(now.start);
+            }
         }
-        if (glm::dot(delta, delta) > sq(reach + now.start))
+        if (!inRange || (!g.shuttle() && glm::dot(delta, delta) > sq(reach + now.start)))
             continue;
-        for (unsigned j = 0; j < 2; ++j) {
+        for (unsigned j = 0; j < g.members(); ++j) {
             const Sample p = sample(g, j, seconds, now);
             const F d = p.body.point - eye;
             if (glm::dot(d, d) > radius * radius)

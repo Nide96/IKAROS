@@ -42,12 +42,14 @@ int main(int argc, char **argv) try {
             deck = true;
         else if (flag == "--verrieres" || flag == "--ventre" || flag == "--sentier" || flag == "--tuileries" ||
                  flag == "--cathedrale" ||
-                 flag == "--paris-mystere" || flag == "--navigation" || flag == "--ma-rue" || flag == "--heure-bleue" || flag == "--saint-lazare") {
+                 flag == "--paris-mystere" || flag == "--navigation" || flag == "--ma-rue" || flag == "--heure-bleue" ||
+                 flag == "--saint-lazare" || flag == "--derniere-rame" || flag == "--last-train") {
             if (!preset.empty())
-                throw std::invalid_argument("--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere");
+                throw std::invalid_argument("--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --derniere-rame | --last-train | --ma-rue | --paris-mystere");
             preset = flag == "--paris-mystere" ? "mystery"
                      : flag == "--ma-rue" ? "street"
                      : flag == "--saint-lazare" ? "train"
+                     : flag == "--derniere-rame" || flag == "--last-train" ? "metro"
                      : flag == "--heure-bleue" ? "blue-hour"
                      : flag == "--navigation" ? "navigation"
                      : flag == "--cathedrale" ? "cathedrale-sport-v1"
@@ -58,11 +60,12 @@ int main(int argc, char **argv) try {
         } else if (flag == "--check-display")
             checkDisplay = true;
         else {
-            std::cout << "IKAROS 0.67.0 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --ma-rue | --paris-mystere | --passeport]\n"
+            std::cout << "IKAROS 0.70.0-rc.1 • ./jouer.sh [--menu] [--deck] [--verrieres | --ventre | --sentier | --tuileries | --cathedrale | --navigation | --heure-bleue | --saint-lazare | --derniere-rame | --last-train | --ma-rue | --paris-mystere | --passeport]\n"
                          "FR / EN   L  •  Onglets / Tabs   Tab  •  Décoller / Fly   Space\n"
                          "Vol libre / Free flight   M   Carte des départs / Launch map   C   Paris / Perth\n"
-                         "Accueil / Home   I   Iéna   •   U   Tunnel des Tuileries / Tuileries Tunnel\n"
-                         "Accueil / Home   V   Vol libre / Free flight   •   C   Chrono   •   T   Train   •   P   Plan\n"
+                         "Accueil / Home   I / Carré / Square / X   Iéna   •   U   Tunnel des Tuileries / Tuileries Tunnel\n"
+                         "Accueil / Home   M / L3   Suivre la ligne 2 / Follow line 2   •   Dernière rame / Last train\n"
+                         "Accueil / Home   V / R3   Vol libre / Free flight   •   C   Chrono   •   T   Train   •   P   Plan\n"
                          "K   Passeport / Passport   •   D   Défis photo / Photo challenges   •   J   Paris Mystère   •   H   L’heure bleue\n"
                          "Paris Vulkan   J   Paris Mystère / Paris Mystery   •   M   Carnet / Journal\n"
                          "Paris Vulkan   U   Ma rue / My street    •    N   Rechercher / Search\n"
@@ -89,7 +92,8 @@ int main(int argc, char **argv) try {
         } else if (SDL_getenv("HYPRLAND_INSTANCE_SIGNATURE"))
             config.fullscreen = 1;
     }
-    bool preview = preset == "mystery" || preset == "street" || preset == "navigation" || preset == "blue-hour" || preset == "train";
+    bool preview = preset == "mystery" || preset == "street" || preset == "navigation" || preset == "blue-hour" ||
+                   preset == "train" || preset == "metro";
     if (preset == "street") {
         // Without the editor, keep the saved plan for P. V and C are explicit
         // alternatives and must not persist a forced Vulkan preference.
@@ -97,6 +101,8 @@ int main(int argc, char **argv) try {
             selectStreet(config);
     } else if (preset == "mystery")
         selectParisMission(config, Settings::parisMystery);
+    else if (preset == "metro")
+        selectParisMission(config, Settings::lastTrain);
     else if (preset == "train")
         selectTrainFollow(config);
     else if (preset == "blue-hour")

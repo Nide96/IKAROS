@@ -15,6 +15,7 @@
 #include "quais_margelles.hpp"
 #include "cadet_walks.hpp"
 #include "montorgueil_walks.hpp"
+#include "onze_walks.hpp"
 #include "furniture.hpp"
 #include "cycle_pose.hpp"
 #include "terrace.hpp"
@@ -163,6 +164,8 @@ inline ActorHit streetContact(V point, V radius, double seconds, bool paris, boo
         cadet_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
     if (!hit.cause)
         montorgueil_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
+    if (!hit.cause)
+        onze_walks::visit(paris, F(point), seconds, 3.f, drone, customer);
     if (!hit.cause)
         marais_vie::visit(paris, F(point), seconds, 3.f, drone,
                           [&](const marais_vie::Way &, const city_walks::Person &p) { customer(p); });

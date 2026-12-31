@@ -237,7 +237,13 @@ static void reflection() {
         check(water.distance(p) > 256.f, "False water surface at Les Halles");
     for (F p : {F(7770, 26, 1004), F(8192, 24, 1052), F(9999, 16, 1)})
         check(water.distance(p) > 128.f, "False water surface along the eastern skyline");
-    check(!water.distance(F(10240, 1, 1)) && !water.distance(F(7540, 1, -1040)) &&
+    // The old northern edge at z=-1024 is now inland. Probe both new
+    // bands and keep a genuinely unknown sample just beyond each apron.
+    for (F p : {F(7540, 1, -1040), F(6970, 126, -1540), F(7640, 76, 1810),
+                F(7540, 1, -2320), F(7640, 1, 2320)})
+        check(water.distance(p) > 128.f, "False water surface in Paris Est");
+    check(!water.distance(F(10240, 1, 1)) && !water.distance(F(7540, 1, -4112)) &&
+              !water.distance(F(7640, 1, 4112)) &&
               !water.distance(F(0, 1, 0)), "Open water and unknown tiles");
     constexpr int height = 1200;
     for (float roll : {0.f, 17.f, 85.f, 90.f, 135.f, 180.f})

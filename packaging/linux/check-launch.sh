@@ -45,7 +45,7 @@ for start in "$r/jouer.sh" "$app/bin/ikaros"; do
     check_launch 'ikaros_menu<--deck>' --deck
     check_launch 'ikaros_menu<--deck>' --menu --deck
     check_launch 'ikaros_menu<--deck>' --deck --menu
-    for preset in --passeport --paris-mystere --heure-bleue --ma-rue --saint-lazare --navigation --verrieres --ventre --sentier --tuileries --cathedrale; do
+    for preset in --passeport --paris-mystere --heure-bleue --ma-rue --saint-lazare --derniere-rame --last-train --navigation --verrieres --ventre --sentier --tuileries --cathedrale; do
         check_launch "ikaros_menu<$preset>" "$preset"
         check_launch "ikaros_menu<--deck><$preset>" --deck "$preset"
         check_launch "ikaros_menu<--deck><$preset>" --deck --menu "$preset"

@@ -12,7 +12,12 @@
 // Included after CollisionMesh. The core stays resident. The archive is seekable
 // so a replay, a new launch site or a fast dive never depends on GPU residency.
 namespace ik {
-inline constexpr unsigned parisStreetFronts = 21021;
+inline constexpr unsigned parisStreetFronts = 21021; // archive entries
+// One generic frontage of the old Amelot building occupied two IKA1 pages.
+// Remove both from the live index after reading their packet lengths, so
+// drawing, shadows and contacts retain exactly the same street geometry.
+inline constexpr unsigned parisLiveStreetFronts = parisStreetFronts - 2;
+inline constexpr unsigned cirqueTrimFirst = 5196, lyonTrimFirst = 32342;
 struct District : Bounds {
     unsigned layer, count, bytes, part = 0;
     std::streamoff offset;
@@ -256,6 +261,7 @@ class Metro {
         if (memcmp(magic, "IKA1", 4) || !count || count > maxPages)
             throw std::runtime_error("Paris • index de relief invalide");
         blocks.reserve(blocks.size() + count);
+        const bool streetTrim = path.filename() == "modenatures.ikd" && count == 50 + 2 * parisStreetFronts;
         std::streamoff offset = 8 + 36 * count;
         for (unsigned i = 0; i < count; ++i) {
             auto &b = blocks.emplace_back();
@@ -273,6 +279,17 @@ class Metro {
             b.part = chunks.size();
             b.offset = offset;
             offset += b.bytes;
+            if (streetTrim && (i == cirqueTrimFirst || i == cirqueTrimFirst + 1)) {
+                if (b.count != (i == cirqueTrimFirst ? 432u : 540u) || b.lo.x < 5675.f || b.hi.x > 5678.f ||
+                    b.lo.z < -677.f || b.hi.z > -668.f)
+                    throw std::runtime_error("Paris • encadrement du cirque incompatible");
+                blocks.pop_back();
+            } else if (streetTrim && (i == lyonTrimFirst || i == lyonTrimFirst + 1)) {
+                if (b.count != (i == lyonTrimFirst ? 432u : 588u) || b.lo.x < 6124.f || b.hi.x > 6131.f ||
+                    b.lo.z < 1336.f || b.hi.z > 1344.f)
+                    throw std::runtime_error("Paris • encadrement du parvis de Lyon incompatible");
+                blocks.pop_back();
+            }
         }
         stream.seekg(0, std::ios::end);
         if (!stream || stream.tellg() != offset)
@@ -281,7 +298,7 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 137> districtFiles{
+    static constexpr std::array<const char *, 159> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
         "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
         "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
@@ -308,7 +325,11 @@ class Metro {
         "centrepieton.ikh", "berges.ikh", "sentierbis.ikh", "garesnouveau.ikh",
         "vero.ikh", "prado.ikh", "saint.ikh", "vincentbis.ikh",
         "louvrebis.ikh", "innocentsbis.ikh", "verdunbis.ikh", "neuf.ikh", "cinq.ikh", "sept.ikh", "ruesfin.ikh", "faisceaux.ikh",
-        "tunnelrive.ikh", "traversees.ikh", "porches.ikh", "patrimoine.ikh", "galeriefpv.ikh"};
+        "tunnelrive.ikh", "traversees.ikh", "porches.ikh", "patrimoine.ikh", "galeriefpv.ikh",
+        "belleville.ikh", "lointain.ikh", "ambroise.ikh", "blum.ikh", "spectacles.ikh", "oberkampf.ikh", "voltaire.ikh",
+        "lyon.ikh", "bercy.ikh", "aligre.ikh", "daumesnil.ikh", "reuilly.ikh",
+        "croix.ikh", "gambetta.ikh", "lachaise.ikh", "menilmontant.ikh",
+        "joffrin.ikh", "clignancourt.ikh", "poteau.ikh", "cloys.ikh", "ornano.ikh", "ligne2.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -329,7 +350,18 @@ class Metro {
         // housing blocks as if they were one small monument.
         const bool skyline = path.filename() == "vincennes.ikh";
         const bool roofs = path.filename() == "toits.ikh";
-        const bool scattered = path.filename() == "faubourg.ikh" || path.filename() == "sommets.ikh" ||
+        const bool background = path.filename() == "lointain.ikh";
+        const bool expansion = background || path.filename() == "belleville.ikh";
+        const bool scattered = path.filename() == "ligne2.ikh" || path.filename() == "ornano.ikh" || path.filename() == "joffrin.ikh" || path.filename() == "clignancourt.ikh" ||
+                               path.filename() == "poteau.ikh" || path.filename() == "cloys.ikh" ||
+                               path.filename() == "croix.ikh" || path.filename() == "gambetta.ikh" ||
+                               path.filename() == "lachaise.ikh" || path.filename() == "menilmontant.ikh" ||
+                               path.filename() == "lyon.ikh" || path.filename() == "bercy.ikh" ||
+                               path.filename() == "aligre.ikh" || path.filename() == "daumesnil.ikh" ||
+                               path.filename() == "reuilly.ikh" ||
+                               path.filename() == "oberkampf.ikh" || path.filename() == "voltaire.ikh" ||
+                               path.filename() == "ambroise.ikh" || path.filename() == "blum.ikh" ||
+                               path.filename() == "spectacles.ikh" || expansion || path.filename() == "faubourg.ikh" || path.filename() == "sommets.ikh" ||
                                path.filename() == "montmartre.ikh" || path.filename() == "ponts.ikh" ||
                                path.filename() == "champs.ikh" || path.filename() == "navarre.ikh" ||
                                path.filename() == "hallespie.ikh" || path.filename() == "maraissud.ikh" ||
@@ -362,7 +394,7 @@ class Metro {
         // ground tiles, never its distant buildings or trees. The first
         // overlap triggers the existing worker, and the exact same BVH is
         // still built synchronously if the aircraft reaches a tile first.
-        unsigned remaining = skyline || roofs ? 0u : scattered ? 48000u : 220000u;
+        unsigned remaining = skyline || roofs || background ? 0u : scattered ? 48000u : 220000u;
         unsigned previous = 0;
         for (unsigned r = 0; r < count; ++r) {
             unsigned id, oldCount, oldBytes;
@@ -405,10 +437,16 @@ class Metro {
             const bool trim = kind == 258 &&
                               (roofs || path.filename() == "maraissud.ikh" || asnier || cafe || plaque || arcade || panos || parvis || arts || perron);
             const bool shared = id < blocks.size() && blocks[id].overlayArea;
-            // Re-anchor the same trees to the new treads above the funicular.
-            const bool grove = shared && kind == 3 && id == 40802 && blocks[id].layer == 3 &&
-                               path.filename() == "patrimoine.ikh" &&
-                               std::string_view(districtFiles[blocks[id].overlayArea - 1]) == "sacre.ikh";
+            // Re-anchor only the named tree packets. The preceding district, count
+            // and packed length must still match the old archive.
+            constexpr unsigned promenade[]{51106, 51107, 51127, 51128, 51146, 51147, 51167, 51168, 51184, 51185,
+                                           51205, 51206, 51226, 51227, 51247, 51248};
+            const auto priorArea = shared ? std::string_view(districtFiles[blocks[id].overlayArea - 1]) : std::string_view{};
+            const bool grove = shared && kind == 3 && blocks[id].layer == 3 &&
+                               ((id == 40802 && path.filename() == "patrimoine.ikh" && priorArea == "sacre.ikh") ||
+                                (id == 51315 && path.filename() == "lachaise.ikh" && priorArea == "faubourg.ikh") ||
+                                (path.filename() == "aligre.ikh" && priorArea == "faubourg.ikh" &&
+                                 std::find(std::begin(promenade), std::end(promenade), id) != std::end(promenade)));
             if ((r && id <= previous) || id > blocks.size() || (recut || rebuild || trim || grove) != shared ||
                 (roofs && !(rebuild || trim)) ||
                 (recut && !blocks[id].clippedGround) ||
@@ -422,8 +460,11 @@ class Metro {
             const auto priorLo = recut ? b.lo : F(0), priorHi = recut ? b.hi : F(0);
             const auto priorDetail = b.detail;
             const bool east = skyline || (roofs && b.lo.x >= 8192);
-            const F lower = east ? F(8192, -8192, -8192) : F(-8192);
-            const F upper = east ? F(10240, 8192, 8192) : F(8192);
+            const F lower = expansion ? F(6100, -8192, -4096) : east ? F(8192, -8192, -8192) : F(-8192);
+            // The Reuilly frontage group straddles the east tile boundary.
+            const bool reuilly = path.filename() == "daumesnil.ikh" || path.filename() == "reuilly.ikh";
+            const F upper = expansion ? F(10240, 8192, 4096) : east ? F(10240, 8192, 8192) :
+                            path.filename() == "menilmontant.ikh" ? F(8400, 8192, 8192) : reuilly ? F(8256, 8192, 8192) : F(8192);
             b.layer = trim ? 2 : rebuild ? 1 : recut ? 0 : kind;
             readField(b.detail);
             if ((roofs || trim) && b.detail != priorDetail)
@@ -466,8 +507,8 @@ class Metro {
                 !glm::all(glm::lessThanEqual(b.lo, b.hi)) ||
                 !glm::all(glm::greaterThanEqual(b.lo, lower)) ||
                 !glm::all(glm::lessThanEqual(b.hi, upper)) ||
-                (skyline && (oldCount || oldBytes || b.detail || b.layer == 2)))
-                throw std::runtime_error("Paris • géométrie du quartier invalide");
+                ((skyline || expansion) && (oldCount || oldBytes || b.detail || b.layer == 2)))
+                throw std::runtime_error("Paris • géométrie du quartier invalide " + path.filename().string() + " #" + std::to_string(id));
             b.part = chunks.size();
             b.offset = at;
             b.clippedGround = b.layer == 0;
@@ -642,6 +683,15 @@ class Metro {
         ienaAprons = std::move(mesh);
     }
     const auto &rivoliGalleries() const { return galleries; }
+    // The Clignancourt extension streams its ground as layer 1 alongside
+    // buildings. Only aligned full tiles from the terrain survey qualify.
+    static bool northGround(const District &b) {
+        return b.layer == 1 && !b.detail && b.overlayArea && b.overlayArea <= districtFiles.size() &&
+               std::string_view(districtFiles[b.overlayArea - 1]) == "cloys.ikh" &&
+               b.lo.x >= 1536 && b.hi.x <= 6144 && b.lo.z >= -4864 && b.hi.z <= -4096 &&
+               b.hi.x - b.lo.x == 128 && b.hi.z - b.lo.z == 128 &&
+               std::fmod(b.lo.x, 128.f) == 0.f && std::fmod(b.lo.z, 128.f) == 0.f;
+    }
     static bool arcade(const District &block) {
         if (!block.overlayArea)
             return false;
@@ -855,6 +905,13 @@ class Metro {
             // Correct the original stonework before the drawable and the
             // collision cache diverge. Leave replacement surveys untouched.
             if (paris && !b.layer) {
+                // The first four cells east of Faubourg now have a real
+                // road and colour tile. Keep the distant skyline untextured.
+                if (b.lo.x >= 8192 && b.hi.x <= 8704 && b.overlayArea &&
+                    std::string_view(districtFiles[b.overlayArea - 1]) == "vincennes.ikh")
+                    for (auto &v : vertices)
+                        if (v.id == 0)
+                            v.id = 5;
                 quais_profils::fit(i, vertices);
                 if (i == 2288 || i == 2289)
                     quai_petit_pont::fit(i, vertices);

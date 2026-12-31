@@ -898,7 +898,7 @@ struct HudLayout {
             return;
         if (follow) {
             trainHud(*this, f, *follow, paused, pad, xbox, w, h, fpsVisible, fps);
-            if (!demo && follow->mission.done)
+            if (!demo && follow->mission.done && !follow->reviewing)
                 rewardHud(*this, follow->reward, w, h);
             return;
         }
