@@ -4,7 +4,7 @@
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · Vulkan et OpenGL · Paris, Perth et Val d’Or
 
-**[0.70.0-rc.1 · Préversion Linux x86-64](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [Installer](#jouer-sans-compiler) · [Compiler](#compiler-le-jeu) · [Version stable](https://github.com/Nide96/IKAROS/releases/latest)
+**[0.70.0-rc.1 · Préversion Linux x86-64](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [**Préversion gratuite sur itch.io**](https://nide25.itch.io/ikaros) · [Installer](#jouer-sans-compiler) · [Compiler](#compiler-le-jeu) · [Version stable](https://github.com/Nide96/IKAROS/releases/latest)
 
 [![Une rame de la ligne 2 franchit le viaduc de Barbès au soleil couchant](docs/metro/images/viaduc.jpg)](docs/metro/README.md)
 

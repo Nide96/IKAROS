@@ -4,7 +4,7 @@
 
 **FPV drone simulator for Linux** · C++20 · SDL3 · Vulkan and OpenGL · Paris, Perth and Val d’Or
 
-**[0.70.0-rc.1 · Linux x86-64 preview](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [Install](#play-without-compiling) · [Build](#build-from-source) · [Stable release](https://github.com/Nide96/IKAROS/releases/latest)
+**[0.70.0-rc.1 · Linux x86-64 preview](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [**Free preview on itch.io**](https://nide25.itch.io/ikaros) · [Install](#play-without-compiling) · [Build](#build-from-source) · [Stable release](https://github.com/Nide96/IKAROS/releases/latest)
 
 [![A Line 2 train on the elevated tracks above Barbès at sunset](docs/metro/images/viaduc.jpg)](docs/metro/README.en.md)
 
