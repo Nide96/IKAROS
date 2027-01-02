@@ -28,6 +28,27 @@ La palette, les silhouettes et les proportions ont été étudiées à partir de
 
 ## Reconstruction hors ligne
 
+### Charonne et Lappe, base 0.70.0-rc.1
+
+Les archives prêtes à jouer sont fournies. Pour les reconstruire depuis la racine du projet, définir `SURVEY` vers le répertoire des cinq fichiers du relevé initial et `PARIS_RC` vers le dossier `assets/paris` intact de la version 0.70.0-rc.1. La reconstruction doit partir de cette version pour retirer une seule fois les anciens balcons. Utiliser un environnement Python avec les dépendances des outils de carte.
+
+```bash
+py="${PYTHON:-python3}"
+code=tools/paris_onze_axes
+export PYTHONPATH="$PWD/tools:$PWD/$code${PYTHONPATH:+:$PYTHONPATH}"
+out=$(mktemp -d)
+cp "$SURVEY"/{roads.json,faces.csv,ground.npz,trees.npy,walls.npy} "$out/"
+"$py" "$code/assembler_charonne.py" "$out" "$PARIS_RC"
+"$py" "$code/verify.py" "$out/oberkampf.ikh" "$out"
+cmp assets/paris/oberkampf.ikh "$out/oberkampf.ikh"
+cmp assets/paris/voltaire.ikh "$out/voltaire.ikh"
+PYTHON="$py" bash "$code/check_walks.sh" "$out"
+```
+
+Le nouveau calque possède 615 898 triangles en 885 blocs, à partir de l’index 56 657. Empreinte du contenu décompressé `505ad2b5c2caa608bfd9f4c253b4670af40143754b645608b3ad7b61d457449e`. La couche Voltaire conserve ses identifiants. Le jeu relit les sondes d’éclairage après modification des deux archives. Toujours reconfigurer CMake, reconstruire ikaros_local_light et régénérer les 23 fichiers de Paris avec la révision courante. Le contrôle du mouvement porte désormais sur 427 personnes et 60 circuits.
+
+### Archives du relevé initial de la phase 17
+
 Depuis la copie de travail de la phase 17, une fois les archives du jeu assemblées sous `assets/paris`, lancer les commandes suivantes. Le dossier de sortie ne remplace aucun fichier installé.
 
 ```sh
@@ -45,7 +66,7 @@ Le réglage de la fabrication est indiqué dans `../env.sh`. Le jeu utilise uniq
 
 Les 486 237 triangles se répartissent en 885 blocs locaux, sur trois portées de 52, 95 et 164 m. Ils ne sont jamais tous affichés ensemble. Le calque est fabriqué juste après `lointain.ikh`, à partir de l’index 56 585. Au montage, l’ajout des monuments antérieurs peut décaler les identifiants. Le contrôle `verify.py` accepte ce décalage et affiche l’empreinte des triangles décompressés, qui doit rester `b5807210e7f4e93a1c850c01dad485ff85f558ae7a9a1e2864faa62cf0b70e94`.
 
-## Flux piétons
+### Flux piétons de la phase 17
 
 Le jeu anime 133 passants sur 17 circuits de trottoir. Ils se répartissent entre les rues Oberkampf, de la Roquette, de Charonne et du Faubourg-Saint-Antoine et les boulevards Voltaire et Richard-Lenoir. Le nombre de personnes et leur allure sont des choix de mise en scène. Les arrêts devant les vitrines s’appuient sur les positions du relevé. Les piétons ne traversent pas la chaussée sur ces circuits.
 

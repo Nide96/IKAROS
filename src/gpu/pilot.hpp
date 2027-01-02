@@ -28,6 +28,7 @@ struct Pilot {
         int id;
         street_launch::Request point;
         std::string label;
+        bool courtyard = false;
     };
     std::optional<StreetPlan> streetPlan;
     std::optional<unsigned> streetPad;
@@ -263,6 +264,19 @@ struct Pilot {
         christmas = false;
         hud = true;
         launch(train::site, false);
+    }
+    void startCharonne(int site) {
+        // Use the surveyed street for Home. The high start faces into the two courts.
+        const bool lappe = site == 3;
+        const char *name = lappe ? "Rue de Lappe" : "Rue de Charonne";
+        const auto ids = nav::search(name, 1);
+        if (ids.empty() || nav::places()[ids.front()].name != name)
+            throw std::runtime_error(tr("Rue introuvable", "Street unavailable"));
+        const street_launch::Request point = lappe ? street_launch::Request{5994.6, 341.65, 3.4, 127.15}
+            : site == 2 ? street_launch::Request{6895.5, 331.1, 25., 160.7}
+                        : street_launch::Request{6159.5, 582.8, 3.7, 26.4};
+        streetPlan = StreetPlan{int(ids.front()), point, site == 2 ? "100 rue de Charonne" : name, site == 2};
+        startStreet();
     }
     void startBarbes() {
         const street_launch::Request point{4410., -2944., 14., 68.};
@@ -689,7 +703,16 @@ struct Pilot {
         const auto start = street_launch::launch(f, streetPlan->id, streetPlan->point);
         if (!start.ok)
             throw std::runtime_error(streetPlan->label + " • " + start.reason());
-        navigation.customHome = start.position;
+        if (streetPlan->courtyard) {
+            // Validate the approach from the street over the ridge before
+            // placing the drone above the first garden. Repeat on reset.
+            const V above{6906.30, start.position.y, 354.47};
+            if (perthMap(true).intersects(start.position, above, f.actorRadius() + V(.16, .10, .16)))
+                throw std::runtime_error(tr("Survol du jardin bloqué", "Garden approach blocked"));
+            f.a.p = above;
+            downView = true;
+        }
+        navigation.customHome = f.a.p;
         startMode = GPS;
         setupManual();
     }

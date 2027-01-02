@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Ikaros VERSION 0.70.0 LANGUAGES CXX)
+project(Ikaros VERSION 0.73.0 LANGUAGES CXX)
 include(tools/maps.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -369,7 +369,7 @@ if(SDLGPU_FOUND AND IKAROS_GLSLC)
                        assets/paris/daumesnil.ikh assets/paris/reuilly.ikh
                        assets/paris/croix.ikh assets/paris/gambetta.ikh assets/paris/lachaise.ikh
                        assets/paris/menilmontant.ikh
-                       assets/paris/joffrin.ikh assets/paris/clignancourt.ikh assets/paris/poteau.ikh assets/paris/cloys.ikh assets/paris/ornano.ikh assets/paris/ligne2.ikh)
+                       assets/paris/joffrin.ikh assets/paris/clignancourt.ikh assets/paris/poteau.ikh assets/paris/cloys.ikh assets/paris/ornano.ikh assets/paris/ligne2.ikh assets/paris/aiguilles.ikh)
     set(perth_geometry assets/perth/quay.ikp assets/perth/metro.iks assets/perth/bridge.ikv
                        src/perth_bridge.hpp)
     set(indirect_files "")

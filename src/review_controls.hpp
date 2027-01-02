@@ -6,6 +6,7 @@
 namespace ik::review_controls {
 inline SDL_Keycode key(SDL_GamepadButton b) {
     switch (b) {
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return SDLK_UP;
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return SDLK_LEFT;
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return SDLK_RIGHT;
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return SDLK_DOWN;
@@ -16,7 +17,10 @@ inline SDL_Keycode key(SDL_GamepadButton b) {
 // A step holds the chosen pose, even at the exact moment of contact.
 // Times are relative on Vulkan and absolute in an OpenGL Blackbox.
 inline bool move(SDL_Keycode k, double &time, double start, double end, bool &held) {
-    if (k == SDLK_DOWN) {
+    if (k == SDLK_UP) {
+        time = std::max(start, end - 1.);
+        held = true;
+    } else if (k == SDLK_DOWN) {
         time = std::clamp(time, start, end);
         held = !held;
     } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {

@@ -323,7 +323,23 @@ int main() {
         active += !s.parked();
         metro += s.stock == rail::Stock::Metro || s.stock == rail::Stock::M2;
     }
-    require(active == 20 && metro == 6 && rail::parked().size() == 14, "Inventaire ferroviaire");
+    require(active == 32 && metro == 6 && rail::parked().size() == 14, "Inventaire ferroviaire");
+    std::array<unsigned, unsigned(rail::Site::Count)> passengerLines{};
+    for (const auto &s : rail::services()) {
+        require(!s.parked(), "Rame au garage comptée dans les circulations");
+        if (s.platform)
+            ++passengerLines[unsigned(s.site)];
+    }
+    require(passengerLines == decltype(passengerLines){5, 5, 3, 2, 2, 2, 2, 7},
+            "Une gare a perdu une desserte à quai");
+    // A long wait at one platform is fine, an entirely frozen terminal isn't.
+    for (double t = 0.; t < 300.; t += .25) {
+        bool moving = false;
+        for (const auto &s : rail::services())
+            if (s.site == rail::Site::Lyon && abs(s.motion(t).speed) > .25)
+                moving = true;
+        require(moving, "Aucune circulation à Paris-Lyon");
+    }
     for (unsigned id : {13511, 13512, 13520, 13521, 13522, 13537, 13538}) {
         const auto vertices = map.metro.load(id);
         require(!vertices.empty(), "Secteur de gare vide");

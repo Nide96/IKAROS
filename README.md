@@ -1,14 +1,14 @@
-# IKAROS · Dernière rame
+# IKAROS · Paris sur rails
 
 **Français** · [English](README.en.md) &nbsp; | &nbsp; [Démarrage rapide](#démarrage-rapide) · [Défis et carte](#défis-chrono-à-paris-et-perth) · [Vulkan](#commandes-vulkan) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Compatibilité Linux](#compatibilité-linux) · [Commandes](#commandes) · [Xbox](#xbox-expérimental) · [Crédits](#crédits-et-licences)
 
 **Simulateur de drone FPV pour Linux** · C++20 · SDL3 · Vulkan et OpenGL · Paris, Perth et Val d’Or
 
-**[0.70.0-rc.1 · Préversion Linux x86-64](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [**Préversion gratuite sur itch.io**](https://nide25.itch.io/ikaros) · [Installer](#jouer-sans-compiler) · [Compiler](#compiler-le-jeu) · [Version stable](https://github.com/Nide96/IKAROS/releases/latest)
+**[0.73.0 · Linux x86-64](https://github.com/Nide96/IKAROS/releases/tag/v0.73.0)** · [**Préversion gratuite sur itch.io**](https://nide25.itch.io/ikaros) · [Installer](#jouer-sans-compiler) · [Compiler](#compiler-le-jeu)
 
-[![Une rame de la ligne 2 franchit le viaduc de Barbès au soleil couchant](docs/metro/images/viaduc.jpg)](docs/metro/README.md)
+[![Arrivée à Paris-Lyon](docs/rail73/lyon.jpg)](docs/rail73/README.md)
 
-**Six mètres derrière la rame, de Barbès à La Chapelle.** Garde la cabine dans le viseur quand le métro d’en face débouche du virage. À l’entrée de la station, commence à freiner avant que l’écart se referme. Tu as 83 secondes pour tenir le cadre.
+**Survole la verrière de Paris-Lyon, retourne-toi vers le hall et suis une rame à hauteur de quai.** Sept trains desservent désormais la gare. À Paris, douze rames mobiles supplémentaires et 4,99 km de voies nouvelles ou prolongées animent quatre gares. [Guide de vol, captures et mesures](docs/rail73/README.md).
 
 | Depuis l’accueil | Premier geste |
 | --- | --- |
@@ -20,7 +20,7 @@ Paris passe de **53,81 à 62,85 km²**. Explore le Cirque d’Hiver, le hall de 
 
 [**Guide de vol · Les quatre quartiers, le barème et la relecture**](docs/metro/README.md) · [Mesures et limites](docs/metro/README.md#performances-et-limites) · [Changements depuis la 0.67.0](docs/metro/CHANGES.md)
 
-*Vue du jeu en 0.69.2-dev. © IGN · Ville de Paris / Immergis · © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright) · ODbL 1.0 · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits](CREDITS.md).*
+*Vue du jeu en 0.73.0-dev. © IGN · Ville de Paris / Immergis · © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright) · ODbL 1.0 · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Crédits](CREDITS.md).*
 
 <details>
 <summary>Version 0.67.0 · Dans le sillage du drone</summary>
@@ -480,11 +480,11 @@ Pour un raccourci dans le dossier du jeu, utilise `./packaging/linux/raccourci.s
 
 ### Jouer sans compiler
 
-**IKAROS 0.70.0-rc.1 · Linux x86-64**
+**IKAROS 0.73.0 · Linux x86-64**
 
-Choisis le paquet et le fichier de contrôle de la [même préversion](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1). Pour conserver la [version stable](https://github.com/Nide96/IKAROS/releases/latest), garde son AppImage ou sélectionne la branche Flatpak `stable`. [Compiler depuis les sources](#compiler-le-jeu).
+Télécharge le paquet et le fichier de contrôle de la [même version](https://github.com/Nide96/IKAROS/releases/tag/v0.73.0). [Compiler depuis les sources](#compiler-le-jeu).
 
-[Fiche de la version 0.70.0-rc.1](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archives 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
+[Fiche de la version 0.73.0](https://github.com/Nide96/IKAROS/releases/tag/v0.73.0) · [Tests Linux](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [Archives 0.54.0](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
 Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois cartes et les deux moteurs. Paris compte **95 départs**. Le passeport regroupe **74 défis**, dont **19 chronos à Paris et 2 à Perth**. Vulkan nécessite un pilote compatible. Le second moteur utilise OpenGL 3.3 et EGL.
 
@@ -492,10 +492,10 @@ Choisis **un seul paquet**. Les deux incluent le lanceur bilingue, les trois car
 
 | Téléchargement | Prérequis |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/IKAROS-0.70.0-rc.1-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/IKAROS-0.70.0-rc.1-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.73.0/IKAROS-0.73.0-x86_64.AppImage) | glibc 2.36 et libstdc++ de GCC 12 ou versions ultérieures. [Installation sur Steam Deck](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.73.0/IKAROS-0.73.0-x86_64.flatpak) | Flatpak 1.16 ou plus récent avec Flathub configuré |
 
-Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
+Télécharge [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.73.0/SHA256SUMS) dans le même dossier que le paquet. Ouvre un terminal dans ce dossier et vérifie que le nom du fichier choisi est suivi de **OK**.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -504,18 +504,18 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Rends le fichier exécutable et ouvre le lanceur.
 
 ```bash
-chmod +x IKAROS-0.70.0-rc.1-x86_64.AppImage
-./IKAROS-0.70.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.73.0-x86_64.AppImage
+./IKAROS-0.73.0-x86_64.AppImage
 ```
 Sans FUSE, ajoute `--appimage-extract-and-run` après le nom de l’AppImage.
 
-**Profil commun aux branches Flatpak.** Cette préversion utilise `rc`. Ferme l’autre version avant de jouer. Pour revenir à la stable, utilise `flatpak run --user --branch=stable io.github.Nide96.IKAROS`. [Choisir sa branche](packaging/linux/README.md#flatpak-branches-and-shared-profile)
+**Profil commun aux branches Flatpak.** Cette version utilise la branche `stable`. Ferme la préversion avant de jouer. [Choisir une branche](packaging/linux/README.md#flatpak-branches-and-shared-profile)
 
 **Flatpak** · La première installation peut télécharger la plateforme Freedesktop 25.08. Le jeu reste hors ligne et l’instructeur HTTP local est désactivé dans ce format.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.70.0-rc.1-x86_64.flatpak
-flatpak run --user --branch=rc io.github.Nide96.IKAROS
+flatpak install --user --bundle IKAROS-0.73.0-x86_64.flatpak
+flatpak run --user --branch=stable io.github.Nide96.IKAROS
 ```
 
 L’option `--diagnostic` affiche le pilote SDL, le GPU et la qualité retenue. `--check-maps` enregistre quatre captures de contrôle. Les données utilisateur sont sous `$XDG_DATA_HOME/ikaros` (par défaut `~/.local/share/ikaros`) pour l’AppImage et `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` pour le Flatpak. Les sauvegardes du projet source restent dans son dossier. [Fabrication et vérification des paquets](packaging/linux/README.md)
@@ -558,7 +558,7 @@ Au premier lancement sur Deck, le jeu vise 1280 × 800 en plein écran avec le p
 
 **Prévois quelques minutes pour la première compilation**, selon la puissance de ta machine. IKAROS compile le jeu, prépare les cartes et, si Vulkan est activé, compile les shaders. Tu peux suivre la progression dans le terminal, puis sous le film. Laisse le lanceur ouvert jusqu’à l’apparition du menu.
 
-Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Dans le dossier des sources que tu souhaites compiler, vérifie le numéro de version puis lance le jeu. Pour cette version, la première commande doit afficher **0.70.0-rc.1**.
+Sur Linux x86-64, installe les [dépendances de compilation](#lancer-le-jeu). Dans le dossier des sources que tu souhaites compiler, vérifie le numéro de version puis lance le jeu. Pour cette version, la première commande doit afficher **0.73.0**.
 
 ```bash
 cat packaging/linux/VERSION

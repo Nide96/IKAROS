@@ -15,7 +15,7 @@ static void platforms() {
     const auto &map = perthMap(true);
     size_t probes = 0;
     double worst = 0.;
-    std::array<unsigned, 7> stations{};
+    std::array<unsigned, unsigned(rail::Site::Count)> stations{};
     std::array<unsigned, 4> platforms{};
     for (const auto &g : voyageurs::groups()) {
         const auto &s = *g.line;
@@ -171,7 +171,7 @@ static void concourse() {
         std::cout << "Est " << p.seed << ", arrival at " << arrival << " s after " << distance
                   << " m along the platform, return at " << back << " s\n";
     }
-    check(routes == 3, "Missing departure platform at Gare de l'Est");
+    check(routes == 5, "Missing departure platform at Gare de l'Est");
 }
 
 // Look through the same culling path used for an exterior camera at each

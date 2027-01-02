@@ -281,8 +281,8 @@ def window(g, face, kind, seed, side, inner, outer, split):
             rect(c, width * 0.093, 0.891, 0.941, ink, 0.095)
 
 
-def facade(g, w, h, foot, kind, name, seed, canopy):
-    title, wood, cloth = livery(kind, name, seed)
+def facade(g, w, h, foot, kind, name, seed, canopy, finish=None):
+    title, wood, cloth = finish or livery(kind, name, seed)
     paint = (48, wood)
     grain = (48, tuple(min(244, int(v * 1.14) + 7) for v in wood))
     r = w * 0.5
@@ -375,7 +375,7 @@ def facade(g, w, h, foot, kind, name, seed, canopy):
         # Avoid tagged canvas for solid-color landmarks.
         fabric = (
             (47, cloth, seed % 8)
-            if seed % 5 == 1 and name not in SIGNATURE
+            if not finish and seed % 5 == 1 and name not in SIGNATURE
             else (0, cloth)
         )
         v = r - 0.09
@@ -455,7 +455,7 @@ def offer(m, p, kind, name, seed):
     return (sort, score, seed, f, station, kind, name)
 
 
-def shops(m, folder, catalog):
+def shops(m, folder, catalog, artisan=None):
     potential = [
         offer(m, p, k, n, i) for p, k, n, i in m.entries if k in TRADES and within(p)
     ]
@@ -477,6 +477,8 @@ def shops(m, folder, catalog):
             w = min(L - 0.44, 8.52)
         if name == "Café Charbon":
             w = L - 0.487
+        if artisan and name == "Chez Paul" and seed == 1668659716:
+            w = min(8.42, L - 0.52)
         margin = w * 0.5 + 0.243
         ctr = np.clip(station, margin, L - margin)
         p = a + t * ctr
@@ -534,7 +536,10 @@ def shops(m, folder, catalog):
         if sort == 0:
             print("Signature", f, name, p, y, depth)
         g = Mesh(lambda x: x)
-        title, paint = facade(g, w, h, foot, kind, name, seed, depth)
+        if artisan and artisan.applies(r["nom"], p):
+            title, paint = artisan.fit(g, w, h, foot, kind, name, seed, depth, r["nom"])
+        else:
+            title, paint = facade(g, w, h, foot, kind, name, seed, depth)
         catalog.add(g, p, u, -t, y, r["nom"], seed, title)
         terrace = False
         if (

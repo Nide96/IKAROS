@@ -298,7 +298,7 @@ class Metro {
     // IKH1 replaces a few complete sectors, including the terrain under the
     // patio. Keep stable IDs for the rest of IKS3/IKA1. All consumers (also
     // shadows, offline lighting, picking and collision) see the same index.
-    static constexpr std::array<const char *, 159> districtFiles{
+    static constexpr std::array<const char *, 160> districtFiles{
         "halles.ikh", "beaubourg.ikh", "tuileries.ikh", "chatelet.ikh", "chapelle.ikh",
         "republique.ikh", "bourse.ikh", "michel.ikh", "auxerrois.ikh", "royal.ikh", "luxembourg.ikh",
         "antin.ikh", "gervais.ikh", "sulpice.ikh", "bourgogne.ikh", "germain.ikh",
@@ -329,7 +329,7 @@ class Metro {
         "belleville.ikh", "lointain.ikh", "ambroise.ikh", "blum.ikh", "spectacles.ikh", "oberkampf.ikh", "voltaire.ikh",
         "lyon.ikh", "bercy.ikh", "aligre.ikh", "daumesnil.ikh", "reuilly.ikh",
         "croix.ikh", "gambetta.ikh", "lachaise.ikh", "menilmontant.ikh",
-        "joffrin.ikh", "clignancourt.ikh", "poteau.ikh", "cloys.ikh", "ornano.ikh", "ligne2.ikh"};
+        "joffrin.ikh", "clignancourt.ikh", "poteau.ikh", "cloys.ikh", "ornano.ikh", "ligne2.ikh", "aiguilles.ikh"};
     static constexpr unsigned districts = districtFiles.size();
     void overlay(const std::filesystem::path &path, unsigned area) {
         auto &stream = chunks.emplace_back(path, std::ios::binary);
@@ -352,7 +352,7 @@ class Metro {
         const bool roofs = path.filename() == "toits.ikh";
         const bool background = path.filename() == "lointain.ikh";
         const bool expansion = background || path.filename() == "belleville.ikh";
-        const bool scattered = path.filename() == "ligne2.ikh" || path.filename() == "ornano.ikh" || path.filename() == "joffrin.ikh" || path.filename() == "clignancourt.ikh" ||
+        const bool scattered = path.filename() == "aiguilles.ikh" || path.filename() == "ligne2.ikh" || path.filename() == "ornano.ikh" || path.filename() == "joffrin.ikh" || path.filename() == "clignancourt.ikh" ||
                                path.filename() == "poteau.ikh" || path.filename() == "cloys.ikh" ||
                                path.filename() == "croix.ikh" || path.filename() == "gambetta.ikh" ||
                                path.filename() == "lachaise.ikh" || path.filename() == "menilmontant.ikh" ||

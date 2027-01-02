@@ -30,6 +30,26 @@ struct FailureReplay {
     double position() const { return std::clamp(cursor, 0., duration()); }
     double duration() const { return available() ? at(frames.size() - 1).time - start : 0.; }
 
+    // Integrate the captured polyline, including the partial span after a seek.
+    // The flown distance is neither obstacle clearance nor a braking prediction.
+    double metresLeft() const {
+        if (!playing())
+            return 0.;
+        V previous = shown.a.p;
+        double metres = 0.;
+        for (size_t i = index + 1; i < frames.size(); ++i) {
+            const V &p = at(i).pose.p;
+            metres += glm::distance(previous, p);
+            previous = p;
+        }
+        return metres;
+    }
+
+    // Sample velocity on a uniform time base even when contact fell between ticks.
+    static constexpr int bins = 96;
+    std::array<float, bins + 1> speeds{};
+    float speedScale = 1.f;
+
     void reset() {
         frames.clear();
         first = index = 0;
@@ -63,6 +83,17 @@ struct FailureReplay {
         shown.waterRpm = shown.impactRpm = -1.;
         shown.impactNormal = shown.impactVelocity = V(0);
         shown.cause.clear();
+        size_t j = 0;
+        speedScale = 1.f;
+        for (int k = 0; k <= bins; ++k) {
+            const double t = std::lerp(start, at(frames.size() - 1).time, double(k) / bins);
+            while (j + 2 < frames.size() && at(j + 1).time < t)
+                ++j;
+            const auto &a = at(j), &b = at(j + 1);
+            const double u = b.time > a.time ? sat((t - a.time) / (b.time - a.time)) : 0.;
+            speeds[k] = float(glm::length(glm::mix(a.pose.v, b.pose.v, u)) * 3.6);
+            speedScale = std::max(speedScale, speeds[k]);
+        }
         state = Pending;
         cursor = -delay;
     }

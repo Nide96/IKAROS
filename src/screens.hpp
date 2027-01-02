@@ -60,7 +60,7 @@ inline void Session::title() {
     d.key(radio.dev ? glButtons(radio, "R3") : "F9 / I", "FPS", x + 422, d.h - 39);
     d.key(radio.dev ? glButtons(radio, "L1") : "TAB", "Atelier", x + 553, d.h - 39);
     d.box(d.w - x - 206, 34, 217, 33, fade(dark, .58));
-    d.label(radio.deckHost ? "DECK  /  0.70.0-rc.1" : "LINUX  /  0.70.0-rc.1", d.w - x, 56, 12, white, 2, 1.3,
+    d.label(radio.deckHost ? "DECK  /  0.73.0" : "LINUX  /  0.73.0", d.w - x, 56, 12, white, 2, 1.3,
             1);
     if (chosen == 8) {
         // Keep the longer Paris credits above the keyboard/controller strip at 16:10.
@@ -919,7 +919,20 @@ inline void Session::display(const Flight &a) {
     }
     if (replaying && reviewingIncident) {
         const auto progress = sat((log.play - reviewStart) / max(.001, log.duration() - reviewStart));
-        d.box(x - 300, h - 154, 600, 128, glass);
+        double metres = 0.;
+        V previous = a.a.p;
+        for (size_t i = log.cursor(log.play) + 1; i < log.frames.size(); ++i) {
+            const auto &pos = log.frames[i].a.p;
+            metres += glm::distance(previous, pos);
+            previous = pos;
+        }
+        d.box(x - 300, h - 187, 600, 161, glass);
+        const auto jump = log.duration() - reviewStart > 1.
+                              ? tr("Haut   Revoir à -1 s", "Up   Jump to -1 s")
+                              : tr("Haut   Début de l’extrait", "Up   Start of clip");
+        d.label(jump, x - 280, h - 165, 14, gold, 1);
+        d.label(fmt(tr("Trajet restant   %.1f m", "Path remaining   %.1f m"), metres),
+                x + 280, h - 165, 14, white, 1, 0, 1);
         d.box(x - 300, h - 154, float(600 * progress), 4, gold);
         d.label(review_controls::hint(rate == 0.), x, h - 127, 14, white, 0, 0, .5);
         auto heading = incident.reason + fmt("   /   %.0f km/h", incident.speed);

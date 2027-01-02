@@ -67,8 +67,44 @@ void timeline() {
     check(!r.playing() && !r.pending() && r.available() && f.crashed, "Replay looped or erased the result");
     r.toggle();
     check(r.playing() && r.position() == 0., "Manual restart did not rewind");
+    check(r.control(SDLK_UP) && r.held() && r.position() == 4. &&
+              std::abs(r.metresLeft() - 1.) < 1.e-10, "Jump across wrapped history or partial last frame");
+    check(r.control(SDLK_RIGHT) && std::abs(r.metresLeft() - .75) < 1.e-10, "Interpolated path length");
+    check(r.control(SDLK_UP) && std::abs(r.metresLeft() - 1.) < 1.e-10, "Repeated jump drifted");
+    check(r.control(SDLK_DOWN) && !r.held(), "Could not continue from last second");
+    r.advance(1.);
+    check(r.metresLeft() == 0., "Contact should have no remaining distance");
     r.reset();
     check(!r.available() && r.duration() == 0., "Restart kept a stale failure");
+}
+
+void bentPath() {
+    gpu::FailureReplay r;
+    Flight f;
+    f.grounded = false;
+    f.started = true;
+    f.a.p = V(0);
+    r.seed(f, {}, {});
+    for (int tick = 1; tick <= 480; ++tick) {
+        const auto before = f.a.p;
+        f.flying = f.t = tick * step;
+        f.a.p = V(std::min(f.t, .5), std::max(0., f.t - .5), 0.);
+        f.a.v = tick <= 240 ? V(1, 0, 0) : V(0, 1, 0);
+        if (tick == 480)
+            f.drillMiss = true;
+        r.record(f, {}, F2{}, before, 0.);
+    }
+    r.advance(0.);
+    check(r.control(SDLK_UP) && r.position() == 0. && std::abs(r.metresLeft() - 1.) < 1.e-9,
+          "Distance cut across a corner");
+    check(r.speeds.front() == 0 && std::abs(r.speeds.back() - 3.6) < .001 &&
+              r.speedScale >= r.speeds.back(), "Speed plot scale");
+    double t = 14.;
+    bool held = false;
+    check(review_controls::move(SDLK_UP, t, 10., 15., held) && held && t == 14.,
+          "Absolute Blackbox timestamp");
+    check(review_controls::move(SDLK_UP, t, 21.75, 22., held) && held && t == 21.75,
+          "Short Blackbox interval");
 }
 
 void explanation() {
@@ -89,6 +125,7 @@ void explanation() {
                   info.advice.find(en ? "left" : "gauche") != std::string::npos &&
                   info.reason == (en ? "Missed gate" : "Porte manquée"),
               "Wrong gate or advice for a right-side miss");
+        check(info.gateX > 1. && std::abs(info.gateY) < 1.e-6, "Gate diagram mirrored");
         check(Incident(f).offset == 0., "Invented a distance without a crossing");
     }
 }
@@ -159,6 +196,10 @@ void manual() {
     check(p.replay.playing() && p.replay.duration() < .2 && !p.renderFlight().drillMiss &&
               p.sceneTime() < terminal.streetTime(), "Short attempt did not rewind");
     bounds(p);
+    press(SDL_GAMEPAD_BUTTON_DPAD_UP);
+    check(p.replay.held() && p.replay.position() == 0. && p.replay.metresLeft() > 0. &&
+              p.f.flying == terminal.flying && p.race.log.frames.size() == samples,
+          "Gamepad jump must clamp to start and leave the attempt untouched");
     press(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
     p.advance(.2);
     p.advance(.2);
@@ -216,6 +257,7 @@ void manual() {
 
 int main() try {
     timeline();
+    bentPath();
     explanation();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");

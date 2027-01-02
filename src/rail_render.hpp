@@ -442,6 +442,10 @@ inline std::string_view destination(Site site, int sign) {
         return "AUSTER";
     case Site::Aerial:
         return sign == 1 ? "M5 ITALIE" : "M5 BOBIGNY";
+    case Site::Count:
+        return {};
+    case Site::Lyon:
+        return "LYON";
     case Site::Bastille:
         return sign == 1 ? "M1 EST" : "M1 OUEST";
     }

@@ -313,10 +313,13 @@ inline float pass(Track &path, const Walker &self, std::span<const Walker> walke
         float clearance = std::abs(path.lane - q.lane);
         float weight = float((1. - sm(1.45, 2.7, clearance)) * sm(.55, 1., -path.dx * q.dx));
         float t = 1.f - d * d / 16.f;
-        if (t * t * weight > amount) {
-            amount = t * t * weight;
-            slope = -.25f * d * t * weight * (path.dx - q.dx * float(other.speed / self.speed));
-        }
+        // A maximum switches its slope abruptly between two approaching
+        // walkers. Combine their influences continuously, remaining at
+        // least as far out as either request without exceeding the lane.
+        float influence = t * t * weight;
+        float gradient = -.25f * d * t * weight * (path.dx - q.dx * float(other.speed / self.speed));
+        slope = (1.f - influence) * slope + (1.f - amount) * gradient;
+        amount += (1.f - amount) * influence;
     }
     float ease = .86f * float(sm(.02, .85, self.rate));
     float outward = path.dx * radius - path.lane;

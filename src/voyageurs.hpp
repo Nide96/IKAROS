@@ -13,7 +13,7 @@ inline bool near(bool paris, F eye, float radius) {
         double radius;
     };
     static const auto areas = [] {
-        std::array<Area, 7> out{};
+        std::array<Area, unsigned(rail::Site::Count)> out{};
         for (auto &s : rail::services()) {
             if (!s.platform)
                 continue;
@@ -110,6 +110,7 @@ inline const auto &groups() {
                     const unsigned seed = 68491u + 421u * line + 39u * (2 * i + d);
                     // The third northern platform has closer canopy columns.
                     const double lane =
+                        s.site == rail::Site::Lyon && s.origin.y < 12.3 ? .695 :
                         s.site == rail::Site::Nord && s.platform > 0 ? .88 : .99 + .13 * unit(seed + 11);
                     double reach = 3.28 + .84 * unit(seed + 23);
                     if (metro)

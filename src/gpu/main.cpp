@@ -43,10 +43,13 @@
 #include <memory>
 
 namespace ik::gpu {
-constexpr auto version = "0.70.0-rc.1";
-constexpr auto usage = R"(IKAROS 0.70.0-rc.1 • SDL GPU / Vulkan
+constexpr auto version = "0.73.0";
+constexpr auto usage = R"(IKAROS 0.73.0 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..95] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --derniere-rame         suivre la ligne 2 de Barbès à La Chapelle en Sport
+  --charonne              GPS, de Bastille vers le métro Charonne
+  --charonne-100          les deux cours du 100, rue de Charonne
+  --lappe                 rue de Lappe, côté Roquette
   --barbes                départ GPS face au viaduc de la ligne 2
   --barbes-poses          vérifier les trajectoires de la ligne 2 sur CPU
   --barbes-hors-ecran     survoler le viaduc et le nord du 18e hors écran
@@ -153,16 +156,19 @@ constexpr auto usage = R"(IKAROS 0.70.0-rc.1 • SDL GPU / Vulkan
   --benchmark-perth --medium     Elizabeth Quay et Swan River
   --benchmark-alpine --medium    lac alpin et parcours
 G  guide d’Iéna    F4  défi / vol libre
-Relecture FPV   Gauche / Droite  pas de 0,25 s   Bas  pause ou reprise   Espace  passer ou revoir
+Relecture FPV   Haut  dernière seconde   Gauche / Droite  pas de 0,25 s   Bas  pause ou reprise   Espace  passer ou revoir
 F  modes   B  Sport   N  départ   R  repartir   L  lumière
 C  caméra (poursuite / FPV / cinéma)   V  vue verticale / retour
 F5  météo   F6  illuminations de Noël (Moyen et Standard)
 Maj + M  musique (L1 + R3 / LB + RS)   Maj + N  piste suivante (L1 + L3 / LB + LS)
 P  pause   H  HUD   M  carte si disponible, sinon muet   F9  FPS   F11  plein écran   F12  capture   Échap  quitter
 )";
-constexpr auto englishUsage = R"(IKAROS 0.70.0-rc.1 • SDL GPU / Vulkan
+constexpr auto englishUsage = R"(IKAROS 0.73.0 • SDL GPU / Vulkan
 ./jouer.sh --sdl-gpu [--paris [1..95] | --perth [1..6] | --lac [1..2] | --rivoli] [--demo] [--balanced | --extreme-110 | --extreme-125 | --extreme-150 | --medium | --noel | --eco] [--taa]
   --derniere-rame         track metro line 2 from Barbès to La Chapelle in Sport
+  --charonne              GPS, from Bastille towards Charonne station
+  --charonne-100          courtyards at 100 rue de Charonne
+  --lappe                 Rue de Lappe from Rue de la Roquette
   --barbes                GPS takeoff facing the metro viaduct
   --barbes-poses          check line 2 poses on CPU
   --barbes-hors-ecran     fly along the viaduct and the north of Paris offscreen
@@ -269,7 +275,7 @@ constexpr auto englishUsage = R"(IKAROS 0.70.0-rc.1 • SDL GPU / Vulkan
   --benchmark-perth --medium     Elizabeth Quay and the Swan River
   --benchmark-alpine --medium    alpine lake and course
 G  Iéna guide    F4  trial / free flight
-FPV replay   Left / Right  step by 0.25 s   Down  pause or resume   Space  skip or replay
+FPV replay   Up  last second   Left / Right  step by 0.25 s   Down  pause or resume   Space  skip or replay
 F  modes   B  Sport   N  site   R  restart   L  lighting
 C  camera (chase / FPV / cinema)   V  top-down / return
 F5  weather   F6  Christmas lights (Medium and Standard)
@@ -289,8 +295,9 @@ struct Options {
     bool estTest = false;
     int districtTest = 0;
     bool lyonForecourt = false, gambetta = false, lachaise = false, joffrin = false;
+    int charonne = 0;
     bool lastTrain = false, barbes = false, clignancourt = false, fullWindow = false;
-    bool urbanTest = false, groundTest = false, seineTest = false, cathedralMovie = false;
+    bool urbanTest = false, groundTest = false, railTest = false, seineTest = false, cathedralMovie = false;
     bool facades = false, facadesAfter = false, paris058 = false, paris059 = false, paris060 = false, paris061 = false;
     const ik::endurance::Route *longFlight = nullptr;
     bool makePreviews = false, districtsOnly = false;
@@ -312,7 +319,8 @@ struct Options {
     }
     Options(int argc, char **argv) {
         groundTest = argc == 2 && std::string_view(argv[1]) == "--sols-paris";
-        urbanTest = groundTest || (argc == 2 && std::string_view(argv[1]) == "--urbain-paris");
+        railTest = argc == 2 && std::string_view(argv[1]) == "--rails-paris";
+        urbanTest = groundTest || railTest || (argc == 2 && std::string_view(argv[1]) == "--urbain-paris");
         const std::string_view routeName = urbanTest ? "--inspection-seine" : argc >= 2 ? argv[1] : "";
         paris058 = argc == 2 && (routeName == "--paris058-avant" || routeName == "--paris058-apres");
         paris059 = argc == 2 && (routeName == "--paris059-avant" || routeName == "--paris059-apres");
@@ -601,6 +609,8 @@ struct Options {
                 site = rivoli ? 16 : 0;
             } else if (a == "--derniere-rame") {
                 lastTrain = true;
+            } else if (a == "--charonne" || a == "--charonne-100" || a == "--lappe") {
+                charonne = a == "--lappe" ? 3 : a == "--charonne-100" ? 2 : 1;
             } else if (a == "--barbes") {
                 barbes = true;
             } else if (a == "--clignancourt") {
@@ -637,6 +647,9 @@ struct Options {
             } else
                 throw std::invalid_argument(usage);
         }
+        if (charonne && (!paris || demo || bench || lastTrain || barbes || joffrin || clignancourt ||
+                         gambetta || lachaise || lyonForecourt || districtTour))
+            throw std::invalid_argument(usage);
         if ((lyonForecourt || gambetta || lachaise || joffrin || clignancourt || barbes || lastTrain) && demo)
             throw std::invalid_argument(usage);
         if (lastTrain && (eco || noel))
@@ -877,6 +890,9 @@ struct Game {
             pilot.weather = 3;
         if (options.lastTrain) {
             pilot.startLastTrain();
+            showFps = true;
+        } else if (options.charonne) {
+            pilot.startCharonne(options.charonne);
             showFps = true;
         } else if (options.barbes) {
             pilot.startBarbes();
@@ -2377,7 +2393,7 @@ int main(int argc, char **argv) try {
         d.init(options.bench, options.medium, fullscreen, options.offscreen, loading);
         const auto deviceReady = startup_test::Clock::now();
         if (options.paris && !options.bench && !options.demo && !options.districtTour && !options.lyonForecourt && !options.gambetta &&
-            !options.lachaise && !options.joffrin && !options.clignancourt && !options.barbes && !options.lastTrain &&
+            !options.lachaise && !options.joffrin && !options.clignancourt && !options.barbes && !options.charonne && !options.lastTrain &&
             !(options.configured && options.configured->streetLaunch()))
             ik::parisTraffic(SDL_GetPerformanceCounter() / 1009);
         Game game(d, options);
@@ -2424,7 +2440,7 @@ int main(int argc, char **argv) try {
             startup_test::measure(game, *options.longFlight, options.warmCache, start, deviceReady, stamp(),
                                   startupMemory);
         else if (options.urbanTest)
-            long_flight::urban(game, stamp(), options.groundTest);
+            long_flight::urban(game, stamp(), options.groundTest, options.railTest);
         else if (options.longFlight && options.offscreen)
             long_flight::review(game, *options.longFlight, stamp());
         else if (options.longFlight)

@@ -1422,6 +1422,26 @@ static void trainFlight() {
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
+static void charonneFlight() {
+    Pilot p(true, 0, false, false, true, false, true);
+    for (int site : {1, 2, 3}) {
+        p.startCharonne(site);
+        check(p.streetPlan && p.f.mode == GPS && !p.f.crashed, "Charonne GPS departure");
+        auto start = p.f.a.p;
+        check(glm::length(start - p.navigation.customHome.value()) < .01, "Charonne custom home");
+        if (site == 2) {
+            check(p.downView && p.dir.y < -.999f && std::abs(start.z - 354.47) < .01, "Garden camera");
+            tap(p, SDLK_V);
+            check(!p.downView, "Return to FPV from the garden");
+        }
+        p.f.env.breeze = false;
+        for (int i = 0; i < int(2. / step) && !p.f.crashed; ++i)
+            p.f.tick(Sticks{0, 0, 0, .49});
+        check(!p.f.crashed && glm::length(start - p.f.a.p) > 1., "Charonne clear flight");
+        tap(p, SDLK_R);
+        check(glm::length(start - p.f.a.p) < .02 && p.downView == (site == 2), "Charonne reset");
+    }
+}
 static void streetFlight() {
     auto s = street_route::settings();
     s.destination = nav::search("Rue de Rivoli", 1).front();
@@ -1731,6 +1751,7 @@ int main() {
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
     blueHourFlight();
     trainFlight();
+    charonneFlight();
     streetFlight();
     mysteryFlight();
     alpineFlight();

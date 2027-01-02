@@ -11,6 +11,26 @@ struct Incident {
     int gate = 0;
     double speed = 0., offset = 0.; // km/h and metres outside the aperture
 
+    // Where the centre crossed the gate plane, in radii, viewed along the course.
+    // These are gate coordinates, never a suggested stick amplitude.
+    double gateX = 0., gateY = 0.;
+
+    struct Cue {
+        const char *where;
+        const char *action;
+    };
+    Cue gateCue() const {
+        if (std::abs(gateY) > std::abs(gateX))
+            return gateY > 0. ? Cue{tr("Trop haut.", "Too high."),
+                                    tr("Descends avant la porte.", "Descend before the gate.")}
+                              : Cue{tr("Trop bas.", "Too low."),
+                                    tr("Monte avant la porte.", "Climb before the gate.")};
+        return gateX > 0. ? Cue{tr("Trop à droite.", "Too far right."),
+                                tr("Vise plus à gauche.", "Aim further left.")}
+                          : Cue{tr("Trop à gauche.", "Too far left."),
+                                tr("Vise plus à droite.", "Aim further right.")};
+    }
+
     Incident() = default;
     explicit Incident(const Flight &f, const V *previous = nullptr)
         : reason(causeText(f.cause)), speed(3.6 * glm::length(f.a.v)) {
@@ -34,12 +54,12 @@ struct Incident {
                 return;
             const V right = glm::normalize(glm::cross(axis, up));
             const double x = glm::dot(miss, right), y = glm::dot(miss, glm::cross(right, axis));
-            if (std::abs(y) > std::abs(x))
-                advice = y > 0. ? tr("Trop haut. Descends avant la porte.", "Too high. Descend before the gate.")
-                                : tr("Trop bas. Monte avant la porte.", "Too low. Climb before the gate.");
-            else
-                advice = x > 0. ? tr("Trop à droite. Vise plus à gauche.", "Too far right. Aim further left.")
-                                : tr("Trop à gauche. Vise plus à droite.", "Too far left. Aim further right.");
+            if (const auto radius = track.markRadius(gate - 1); radius > 0.) {
+                gateX = x / radius;
+                gateY = y / radius;
+            }
+            const auto cue = gateCue();
+            advice = std::string(cue.where) + " " + cue.action;
         } else if (f.inWater() || f.cause == "Chute dans un bassin")
             advice = tr("Reprends de la hauteur avant de survoler l’eau.",
                         "Gain altitude before flying over water.");
@@ -63,8 +83,8 @@ struct Incident {
                         "Follow the gates in order without turning back.");
         else if (f.cause == "Atterrissage brutal" || f.cause == "Attitude instable" ||
                  f.cause == "Appui insuffisant")
-            advice = tr("Stabilise le drone et ralentis la descente.",
-                        "Level the drone and slow your descent.");
+            advice =
+                tr("Stabilise le drone et ralentis la descente.", "Level the drone and slow your descent.");
         else if (f.cause.starts_with("Limite"))
             advice = tr("Fais demi-tour avant la limite de la zone.", "Turn back before the area boundary.");
         else

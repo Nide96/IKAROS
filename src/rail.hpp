@@ -7,7 +7,7 @@ namespace ik::rail {
 // Distances in metres along the actual pairs of rails in the IKH overlays.
 // Each consist stays on one unoccupied track. The fourteen rakes baked into the
 // station models are replaced in place or on a clear adjacent siding.
-enum class Site { Nord, Est, Lazare, Montparnasse, Austerlitz, Aerial, Bastille };
+enum class Site { Nord, Est, Lazare, Montparnasse, Austerlitz, Aerial, Bastille, Lyon, Count };
 enum class Stock { Express, Regional, Metro, M2 };
 struct Profile {
     Stock stock;
@@ -158,6 +158,7 @@ struct Service {
 
     const Track *track = nullptr;
     double offset = 0.; // First stopping point along the surveyed track.
+    double rise = 0.; // Vertical transition over the first 20 m after the platform.
     double length() const { return profile(stock).pitch * count; }
     double travel() const { return strip - length(); }
     double period() const { return dwell + 2. * run + (stock == Stock::M2 ? dwell : 6.); }
@@ -208,6 +209,8 @@ struct Service {
             V p = origin + shift + direction * s;
             if (approach && site == Site::Montparnasse)
                 p.y += 4.74 * sm(12., 190., s - junction());
+            if (rise)
+                p.y += rise * sm(0., 20., s - junction());
             return p;
         }
         // The western end curves under the square. Use the same sections
@@ -281,7 +284,7 @@ struct Yard {
         const double run = sqrt(travel * (metro ? 5.1 : 7.4));
         return {site, kind, cars, platform, origin, dir, distance, edge, phase, run, metro ? 10. : 15.};
     }
-    Service departure(int i, int side, Stock kind, int cars, double phase, double extra) const {
+    Service departure(int i, int side, Stock kind, int cars, double phase, double extra, double rise = 0.) const {
         auto s = line(i, side, kind, cars, phase);
         if (site == Montparnasse) {
             // The authored bed runs from the south-west exit to the hall.
@@ -289,6 +292,7 @@ struct Yard {
             s.direction = -s.direction;
             s.platform = -s.platform;
         }
+        s.rise = rise;
         s.approach = extra;
         s.strip += extra;
         s.run = s.travel() >= Service::cruise * Service::ramp
@@ -360,6 +364,20 @@ inline const auto &fleet() {
         return s;
     };
     constexpr Yard canal{Bastille, 5808.974, 456.467, .300, 7.7905, 133.3505, 1.473 / .315, 0., 43.61};
+    // Alphabetic tracks run under the historic hall. Numbered tracks
+    // start beyond it, on a separate, slightly higher apron.
+    auto lyon = [](double u, int side, Stock kind, int cars, double phase, bool numbered = false, double end = 358.) {
+        const V lateral = glm::normalize(V(.646, 0., -.763));
+        const V along = glm::normalize(V(.763, 0., .646));
+        const V base(6086.5, numbered ? 12.35 : 12.212, 1414.1);
+        const double start = numbered ? 226. : 40.;
+        if (numbered) end = 520.;
+        const double exit = numbered ? 447. : 200.;
+        Service s{Lyon, kind, cars, side, base + lateral*u + along*start, along, end-start,
+                  1.78, phase, 0., 17., V(0.), nullptr, end-exit+6.};
+        s.run = s.travel() / Service::cruise + Service::ramp;
+        return s;
+    };
     static const std::array lines{
         nord.departure(4, -1, Express, 4, 8., 140.),
         nord.departure(3, -1, Regional, 4, -15., 85.),
@@ -378,6 +396,18 @@ inline const auto &fleet() {
         regional(cardinet, 5, {1842., 10., -3413.}, true),
         regional(legendre, 6, {2015., 10., -3224.}, false),
         line2(south2, -1, -3.), line2(north2, 1, 146.),
+        lyon(24.64, 1, Express, 5, -12.),
+        lyon(46.56, -1, Express, 6, 18., false, 527.),
+        lyon(62.68, -1, Regional, 5, 36., false, 540.),
+        lyon(82.42, 1, Express, 5, 35.),
+        lyon(95.52, 1, Regional, 3, 5., true),
+        lyon(105., -1, Express, 3, -17., true),
+        lyon(118.1, -1, Regional, 3, 30., true),
+        nord.departure(4, 1, Regional, 4, -45., 188., .21),
+        nord.departure(8, 1, Express, 5, 31., 224., .21),
+        est.departure(5, 1, Regional, 4, 44., 196., .21),
+        est.departure(6, -1, Express, 4, -36., 176., .21),
+        lazare.departure(6, 1, Regional, 3, 29., 129., .21),
         // The last fourteen rakes replace the grey boxes authored by
         // paris_quais.bed. Keep their originals for the geometry filter.
         nord.parkedAt(1), nord.parkedAt(3), nord.parkedAt(7), est.parkedAt(1), est.parkedAt(4),
@@ -391,7 +421,7 @@ inline auto parked() {
     return std::span(fleet()).last<14>();
 }
 inline auto services() {
-    return std::span(fleet()).first<20>();
+    return std::span(fleet()).first(fleet().size() - parked().size());
 }
 
 // Door offsets and moving step are shared with the mesh and the probe.

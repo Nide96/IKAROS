@@ -3,12 +3,13 @@
 #include "gpu/flight_recording.hpp"
 #include "gpu/ground_inspection.hpp"
 #include "gpu/review_inspection.hpp"
+#include "gpu/railway_survey.hpp"
 #include "gpu/frame_trace.hpp"
 
 namespace ik::gpu::long_flight {
 // Dedicated offscreen validation. Do not mix video readback or encoding
 // with the timings. Each timed frame is complete at the GPU fence.
-template <class Game> void urban(Game &g, const std::string &stamp, bool ground = false) {
+template <class Game> void urban(Game &g, const std::string &stamp, bool ground = false, bool railTest = false) {
     auto &p = g.pilot;
     auto &d = g.d;
     auto &draw = g.draw;
@@ -17,7 +18,7 @@ template <class Game> void urban(Game &g, const std::string &stamp, bool ground 
         d.color != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
         d.renderer.find("AMD Radeon 780M Graphics") == std::string::npos)
         throw std::runtime_error("Le contrôle 0.56 nécessite la Radeon 780M hors écran");
-    const auto id = (ground ? "sols-paris-" : "urbain-paris-") + stamp, out = "runs/" + id, pictures = "captures/" + id + "-";
+    const auto id = (railTest ? "rails-paris-" : ground ? "sols-paris-" : "urbain-paris-") + stamp, out = "runs/" + id, pictures = "captures/" + id + "-";
     std::filesystem::create_directories("runs");
     std::filesystem::create_directories("captures");
     auto verify = [&] {
@@ -44,6 +45,10 @@ template <class Game> void urban(Game &g, const std::string &stamp, bool ground 
         a.q = glm::angleAxis(atan2(-dir.x, -dir.z), up) * glm::angleAxis(asin(dir.y) - .113, right);
         p.observePose(a, t, false);
     };
+    if (railTest) {
+        railwaySurvey(d, look, render, out, pictures);
+        return;
+    }
     if (ground) {
         parisGround(g, out, pictures, look, render);
     } else {

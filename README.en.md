@@ -1,14 +1,14 @@
-# IKAROS · Last train
+# IKAROS · Paris by rail
 
 [Français](README.md) · **English** &nbsp; | &nbsp; [Quick start](#quick-start) · [Time trials](#time-trials-in-paris-and-perth) · [Vulkan](#vulkan-controls) · [FPV & Acro](#fpv-freestyle--acro) · [Steam Deck](#steam-deck) · [Linux compatibility](#linux-compatibility) · [Controls](#controls) · [Xbox](#experimental-xbox-support) · [Credits](#credits-and-licenses)
 
 **FPV drone simulator for Linux** · C++20 · SDL3 · Vulkan and OpenGL · Paris, Perth and Val d’Or
 
-**[0.70.0-rc.1 · Linux x86-64 preview](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1)** · [**Free preview on itch.io**](https://nide25.itch.io/ikaros) · [Install](#play-without-compiling) · [Build](#build-from-source) · [Stable release](https://github.com/Nide96/IKAROS/releases/latest)
+**[0.73.0 · Linux x86-64](https://github.com/Nide96/IKAROS/releases/tag/v0.73.0)** · [**Free preview on itch.io**](https://nide25.itch.io/ikaros) · [Install](#play-without-compiling) · [Build](#build-from-source)
 
-[![A Line 2 train on the elevated tracks above Barbès at sunset](docs/metro/images/viaduc.jpg)](docs/metro/README.en.md)
+[![Arriving at Paris-Lyon](docs/rail73/lyon.jpg)](docs/rail73/README.en.md)
 
-**Six metres behind the train, from Barbès to La Chapelle.** Keep the rear cab in frame as another train rounds the bend. Start braking before the gap closes at the next station. You have 83 seconds to hold the shot.
+**Fly over the roof of Paris-Lyon, turn back toward the hall and follow a train down to platform level.** Seven trains now serve the station. Across Paris, 12 new moving trains and 4.99 km of track bring four terminals to life. [Flight guide, screenshots and measurements](docs/rail73/README.en.md).
 
 | From the home screen | First move |
 | --- | --- |
@@ -20,7 +20,7 @@ Paris grows from **53.81 to 62.85 km²**. Visit Cirque d’Hiver, the main hall 
 
 [**Flight guide · Four districts, scoring and replay**](docs/metro/README.en.md) · [Measurements and limitations](docs/metro/README.en.md#performance-and-limitations) · [Changes since 0.67.0](docs/metro/CHANGES.md#english)
 
-*Game screenshot from 0.69.2-dev. © IGN · Ville de Paris / Immergis · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · ODbL 1.0 · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Credits](CREDITS.md).*
+*Game screenshot from 0.73.0-dev. © IGN · Ville de Paris / Immergis · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · ODbL 1.0 · © 2026 Codriver / 9570-6198 Québec inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [Credits](CREDITS.md).*
 
 <details>
 <summary>0.67.0 · In the drone’s wake</summary>
@@ -477,11 +477,11 @@ For a shortcut in the game folder, run `./packaging/linux/raccourci.sh --local`.
 
 ### Play without compiling
 
-**IKAROS 0.70.0-rc.1 · Linux x86-64**
+**IKAROS 0.73.0 · Linux x86-64**
 
-Get the package and checksum file from the [same preview release](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1). To keep using the [stable release](https://github.com/Nide96/IKAROS/releases/latest), keep its AppImage or select the `stable` Flatpak branch. [Build from source](#build-from-source).
+Download the package and the checksum file from the [same release](https://github.com/Nide96/IKAROS/releases/tag/v0.73.0). [Build from source](#build-from-source).
 
-[0.70.0-rc.1 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.70.0-rc.1) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [0.54.0 archive](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
+[0.73.0 release page](https://github.com/Nide96/IKAROS/releases/tag/v0.73.0) · [Linux checks](https://github.com/Nide96/IKAROS/actions/workflows/linux.yml) · [0.54.0 archive](https://github.com/Nide96/IKAROS/releases/tag/v0.54.0)
 
 Choose **one package**. Both include the bilingual launcher, all three maps and both renderers. Paris has **95 launch sites**. The passport tracks **74 challenges**, including **19 time trials in Paris and 2 in Perth**. Vulkan requires a compatible driver. OpenGL requires OpenGL 3.3 and EGL.
 
@@ -489,10 +489,10 @@ Choose **one package**. Both include the bilingual launcher, all three maps and 
 
 | Download | Requirements |
 |---|---|
-| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/IKAROS-0.70.0-rc.1-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
-| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/IKAROS-0.70.0-rc.1-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
+| [AppImage](https://github.com/Nide96/IKAROS/releases/download/v0.73.0/IKAROS-0.73.0-x86_64.AppImage) | glibc 2.36 and GCC 12’s libstdc++ or newer. [Steam Deck setup](#steam-deck) |
+| [Flatpak](https://github.com/Nide96/IKAROS/releases/download/v0.73.0/IKAROS-0.73.0-x86_64.flatpak) | Flatpak 1.16 or later with Flathub configured |
 
-Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.70.0-rc.1/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
+Save [SHA256SUMS](https://github.com/Nide96/IKAROS/releases/download/v0.73.0/SHA256SUMS) in the same folder as your package. Open a terminal there and check that the command prints **OK** next to your filename.
 
 ```bash
 LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
@@ -501,18 +501,18 @@ LC_ALL=C sha256sum --check --ignore-missing SHA256SUMS
 **AppImage** · Make the file executable and open the launcher.
 
 ```bash
-chmod +x IKAROS-0.70.0-rc.1-x86_64.AppImage
-./IKAROS-0.70.0-rc.1-x86_64.AppImage
+chmod +x IKAROS-0.73.0-x86_64.AppImage
+./IKAROS-0.73.0-x86_64.AppImage
 ```
 Without FUSE, add `--appimage-extract-and-run` after the AppImage filename.
 
-**Flatpak branches share your profile.** This preview uses `rc`. Close other versions before playing. To return to stable, run `flatpak run --user --branch=stable io.github.Nide96.IKAROS`. [Choose a branch](packaging/linux/README.md#flatpak-branches-and-shared-profile)
+**Flatpak branches share your profile.** This release uses the `stable` branch. Close the preview before playing. [Choose a branch](packaging/linux/README.md#flatpak-branches-and-shared-profile)
 
 **Flatpak** · The first installation may download Freedesktop Platform 25.08. This package runs offline and cannot reach the optional local HTTP instructor.
 
 ```bash
-flatpak install --user --bundle IKAROS-0.70.0-rc.1-x86_64.flatpak
-flatpak run --user --branch=rc io.github.Nide96.IKAROS
+flatpak install --user --bundle IKAROS-0.73.0-x86_64.flatpak
+flatpak run --user --branch=stable io.github.Nide96.IKAROS
 ```
 
 Run with `--diagnostic` to print the SDL driver, GPU and preset, or `--check-maps` to render four test frames. User data lives under `$XDG_DATA_HOME/ikaros` (default `~/.local/share/ikaros`) for AppImage and `~/.var/app/io.github.Nide96.IKAROS/data/ikaros` for Flatpak. Source builds keep saves in the project directory. [Build and verify packages](packaging/linux/README.md)
@@ -555,7 +555,7 @@ On first launch, the Deck profile targets 1280 × 800 in fullscreen with the **B
 
 **Allow a few minutes for the first build**, depending on your computer. IKAROS builds the game, prepares the maps and, when Vulkan is enabled, compiles the shaders. The terminal and the bar below the film show progress. Leave the launcher open until the menu appears.
 
-Install the [build dependencies](#running-the-game) on x86-64 Linux. From the root of the source tree you want to build, check the version before launching the game. For this release, the first command should print **0.70.0-rc.1**.
+Install the [build dependencies](#running-the-game) on x86-64 Linux. From the root of the source tree you want to build, check the version before launching the game. For this release, the first command should print **0.73.0**.
 
 ```bash
 cat packaging/linux/VERSION
