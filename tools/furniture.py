@@ -477,6 +477,8 @@ def sites(folder, city, probe):
     return rows
 
 
+# Four former platform bins fall inside the new train clearance at Gare de l'Est.
+EST_TRACKS = {"n3132034720", "n3132034725", "n3132034710", "n3132034715"}
 # Pierre-Lescot has two surveyed rows of stone stops in parvis.ikh.
 # The older generic posts would overlap or fill the gaps in the first row.
 LESCOT_STOPS = {f"n{i}" for i in range(5951333731, 5951333746)}
@@ -488,7 +490,7 @@ def emit_city(out, folder, city, rows):
     source = folder / (city + "-accepted.txt")
     for line in source.read_text().splitlines():
         key, model, x, y, z, ax, az = line.split()
-        if city == "paris" and key in LESCOT_STOPS:
+        if city == "paris" and key in LESCOT_STOPS | EST_TRACKS:
             continue
         cell = (math.floor(float(x) / 96), math.floor(float(z) / 96))
         groups.setdefault(cell, []).append(

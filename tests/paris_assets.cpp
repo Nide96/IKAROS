@@ -72,6 +72,8 @@ int main() {
         {{52, 0}, {95, 0}, {164, 0}},                        // Daumesnil
         {{57, 0}, {133, 0}, {189, 0}},                       // Reuilly
     }};
+    // Aiguilles has separate LOD bands for ties, buffers, rails and wires.
+    std::map<unsigned, size_t> aiguilles{{95, 0}, {100, 0}, {120, 0}, {138, 0}, {140, 0}};
     const auto passageArea = metro.blocks.at(54334).overlayArea;
     verify(passageArea && passageArea != metro.blocks.at(4107).overlayArea, "Traversées du sixième absentes");
     std::array<size_t, 3> passages{};
@@ -111,6 +113,9 @@ int main() {
                 verify(b.detail == 52 || b.detail == 95 || b.detail == 164, "Portée des commerces");
             } else if (b.overlayArea == 144) { // Voltaire
                 verify(b.detail == 57 || b.detail == 133 || b.detail == 189, "Portée des étages");
+            } else if (b.overlayArea == 160) {
+                verify(aiguilles.contains(b.detail), "Portée du relief des voies ferrées");
+                aiguilles.at(b.detail) += vertices.size() / 3;
             } else if (b.overlayArea >= 154 && b.overlayArea <= 159) {
                 auto &distances = eighteenth.at(b.overlayArea - 154);
                 verify(distances.contains(b.detail), "Portée du relief dans le dix-huitième");
@@ -243,6 +248,8 @@ int main() {
     verify(cardinet == 7, "Couverture de Pont-Cardinet manquante");
     verify(passages == std::array<size_t, 3>{3238, 672, 21360}, "Détails des traversées incomplets");
     verify(oldCoaches.empty(), "Bloc de gare absent");
+    for (const auto &level : aiguilles)
+        verify(level.second != 0, "Niveau de détail ferroviaire absent");
     for (const auto &distances : eighteenth)
         for (const auto &level : distances)
             verify(level.second != 0, "Niveau de détail absent dans le dix-huitième");

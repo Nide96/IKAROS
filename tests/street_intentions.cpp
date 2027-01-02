@@ -113,7 +113,7 @@ static Scene watch(unsigned index) {
         s.vacant += empty > 0;
     }
     if (!site)
-        check(s.exits.size() == 3, "Missing arrival at the concourse");
+        check(s.exits.size() == 5, "Missing arrival at the concourse");
     else if (site == 2)
         check(!s.detours.empty(), "Courier did not skirt the group");
     else {

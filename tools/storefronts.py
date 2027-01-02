@@ -187,6 +187,11 @@ def resolve_front(city, row):
     return fields
 
 
+# The rue de Lappe archive already includes the joinery at these four
+# addresses. Do not layer old generic signs and colliders over it.
+LAPPE_FRONTS = {"3058148645", "3058148644", "4581757989", "6219386239"}
+
+
 def write_positions(work, north=False):
     with (work / "storefront_data.inc").open("w") as out:
         print(
@@ -211,6 +216,8 @@ def write_positions(work, north=False):
             rows = (resolve_front(city, row) for row in lines)
             for row in sorted(rows, key=lambda x: float(x[5])):
                 ident, kind, area, lon, lat, x, y, z, nx, nz, terrace = row
+                if city == "paris" and ident in LAPPE_FRONTS:
+                    continue
                 p = ",".join(f"{float(a):.6f}f" for a in (x, y, z))
                 n = ",".join(f"{float(a):.8f}f" for a in (nx, "0", nz))
                 layout = int(ident) % 12

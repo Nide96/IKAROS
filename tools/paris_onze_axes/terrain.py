@@ -118,7 +118,12 @@ class Site:
         self.kerb = mask(root)
         self.walls = s.STRtree(s.linestrings(np.load(folder / "walls.npy")))
         self.trees = s.STRtree(s.points(np.load(folder / "trees.npy")[:, ::2]))
-        self.prior = s.STRtree(s.points(old_items("storefront_data.inc")))
+        # Rebuild against the original reservations even after the generic
+        # panels have been retired in favour of the rue de Lappe fronts.
+        reserved = old_items("storefront_data.inc")
+        lappe = [(6009.371647, 356.538269), (6012.212400, 351.316790),
+                 (6035.237684, 368.679127), (6095.111570, 411.116811)]
+        self.prior = s.STRtree(s.points(np.vstack((reserved, lappe))))
         self.items = s.STRtree(s.points(old_items("furniture_data.inc")))
         self.traffic = cars(root)
         self.faces = []

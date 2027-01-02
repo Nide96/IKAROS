@@ -15,7 +15,24 @@ static void check(bool valid, const char *why) {
 static void stores(bool french) {
     const auto &map = perthMap(french);
     const auto all = sf::locations(french);
-    check(all.size() == (french ? 692u : 138u), "Shop inventory");
+    check(all.size() == (french ? 688u : 138u), "Shop inventory");
+    if (french) {
+        // Four generic shop fronts were replaced by modelled joinery on rue de Lappe.
+        for (F p : {F(6009.372, 8.825, 356.538), F(6012.212, 8.784, 351.317),
+                    F(6035.238, 8.640, 368.679), F(6095.112, 8.283, 411.117)}) {
+            check(std::none_of(all.begin(), all.end(), [p](const auto &s) {
+                      return glm::distance(p, s.wall) < 2.f;
+                  }), "Duplicate storefront on rue de Lappe");
+            F axis(-.6f, 0, .8f);
+            if (p.x < 6010.f)
+                axis = -axis;
+            Surface wall;
+            F q = p + F(0, 1.65f, 0);
+            check(map.intersects(q + .23f * axis, q - .07f * axis, V(.03), nullptr, &wall) &&
+                      glm::dot(wall.point - V(q), V(axis)) > .05,
+                  "Missing modelled shop on rue de Lappe");
+        }
+    }
     check(std::is_sorted(all.begin(), all.end(),
                          [](const auto &a, const auto &b) { return a.wall.x < b.wall.x; }),
           "Shop spatial index");
